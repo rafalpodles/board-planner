@@ -462,6 +462,7 @@ export async function runTaskInRepositories(
             leg.worktree.baseSha,
             onOwnCommands ? leg.ignoredBeforeSteps : undefined,
             [...pictures.values()],
+            startOf(leg.worktree),
           );
           if (sha) {
             await leg.worktree.recordCommit(sha);

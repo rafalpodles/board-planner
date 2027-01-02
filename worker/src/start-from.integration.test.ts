@@ -1,19 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { ApiClient } from "./api.js";
+import { createBaseTests } from "./base-tests.js";
 import { createDelivery } from "./delivery.js";
 import { collectDiff } from "./diff.js";
 import { createRunner, Runner } from "./exec.js";
 import { Executor } from "./executor.js";
 import { PipelineDeps, RunDisposition, runTask } from "./pipeline.js";
 import { runTaskInRepositories } from "./pipeline-several.js";
+import { markOf } from "./picture-leak.js";
 import { createPushedCommits } from "./pushed-commits.js";
 import { Reporter } from "./reporter.js";
 import { ClaimedTask, DiffStats, SnapshotEntry } from "./types.js";
-import { createWorkspace, Workspace } from "./workspace.js";
+import { BaseAccess, createWorkspace, Workspace } from "./workspace.js";
 import { workerConfig } from "./__fixtures__/config.js";
 import { serveRepositories } from "./__fixtures__/git-daemon.js";
 import { claimedTask } from "./__fixtures__/task.js";
@@ -32,6 +34,7 @@ function git(cwd: string, ...args: string[]): string {
 }
 
 const IMPLEMENT: SnapshotEntry = { key: "implement", kind: "step", name: "Implement", prompt: "make the change", capability: "edit" };
+const TESTS: SnapshotEntry = { key: "test-run", kind: "gate", name: "Tests", gateKind: "test-run" };
 const SIZE: SnapshotEntry = { key: "diff-size", kind: "gate", name: "Size", gateKind: "diff-size" };
 const PUSH: SnapshotEntry = { key: "push", kind: "step", name: "Push", deterministic: true };
 const PR: SnapshotEntry = { key: "pull-request", kind: "step", name: "Pull request", deterministic: true };
@@ -96,7 +99,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     rmSync(dir, { recursive: true, force: true });
   });
 
-  function workspaceOf(name: string): Workspace {
+  function workspaceOf(name: string): Workspace & BaseAccess {
     return createWorkspace(
       workerConfig({ repoPath: clone(name), worktreeRoot: join(dir, "worktrees"), baseBranch: "main" }),
       createRunner(),
@@ -117,7 +120,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     )(`acme/${name}`);
 
   async function run(
-    over: { startFrom?: string; writes?: Record<string, string>; sequence?: SnapshotEntry[]; gateSays?: string; onStep?: (path: string) => void; into?: number; openDecision?: PipelineDeps["openDecision"] } = {},
+    over: { startFrom?: string; writes?: Record<string, string>; sequence?: SnapshotEntry[]; gateSays?: string; onStep?: (path: string) => void; into?: number; openDecision?: PipelineDeps["openDecision"]; picture?: string } = {},
   ) {
     const reporter = {
       blocked: vi.fn<Reporter["blocked"]>(async () => {}),
@@ -141,9 +144,11 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
       },
     };
     const judged: DiffStats[] = [];
+    const tested: string[][] = [];
     const recordRun = vi.fn<NonNullable<PipelineDeps["recordRun"]>>();
     const executor: Executor = {
-      execute: async ({ worktreePath, repositories }) => {
+      execute: async ({ worktreePath, repositories, onPictures }) => {
+        if (over.picture) onPictures?.([{ fileId: "6a9d0f0b5d781bded2cb9901", from: "description", path: "/tmp/p/picture-1.png", mark: markOf(Buffer.from(over.picture)) }]);
         const path = repositories?.[over.into ?? 0].path ?? worktreePath;
         for (const [file, text] of Object.entries(over.writes ?? { "agent.txt": "by the agent\n" })) {
           mkdirSync(dirname(join(path, file)), { recursive: true });
@@ -167,14 +172,19 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
       collectDiff: (used: Runner, path: string, baseSha: string) => collectDiff(used, gitPath, path, baseSha),
       gateFor: ((entry) => ({
         name: entry.name,
-        run: async ({ diff }) => {
+        run: async ({ diff, worktreePath }) => {
           judged.push(diff);
+          if (entry.gateKind === "test-run") {
+            tested.push(readdirSync(worktreePath).filter((file) => file !== ".git"));
+            return { ok: false, reason: "a test failed", suite: { code: 1, tests: ["a test"], lines: new Map(), fingerprint: "", lastLines: [] } };
+          }
           return { ok: over.gateSays === undefined, reason: over.gateSays ?? "" };
         },
       })) as PipelineDeps["gateFor"],
       runner,
       gitPath,
       recordRun,
+      baseTests: createBaseTests(),
     };
     const base = claimedTask({ projectId: "p1", taskKey: "BP-1", taskNumber: 1 });
     const task: ClaimedTask = { ...base, agent: { ...base.agent, sequence: over.sequence ?? [IMPLEMENT, SIZE, PUSH, PR] } };
@@ -182,8 +192,9 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
 
     let disposition: RunDisposition;
     if (pipeline === "one repository") {
+      const workspace = workspaceOf("api");
       disposition = await runTask(
-        { ...shared, workspace: workspaceOf("api"), startFrom: over.startFrom, openDecision: over.openDecision, createDelivery: delivery("api"), quarantineProject: () => {} },
+        { ...shared, workspace, base: workspace, startFrom: over.startFrom, openDecision: over.openDecision, createDelivery: delivery("api"), quarantineProject: () => {} },
         task,
       );
     } else {
@@ -191,22 +202,26 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
         {
           ...shared,
           quarantineCheckout: () => {},
-          repositories: names.map((name) => ({
-            id: name,
-            name,
-            remote: served.url(`${name}.git`),
-            config: workerConfig({ repoPath: clone(name), worktreeRoot: join(dir, "worktrees"), baseBranch: "main" }),
-            workspace: workspaceOf(name),
-            startFrom: name === "api" ? over.startFrom : undefined,
-            createDelivery: delivery(name),
-          })),
+          repositories: names.map((name) => {
+            const workspace = workspaceOf(name);
+            return {
+              id: name,
+              name,
+              remote: served.url(`${name}.git`),
+              config: workerConfig({ repoPath: clone(name), worktreeRoot: join(dir, "worktrees"), baseBranch: "main" }),
+              workspace,
+              base: workspace,
+              startFrom: name === "api" ? over.startFrom : undefined,
+              createDelivery: delivery(name),
+            };
+          }),
         },
         task,
       );
     }
     const refused = reporter.gateRejected.mock.calls[0];
     const failure = reporter.failed.mock.calls[0]?.[1] ?? reporter.startUnavailable.mock.calls[0]?.[1] ?? [refused?.[2], refused?.[5]].filter(Boolean).join("\n\n");
-    return { disposition, reporter, pushes, judged, failure, pullRequests: recordRun.mock.calls[0]?.[1].pullRequests, notes: reporter.noted.mock.calls.map((call) => call[1]), pr: existsSync(join(dir, "gh.log")) ? readFileSync(join(dir, "gh.log"), "utf8") : "" };
+    return { disposition, reporter, pushes, judged, tested, failure, record: recordRun.mock.calls[0]?.[1], notes: reporter.noted.mock.calls.map((call) => call[1]), pr: existsSync(join(dir, "gh.log")) ? readFileSync(join(dir, "gh.log"), "utf8") : "" };
   }
   const forces = (pushes: string[][]) => pushes.flat().filter((arg) => arg.startsWith("--force") || arg === "-f" || arg.startsWith("+"));
 
@@ -384,7 +399,50 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
 
     const done = await run({ startFrom: made, writes: {}, sequence: [IMPLEMENT, PUSH, PR, SIZE], gateSays });
 
-    expect(done.pullRequests).toEqual([{ url: "https://github.com/acme/api/pull/7", commit: made, checks: [{ name: SIZE.name, result: gateSays === undefined ? "passed" : "refused" }] }]);
+    expect(done.record?.pullRequests).toEqual([{ url: "https://github.com/acme/api/pull/7", commit: made, checks: [{ name: SIZE.name, result: gateSays === undefined ? "passed" : "refused" }] }]);
+  });
+
+  it("records the commit it continued from as what it pushed, with what the gate said of it, when no pull request was opened", async () => {
+    await run();
+    const made = git(clone(), "rev-parse", BRANCH);
+    git(origin(), "update-ref", "-d", `refs/heads/${BRANCH}`);
+
+    const done = await run({ startFrom: made, writes: {}, sequence: [IMPLEMENT, PUSH, SIZE], gateSays: "too big" });
+
+    expect(remoteHead()).toBe(made);
+    const repository = pipeline === "one repository" ? {} : { repositoryId: "api" };
+    expect(done.record?.pushedCommits).toEqual([{ ...repository, commit: made, checks: [{ name: SIZE.name, result: "refused" }] }]);
+  });
+
+  it("runs the tests on the commit it is judged from, without the work it continued, when they fail", async () => {
+    const before = mainOf();
+    const start = personPushes("theirs.txt", "theirs\n");
+    personPushes("main.txt", "main moved on\n", "main");
+
+    const done = await run({ startFrom: start, sequence: [IMPLEMENT, TESTS, PUSH, PR] });
+
+    expect(done.tested.map((files) => files.sort())).toEqual([["a.txt", "agent.txt", "theirs.txt"], ["a.txt"]]);
+    expect(done.reporter.redOnBase.mock.calls[0][1]).toMatchObject({ kind: "red-on-base", baseSha: before, tests: ["a test"] });
+  });
+
+  describe("given a picture of the task", () => {
+    const picture = "the bytes of a screenshot";
+
+    it("lets the agent move one that somebody committed under the start", async () => {
+      const start = personPushes("shot.png", picture);
+      const done = await run({ startFrom: start, picture, writes: { "docs/shot.png": picture } });
+
+      expect(done.failure).toBe("");
+      expect(git(origin(), "show", `${BRANCH}:docs/shot.png`)).toBe(picture);
+    });
+
+    it("refuses one that neither the start nor its history holds", async () => {
+      const start = personPushes("theirs.txt", "theirs\n");
+      const done = await run({ startFrom: start, picture, writes: { "docs/shot.png": picture } });
+
+      expect(done.failure).toContain("refusing to commit a picture of the task");
+      expect(remoteHead()).toBe(start);
+    });
   });
 
   it("judges what an earlier run never pushed by the rule on what no agent may push", async () => {
@@ -513,6 +571,13 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
         expect(done.failure).toBe("no tests\n\nThe run changed nothing, so there was nothing to push.");
         expect(done.reporter.gateRejected.mock.calls[0][3]).toBe("");
       }
+    });
+
+    it("says so too when the tests it ran fail on base as well", async () => {
+      const done = await run({ writes: {}, sequence: [IMPLEMENT, TESTS] });
+
+      expect(done.reporter.redOnBase.mock.calls[0][3]).toBe("The run changed nothing, so there was nothing to push.");
+      expect(remoteHead()).toBe("");
     });
 
     it("does not push history its agent wrote over the commits it continued from", async () => {

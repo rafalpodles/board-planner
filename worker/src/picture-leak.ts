@@ -78,11 +78,11 @@ function pictureInFile(path: string, pictures: readonly KnownPicture[]): KnownPi
 
 /**
  * Refuses what is staged when it holds one of these pictures, by what git stores or by the file it came
- * from. Bytes the repository already had at the base, under any path or earlier in its history, are no
- * leak. Only the same bytes are recognised: a picture that was converted, resized or encoded into another
+ * from. Bytes the repository already had where the run started, under any path or earlier in its history, are
+ * no leak. Only the same bytes are recognised: a picture that was converted, resized or encoded into another
  * file is not.
  */
-export async function refuseStagedPictures(git: Git, worktreePath: string, baseSha: string, pictures: readonly KnownPicture[]): Promise<void> {
+export async function refuseStagedPictures(git: Git, worktreePath: string, startSha: string, pictures: readonly KnownPicture[]): Promise<void> {
   if (pictures.length === 0) return;
   const known = new Map(pictures.flatMap((picture) => [...picture.mark.raw, ...picture.mark.asText].map((blob) => [blob, picture] as const)));
 
@@ -98,16 +98,16 @@ export async function refuseStagedPictures(git: Git, worktreePath: string, baseS
   }
   if (matches.length === 0) return;
 
-  const atBase = new Set((await read(git, ["ls-tree", "-r", "-z", baseSha])).split("\0").map((entry) => entry.split("\t", 1)[0].split(" ")[2]));
+  const atStart = new Set((await read(git, ["ls-tree", "-r", "-z", startSha])).split("\0").map((entry) => entry.split("\t", 1)[0].split(" ")[2]));
   const leaked: PictureFile[] = [];
   const inHistory = new Map<string, boolean>();
   let historyUnread = "";
   for (const { path, blob, picture } of matches) {
     const same = [...new Set([blob, ...picture.mark.raw, ...picture.mark.asText])].filter((id) => id.length === blob.length);
-    if (same.some((id) => atBase.has(id))) continue;
+    if (same.some((id) => atStart.has(id))) continue;
     const asked = same.join(" ");
     if (!inHistory.has(asked) && !historyUnread) {
-      const log = await git(["log", "-1", "--no-show-signature", "--format=%H", ...same.map((id) => `--find-object=${id}`), baseSha, "--"]);
+      const log = await git(["log", "-1", "--no-show-signature", "--format=%H", ...same.map((id) => `--find-object=${id}`), startSha, "--"]);
       if (log.code === 0) inHistory.set(asked, log.stdout.trim() !== "");
       else historyUnread = log.timedOut ? "reading it took too long" : `git log failed: ${quoteLine(log.stderr.slice(0, 200))}`;
     }

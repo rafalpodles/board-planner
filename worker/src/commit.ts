@@ -171,6 +171,7 @@ export async function commitAll(
   ignoredByGates?: IgnoredFiles,
   /** What the run gave the agent to look at, which may not be in what it commits */
   pictures: readonly KnownPicture[] = [],
+  picturesKnownAt: string = baseSha,
 ): Promise<string> {
   const git = (args: string[]) =>
     runner.run(requireGitPath(gitPath), gitArgs(args), {
@@ -238,7 +239,7 @@ export async function commitAll(
   if (add.code !== 0)
     throw new Error(`git add failed: ${add.stderr || add.stdout}`);
 
-  await refuseStagedPictures(git, worktreePath, baseSha, pictures);
+  await refuseStagedPictures(git, worktreePath, picturesKnownAt, pictures);
 
   const commit = await git(["commit", "--no-verify", "-m", message]);
   if (commit.code !== 0)

@@ -85,8 +85,8 @@ that does not answer, the step works without.
 
 A change may not hold a given picture. Codex has a shell and could copy one into the worktree, so every
 commit of the run is checked: a staged file with the same bytes, in the worktree or as git stores it,
-ends the run for a person, naming the file, unless the base commit or its history already holds those
-bytes. When the history cannot be read within a minute, the run ends for a person too. A picture that was
+ends the run for a person, naming the file, unless the commit the run started from or its history already
+holds those bytes. When the history cannot be read within a minute, the run ends for a person too. A picture that was
 converted, resized or encoded into another file is not recognised. To have a picture of the task in the
 repository, add it to the base branch yourself and run the task again; the prompt tells the agent to stop
 and say so when the task asks for that. The run's record says how many pictures it was given.
@@ -145,8 +145,10 @@ right after the pull request is opened; a later attempt replaces or removes what
 
 ### Tests that were already failing
 
-When the suite runs to its end and fails, the worker runs it again on the commit the run started from
-before it blames the change (BP-1295, `base-tests.ts`). Nothing runs on base while the tests pass.
+When the suite runs to its end and fails, the worker runs it again on the base commit before it blames the
+change (BP-1295, `base-tests.ts`). Nothing runs on base while the tests pass. For a run that continued from a
+commit, base is the merge base, without the earlier commits: tests repaired on the base branch since then are
+still red there.
 
 - **The same run.** The Builds gate before the tests, if the agent has one, and then the Tests gate: the same
   commands, working directory, time limits and confinement, in a clean checkout of its own beside the run's
