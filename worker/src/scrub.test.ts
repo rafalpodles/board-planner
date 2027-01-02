@@ -417,7 +417,7 @@ describe("scrubPatch", () => {
 it("is done with a long run of key prefixes before anybody waits for it", () => {
   const started = performance.now();
   scrub("sk-ant-".repeat(70_000));
-  expect(performance.now() - started).toBeLessThan(10_000);
+  expect(performance.now() - started).toBeLessThan(2_000);
 });
 
 it("takes an Anthropic key longer than its lookaheads reach whole", () => {

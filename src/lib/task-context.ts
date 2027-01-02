@@ -118,11 +118,13 @@ export async function taskContextOf(
       const value = fieldId in values ? displayedValue(values, { ...field, _id: fieldId }) : "";
       return value ? [{ name: field.name, value }] : [];
     }),
-    epic: epic ? {
+    epic: epic
+      ? {
           ...shown(epic),
           description: description.slice(0, MAX_EPIC_DESCRIPTION_CHARS),
           descriptionCut: description.length > MAX_EPIC_DESCRIPTION_CHARS,
-        } : null,
+        }
+      : null,
     links: NEAREST_FIRST.flatMap((kind) => [
       // Two tasks that relate to each other may each hold the link
       ...new Map(links.filter((link) => link.kind === kind).map((link) => [link.key, link])).values(),

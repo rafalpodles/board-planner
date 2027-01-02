@@ -4,7 +4,7 @@ import { LinkedTask, TaskContext } from "./types.js";
 export const MAX_CONTEXT_CHARS = 12_000;
 
 const MAX_SECRET_CHARS = 16_000;
-const PRIVATE_KEY_START = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/;
+const UNCLOSED_SECRET = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|"?(?:refresh|access|id)_token"\s*:\s*"[^"]*$/;
 
 /** What of a task's surroundings a prompt held, for the run's record. */
 export interface SentTaskContext {
@@ -36,7 +36,7 @@ function cleanDescription({ description, descriptionCut }: NonNullable<TaskConte
   const clean = cleanUntrusted(description);
   if (!descriptionCut) return clean;
   const whole = clean.slice(0, Math.max(0, clean.lastIndexOf("\n"), clean.length - MAX_SECRET_CHARS));
-  return whole.split(PRIVATE_KEY_START, 1)[0].trimEnd();
+  return whole.split(UNCLOSED_SECRET, 1)[0].trimEnd();
 }
 
 /** The fields, links and epic of a task for the coding step's prompt, nearest first under one limit. */
@@ -56,13 +56,14 @@ export function taskContextNote(context: TaskContext | null): { text: string; se
   const epicLine = fitting(epic ? [linkLine({ ...epic, kind: "child_of" })] : []);
   const links = fitting(context.links.map(linkLine));
   const description = epic ? cleanDescription(epic) : "";
+  const nothingWhole = description === "" && epic?.descriptionCut === true;
   const described = description !== "" && epicLine.length > 0 && room > 0;
 
   const leftOut = [
     counted(filled.length - fields.length, "field"),
     counted(context.links.length - links.length, "linked task"),
     epic && epicLine.length === 0 ? `that it is part of ${epic.key}` : "",
-    (description || epic?.descriptionCut) && !described ? `the description of ${epic?.key}` : "",
+    description && !described ? `the description of ${epic?.key}` : "",
   ].filter(Boolean);
 
   const parts = [
@@ -70,6 +71,7 @@ export function taskContextNote(context: TaskContext | null): { text: string; se
     epicLine.length + links.length ? `What it is linked to, read from this task:\n\n${fenced([...epicLine, ...links].join("\n"))}` : "",
     described ? `The description of ${epic?.key}, which this task is part of:\n\n${quoteCleaned(description, { limit: room, keep: "start", alreadyCut: epic?.descriptionCut })}` : "",
     leftOut.length ? `(Left out, because all of this may take ${MAX_CONTEXT_CHARS} characters: ${leftOut.join(", ")}.)` : "",
+    nothingWhole ? `(Left out: the description of ${epic?.key}.)` : "",
   ].filter(Boolean);
 
   const text = parts.length
@@ -81,7 +83,7 @@ export function taskContextNote(context: TaskContext | null): { text: string; se
       epic: epicLine.length > 0,
       links: links.length,
       fields: fields.length,
-      cut: leftOut.length > 0 || (described && (description.length > room || epic?.descriptionCut === true)),
+      cut: leftOut.length > 0 || nothingWhole || (described && (description.length > room || epic?.descriptionCut === true)),
       characters: text.length,
     },
   };

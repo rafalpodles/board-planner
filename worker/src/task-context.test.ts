@@ -147,6 +147,7 @@ describe("what the board holds around a task, in the coding step's prompt", () =
     it.each([
       ["a token", "ghp_0123456789abcdef"],
       ["a password in quotes", 'DB_PASSWORD="correct horse batt'],
+      ["a login token", '"refresh_token": "horse\nq83vEjRWeJC\nMIIE'],
       ["a private key", "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\nq83vEjRWeJC"],
     ])("drops the half of %s the cut may have left", (_, half) => {
       const note = start(`Why.\n${"\u200b".repeat(40_000)}${half}`);
@@ -162,7 +163,11 @@ describe("what the board holds around a task, in the coding step's prompt", () =
     });
 
     it("says the description is missing when nothing of it can be shown", () => {
-      expect(start("ghp_0123456789abcdef").text).toContain("characters: the description of CP-10.)");
+      const note = start("ghp_0123456789abcdef");
+
+      expect(note.text).toContain("\n\n(Left out: the description of CP-10.)");
+      expect(note.text).not.toContain("12000");
+      expect(note.sent?.cut).toBe(true);
     });
   });
 
