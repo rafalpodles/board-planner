@@ -37,9 +37,33 @@ describe("what a model asked", () => {
     expect(stoppedForAPerson(result({ question: ASKED }), ENTRY, 1)).toBeNull();
   });
 
-  it.each(["", " ", "See the question."])("is asked when the step says blocked because of %j and fills the question", (blockedReason) => {
+  it.each(["", " \n"])("is asked when the step says blocked because of %j and fills the question", (blockedReason) => {
     expect(stoppedForAPerson(result({ status: "blocked", blockedReason, question: ASKED }), ENTRY, 1)).toEqual({ kind: "asked", question: BY_STEP });
     expect(stoppedForAPerson(result({ status: "blocked", question: { text: "" } }), ENTRY, 1)).toEqual({ kind: "blocked", reason: "" });
+  });
+
+  it("keeps why a blocked step stopped under its question, each cleaned on its own", () => {
+    const stopped = (text: string, blockedReason: string, status = "blocked") =>
+      stoppedForAPerson(result({ status, blockedReason, question: { ...ASKED, text } }), ENTRY, 1);
+    const why = "ci.yml:12 needs a new secret.";
+
+    expect(stopped("May the workflow be changed?", ` ${why} `)).toEqual({ kind: "asked", question: { ...BY_STEP, text: `May the workflow be changed?\n\n${why}` } });
+    expect(stopped("N/A", why)).toMatchObject({ question: { text: `N/A\n\n${why}` } });
+    expect(stopped("Which?", "DB_PASSWORD=hunter2hunter2")).toMatchObject({ question: { text: expect.not.stringContaining("hunter2") } });
+    expect(stopped("Which?", why, "needs_answer")).toMatchObject({ question: { text: "Which?" } });
+  });
+
+  it("cuts neither the question nor why it stopped away when both are long", () => {
+    const textOf = (text: string, blockedReason: string) => {
+      const stopped = stoppedForAPerson(result({ status: "blocked", blockedReason, question: { ...ASKED, text } }), ENTRY, 1);
+      return stopped?.kind === "asked" ? stopped.question.text : "";
+    };
+    const both = textOf("ask ".repeat(1_000), "why ".repeat(1_000));
+
+    expect(both.length).toBeLessThanOrEqual(MAX_TEXT_CHARS);
+    expect(both).toMatch(/^ask .*…\n\nwhy .*…$/s);
+    expect(both.split("\n\n")[1].length).toBeGreaterThan(MAX_REASON_CHARS - 10);
+    expect(textOf("N/A", "w".repeat(900))).toBe(`N/A\n\n${"w".repeat(900)}`);
   });
 
   it.each([undefined, null, "Which?", { text: " \u200b " }, { text: 7 }])("ends blocked when the question is %j", (question) => {
@@ -228,6 +252,15 @@ describe("reporting a question", () => {
 
     expect(api.comment.mock.calls.map(([, , body]) => body).slice(1)).toEqual([ABOVE_NOT_KEPT]);
     expect(outbox.pending()).toBe(0);
+  });
+
+  it("carries the whole question in the late comment when the first one did not get through", async () => {
+    const { api, reporter } = board(answers(412));
+    api.comment.mockRejectedValueOnce(new ApiError("down", 502, ""));
+    await reporter.asked(TASK, BY_STEP, "");
+
+    expect(api.comment).toHaveBeenCalledTimes(2);
+    expect(api.comment.mock.calls[1][2]).toBe(`${NOT_KEPT_ON_THE_TASK}\n\n${literally(questionText(BY_STEP))}`);
   });
 
   it("lets a question go when the task itself is gone", async () => {

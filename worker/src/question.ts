@@ -62,10 +62,17 @@ function shortened(clean: string, limit: number): string {
   return "…";
 }
 
+// The question keeps its room first, and why the step stopped takes what is left, never less than a reason's
+function withWhyItStopped(text: string, why: string): string {
+  if (!why) return shortened(text, MAX_TEXT_CHARS);
+  const asked = shortened(text, MAX_TEXT_CHARS - Math.min(why.length, MAX_REASON_CHARS) - 2);
+  return `${asked}\n\n${shortened(why, MAX_TEXT_CHARS - asked.length - 2)}`;
+}
+
 /** What a model asked, cut and cleaned once: whatever is shown, stored or sent on comes from here. */
-export function questionIn(value: unknown): AskedByModel | null {
+export function questionIn(value: unknown, whyItStopped = ""): AskedByModel | null {
   const raw = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
-  const text = shortened(cleaned(raw.text), MAX_TEXT_CHARS);
+  const text = cleaned(raw.text);
   if (!text) return null;
   const option = (entry: unknown) => cleaned(entry, { oneLine: true });
   const short = (entry: string) => shortened(entry, MAX_OPTION_CHARS);
@@ -77,7 +84,7 @@ export function questionIn(value: unknown): AskedByModel | null {
   if (recommended && !kept.includes(recommended)) kept.splice(-1, 1, recommended);
   const options = [...new Set(kept.map(short))];
   return {
-    text,
+    text: withWhyItStopped(text, cleaned(whyItStopped)),
     reason: shortened(cleaned(raw.reason), MAX_REASON_CHARS),
     options,
     recommended: recommended ? short(recommended) : "",
@@ -92,7 +99,7 @@ export function stoppedForAPerson(
   position: number | undefined
 ): { kind: "blocked"; reason: string } | { kind: "asked"; question: AskedByStep } | null {
   if (result.status === "completed") return null;
-  const question = questionIn(result.question);
+  const question = questionIn(result.question, result.status === "blocked" ? result.blockedReason : "");
   if (question) return { kind: "asked", question: { ...question, step: entry.key, stepName: entry.name, stepIndex: position ?? null } };
   const unsaid = result.status === "needs_answer" ? "The agent asked for an answer and did not say to what." : "";
   return { kind: "blocked", reason: result.blockedReason || unsaid };
