@@ -79,7 +79,8 @@ jobs:
   db-integration:
     name: App — connection lifecycle against a real mongod
     timeout-minutes: 15
-    # `npm test` skips the `*.integration.test.ts` files, since the app job has no database. 4.4 because
+    # `npm test` skips the `*.integration.test.ts` files, since the app job has no database. This job finds
+    # them by that name, and one that skips itself here is red (scripts/no-skipped-tests.ts). 4.4 because
     # production is, and because the test holds a query open with `$where`/`sleep()`, which
     # newer servers deprecate
     runs-on: ubuntu-latest
@@ -102,7 +103,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Integration tests
-        run: npx vitest run src/lib/db.integration.test.ts src/lib/github-webhook.integration.test.ts src/lib/column-rules.integration.test.ts src/lib/approval.integration.test.ts src/lib/task-proof.integration.test.ts src/lib/skills.integration.test.ts src/lib/review-queue.integration.test.ts src/lib/board-version.integration.test.ts src/lib/run-stop.integration.test.ts
+        run: npm run test:integration
         env:
           MONGODB_INTEGRATION_URI: mongodb://127.0.0.1:27017/db_integration
 
@@ -686,3 +687,29 @@ jobs:
             "smoke_worker_on_intel": "Smoke — the real worker against the app, on Intel, because no arm64 runner came"}
           GITHUB_TOKEN: ${{ github.token }}
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ci-passed.ts
+
+  # A red run on main is on nobody's pull request, so it opens an issue for the repository's owner, and the
+  # first green one closes it. A cancelled run, or one replaced in the queue, never gets here (BP-1339).
+  main-issue:
+    name: Main — an issue while it is red
+    needs: ci-passed
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/main-issue.ts
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Open, update or close the issue
+        env:
+          RESULT: ${{ needs.ci-passed.result }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/main-issue.ts

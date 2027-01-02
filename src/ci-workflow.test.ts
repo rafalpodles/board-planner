@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const CI = readFileSync(join(__dirname, "..", ".github", "workflows", "ci.yml"), "utf8");
@@ -58,5 +59,39 @@ describe("the worker smoke job", () => {
     expect(smokeJob.slice(chmod, upload)).toContain("if: failure()");
     expect(smokeJob.slice(chmod, upload)).toContain("chmod -R u+rX e2e/.artifacts");
     expect(smokeJob.slice(upload)).toContain("if: failure()");
+  });
+});
+
+describe("the tests that need a real database", () => {
+  const root = join(__dirname, "..");
+  const job = CI.slice(CI.indexOf("\n  db-integration:\n"), CI.indexOf("\n  worker:\n"));
+
+  it("all run in the job that has one, which finds them by name", { timeout: 60_000 }, () => {
+    const script: string = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts["test:integration"];
+    const [command, mode, ...filters] = script.split(" ");
+    const listed = execFileSync("npx", ["vitest", "list", "--filesOnly", ...filters], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const onDisk = ["src", "e2e", "scripts", "mcp-apps"]
+      .flatMap((dir) => readdirSync(join(root, dir), { recursive: true, encoding: "utf8" }).map((file) => `${dir}/${file}`))
+      .filter((file) => file.includes(".integration.test.") && !file.includes("node_modules/"));
+
+    expect([command, mode]).toEqual(["vitest", "run"]);
+    expect(onDisk.length).toBeGreaterThan(4);
+    expect(listed.split("\n").filter((line) => line.includes(".test.")).sort()).toEqual(onDisk.sort());
+    expect(job).toMatch(/^ {8}run: npm run test:integration$/m);
+    expect(job).toMatch(/^ {10}MONGODB_INTEGRATION_URI: mongodb:/m);
+  });
+});
+
+describe("the issue about a red main", () => {
+  const job = CI.slice(CI.indexOf("\n  main-issue:\n"));
+
+  it("is kept by every run on main that was not cancelled, and by no other", () => {
+    const expression = job.match(/^ {4}if: \$\{\{(.*)\}\}$/m)?.[1];
+    const starts = (ref: string, cancelled = false) => new Function("github", "cancelled", `return ${expression}`)({ ref }, () => cancelled);
+
+    expect([starts("refs/heads/main"), starts("refs/heads/bp-1/x"), starts("refs/tags/main"), starts("refs/heads/main", true)]).toEqual([true, false, false, false]);
+    expect(job).toMatch(/^ {4}needs: ci-passed$/m);
+    expect(job).toContain("RESULT: ${{ needs.ci-passed.result }}\n");
+    expect(job).toMatch(/^ {6}issues: write$/m);
   });
 });

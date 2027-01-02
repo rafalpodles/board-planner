@@ -7,6 +7,7 @@
 - `npm run lint` lints nothing. Do not report it as a check.
 - A component with a sibling `*.test.tsx` gets a unit test in the same pattern, next to the e2e.
 - After adding a `next/navigation` call to a shared hook: `grep -rln 'vi.mock("next/navigation"' src | xargs grep -L <hook>` lists the specs whose mock must grow.
+- A test that needs a real MongoDB is named `*.integration.test.ts` and skips itself without `MONGODB_INTEGRATION_URI`; CI finds it by the name. Any other skipped test fails `npm test`. Locally: `MONGODB_INTEGRATION_URI=mongodb://127.0.0.1:<port>/db_integration npm run test:integration`.
 
 ## End-to-end (Playwright, `e2e/`)
 
