@@ -185,22 +185,43 @@ describe("the e2e jobs the gate asks for", () => {
 
 describe("scripts/ci-passed.ts as the job runs it", () => {
   const script = join(import.meta.dirname, "ci-passed.ts");
-  const run = async (needs: string | undefined, jobs?: unknown[]) => {
-    const api = createServer((_, res) => res.end(JSON.stringify({ jobs })));
+  const judged = async (needs: string | undefined, ...answers: unknown[][]) => {
+    const [jobs] = answers;
+    const api = createServer((_, res) => res.end(JSON.stringify({ jobs: answers.length > 1 ? answers.shift() : answers[0] })));
     await new Promise<void>((resolve) => api.listen(0, "127.0.0.1", resolve));
     const { port } = api.address() as { port: number };
-    const env: NodeJS.ProcessEnv = { ...process.env, GITHUB_API_URL: `http://127.0.0.1:${jobs ? port : 1}`, JOB_NAMES: "{}" };
+    const env: NodeJS.ProcessEnv = { ...process.env, GITHUB_API_URL: `http://127.0.0.1:${jobs ? port : 1}`, JOB_NAMES: "{}", JOBS_RETRY_AFTER_MS: "1,1" };
     delete env.NEEDS;
     if (needs !== undefined) env.NEEDS = needs;
     try {
-      await promisify(execFile)(process.execPath, ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", script], { env });
-      return 0;
+      const { stdout } = await promisify(execFile)(process.execPath, ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", script], { env });
+      return { code: 0, stdout };
     } catch (error) {
-      return (error as { code: number }).code;
+      return error as { code: number; stdout: string };
     } finally {
       api.close();
     }
   };
+
+  const run = async (...args: Parameters<typeof judged>) => (await judged(...args)).code;
+
+  it("asks again while a planned job that is over has no conclusion yet, or is not listed", async () => {
+    const needs = JSON.stringify({ plan_e2e: planned, e2e: ok });
+    const [board, ...rest] = passedJobs(CHOSEN);
+    const stale = [{ ...board, conclusion: null }, ...rest];
+    expect(await run(needs, stale, rest, [board, ...rest])).toBe(0);
+    expect(await run(needs, stale)).toBe(1);
+  });
+
+  it("asks for a new plan when it cannot read the plan, which re-running this job would not give", async () => {
+    const { code, stdout } = await judged(
+      JSON.stringify({ plan_e2e: { result: "success", outputs: { e2e: "[{" } }, e2e: ok }),
+      passedJobs(CHOSEN)
+    );
+    expect(code).toBe(1);
+    expect(stdout).toContain("re-run all jobs");
+    expect(stdout).not.toContain("re-run this job alone");
+  });
 
   it("exits 0 when the gate passes", async () => {
     expect(await run(JSON.stringify({ app: ok }))).toBe(0);

@@ -12,10 +12,29 @@ describe("a push while an earlier run of the same branch is in progress", () => 
     const expression = concurrency.match(/cancel-in-progress: \$\{\{(.*)\}\}/)?.[1];
     const cancels = (ref: string) => new Function("github", `return ${expression}`)({ ref });
 
-    expect(concurrency).toContain("group: ci-${{ github.ref }}\n");
     expect(cancels("refs/heads/bp-1/some-branch")).toBe(true);
     expect(cancels("refs/heads/main")).toBe(false);
   });
+
+  it("queues pushes to one branch together, and a run started by hand on main with nothing", () => {
+    const expression = CI.match(/^ {2}group: ci-\$\{\{ github\.ref \}\}\$\{\{(.*)\}\}$/m)?.[1];
+    const suffix = (github: { event_name: string; ref: string; run_id: number }) =>
+      new Function("github", "format", `return ${expression}`)(github, (template: string, value: unknown) =>
+        template.replace("{0}", String(value))
+      );
+    const ref = "refs/heads/main";
+
+    expect(suffix({ event_name: "push", ref, run_id: 1 })).toBe("");
+    expect(suffix({ event_name: "workflow_dispatch", ref, run_id: 1 })).toBe("-by-hand-1");
+    expect(suffix({ event_name: "workflow_dispatch", ref, run_id: 2 })).toBe("-by-hand-2");
+    expect(suffix({ event_name: "workflow_dispatch", ref: "refs/heads/bp-1/x", run_id: 1 })).toBe("");
+  });
+});
+
+it("no job may hang for GitHub's own six hours, which on main would hold up every later merge", () => {
+  const jobs = [...CI.slice(CI.indexOf("\njobs:\n")).matchAll(/^ {2}([\w-]+):\n((?:(?: {4}.*)?\n)*)/gm)];
+  expect(jobs.length).toBeGreaterThan(10);
+  expect(jobs.filter(([, , body]) => !/^ {4}timeout-minutes: \d+$/m.test(body)).map(([, id]) => id)).toEqual([]);
 });
 
 describe("the worker smoke job", () => {

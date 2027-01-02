@@ -51,7 +51,7 @@ describe("the e2e jobs", () => {
 
   it("run their own spec files of the group they are named for, and the whole group without a plan", () => {
     expect(e2eJob).toContain("SPECS: ${{ matrix.specs }}\n");
-    expect(e2eJob).toContain("if ! npx playwright test --project=${{ matrix.group }} $SPECS; then");
+    expect(e2eJob).toContain('if ! E2E_JSON_REPORT="$FIRST_PASS" npx playwright test --project=${{ matrix.group }} $SPECS; then');
   });
 
   // upload-artifact refuses a second artifact of the same name, which would cost the traces of
@@ -63,16 +63,9 @@ describe("the e2e jobs", () => {
     expect(new Set(every).size).toBe(every.length);
   });
 
-  // BP-1042. Without the files, a first pass that left no `.last-run.json` would run the whole group
-  it("run the failed tests of a shard again, from that shard's files", () => {
-    const secondPass = workflow.split("\n").filter((line) => line.includes("--last-failed"));
-    expect(secondPass).toHaveLength(1);
-    expect(secondPass[0]).toContain("npx playwright test --project=${{ matrix.group }} $SPECS --last-failed");
-  });
-
   // BP-1086: without it a test the first pass failed and this one passed is listed as nothing
   it("tell the flake reporter which run is the second pass", () => {
-    const secondPass = workflow.split("\n").find((line) => line.includes("--last-failed")) ?? "";
+    const secondPass = workflow.split("\n").find((line) => line.includes('$(cat "$AGAIN")')) ?? "";
     expect(secondPass.trim()).toMatch(new RegExp(`^${SECOND_PASS_ENV}=1 npx playwright test `));
   });
 

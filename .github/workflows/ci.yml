@@ -6,14 +6,16 @@ on:
 
 # A branch that gets several commits in a row only needs the newest one checked. On main the run in
 # progress finishes, or a busy day would leave no merge with a full result; of the runs waiting
-# behind it GitHub keeps only the newest (BP-1332).
+# behind it GitHub keeps only the newest (BP-1332). A run started by hand on main waits in no queue,
+# where the next merge would drop it.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && format('-by-hand-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   app:
     name: App — types, unit tests, build
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -76,6 +78,7 @@ jobs:
 
   db-integration:
     name: App — connection lifecycle against a real mongod
+    timeout-minutes: 15
     # `npm test` skips the `*.integration.test.ts` files, since the app job has no database. 4.4 because
     # production is, and because the test holds a query open with `$where`/`sleep()`, which
     # newer servers deprecate
@@ -105,6 +108,7 @@ jobs:
 
   worker:
     name: Worker — the package npm test never reaches
+    timeout-minutes: 20
     # macOS since BP-349, and not for convenience: the worker confines the agent it runs with
     # seatbelt, which is macOS only, so on Linux `confine()` refuses and 114 tests across eight
     # files assert a spawn that never happens. Pinning the platform in those tests instead would
@@ -159,6 +163,7 @@ jobs:
   # job's result in its place (BP-1202). `needs` reports such a job as `abandoned`, not `cancelled`.
   worker_on_intel:
     name: Worker — on Intel, because no arm64 runner came
+    timeout-minutes: 30
     needs: worker
     if: ${{ !cancelled() && !contains(fromJSON('["success", "failure", "skipped"]'), needs.worker.result) && needs.worker.outputs.acquired != 'true' }}
     runs-on: macos-15-intel
@@ -172,6 +177,7 @@ jobs:
   # about the sandbox assert a spawn that cannot happen.
   worker-linux:
     name: Worker — it still builds on the platform the escape hatch is for
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -194,6 +200,7 @@ jobs:
     # keep-alive the image sets, the pages the browser keeps, which dev never prefetches, and a
     # person's core journey through the production bundles (BP-313, BP-814, BP-1088, BP-1238).
     name: End to end — production build
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     services:
       mongo:
@@ -243,6 +250,7 @@ jobs:
     # Every other e2e job drives Chromium. This one runs WEBKIT_SPECS (e2e/groups.ts) in WebKit, against
     # the production build, which is what a person on Safari or an iPhone gets (BP-1089).
     name: End to end — WebKit
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     services:
       mongo:
@@ -449,6 +457,7 @@ jobs:
     # the script imports nothing outside this repo's own TypeScript.
     # `worker` says whether the two macOS jobs can be affected at all (BP-1214).
     name: Plan — which e2e groups this change touches
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     outputs:
       e2e: ${{ steps.plan.outputs.e2e }}
@@ -487,6 +496,8 @@ jobs:
     # group at all. `!cancelled()` is what starts this job after a failed plan_e2e, and as a plan
     # never answers "no tests", "CI passed" takes a skipped e2e job as red.
     name: End to end — ${{ matrix.group }} (shard ${{ matrix.shard }})
+    # A shard has up to 20 minutes of tests and may run twice; without a plan `project` is one job of an hour
+    timeout-minutes: 90
     needs: plan_e2e
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
@@ -546,16 +557,20 @@ jobs:
           E2E_ORGANISATIONS_SERVER: ${{ matrix.group == 'people' && '1' || '' }}
           # Every request the app server received and when each test ran, for route_groups below (BP-1081)
           E2E_REQUEST_LOG_DIR: ${{ github.workspace }}/e2e/.request-log
+          FIRST_PASS: ${{ runner.temp }}/first-pass.json
+          AGAIN: ${{ runner.temp }}/second-pass.txt
         # Next's dev server sometimes answers a bare 404 page for routes that exist, and keeps doing so
-        # until the process ends (BP-1042). A per-test retry runs on the same process, so the tests that
-        # failed run once more on a fresh one; a real failure fails again and the job stays red.
+        # until the process ends (BP-1042). A per-test retry runs on the same process, so every file with a
+        # test that failed or did not run is run once more on a fresh one (scripts/second-pass.ts); a real
+        # failure fails again and the job stays red.
         # e2e/flaky-reporter.ts lists in the job summary every test that passed only on retry or on
         # that second pass, which E2E_SECOND_PASS tells it it is (BP-1086).
         run: |
-          if ! npx playwright test --project=${{ matrix.group }} $SPECS; then
-            echo "::warning title=e2e second pass::the first pass of ${{ matrix.group }} shard ${{ matrix.shard }} failed; its failed tests run once more on a fresh dev server (BP-1042)"
+          if ! E2E_JSON_REPORT="$FIRST_PASS" npx playwright test --project=${{ matrix.group }} $SPECS; then
+            echo "::warning title=e2e second pass::the first pass of ${{ matrix.group }} shard ${{ matrix.shard }} failed; the files of its failed tests run once more on a fresh dev server (BP-1042)"
             rm -rf e2e/.artifacts-first-pass && cp -R e2e/.artifacts e2e/.artifacts-first-pass
-            E2E_SECOND_PASS=1 npx playwright test --project=${{ matrix.group }} $SPECS --last-failed
+            node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/second-pass.ts "$FIRST_PASS" "$AGAIN" $SPECS
+            E2E_SECOND_PASS=1 npx playwright test --project=${{ matrix.group }} $(cat "$AGAIN")
           fi
 
       - uses: actions/upload-artifact@v7
@@ -624,6 +639,7 @@ jobs:
   # there are is the plan's answer, so the gate looks up each one it chose (scripts/ci-passed.ts).
   ci-passed:
     name: CI passed
+    timeout-minutes: 10
     needs:
       - app
       - db-integration

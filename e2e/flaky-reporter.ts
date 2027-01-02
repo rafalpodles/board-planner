@@ -2,13 +2,13 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import type { Reporter, TestCase, TestResult } from "@playwright/test/reporter";
 
 /**
- * BP-1086. CI retries a failed test once and then runs what still failed again on a fresh dev
- * server (BP-1042), so a test that fails and later passes leaves the job green. This names every
+ * BP-1086. CI retries a failed test once and then runs the files of what still failed again on a fresh
+ * dev server (BP-1042), so a test that fails and later passes leaves the job green. This names every
  * such test in the job's summary and as an annotation on the run, where it is seen.
  *
  * `E2E_SECOND_PASS=1` says this run is that second pass. A test the first pass failed, by the
- * `.last-run.json` CI keeps of it, that passes here is a flake too. Without that file
- * `--last-failed` runs the whole shard, and none of it is a flake for having passed.
+ * `.last-run.json` CI keeps of it, that passes here is a flake too. The rest of its file runs again
+ * with it, and is no flake for having passed.
  */
 export const SECOND_PASS_ENV = "E2E_SECOND_PASS";
 export const FIRST_PASS_LAST_RUN = "e2e/.artifacts-first-pass/.last-run.json";

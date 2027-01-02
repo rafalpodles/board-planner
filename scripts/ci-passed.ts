@@ -84,14 +84,23 @@ export function e2eErrors(planned: readonly string[], jobs: readonly Job[]): str
   });
 }
 
-async function jobsOfThisAttempt(tries = 3): Promise<Job[]> {
+const RETRY_AFTER_MS = (process.env.JOBS_RETRY_AFTER_MS ?? "2000,5000,15000,30000").split(",").map(Number);
+
+/** The jobs API can lag behind: a job that is over may still have no conclusion, or not be listed yet. */
+async function jobsOfThisAttempt(planned: readonly string[], waits = RETRY_AFTER_MS): Promise<Job[]> {
+  const again = async () => {
+    await new Promise((resolve) => setTimeout(resolve, waits[0]));
+    return jobsOfThisAttempt(planned, waits.slice(1));
+  };
+  let jobs: Job[];
   try {
-    return await readJobs();
+    jobs = await readJobs();
   } catch (error) {
-    if (tries <= 1) throw error;
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
-    return jobsOfThisAttempt(tries - 1);
+    if (waits.length === 0) throw error;
+    return again();
   }
+  const settled = planned.every((name) => jobs.find((job) => job.name === name)?.conclusion);
+  return settled || waits.length === 0 ? jobs : again();
 }
 
 async function readJobs(): Promise<Job[]> {
@@ -120,14 +129,20 @@ async function main(): Promise<number> {
   let runnerless = new Set<string>();
   let e2e: string[] = [];
   const twinMayCount = Object.entries(needs).some(([job, need]) => job + TWIN_SUFFIX in needs && unfinished(need));
-  if ("e2e" in needs || twinMayCount) {
+  let planned: string[] = [];
+  try {
+    if ("e2e" in needs) planned = plannedE2eJobs(needs.plan_e2e);
+  } catch {
+    e2e = ["plan_e2e's answer cannot be read, so nothing says which e2e jobs had to run; re-run all jobs for a new plan"];
+  }
+  if (planned.length > 0 || twinMayCount) {
     try {
-      const jobs = await jobsOfThisAttempt();
+      const jobs = await jobsOfThisAttempt(planned);
       runnerless = runnerlessJobs(names, jobs);
-      if ("e2e" in needs) e2e = e2eErrors(plannedE2eJobs(needs.plan_e2e), jobs);
+      e2e.push(...e2eErrors(planned, jobs));
     } catch (error) {
       console.log(`::warning title=CI passed::could not read this run's jobs, so no Intel twin counts: ${error}`);
-      if ("e2e" in needs) e2e = ["could not tell whether every planned e2e job ran; re-run this job alone"];
+      if (planned.length > 0) e2e = ["could not tell whether every planned e2e job ran; re-run this job alone"];
     }
   }
 
