@@ -1234,7 +1234,7 @@ describe("the hand-over notice, with the board judged too", () => {
 
     expect(notice().dataset.reason).toBe("machine-held");
     expect(notice().textContent).toBe(
-      "Nothing will run this yet. The Free plan runs one machine per organisation, and another was connected first. An admin can upgrade to Pro."
+      "Nothing will run this yet. The Free plan runs one machine per organisation, and another one was connected first. An admin can upgrade to Pro."
     );
     expect(screen.queryByRole("link", { name: "Upgrade to Pro" })).toBeNull();
   });
@@ -1243,7 +1243,7 @@ describe("the hand-over notice, with the board judged too", () => {
     withBoard({ machine: "held" }, {}, { viewerIsInstanceAdmin: true });
 
     expect(notice().textContent).toBe(
-      "Nothing will run this yet. The Free plan runs one machine per organisation, and another was connected first. Upgrade to Pro."
+      "Nothing will run this yet. The Free plan runs one machine per organisation, and another one was connected first. Upgrade to Pro."
     );
     expect(screen.getByRole("link", { name: "Upgrade to Pro" }).getAttribute("href")).toBe("/settings/organisation");
   });

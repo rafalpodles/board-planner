@@ -51,7 +51,7 @@ import { assigneeToShow, assigneeOptions } from "./assignee-display";
 import type { AnyColumn } from "@/lib/columns";
 import { MAX_RECURRENCE_INTERVAL, clampInterval } from "@/lib/recurrence";
 import { formatDateOnly } from "@/lib/date-only";
-import { UPGRADE_HREF } from "@/lib/machine-limit-copy";
+import { HELD_BY_PLAN, UPGRADE_HREF } from "@/lib/machine-limit-copy";
 import { providerLabel, signInCommands } from "@/lib/agent-kinds";
 
 const RECURRENCE_UNITS: Record<RecurrenceFrequency, string> = {
@@ -255,7 +255,7 @@ function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }
     case "machine-held":
       return (
         <>
-          The Free plan runs one machine per organisation, and another was connected first.{" "}
+          {HELD_BY_PLAN}{" "}
           {ctx.viewerIsInstanceAdmin ? (
             <a href={UPGRADE_HREF} className="underline">
               Upgrade to Pro
