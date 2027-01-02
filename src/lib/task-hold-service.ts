@@ -129,8 +129,7 @@ export async function takeTask(
 
     const hold = newHold(task, actor, now);
     const moves = column !== task.status;
-    // Only by the session that knows by now: taken by anybody else, it would never be told
-    const unset = { ...(moves ? UNSET_RUN : {}), ...(back ? { holdTakenBack: "" } : {}) };
+    // `back` is cleared only by the session that knows by now: taken by anybody else, it would never be told
     const taken = await db.Task.findOneAndUpdate(
       {
         _id: taskId,
@@ -145,8 +144,7 @@ export async function takeTask(
       {
         $set: { hold, status: column, assignee: actor.user, assignedBy: actor.user, pmAssignedFor: null },
         $addToSet: { watchers: actor.user },
-        // MongoDB 4.4 refuses an empty $unset
-        ...(Object.keys(unset).length ? { $unset: unset } : {}),
+        $unset: { ...(moves ? UNSET_RUN : {}), ...(back ? { holdTakenBack: "" } : {}) },
       },
       { returnDocument: "after" }
     ).populate(taskPopulateFields);
