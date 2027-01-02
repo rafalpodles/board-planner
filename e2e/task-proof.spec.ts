@@ -250,6 +250,20 @@ test("a refused run that says too little still keeps a commit from reading prove
   await expect(reports(page)).toContainText("Run Refused: review");
 });
 
+test("a rerun that pushed its commit and was refused counts against the pull request that now carries it", async ({ page, request }) => {
+  await taskWith([pull(12, { updatedAt: new Date(Date.now() - 31 * 60_000) })]);
+  await report(request, asMachine(WORKER_ID), 30, {
+    outcome: "refused",
+    refusedBy: "review",
+    pullRequests: [],
+    pushedCommits: [{ commit: HEAD, checks: [build, reviewRefused] }],
+  });
+  await signIn(page, "member");
+  await open(page);
+  await expect(firstLine(page)).toHaveText("✕ Not Proven: CI passed on a1b2c3d, but a check refused it");
+  await expect(reports(page)).toContainText("review refused");
+});
+
 test("a pull request the board has not read shows, and so does a last run that has none", async ({ page, request }) => {
   await taskWith([]);
   await report(request, asMachine(WORKER_ID), 20, { outcome: "refused", refusedBy: "review", detail: "src/private.ts: 3 lines", pullRequests: [] });

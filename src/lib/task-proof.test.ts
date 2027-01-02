@@ -311,6 +311,8 @@ describe("a commit a run pushed without a pull request", () => {
     expect(await first([link(1)])).toMatchObject({ against: ["newerCommit"], reports: [{ standing: "newer", commit: OLDER }] });
     expect(await first([link(1, { updatedAt: at(42) })])).toMatchObject({ verdict: "proven", reports: [] });
     expect(await first([link(1, { state: "merged", mergedAt: at(40) })])).toMatchObject({ verdict: "proven", reports: [] });
+    runs = [pushing(41, { commit: OLDER, checks: [refused] }, { startedAt: at(20) })];
+    expect(await against([link(1, { state: "merged", mergedAt: at(40) })])).toEqual([]);
   });
 
   it("says by an empty list that the refused run moved nothing", async () => {
