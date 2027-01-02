@@ -1,6 +1,7 @@
 import { PullRequestState } from "./delivery.js";
 import { Outbox, Store } from "./outbox.js";
 import { scrub } from "./scrub.js";
+import { createWatchList, type WatchList } from "./watch-list.js";
 
 /**
  * A pull request this machine left with GitHub's auto-merge armed, and the task it reported into
@@ -21,16 +22,10 @@ export interface QueuedMerge {
   checkedAt?: string;
 }
 
-export interface QueuedMerges {
-  add(entry: QueuedMerge): void;
-  remove(taskId: string): void;
-  list(): QueuedMerge[];
-  replace(entries: QueuedMerge[]): void;
-}
+export type QueuedMerges = WatchList<QueuedMerge>;
 
 export const CHECK_INTERVAL_MS = 2 * 60_000;
 export const WATCH_LIMIT_MS = 30 * 24 * 60 * 60_000;
-const MAX_ENTRIES = 200;
 
 type Log = (message: string) => void;
 
@@ -45,37 +40,8 @@ function isQueuedMerge(value: unknown): value is QueuedMerge {
   );
 }
 
-export function createQueuedMerges(store: Store, log: Log = (m) => console.error(m)): QueuedMerges {
-  function list(): QueuedMerge[] {
-    try {
-      const parsed: unknown = JSON.parse(store.read() || "[]");
-      return Array.isArray(parsed) ? parsed.filter(isQueuedMerge) : [];
-    } catch {
-      return [];
-    }
-  }
-
-  function replace(entries: QueuedMerge[]): void {
-    try {
-      store.write(JSON.stringify(entries.slice(-MAX_ENTRIES)));
-    } catch (error) {
-      log(`could not persist ${entries.length} queued merge(s): ${String(error)}`);
-    }
-  }
-
-  return {
-    add(entry) {
-      replace([...list().filter((each) => each.taskId !== entry.taskId), entry]);
-    },
-    remove(taskId) {
-      const entries = list();
-      const rest = entries.filter((each) => each.taskId !== taskId);
-      if (rest.length !== entries.length) replace(rest);
-    },
-    list,
-    replace,
-  };
-}
+export const createQueuedMerges = (store: Store, log: Log = (m) => console.error(m)): QueuedMerges =>
+  createWatchList(store, isQueuedMerge, "queued merge", log);
 
 export interface WatchDeps {
   merges: QueuedMerges;

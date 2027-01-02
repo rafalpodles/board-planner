@@ -65,6 +65,11 @@ const COMPOSITION_PARAM = z
       "key or name (list_agent_blocks lists them) or { block, params } to set a gate's parameters here."
   );
 
+const FIX_FAILED_CI_PARAM = z
+  .boolean()
+  .optional()
+  .describe("Failed CI on a pull request this agent delivered goes back to it, twice at most; only on a board with one GitHub repository and a token. Off by default");
+
 const GATE_GUIDE = GATE_KINDS.map(
   (kind) => `${kind.key} (${kind.description}${kind.params.length ? ` params: ${kind.params.map((p) => p.key).join(", ")}` : ""})`
 ).join("; ");
@@ -80,13 +85,14 @@ const blockLine = (block: ApiAgentBlock) => ({
     : { capability: block.capability, provider: block.provider, model: block.model, prompt: block.prompt }),
 });
 
-const agentLine = (agent: { name: string; scope: string; projectName?: string | null; description?: string; composition?: Record<string, { key: string; params?: Record<string, string> }[]> }, skills: NamedSkills) => ({
+const agentLine = (agent: { name: string; scope: string; projectName?: string | null; description?: string; composition?: Record<string, { key: string; params?: Record<string, string> }[]>; followUp?: boolean }, skills: NamedSkills) => ({
   name: agent.name,
   scope: agent.scope,
   ...(agent.projectName ? { project: agent.projectName } : {}),
   description: agent.description ?? "",
   composition: agent.composition,
   ...skills,
+  fixFailedCi: agent.followUp === true,
 });
 
 const SKILLS_PARAM = z
@@ -439,11 +445,12 @@ export function registerSetupTools(registerTool: RegisterTool): void {
           project: PROJECT_PARAM.optional().describe("Project key, for a board's agent; omit for a personal one"),
           composition: COMPOSITION_PARAM,
           skills: SKILLS_PARAM.optional(),
+          fixFailedCi: FIX_FAILED_CI_PARAM,
         },
         { writes: true }
       ),
     },
-    async ({ name, description, project, composition, skills }, extra) => {
+    async ({ name, description, project, composition, skills, fixFailedCi }, extra) => {
       const client = clientFrom(extra);
       const projectId = project ? (await client.getProjectByKey(project))._id : undefined;
       const agent = await client.createAgent({
@@ -452,6 +459,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
         ...(projectId ? { projectId } : {}),
         composition: compositionFrom(composition as CompositionInput, await client.listAgentBlocks()),
         ...(skills !== undefined ? { skills: await skillIds(client, skills) } : {}),
+        ...(fixFailedCi !== undefined ? { followUp: fixFailedCi } : {}),
       });
       return json(agentLine(agent, await namedSkills(client, agent.skills)));
     }
@@ -472,12 +480,13 @@ export function registerSetupTools(registerTool: RegisterTool): void {
           description: z.string().optional(),
           composition: COMPOSITION_PARAM.optional(),
           skills: SKILLS_PARAM.optional(),
+          fixFailedCi: FIX_FAILED_CI_PARAM,
         },
         { writes: true }
       ),
     },
-    async ({ agent, project, name, description, composition, skills }, extra) => {
-      if (name === undefined && description === undefined && composition === undefined && skills === undefined) {
+    async ({ agent, project, name, description, composition, skills, fixFailedCi }, extra) => {
+      if ([name, description, composition, skills, fixFailedCi].every((given) => given === undefined)) {
         throw new Error(`update_agent ${NOTHING_TO_CHANGE}`);
       }
       const client = clientFrom(extra);
@@ -490,6 +499,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
           ? { composition: compositionFrom(composition as CompositionInput, await client.listAgentBlocks()) }
           : {}),
         ...(skills !== undefined ? { skills: await skillIds(client, skills) } : {}),
+        ...(fixFailedCi !== undefined ? { followUp: fixFailedCi } : {}),
       });
       return json(agentLine(updated, await namedSkills(client, updated.skills)));
     }

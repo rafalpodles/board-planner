@@ -46,6 +46,8 @@ export interface AgentSnapshot {
   skillsLeftOut?: string[];
   /** The agent has skills, and this worker cannot use any */
   skillsUnsupported?: true;
+  /** Failed CI on a pull request it delivered goes back to it (BP-1274) */
+  followUp: boolean;
 }
 
 /**
@@ -141,6 +143,7 @@ export async function snapshotFor(
     agentId: String(agent._id),
     name: agent.name,
     sequence,
+    followUp: agent.followUp === true,
     ...(withSkills ? await claimedSkills(db, agent.skills ?? []) : agent.skills?.length ? { skillsUnsupported: true } : {}),
   };
 }

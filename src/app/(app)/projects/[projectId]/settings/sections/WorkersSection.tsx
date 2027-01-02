@@ -20,6 +20,7 @@ import {
   PROJECT_POLICY_FIELDS_MOVED_TO_BLOCKS,
   type ProjectPolicyField,
 } from "@/lib/worker-policy";
+import { whyNoFollowUp } from "@/lib/follow-up";
 import { projectRemotes, sameRepo } from "@/lib/repo-match";
 import { ApiAgentRun, ApiProject, ApiWorker } from "@/types";
 import { SectionProps } from "./types";
@@ -232,6 +233,8 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
 
   const canEdit = holds(project, "worker.manage");
   const locked = isWorkerLockedByInstance(project.worker);
+  const followsUp = store.allAgents.some((a) => a.followUp && (a.scope !== "project" || a.projectId === String(project._id)));
+  const noFollowUp = followsUp ? whyNoFollowUp(project, project.githubTokenSet) : "";
 
   return (
     <div className="space-y-6">
@@ -279,6 +282,11 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
               label="Let Workers Run Tasks for This Project"
               hint="A task goes to the machine of the person it is assigned to, once it names an agent."
             />
+            {noFollowUp && (
+              <p className="mt-3 text-sm text-warning" data-testid="workers-no-follow-up">
+                Failed CI is not sent back: {noFollowUp}.
+              </p>
+            )}
             <p className="mt-3 text-sm text-text-muted">
               Your coding agent can connect a Mac to this board from one prompt.{" "}
               <Link href={agentSetupHref(project.key)} className="font-medium underline" data-testid="workers-agent-setup">

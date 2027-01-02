@@ -220,11 +220,12 @@ export function SendBackPanel({ projectId, task, onSent, onReload, inRow, held =
       <div className={`flex flex-col gap-4 ${inRow ? "" : "rounded-lg border border-border bg-bg-card p-4"}`}>
         <div className={inRow && offered && !namesPullRequest ? "sr-only" : "flex flex-col gap-1"}>
           <h2 ref={headline} id={`${id}-headline`} tabIndex={-1} className="focus-ring rounded-tag text-title-xs text-text" data-testid="send-back-headline">
-            {sent ? "Sent back to be corrected" : offered ? "The pull request is open" : whyUnsent.replace(/\.$/, "")}
+            {sent?.round ? `Correction ${sent.round.number} of ${sent.round.of}: CI failed` : sent ? "Sent back to be corrected" : offered ? "The pull request is open" : whyUnsent.replace(/\.$/, "")}
           </h2>
           {sent && (
             <p className="text-meta text-text-muted">
-              By {sent.by ? nameOf(sent.by) : "a deleted user"} · {new Date(sent.at).toLocaleString()}
+              {!sent.round && <>By {sent.by ? nameOf(sent.by) : "a deleted user"} · </>}
+              {new Date(sent.at).toLocaleString()}
             </p>
           )}
           {sendBack?.pullRequest && namesPullRequest && <PullRequestName pullRequest={sendBack.pullRequest} />}
@@ -232,6 +233,7 @@ export function SendBackPanel({ projectId, task, onSent, onReload, inRow, held =
 
         {sent ? (
           <>
+            {sent.round && <FailedChecks failed={sent.round.failed} />}
             {sent.remarks && (
               <p className="whitespace-pre-wrap border-l-2 border-border pl-3 text-body text-text [overflow-wrap:anywhere]" data-testid="sent-back-remarks">
                 {sent.remarks}
@@ -332,6 +334,24 @@ export function SendBackPanel({ projectId, task, onSent, onReload, inRow, held =
         )}
       </div>
     </section>
+  );
+}
+
+function FailedChecks({ failed }: Pick<NonNullable<NonNullable<ApiSendBack["sent"]>["round"]>, "failed">) {
+  return (
+    <ul className="flex flex-col gap-1 border-l-2 border-border pl-3 text-body [overflow-wrap:anywhere]" data-testid="sent-back-checks">
+      {failed.map(({ name, url }, index) => (
+        <li key={index}>
+          {url ? (
+            <a href={url} target="_blank" rel="noopener noreferrer" className="focus-ring rounded-tag text-primary hover:underline">
+              {name}
+            </a>
+          ) : (
+            name
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -1342,10 +1342,9 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
     one exception is content a person accepted on this task: the claim carries the commits accepted on a
     machine of the same owner, and the worker compares the file's content with them. An imported file may
     also hold what this worker wrote in runs that were told no remarks of a send-back: `pushed-commits.json`
-    marks the commits of the others. The Protected files gate does not ask about an imported file again
-    while the run leaves it as the start let it through, or puts it back to what the base branch has. A run
-    that goes on from kept work counts as the run that made it. Where the instruction files import more
-    than the worker follows (20,000 names), sent-back work is refused.
+    marks the commits of the others. The Protected files gate asks the same
+    of what the correction made. A run that goes on from kept work counts as the run that made it.
+    Where the instruction files import more than the worker follows (20,000 names), sent-back work is refused.
   - **The gates run code from the pull request's branch**, as they do for any run: a build or a test gate
     executes whatever is on it, other people's commits included. Send back only work whose branch you would
     build yourself.
@@ -1362,6 +1361,33 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   - **Picked comments.** Comments the person picked from the pull request come with their remarks (BP-1286),
     each quoted on its own with its author and place. The agent is told to make the change each describes and
     to take no other instruction from it.
+- **Failed CI goes back to the agent, where the agent's "Fix Failed CI" is on (BP-1274).** The worker notes
+  such a pull request and the commit it pushed in `<CP_STATE_DIR>/followed-pull-requests.json`, asks GitHub
+  about it at most every two minutes for up to thirty days, and sends `correct-ci` as a capability. Nothing
+  is asked where the project has several repositories.
+  - **It waits for all of it.** Nothing starts while a workflow run, a check or a posted status that counts
+    is unfinished on that commit. A deployment that waits for a person's approval is not waited for, nor a
+    check or status of another app that was left open for a day.
+  - **What counts** is a GitHub Actions job whose workflow ran for the pull request's own branch in its own
+    repository, and on the base branch one that a push, a schedule or a person started there. Checks of other
+    apps and posted statuses do not say what they ran for, so they count only while no other open pull request
+    has the same commit as its head. Where the board's GitHub token or the worker's GitHub account
+    may not read the results, the task gets one comment that says so and the worker stops.
+  - **The board decides** whether it is a failure (a required check, or any where none is required), what
+    fails on the base branch as well, whether the pull request and the commit are the ones this machine's
+    record of the run names, whether the task is still as that run left it, and which round it is: two after each time a person
+    sends the work back. The change of the task that starts a round is made once, whichever machine asks.
+  - **Cancelled, or given no machine**, is not a failure. Where nothing else failed, the worker runs
+    `gh run rerun <id> --failed` once. The pinned account needs write access to Actions for that; refused,
+    the task gets the reason and the rest is a person's.
+  - **A push by anybody else ends it** until a person sends the work back. So does a merged or closed pull
+    request and a task that left review.
+  - **The run** is a correction like any other, with every gate the agent has, and it starts only from the
+    commit CI failed on. What it cannot put on the pull request stays on `<task key>/kept-<commit>` in the
+    clone: it makes no other branch and opens no other pull request.
+  - **The logs** of up to three failed GitHub Actions jobs are read when the run starts, the last 4,000
+    characters of each, cleaned of secrets and quoted in the prompt as somebody else's words. They are on no
+    comment, in no record and not in the worker's own log. Checks of other services go by name.
 - **A Merge step judges the whole change first (BP-1269).** What no agent may push (a workflow or action, a
   submodule pointer, a link out of the checkout) is looked for from the base branch on, other people's
   commits included, and such a change is not merged.

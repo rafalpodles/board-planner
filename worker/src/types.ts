@@ -31,6 +31,16 @@ export interface AgentSnapshot {
   sequence: SnapshotEntry[];
   /** Chosen for the agent in the library, as they were at the claim. Every step that runs a model gets them, and the reviewer none. */
   skills?: Skill[];
+  /** Failed CI on a pull request it delivered goes back to it. Absent from a server before BP-1274. */
+  followUp?: boolean;
+}
+
+/** A check that failed on a commit this worker delivered. */
+export interface FailedCheck {
+  name: string;
+  url: string | null;
+  /** Of a GitHub Actions job, whose log can be read */
+  job: number | null;
 }
 
 /** A comment written in the app by somebody who may edit the task. */
@@ -139,7 +149,8 @@ export interface ClaimedTask {
   boardRules: string[];
   /** The open pull request this run adds commits to. Null for a run from base, and on a server from before BP-1269. Its address is empty where the worker could not read it. */
   /** `accepted`: the commits of this task a person accepted, in which an instruction file may differ from base. */
-  sentBack: { pullRequest: string; accepted?: string[] } | null;
+  /** `round`: failed CI sent it back and not a person. The run starts from that commit or not at all. */
+  sentBack: { pullRequest: string; accepted?: string[]; round?: { head: string; failed: FailedCheck[] } } | null;
   /** This worker's own finding, never the board's: the run goes on from work of one that was told remarks. */
   goesOnFromSentBack?: true;
   // Resolved by the server at claim time and sent whole, not by reference: the agent can be edited

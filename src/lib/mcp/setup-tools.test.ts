@@ -363,6 +363,20 @@ describe("agents", () => {
     expect(update).toHaveBeenCalledWith("a1", { name: "Ship 2" });
   });
 
+  it("switches sending failed CI back on and off, and says how it stands (BP-1274)", async () => {
+    spy("listAgentBlocks").mockResolvedValue(BLOCKS);
+    spy("listAgents").mockResolvedValue([{ _id: "a1", name: "Ship", scope: "global", projectId: null }]);
+    const create = spy("createAgent").mockResolvedValue({ name: "Ship", scope: "user", followUp: true });
+    const update = spy("updateAgent").mockResolvedValue({ name: "Ship", scope: "global", followUp: false });
+
+    expect(JSON.stringify(await run("create_agent", { name: "Ship", composition: {}, fixFailedCi: true }))).toMatch(/fixFailedCi[^,}]*true/);
+    expect(create.mock.calls[0][0]).toMatchObject({ followUp: true });
+    await run("create_agent", { name: "Ship", composition: {} });
+    expect(create.mock.calls[1][0]).not.toHaveProperty("followUp");
+    expect(JSON.stringify(await run("update_agent", { agent: "Ship", fixFailedCi: false }))).toMatch(/fixFailedCi[^,}]*false/);
+    expect(update).toHaveBeenCalledWith("a1", { followUp: false });
+  });
+
   it("refuses an update that names nothing, before reading anything", async () => {
     const list = spy("listAgents");
     await expect(run("update_agent", { agent: "Ship" })).rejects.toThrow(/update_agent named nothing to change/);

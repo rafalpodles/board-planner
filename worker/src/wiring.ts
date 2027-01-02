@@ -70,6 +70,9 @@ import { createOutbox, Store } from "./outbox.js";
 import { createKeptWorks, withKeptWork } from "./kept-work.js";
 import { createPushedCommits } from "./pushed-commits.js";
 import { wasSentBack } from "./sent-back.js";
+import { failedCiNote } from "./ci-output.js";
+import { anyToFollow, createFollowedPullRequests, followPullRequests } from "./follow-up.js";
+import { createGithubCi } from "./github-ci.js";
 import { anyMergeDue, createQueuedMerges, watchQueuedMerges } from "./queued-merges.js";
 import { pictureSource, sweepPictures } from "./pictures.js";
 import { gateCapFor, PipelineDeps, RunDisposition, runTask } from "./pipeline.js";
@@ -242,6 +245,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   // later run may replace on a remote (BP-1292).
   const pushedTo = createPushedCommits(deps.createStore(join(bootstrap.stateDir, "pushed-commits.json")), deps.logError);
   const pushedCommitsOf = (remote: string | undefined, by?: ClaimedTask) => (remote ? pushedTo(repositoryOf(remote) ?? remote, by && wasSentBack(by)) : undefined);
+  const followed = createFollowedPullRequests(deps.createStore(join(bootstrap.stateDir, "followed-pull-requests.json")), deps.logError);
   const keptWorks = createKeptWorks(deps.createStore(join(bootstrap.stateDir, "kept-work.json")), deps.logError);
   // Beside the outbox and for the same reason: what a refused change is waiting on has to outlive
   // the process. This one is on disk rather than in memory because the reaper reads it on a pass
@@ -1082,6 +1086,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     // A task claimed again is this run's to report; a merge an earlier run queued must not move it
     queuedMerges.remove(task.taskId);
     waiting = waiting.filter(({ key }) => key !== task.taskKey);
+    followed.remove(task.taskId);
     try {
       if (several.length > 1) {
         // One run, one worktree in each repository of the project (BP-1072). Each keeps its own
@@ -1163,6 +1168,9 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
           baseTests,
           keptWorks,
           madeHere: (branch) => pushedCommitsOf(remoteUrl)?.made(branch) ?? [],
+          failedCi: (prUrl, round) => failedCiNote(createGithubCi(deps.runner, ghPath, githubToken), bootstrap.stateDir, prUrl, round),
+          follow: ({ prUrl, head }) =>
+            followed.add({ projectId: task.projectId, taskId: task.taskId, taskKey: task.taskKey, runId: task.runId, prUrl, head, queuedAt: new Date().toISOString() }),
           executor,
           collectDiff: (runner, worktreePath, baseSha) => collectDiff(runner, gitPath, worktreePath, baseSha, wasSentBack(task)),
           gateFor,
@@ -1337,6 +1345,21 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     });
   }
 
+  async function followCi(): Promise<void> {
+    const ghPath = resolvedToolPath("gh");
+    if (!ghPath || !anyToFollow(followed, Date.now())) return;
+    await followPullRequests({
+      followed,
+      api,
+      ci: createGithubCi(deps.runner, ghPath, await githubIdentityToken()),
+      cwd: bootstrap.stateDir,
+      outbox,
+      now: () => Date.now(),
+      log: deps.logError,
+    });
+    if (outbox.pending() > 0) await sendReports();
+  }
+
   async function drain(): Promise<void> {
     await retryLeftovers().catch((error) => deps.logError(`reaping what an earlier run left failed: ${String(error)}`));
     await retryPreflight();
@@ -1372,6 +1395,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     ).catch((error) => deps.logError(`settling decisions failed: ${String(error)}`));
     await watchMerges().catch((error) => deps.logError(`watching queued merges failed: ${String(error)}`));
     await sendReports();
+    await followCi().catch((error) => deps.logError(`following CI of pull requests failed: ${String(error)}`));
     // Last, since it can take as long as the tests do
     await lookWhetherBasesPass();
   }

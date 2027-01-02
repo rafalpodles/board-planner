@@ -910,7 +910,7 @@ describe("createExecutor", () => {
   });
 
   it("tells a run that corrects a pull request to add to it, its files named as data (BP-1269)", async () => {
-    const promptWith = async (brief: { correctedFiles?: string[]; goesOnFrom?: string[] }, over: Parameters<typeof claimedTask>[0] = {}) => {
+    const promptWith = async (brief: { correctedFiles?: string[]; goesOnFrom?: string[]; failedCi?: string }, over: Parameters<typeof claimedTask>[0] = {}) => {
       const { runner, run } = runnerReturning({ code: 0, stdout: completed(FIXTURE_RESULT), stderr: "", timedOut: false });
       await createExecutor(config, runner, CLAUDE_PATH).execute({ ...options, task: claimedTask(over), brief: { ...options.brief, ...brief } });
       const args = run.mock.calls[0][1] as string[];
@@ -929,6 +929,7 @@ describe("createExecutor", () => {
       expect(await promptWith({ correctedFiles: [] }, stops)).not.toContain("starts from the base branch");
     }
     expect(await promptWith({ correctedFiles: ["src/db.ts"], goesOnFrom: ["src/db.ts"] })).not.toContain("It changes these files:");
+    expect(await promptWith({ correctedFiles: [], failedCi: "CI failed on `abc`." })).toContain("nobody asked to change.\n\nCI failed on `abc`.");
   });
 
   describe("what the board holds around the task (BP-1275)", () => {

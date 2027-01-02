@@ -17,6 +17,8 @@ export interface KeptWork {
   pushedCommit: string;
   /** What the pull request held when a run that corrects it began. */
   startedFrom?: string;
+  /** The commits a person had accepted on the task by then. */
+  accepted?: string[];
   /** Whether the run was told remarks on delivered work. What is not known to be no counts as yes. */
   afterSendBack?: boolean;
   prUrl: string;
@@ -58,6 +60,7 @@ function isKeptWork(value: unknown): value is KeptWork {
     Array.isArray(raw.checks) &&
     Array.isArray(raw.repaired) &&
     (raw.startedFrom === undefined || typeof raw.startedFrom === "string") &&
+    (raw.accepted === undefined || (Array.isArray(raw.accepted) && raw.accepted.every((each) => typeof each === "string"))) &&
     (raw.givenUp === undefined || typeof raw.givenUp === "string")
   );
 }

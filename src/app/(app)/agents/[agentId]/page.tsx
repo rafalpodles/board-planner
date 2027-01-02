@@ -21,6 +21,7 @@ import { PageHeader } from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { LoadFailed } from "@/components/ui/LoadFailed";
+import { Switch } from "@/components/ui/Switch";
 import { agentProblems } from "@/lib/agent-rules";
 import type { AgentComposition, ApiSkillSummary } from "@/types";
 import { BUCKETS } from "../catalog";
@@ -74,10 +75,13 @@ export default function AgentDetailPage() {
 
   // What this page last saved, until the catalog reports the agent again: a save can land while the
   // read after it fails, and the stale copy is then no baseline to compare against
-  const [savedAs, setSavedAs] = useState<{ composition: AgentComposition; skills: string[] } | null>(null);
+  const [savedAs, setSavedAs] = useState<{ composition: AgentComposition; skills: string[]; followUp: boolean } | null>(null);
   useEffect(() => setSavedAs(null), [agent?.composition]);
   const stored = savedAs ?? agent;
-  const unsaved = mayEdit && !!stored && !(sameComposition(composition, stored.composition) && sameSkills(skills.chosen, stored.skills));
+  const [chosenFollowUp, setChosenFollowUp] = useState<boolean | null>(null);
+  const followUp = chosenFollowUp ?? !!stored?.followUp;
+  const unsaved =
+    mayEdit && !!stored && !(sameComposition(composition, stored.composition) && sameSkills(skills.chosen, stored.skills) && followUp === !!stored.followUp);
   useLeaveGuard(unsaved, "This agent has changes that are not saved. Leave without saving them?");
 
   const sensors = useSensors(
@@ -151,9 +155,10 @@ export default function AgentDetailPage() {
                 onClick={async () => {
                   setRefusal("");
                   try {
-                    const content = { composition, skills: skills.chosen };
+                    const content = { composition, skills: skills.chosen, followUp };
                     await store.saveAgent(agent._id, content);
                     setSavedAs(content);
+                    setChosenFollowUp(null);
                     showSaved();
                   } catch (error) {
                     setRefusal(error instanceof Error ? error.message : "Could not save");
@@ -293,6 +298,9 @@ export default function AgentDetailPage() {
                 onRemove={mayEdit ? skills.remove : undefined}
                 outdatedWorkers={outdatedWorkers}
               />
+              <div className="rounded-lg border border-border bg-bg-card px-3.5 py-3">
+                <Switch label="Fix Failed CI" checked={followUp} disabled={!mayEdit} onChange={setChosenFollowUp} dirty={mayEdit && followUp !== !!stored?.followUp} />
+              </div>
             </div>
 
             {mayEdit && (

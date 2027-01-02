@@ -181,12 +181,12 @@ function correctedNote(task: ClaimedTask, files: string[] | undefined, listedAlr
 function buildPrompt(
   task: ClaimedTask,
   context: string,
-  { capability, refused = "", goesOnFrom, correctedFiles }: Pick<StepBrief, "capability" | "refused" | "goesOnFrom" | "correctedFiles">
+  { capability, refused = "", goesOnFrom, correctedFiles, failedCi }: Pick<StepBrief, "capability" | "refused" | "goesOnFrom" | "correctedFiles" | "failedCi">
 ): string {
   const criteria = task.acceptanceCriteria.length
     ? `\n\nAcceptance criteria:\n${task.acceptanceCriteria.map((c) => `- ${c}`).join("\n")}`
     : "";
-  return `Task ${task.taskKey}: ${task.title}\n\n${task.description}${criteria}${context}${correctedNote(task, correctedFiles, Boolean(goesOnFrom) || refused !== "")}${lastQuestionNote(task)}${goesOnNote(goesOnFrom)}${planNote(task, capability, refused !== "")}${refused ? `\n\n${refused}` : ""}`;
+  return `Task ${task.taskKey}: ${task.title}\n\n${task.description}${criteria}${context}${correctedNote(task, correctedFiles, Boolean(goesOnFrom) || refused !== "")}${lastQuestionNote(task)}${failedCi ? `\n\n${failedCi}` : ""}${goesOnNote(goesOnFrom)}${planNote(task, capability, refused !== "")}${refused ? `\n\n${refused}` : ""}`;
 }
 
 const MAX_BUFFERED_LINE = 1_000_000;
@@ -272,6 +272,8 @@ export interface StepBrief {
   goesOnFrom?: string[];
   /** The files the pull request changes that this run corrects; absent for a run that corrects none. */
   correctedFiles?: string[];
+  /** What failed in CI on the pull request this run corrects, quoted. */
+  failedCi?: string;
 }
 
 export interface ExecuteOptions {

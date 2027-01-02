@@ -78,6 +78,7 @@
     "src/lib/run-end.ts": "by id: when a run of the task was claimed, whose record can arrive after the task was archived",
     "src/lib/task-plan.ts": "the plan of a task a machine has just claimed, by id",
     "src/lib/task-questions.ts": "by id: an archived task is read so that its question can be refused with the reason",
+    "src/lib/ci-round.ts": "by id, for the machine that delivered it, and an archived task gets the answer that it is over",
     "src/lib/task-send-back.ts": "by id, so that sending back an archived task's work can be refused with the reason; what a claim steps over leaves archived tasks out",
     "src/lib/task-decisions.ts": "a refused change waits on a person whether or not its task was archived since",
     "src/lib/task-pictures.ts": "the files one task names, for a run that already holds it: an archived task is never claimed",

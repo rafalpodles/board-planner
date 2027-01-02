@@ -41,7 +41,7 @@ export async function accountExport(db: ScopedDb, user: IdentifiedSubject) {
       .sort({ createdAt: -1, _id: -1 })
       .limit(ACTIVITY_EXPORT_LIMIT + 1)
       .lean(),
-    db.Agent.find({ scope: "user", owner: userId }).select("name description composition skills createdAt").sort({ createdAt: 1 }).lean(),
+    db.Agent.find({ scope: "user", owner: userId }).select("name description composition skills followUp createdAt").sort({ createdAt: 1 }).lean(),
     db.Project.find({ $or: [{ "boardRules.author": userId }, { "boardRules.editedBy": userId }] }).select("key boardRules").lean(),
   ]);
 
@@ -178,6 +178,7 @@ export async function accountExport(db: ScopedDb, user: IdentifiedSubject) {
       createdAt: x.createdAt,
       steps: normaliseComposition(x.composition),
       skills: (x.skills ?? []).flatMap((id) => skillNames.get(String(id)) ?? []),
+      fixesFailedCi: x.followUp === true,
     })),
   };
 }

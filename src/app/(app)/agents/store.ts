@@ -79,7 +79,7 @@ export function useStore() {
       await load();
     },
 
-    saveAgent: async (agentId: string, content: { composition: AgentComposition; skills: string[] }) => {
+    saveAgent: async (agentId: string, content: { composition: AgentComposition; skills: string[]; followUp: boolean }) => {
       await api.put(`/api/agents/${agentId}`, content);
       await load();
     },

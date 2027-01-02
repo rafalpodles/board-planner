@@ -50,6 +50,12 @@ describe("ActivityTimeline", () => {
     expect(screen.getByText(/moved this task past the column’s rules, though no pull request is linked to it\. Reason: Shipped by hand/)).toBeTruthy();
   });
 
+  it("says which correction failed CI started, and by what (BP-1274)", async () => {
+    api.get.mockResolvedValue([{ ...log, action: "sent_back", field: "ci", oldValue: "1 of 2", newValue: "test, lint" }]);
+    render(<ActivityTimeline projectId="TP" taskId="t1" />);
+    await waitFor(() => expect(screen.getByText(/Owner Name sent the work back, correction 1 of 2: CI failed on test, lint/)).toBeTruthy());
+  });
+
   // typeof null === "object", so a deleted user used to take the populated branch and throw
   it("says Deleted user when the user was deleted", async () => {
     api.get.mockResolvedValue([{ ...log, user: null }]);

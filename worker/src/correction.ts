@@ -1,5 +1,5 @@
 import { posix } from "node:path";
-import type { Delivery } from "./delivery.js";
+import type { Delivery, PullRequestNow } from "./delivery.js";
 import { repositoryOf, repositoryOfPullRequest } from "./delivery.js";
 import type { Runner } from "./exec.js";
 import { gitArgs, localGitEnv, requireGitPath } from "./git-safety.js";
@@ -39,13 +39,20 @@ export interface Corrects {
   remote: string;
   baseBranch: string;
   delivery: Pick<Delivery, "pullRequest" | "turnOffAutoMerge">;
+  /** Where failed CI sent it back and not a person: whether its newest commit is one this may start from. */
+  startsAt?: (now: Pick<PullRequestNow, "branch" | "head">) => boolean;
 }
+
+export const pushedSinceCi = (prUrl: string): string =>
+  `${prUrl} was pushed to since CI failed on it, so the agent does not correct that. To have it corrected from there, send the work back with remarks.`;
 
 export const goneNow = ({ url, state }: PullRequestGone): string =>
   `${url} is ${state}, so nothing can be added to it. To have the change made all the same, move this task back to the column agents take work from: the next run starts from the base branch and is told the same remarks.`;
 
+export const goneBeforeTheRound = ({ url, state }: PullRequestGone): string => `${url} was ${state}, so its failed CI was not corrected.`;
+
 /** What a run that corrects a pull request starts from. Auto-merge goes off first, since half a correction could merge itself. */
-export async function prepareCorrection({ prUrl, cwd, remote, baseBranch, delivery }: Corrects): Promise<Prepared> {
+export async function prepareCorrection({ prUrl, cwd, remote, baseBranch, delivery, startsAt }: Corrects): Promise<Prepared> {
   const theirs = repositoryOfPullRequest(prUrl);
   if (!theirs) return { kind: "refused", why: "This task was sent back to have its pull request corrected, and the board named no pull request this worker can read." };
   const ours = repositoryOf(remote);
@@ -64,6 +71,9 @@ export async function prepareCorrection({ prUrl, cwd, remote, baseBranch, delive
     return { kind: "refused", why: `${prUrl} goes into \`${now.base}\`, and this project's work is judged against \`${baseBranch}\`.` };
   }
 
+  const pushedTo = (there: PullRequestNow) => there.state === "open" && startsAt !== undefined && !startsAt(there);
+  if (pushedTo(now)) return { kind: "refused", why: pushedSinceCi(prUrl) };
+
   const autoMergeTurnedOff = now.state === "open" && now.autoMerge;
   if (autoMergeTurnedOff) {
     try {
@@ -76,6 +86,7 @@ export async function prepareCorrection({ prUrl, cwd, remote, baseBranch, delive
     }
     now = await delivery.pullRequest(cwd, prUrl);
     if (!now) return unread;
+    if (pushedTo(now)) return { kind: "refused", why: pushedSinceCi(prUrl) };
   }
   if (now.state !== "open") {
     const gone: PullRequestGone = { url: prUrl, state: now.state };
@@ -124,10 +135,10 @@ export interface InstructionsIn {
 }
 
 /**
- * Why no agent may start on this pull request, or empty: a file it takes as instructions, or one such a file
- * imports, is not as it is in the base branch, nor as a person accepted it on this task.
+ * What an agent takes as instructions in this commit, or such a file imports, that is not as it is in the base branch,
+ * nor as a person accepted it on this task. Asked before a correction, and by its gates of what it made.
  */
-export async function foreignInstructions({ runner, gitPath, worktreePath, baseSha, head, accepted, madeHere, diff }: InstructionsIn, prUrl: string): Promise<string> {
+export async function foreignInstructions({ runner, gitPath, worktreePath, baseSha, head, accepted, madeHere, diff }: InstructionsIn): Promise<Hit[]> {
   const ask = (args: string[]) => runner.run(requireGitPath(gitPath), gitArgs(args), { cwd: worktreePath, timeoutMs: GIT_TIMEOUT_MS, env: localGitEnv() });
   const read = async (args: string[]): Promise<string> => {
     const { code, stdout, stderr } = await ask(args);
@@ -149,7 +160,6 @@ export async function foreignInstructions({ runner, gitPath, worktreePath, baseS
     const made = by.map((commit) => madeHere.filter((each) => each.commit === commit));
     return made.length > 0 && made.every((each) => each.length > 0 && each.every(({ afterSendBack }) => !afterSendBack));
   };
-  if (diff.instructionImports === null) return `${prUrl} was not corrected: ${IMPORTS_UNREAD}. Import less there, then send the work back again.`;
   const hits = instructionHits(diff);
   for (const hit of withImports(diff, hits)) {
     const there = await entry(head, hit.path);
@@ -158,5 +168,12 @@ export async function foreignInstructions({ runner, gitPath, worktreePath, baseS
     if (there !== null && asAccepted.includes(there)) continue;
     if (hits.includes(hit) || !(await onlyFromTheTask(hit.path))) foreign.push(hit);
   }
+  return foreign;
+}
+
+/** Why no agent may start on this pull request, or empty. */
+export async function whyNotCorrected(about: InstructionsIn, prUrl: string): Promise<string> {
+  if (about.diff.instructionImports === null) return `${prUrl} was not corrected: ${IMPORTS_UNREAD}. Import less there, then send the work back again.`;
+  const foreign = await foreignInstructions(about);
   return foreign.length === 0 ? "" : `${prUrl} changes ${named(foreign, { keep: 3 })}, which an agent takes as instructions, and nobody has accepted that change on this task. Merge it into the base branch first or take it off the pull request, then send the work back again.`;
 }

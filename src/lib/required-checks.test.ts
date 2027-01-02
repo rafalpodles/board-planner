@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type CiVerdict, ciVerdict } from "./ci-verdict";
-import { fetchChecks, type ParsedPR, requiredChecksOf, withChecks } from "./github";
+import { failedChecks, fetchChecks, type ParsedPR, requiredChecksOf, withChecks } from "./github";
 import { MAX_KEPT_SUITES } from "./workflow-reruns";
 import { RECENT_LIST_MS, type RequiredChecks, requiredChecksReader } from "./required-checks";
 
@@ -652,6 +652,16 @@ describe("a commit one workflow ran on more than once", () => {
     expect(await verdict()).toBe(expected);
   });
 
+  it("names no failure a newer run replaced, and nothing at all while that is not known", async () => {
+    const reports = async () => (await fetchChecks("o", "r", "sha1", "t", (await requiredChecksOf("o", "r", "t")("main"))!)).reports;
+    commit.runs = [...said(newest, "passed"), ...said(old, "failed")];
+    refused = { match: "actions/runs", status: 502 };
+    expect(await reports()).toBeUndefined();
+    refused = null;
+    const { required, runs, status } = (await reports())!;
+    expect(failedChecks(required, runs, status)).toEqual([]);
+  });
+
   it("names the check and no page while a newer run has not come to it", async () => {
     commit.runs = [...said(newest, "notReached"), ...said(old, "passed")];
     expect(await check()).toMatchObject({ ...running("gate"), ciUrl: null });
@@ -911,5 +921,51 @@ describe("a commit one workflow ran on more than once", () => {
     commit.runs = [...said(newest, "passed"), ...said(old, "cancelled")];
     expect(await verdict()).toBe("failed");
     expect(lookups()).toBe(0);
+  });
+});
+
+describe("which checks stand in the way of a failed commit (BP-1274)", () => {
+  const page = (id: number) => `https://github.com/o/r/actions/runs/7/job/${id}`;
+  const failedOf = ({ reports }: Awaited<ReturnType<typeof fetchChecks>>) => reports && failedChecks(reports.required, reports.runs, reports.status);
+  const withFailed = async () => failedOf(await fetchChecks("o", "r", "sha1", "t", (await requiredChecksOf("o", "r", "t")("main"))!))!;
+
+  it("marks the required ones that failed, and not the same name of another app", async () => {
+    rules.main = [ruleset({ context: "CI passed" }, { context: "lint", integration_id: ACTIONS })];
+    commit.runs = [run("macOS", "failure"), run("CI passed", "failure"), run("lint", "success"), run("lint", "failure", { app: { id: 9 } })];
+    expect((await withFailed()).map(({ name, blocks }) => [name, blocks])).toEqual([["macOS", false], ["CI passed", true], ["lint", false]]);
+  });
+
+  it("names every one that failed where none is required, posted statuses with them, each with its job where a log is kept", async () => {
+    commit = {
+      runs: [
+        run("test", "failure", { id: 2, html_url: page(2), app: { id: ACTIONS, slug: "github-actions" } }),
+        run("Jest Tests", "failure", { id: 5, html_url: "https://github.com/o/r/runs/5", app: { id: ACTIONS, slug: "github-actions" } }),
+        run("deploy", "timed_out", { id: 3, html_url: "https://github.com/o/r/runs/3", app: { id: 9, slug: "railway" } }),
+        run("slow", "cancelled"),
+        run("unit", "success"),
+      ],
+      status: posted(["coverage", "error"], ["size", "success"]),
+    };
+    expect(await withFailed()).toEqual([
+      { name: "test", url: page(2), job: 2, blocks: true, cancelled: false },
+      { name: "Jest Tests", url: "https://github.com/o/r/runs/5", job: null, blocks: true, cancelled: false },
+      { name: "deploy", url: "https://github.com/o/r/runs/3", job: null, blocks: true, cancelled: false },
+      { name: "slow", url: null, job: null, blocks: true, cancelled: true },
+      { name: "coverage", url: null, job: null, blocks: true, cancelled: false },
+    ]);
+  });
+
+  it("marks every one that failed where the list of required ones may be short", async () => {
+    commit.runs = [run("macOS", "failure"), run("CI passed", "failure")];
+    const checks = [{ name: "CI passed", appId: null }];
+    const blocking = async (partial: boolean) => failedOf(await fetchChecks("o", "r", "sha1", "t", { checks, partial }))!.map(({ name, blocks }) => [name, blocks]);
+    expect(await blocking(true)).toEqual([["macOS", true], ["CI passed", true]]);
+    expect(await blocking(false)).toEqual([["macOS", false], ["CI passed", true]]);
+  });
+
+  it.each(["check-runs", "status"])("has nothing to name them from where GitHub refused the %s", async (half) => {
+    commit.runs = [run("macOS", "failure")];
+    refused = { match: `commits/sha1/${half}`, status: 403 };
+    expect(failedOf(await fetchChecks("o", "r", "sha1", "t", { checks: [], partial: false }))).toBeUndefined();
   });
 });

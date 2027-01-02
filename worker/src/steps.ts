@@ -102,6 +102,7 @@ export interface StepContext {
   corrects?: string;
   /** The files that pull request changed when the run began. */
   correctedFiles?: string[];
+  failedCi?: string;
   runner: Runner;
   gitPath: string;
   /** Where this entry sits in the agent's sequence — two identical steps are not the same step */
@@ -293,7 +294,7 @@ export const STOPPED_IN_STEP: StepOutcome = { kind: "error", message: "the run w
 export interface ModelCall
   extends Pick<
     StepContext,
-    "worktreePath" | "worktreeDir" | "checkoutGitDirs" | "skills" | "noted" | "task" | "executor" | "timeoutMs" | "signal" | "onEvent" | "onCost" | "onContext" | "onPictures" | "onSkills" | "position" | "refused" | "goesOnFrom" | "correctedFiles"
+    "worktreePath" | "worktreeDir" | "checkoutGitDirs" | "skills" | "noted" | "task" | "executor" | "timeoutMs" | "signal" | "onEvent" | "onCost" | "onContext" | "onPictures" | "onSkills" | "position" | "refused" | "goesOnFrom" | "correctedFiles" | "failedCi"
   > {
   repositories?: readonly WorktreeRef[];
 }
@@ -326,6 +327,7 @@ export async function callModel(entry: SnapshotEntry, ctx: ModelCall, states: Ru
       ...(ctx.refused ? { refused: ctx.refused } : {}),
       ...(ctx.goesOnFrom ? { goesOnFrom: ctx.goesOnFrom } : {}),
       ...(ctx.correctedFiles ? { correctedFiles: ctx.correctedFiles } : {}),
+      ...(ctx.failedCi ? { failedCi: ctx.failedCi } : {}),
     },
   });
 

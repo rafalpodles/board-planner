@@ -130,6 +130,10 @@ export const PUT = withAuth(async (request, { params, user, db }) => {
   const read = await readAuthenticatedJsonBody(request);
   if (!read.ok) return read.response;
   const body = read.value;
+  if (body.followUp !== undefined && typeof body.followUp !== "boolean") {
+    return NextResponse.json({ error: "followUp must be true or false" }, { status: 400 });
+  }
+  if (typeof body.followUp === "boolean") agent.followUp = body.followUp;
   if (typeof body.name === "string" && body.name.trim()) agent.name = body.name.trim();
   if (typeof body.description === "string") agent.description = body.description.trim();
   if (body.composition) {

@@ -48,6 +48,9 @@ export const POST = withAuth(async (request, { user, db }) => {
     }
   }
 
+  if (body.followUp !== undefined && typeof body.followUp !== "boolean") {
+    return NextResponse.json({ error: "followUp must be true or false" }, { status: 400 });
+  }
   const composition = normaliseComposition(body.composition);
   const refusal = await refusalFor(db, composition);
   if (refusal) return refusal;
@@ -62,6 +65,7 @@ export const POST = withAuth(async (request, { user, db }) => {
     project: projectId || null,
     composition,
     skills: skills.ids,
+    followUp: body.followUp === true,
     builtIn: false,
   });
 

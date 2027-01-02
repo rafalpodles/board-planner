@@ -6,7 +6,7 @@ import { BaseTests, BaseTestsAnswer, buildBefore, entriesForBase, inFull } from 
 import { createBudget } from "./budget.js";
 import { commitAll, MissingIdentityError, TamperedCheckoutError } from "./commit.js";
 import { WorkerConfig } from "./config.js";
-import { Correction, foreignInstructions, goneNow, keptWorkPastUse, prepareCorrection, PullRequestGone } from "./correction.js";
+import { Correction, foreignInstructions, goneBeforeTheRound, goneNow, InstructionsIn, keptWorkPastUse, prepareCorrection, PullRequestGone, whyNotCorrected } from "./correction.js";
 import { GateFallbacks } from "./gates/from-entry.js";
 import { refusedAtPush } from "./gates/protected-paths.js";
 import { gateCommandsOf, gateConfigFault, usesOwnCommands } from "./gates/gate-commands.js";
@@ -85,6 +85,10 @@ export interface PipelineDeps {
   keptWorks?: KeptWorks;
   /** The commits of this machine's own that a branch had as its newest. */
   madeHere?: (branch: string) => Pushed[];
+  /** What failed in CI, for the prompts of a run that corrects it */
+  failedCi?: (prUrl: string, round: NonNullable<NonNullable<ClaimedTask["sentBack"]>["round"]>) => Promise<string>;
+  /** A delivered pull request whose CI this machine goes on watching */
+  follow?: (delivered: { prUrl: string; head: string }) => void;
   executor: Executor;
   collectDiff: (
     runner: Runner,
@@ -930,12 +934,14 @@ async function runOnce(
   const endGone = async (found: PullRequestGone): Promise<"start-unavailable"> => {
     gone = found;
     settle("failed", `${found.url} is ${found.state}`);
-    await reporter.startUnavailable(task, goneNow(found));
+    await reporter.startUnavailable(task, round ? goneBeforeTheRound(found) : goneNow(found));
     return "start-unavailable";
   };
 
   const staysOff = task.agent.sequence.some(({ key }) => key === "merge") ? "" : ", and leaves it off";
   let correction: Correction | null = null;
+  const round = task.sentBack?.round;
+  const madeHere = (branches: string[]) => branches.flatMap((each) => deps.madeHere?.(each) ?? []);
   if (task.sentBack) {
     const prepared = await prepareCorrection({
       prUrl: task.sentBack.pullRequest,
@@ -943,6 +949,7 @@ async function runOnce(
       remote: deps.base?.remote ?? "",
       baseBranch: config.baseBranch,
       delivery: deps.createDelivery(deps.runner, config.baseBranch),
+      ...(round ? { startsAt: ({ branch: its, head }: { branch: string; head: string }) => [round.head, ...madeHere([its]).map((each) => each.commit)].includes(head) } : {}),
     });
     if (await releaseIfAborted(deps, reporter, task, "", { onStop: (by) => reportStop(by, noCommitAtStop(true)) })) return;
     if (prepared.kind === "gone") return endGone(prepared.gone);
@@ -1015,12 +1022,18 @@ async function runOnce(
   const autoMergeTurnedOff = () =>
     reporter.noted(task, `Auto-merge was turned on for ${corrects?.prUrl} while this run worked. The worker turned it off before pushing to it${staysOff}.`);
   const startBranch = corrects?.branch ?? deps.startBranch;
-  const delivery = worktree.continuedFrom === null ? fromBase : fromBase.continuing(worktree.continuedFrom, { startBranch, ...(corrects ? { taskKey: task.taskKey, prUrl: corrects.prUrl, head: corrects.head, keepsBranch: !isOwnBranch, autoMergeTurnedOff } : {}) });
+  const nowhereElse = round ? { nowhereElse: true as const } : {};
+  const delivery = worktree.continuedFrom === null ? fromBase : fromBase.continuing(worktree.continuedFrom, { startBranch, ...(corrects ? { taskKey: task.taskKey, prUrl: corrects.prUrl, head: corrects.head, keepsBranch: !isOwnBranch, autoMergeTurnedOff, ...nowhereElse } : {}) });
 
   // What was refused, or stopped halfway, goes on no branch that is not the worker's own
-  const inspected = corrects && !isOwnBranch && worktree.continuedFrom !== null ? { delivery: fromBase.continuing(worktree.continuedFrom, { startBranch, taskKey: task.taskKey, prUrl: corrects.prUrl, head: corrects.head, aside: branch }), branch: ownBranch } : { delivery, branch };
+  const inspected = corrects && !isOwnBranch && worktree.continuedFrom !== null ? { delivery: fromBase.continuing(worktree.continuedFrom, { startBranch, taskKey: task.taskKey, prUrl: corrects.prUrl, head: corrects.head, aside: branch, ...nowhereElse }), branch: ownBranch } : { delivery, branch };
 
   const correctedFrom = corrects?.head ?? goesOn?.startedFrom;
+  const accepted = (task.sentBack ?? goesOn)?.accepted ?? [];
+  const instructionsIn = (diff: DiffStats, worktreePath: string): InstructionsIn => ({
+    runner, gitPath: deps.gitPath, worktreePath, baseSha: pinned.baseSha, head: diff.headSha, accepted, diff,
+    madeHere: madeHere([branch, ownBranch]),
+  });
   let keepWorktree = false;
   const state: RunState = {
     committed: false,
@@ -1118,23 +1131,19 @@ async function runOnce(
     }
 
     const standing = corrects ? await deps.collectDiff(runner, pinned.path, pinned.baseSha) : null;
-    const foreign = corrects && standing
-      ? await foreignInstructions({ runner, gitPath: deps.gitPath, worktreePath: pinned.path, baseSha: pinned.baseSha, head: corrects.head, accepted: task.sentBack?.accepted ?? [], madeHere: [branch, ownBranch].flatMap((each) => deps.madeHere?.(each) ?? []), diff: standing }, corrects.prUrl)
-      : "";
+    const foreign = corrects && standing ? await whyNotCorrected({ ...instructionsIn(standing, pinned.path), head: corrects.head }, corrects.prUrl) : "";
     if (foreign) {
       settle("failed", foreign);
       await reporter.startUnavailable(task, foreign);
       return "start-unavailable";
     }
     const correctedFiles = standing ? await standingChange(standing) : undefined;
+    const failedCi = corrects && round && deps.failedCi ? await deps.failedCi(corrects.prUrl, round) : "";
 
-    /** What its instruction files import was looked at when the correction began, so a gate judges only what this run changed in it against the base. */
+    /** A correction may end with the imported instructions it may begin with, so its gates are told only of the others. */
     async function asTheGatesSeeIt(diff: DiffStats, path: string): Promise<DiffStats> {
-      if (!correctedFrom) return diff;
-      const since = await deps.collectDiff(runner, path, correctedFrom);
-      if (since.headSha !== diff.headSha) throw new Error(`refusing the change: its last commit moved from ${diff.headSha} to ${since.headSha} while it was read`);
-      const against = diff.instructionImports;
-      return { ...diff, instructionImports: against && since.instructionImports && since.instructionImports.filter((file) => against.includes(file)) };
+      if (!correctedFrom || !diff.instructionImports) return diff;
+      return { ...diff, instructionImports: (await foreignInstructions(instructionsIn(diff, path))).map((hit) => hit.path) };
     }
 
     /** What the pull request changes already, which a person is told before the agent is paid for where a gate will refuse it. */
@@ -1191,6 +1200,7 @@ async function runOnce(
       baseSha: worktree.baseSha,
       continuedFrom: worktree.continuedFrom,
       ...(corrects ? { corrects: corrects.prUrl, correctedFiles } : {}),
+      ...(failedCi ? { failedCi } : {}),
       runner,
       gitPath: deps.gitPath,
       position,
@@ -1430,7 +1440,7 @@ async function runOnce(
         position,
         commit,
         pushedCommit: state.pushedCommit,
-        ...(correctedFrom ? { startedFrom: correctedFrom } : {}),
+        ...(correctedFrom ? { startedFrom: correctedFrom, accepted } : {}),
         afterSendBack: wasSentBack(task),
         prUrl: state.prUrl,
         summary: state.summary,
@@ -1804,6 +1814,8 @@ async function runOnce(
       await reporter.merged(task, state.prUrl, state.summary, repaired());
     } else {
       settle("delivered", state.prUrl);
+      // Before the report, for the reason a queued merge is noted before it
+      if (task.agent.followUp && state.pushedCommit) deps.follow?.({ prUrl: state.prUrl, head: state.pushedCommit });
       await reporter.delivered(task, state.prUrl, state.summary, state.mergeQueued, repaired(), ...(corrects ? [true] : []));
     }
   } catch (error) {

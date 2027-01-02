@@ -86,6 +86,15 @@ const pickedCommentSchema = new Schema<PickedComment>(
   { _id: false }
 );
 
+const roundSchema = new Schema<NonNullable<ITaskSentBack["round"]>>(
+  {
+    number: { type: Number, required: true },
+    head: { type: String, required: true },
+    failed: [{ _id: false, name: { type: String, required: true }, url: { type: String, default: null }, job: { type: Number, default: null } }],
+  },
+  { _id: false }
+);
+
 const sentBackSchema = new Schema<ITaskSentBack>({
   reason: { type: String, enum: SEND_BACK_REASONS, required: true },
   remarks: { type: String, default: "" },
@@ -94,6 +103,7 @@ const sentBackSchema = new Schema<ITaskSentBack>({
   pullRequest: { type: String, required: true },
   comments: { type: [pickedCommentSchema], default: undefined },
   afterRun: { type: String, default: "" },
+  round: { type: roundSchema, default: undefined },
 });
 
 const taskSchema = new Schema<ITask>(

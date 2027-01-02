@@ -922,7 +922,7 @@ export async function rereadPullRequest(
     const { at: parsed, pull } = found;
     if (!named && pull.url !== link.url && !(hostOf(pull.url) === hostOf(link.url) && pull.url === (await addressNow()))) continue;
 
-    const { missingAccess, requirementsUnread, workflowsUnread, ...checks }: CommitChecks = pull.headSha
+    const { missingAccess, requirementsUnread, workflowsUnread, reports, ...checks }: CommitChecks = pull.headSha
       ? await fetchChecks(
           parsed.owner,
           parsed.repo,
@@ -943,7 +943,7 @@ export async function rereadPullRequest(
       // For the reason `writeProviderLinks` gives: a badge refreshed is not a task edited
       { arrayFilters: [{ "link.url": link.url, "link.provider": { $in: ["github", null] }, "link.updatedAt": { $not: { $gt: pull.updatedAt } } }], timestamps: false }
     );
-    return { ...fresh, missingAccess, workflowsUnread };
+    return { ...fresh, missingAccess, workflowsUnread, ...(reports ? { reports } : {}) };
   }
   return null;
 }

@@ -196,6 +196,7 @@ function harness(overrides: Partial<PipelineDeps> = {}) {
     createDecision: vi.fn<ApiClient["createDecision"]>().mockResolvedValue(undefined),
     askQuestion: vi.fn<ApiClient["askQuestion"]>().mockResolvedValue(undefined),
     settleDecision: vi.fn<ApiClient["settleDecision"]>().mockResolvedValue(undefined),
+    ci: vi.fn<ApiClient["ci"]>(),
     picture: vi.fn<ApiClient["picture"]>(),
   };
   const boardColumns = vi.fn<PipelineDeps["boardColumns"]>().mockResolvedValue(board);

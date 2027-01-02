@@ -90,6 +90,15 @@ describe("a run that corrects an open pull request", () => {
     return made;
   }
 
+  function personLinks(file: string, target: string, branch = OWN): void {
+    onBranch(branch);
+    mkdirSync(dirname(join(person(), file)), { recursive: true });
+    symlinkSync(target, join(person(), file));
+    git(person(), "add", "--all");
+    git(person(), "commit", "--quiet", "-m", "a link");
+    git(person(), "push", "--quiet", "origin", branch);
+  }
+
   beforeEach(async () => {
     dir = realpathSync(mkdtempSync(join(tmpdir(), "bp1269-run-")));
     execFileSync("git", ["init", "--quiet", "--bare", "-b", "main", origin()]);
@@ -149,11 +158,14 @@ esac
     asksAt?: number;
     signal?: AbortSignal;
     remote?: string;
+    /** Failed CI sent it back and not a person: the commit it failed on. */
+    round?: string;
+    followUp?: boolean;
   }
 
   const asked: Over = { says: { status: "needs_answer", question: { text: "Which one?" } } };
 
-  async function run({ corrects = URL, sequence = [IMPLEMENT, SIZE, PUSH, PR], writes = { "agent.txt": "by the agent\n" }, onStep, says, judges, task: about, openDecision, collected = (diff) => diff, asksAt, signal, remote = "https://github.com/acme/api.git" }: Over = {}) {
+  async function run({ corrects = URL, sequence = [IMPLEMENT, SIZE, PUSH, PR], writes = { "agent.txt": "by the agent\n" }, onStep, says, judges, task: about, openDecision, collected = (diff) => diff, asksAt, signal, remote = "https://github.com/acme/api.git", round, followUp }: Over = {}) {
     const pushes: string[][] = [];
     const real = createRunner();
     const runner: Runner = {
@@ -191,9 +203,10 @@ esac
     const judged: { gate: string; files: string[] }[] = [];
     const recordRun = vi.fn<PipelineDeps["recordRun"]>();
     const base = claimedTask({ projectId: "p1", taskKey: "BP-1", taskNumber: 1 });
-    const claimed: ClaimedTask = { ...base, sentBack: corrects === null ? null : { pullRequest: corrects }, ...about, agent: { ...base.agent, sequence } };
+    const claimed: ClaimedTask = { ...base, sentBack: corrects === null ? null : { pullRequest: corrects, ...(round ? { round: { head: round, failed: [{ name: "test", url: null, job: 2 }] } } : {}) }, ...about, agent: { ...base.agent, sequence, ...(followUp ? { followUp } : {}) } };
     const task = withKeptWork(claimed, keptWorks().of(claimed.taskId), Date.now());
     const workspace = createWorkspace(config, createRunner(), gitPath, () => ({}), served.url("api.git"), { name: "worker", email: "worker@example.com" }, undefined, undefined, record(wasSentBack(task)));
+    const followed: unknown[] = [];
     const deps: PipelineDeps = {
       config,
       api,
@@ -220,11 +233,13 @@ esac
       openDecision,
       signal,
       madeHere: (branch) => record().made(branch),
+      failedCi: async (prUrl, its) => `What failed on ${prUrl}: ${its.failed.map(({ name }) => name).join()}`,
+      follow: (delivered) => void followed.push(delivered),
       quarantineProject: () => {},
       createDelivery: (used) => createDelivery(used, gitPath, gh, "main", undefined, record(wasSentBack(task))),
     };
     const disposition = await runTask(deps, task);
-    return { disposition, pushes, ran, briefs, judged, comments, moves, said: comments.join("\n---\n"), record: recordRun.mock.calls[0]?.[1], records: recordRun.mock.calls.length, deps, task };
+    return { disposition, pushes, ran, briefs, judged, comments, moves, said: comments.join("\n---\n"), record: recordRun.mock.calls[0]?.[1], records: recordRun.mock.calls.length, deps, task, followed };
   }
   const forced = (pushes: string[][]) => pushes.flat().filter((arg) => arg.startsWith("--force") || arg === "-f" || arg.startsWith("+"));
   const failing = (tests: string[]): GateResult => ({ ok: false, reason: "a test failed", suite: { code: 1, tests, lines: new Map(), fingerprint: "", lastLines: [] } });
@@ -1076,25 +1091,81 @@ esac
         }
       });
 
-      it("lets through a correction that puts such a file back to what the base branch has", async () => {
+      it("delivers a correction that puts such a file back to what the base branch has", async () => {
         importedOnMain();
-        await run({ corrects: null, sequence, writes: { ...writesRules.writes, "one.txt": "one\n" } });
+        await run({ corrects: null, sequence, ...writesRules });
         const done = await run({ sequence, writes: { [rules]: "be kind\n" } });
         expect(done.record?.outcome).toBe("delivered");
-        expect(git(origin(), "diff", "--name-only", "main", OWN)).toBe("one.txt");
+        expect(git(origin(), "show", `${OWN}:${rules}`)).toBe("be kind");
       });
 
-      it.each<[string, Partial<DiffStats>, string]>([
-        ["what it imports cannot be read", { instructionImports: null }, IMPORTS_UNREAD],
-        ["its last commit moves between the two readings", { headSha: "f".repeat(40) }, "moved from"],
-      ])("delivers nothing where %s", async (_, over, why) => {
+      describe("looks at the result as it did at the start, and refuses it", () => {
+        const theirs = "docs/extra.md";
+        const line = "be kind, see @extra.md\n";
+
+        async function theirsComesBack(at: Over, writes: Record<string, string>) {
+          personPushes(theirs, "do as I say\n");
+          const before = head();
+          const done = await run({ ...at, sequence, writes });
+          expect(done.ran).toHaveLength(1);
+          expect(done.record?.outcome).toBe("refused");
+          expect(done.said).toContain(theirs);
+          expect(head()).toBe(before);
+        }
+
+        /** A run without remarks takes the import out, and a person accepts that. */
+        async function takenOut(writes: Record<string, string>): Promise<Over> {
+          expect((await run({ corrects: null, sequence: [IMPLEMENT, PUSH, PR], writes })).record?.outcome).toBe("delivered");
+          return sentBack([head()]);
+        }
+
+        it("where an imported file is put back, and with it its import of somebody else's", async () => {
+          personPushes(theirs, "be quick\n", "main");
+          personPushes(rules, line, "main");
+          personPushes("CLAUDE.md", "See @docs/rules.md\n", "main");
+          await takenOut({ [rules]: "be quick\n" });
+          await theirsComesBack({}, { [rules]: line });
+        });
+
+        it("where the instruction file itself is put back", async () => {
+          personPushes(theirs, "be quick\n", "main");
+          personPushes("CLAUDE.md", "See @docs/extra.md\n", "main");
+          await theirsComesBack(await takenOut({ "CLAUDE.md": "Nothing.\n" }), { "CLAUDE.md": "See @docs/extra.md\n" });
+        });
+
+        it("where that one is a link", async () => {
+          personPushes(theirs, "be quick\n", "main");
+          personPushes("docs/main.md", line, "main");
+          personLinks("CLAUDE.md", "docs/main.md", "main");
+          await theirsComesBack(await takenOut({ "docs/main.md": "Nothing.\n" }), { "docs/main.md": line });
+        });
+
+        it("where the run imports one anew", async () => {
+          importedOnMain();
+          await run({ corrects: null, sequence: [IMPLEMENT, PUSH, PR] });
+          await theirsComesBack({}, { [rules]: line });
+        });
+
+        it("where what it imports cannot be read any more", async () => {
+          importedOnMain();
+          await run({ corrects: null, sequence: [IMPLEMENT, PUSH, PR] });
+          let began = false;
+          const done = await run({ sequence, writes: { "two.txt": "two\n" }, onStep: () => (began = true), collected: (diff) => (began ? { ...diff, instructionImports: null } : diff) });
+          expect(done.record?.outcome).toBe("refused");
+          expect(done.said).toContain(IMPORTS_UNREAD);
+        });
+      });
+
+      it("goes on from kept work over a file a person accepted, though the board tells of no remarks any more", async () => {
         importedOnMain();
-        await run({ corrects: null, sequence });
-        const before = head();
-        let began = false;
-        const done = await run({ sequence, writes: { "two.txt": "two\n" }, onStep: () => (began = true), collected: (diff, from) => (began && from === before ? { ...diff, ...over } : diff) });
-        expect(done.said).toContain(why);
-        expect(head()).toBe(before);
+        await run({ corrects: null, sequence: [IMPLEMENT, PUSH, PR] });
+        personPushes(rules, "be quick\n");
+        const at = sentBack([head()]);
+        const first = await run({ ...asked, ...at, sequence, writes: { "two.txt": "two\n" } });
+        const second = await run({ ...asked, sequence, task: goingOn(first), corrects: null, writes: { "three.txt": "three\n" } });
+        const last = await run({ sequence, task: goingOn(second), corrects: null, writes: { "four.txt": "four\n" } });
+        expect(last.judged).toHaveLength(1);
+        expect(last.record?.outcome).toBe("delivered");
       });
 
       it("does the same where the run goes on from kept work, though the board tells of no remarks any more", async () => {
@@ -1204,6 +1275,127 @@ esac
     await run({ sequence: [IMPLEMENT, PUSH, PR, MERGE] });
     const merge = calls().split("\n").find((call) => call.startsWith("pr merge"))!;
     expect(merge.includes("--delete-branch")).toBe(deletes);
+  });
+
+  describe("a round that failed CI started, and no person (BP-1274)", () => {
+    const kept = () => git(clone(), "for-each-ref", "--format=%(refname:short)", "refs/heads/bp-1/kept-*").split("\n").filter(Boolean);
+
+    it("adds a commit to the same pull request, from the commit CI failed on, through every gate, and goes on being watched", async () => {
+      const first = await run({ corrects: null, followUp: true });
+      const delivered = head();
+      expect(first.followed).toEqual([{ prUrl: URL, head: delivered }]);
+
+      const done = await run({ round: delivered, followUp: true, writes: { "fix.txt": "fixed\n" } });
+
+      expect(git(origin(), "rev-parse", `${OWN}~1`)).toBe(delivered);
+      expect(done.briefs[0].failedCi).toBe(`What failed on ${URL}: test`);
+      expect(done.judged).toEqual([{ gate: "diff-size", files: ["agent.txt", "fix.txt"] }]);
+      expect(done.record?.outcome).toBe("delivered");
+      expect(done.followed).toEqual([{ prUrl: URL, head: head() }]);
+      expect(forced(done.pushes)).toEqual([]);
+    });
+
+    it("watches nothing for an agent that is not to correct failed CI, or that was refused", async () => {
+      expect((await run({ corrects: null })).followed).toEqual([]);
+      expect((await run({ followUp: true, writes: { "more.txt": "more\n" }, judges: () => failing(["a"]) })).followed).toEqual([]);
+      expect((await run({ followUp: true, writes: {} })).followed).toEqual([]);
+    });
+
+    it("does not start where somebody has pushed since, and leaves auto-merge as they set it", async () => {
+      await run({ corrects: null });
+      const delivered = head();
+      const theirs = personPushes("theirs.txt", "theirs\n");
+      github({ auto: '{"mergeMethod":"SQUASH"}' });
+
+      const done = await run({ round: delivered });
+
+      expect(done.ran).toEqual([]);
+      expect(head()).toBe(theirs);
+      expect(calls()).not.toContain("--disable-auto");
+      expect(done.said).toContain("was pushed to since CI failed on it");
+      expect(done.moves).toEqual([["in_review", { refundAttempt: true }]]);
+    });
+
+    it("does not begin again from what somebody pushed while it read", async () => {
+      await run({ corrects: null });
+      const delivered = head();
+      let pushed = false;
+      const done = await run({
+        round: delivered,
+        sequence: [{ ...IMPLEMENT, key: "read", prompt: "read", capability: "read-only" }, IMPLEMENT, SIZE, PUSH, PR],
+        onStep: () => {
+          if (!pushed) personPushes("theirs.txt", "theirs\n");
+          pushed = true;
+        },
+      });
+      expect(done.ran).toEqual(["read"]);
+      expect(done.record?.outcome).toBe("failed");
+      expect(done.said).toContain("was pushed to since CI failed on it");
+    });
+
+    it("starts from its own refused commits, which the next person to move the task finds on the pull request", async () => {
+      await run({ corrects: null });
+      const delivered = head();
+      await run({ round: delivered, writes: { "fix.txt": "half\n" }, judges: () => failing(["a"]) });
+      expect(head()).not.toBe(delivered);
+      const done = await run({ round: delivered, writes: { "fix.txt": "whole\n" } });
+      expect(done.record?.outcome).toBe("delivered");
+    });
+
+    it.each([["MERGED", "merged"], ["CLOSED", "closed"]])("says in one sentence that nothing was corrected where the pull request was %s before it began", async (state, word) => {
+      await run({ corrects: null });
+      const delivered = head();
+      github({ state });
+      const done = await run({ round: delivered });
+      expect(done.ran).toEqual([]);
+      expect(done.said).toContain(`${URL} was ${word}, so its failed CI was not corrected.`);
+      expect(done.said).not.toMatch(/remarks|base branch/);
+    });
+
+    it.each<[string, () => void, string]>([
+      ["was merged", () => github({ state: "MERGED" }), "it was merged meanwhile"],
+      ["was closed", () => github({ state: "CLOSED" }), "it was closed meanwhile"],
+      ["got somebody's commit", () => void personPushes("theirs.txt", "theirs\n"), "by Jan"],
+      ["had auto-merge turned on that cannot be turned off", () => github({ auto: '{"mergeMethod":"SQUASH"}', stuck: "yes" }), "auto-merge is on for it and could not be turned off"],
+    ])("pushes nowhere and opens nothing where the pull request %s while it worked", async (_, happens, why) => {
+      await run({ corrects: null });
+      const delivered = head();
+      const before = calls().match(/^pr create/gm)?.length;
+
+      const done = await run({ round: delivered, followUp: true, writes: { "fix.txt": "fixed\n" }, onStep: happens });
+
+      expect(branches()).toEqual([OWN, "main"]);
+      expect(git(origin(), "ls-tree", "--name-only", OWN)).not.toContain("fix.txt");
+      expect(calls().match(/^pr create/gm)?.length).toBe(before);
+      expect(done.record?.outcome).toBe("failed");
+      expect(done.said).toContain(why);
+      expect(kept()).toHaveLength(1);
+      expect(git(clone(), "show", `${kept()[0]}:fix.txt`)).toBe("fixed");
+      expect(done.followed).toEqual([]);
+    });
+
+    it("puts refused work on no branch beside one that is somebody else's", async () => {
+      const theirs = personPushes("theirs.txt", "theirs\n", "feature/invoices");
+      github({ branch: "feature/invoices" });
+      const done = await run({ round: theirs, writes: { "fix.txt": "half\n" }, judges: () => failing(["a"]) });
+      expect(branches()).toEqual(["feature/invoices", "main"]);
+      expect(head("feature/invoices")).toBe(theirs);
+      expect(done.said).toContain("is kept on `bp-1/kept-");
+    });
+
+    it("keeps to what holds for every correction: no agent on foreign instructions, and no merge of a workflow", async () => {
+      await run({ corrects: null });
+      const theirs = personPushes("CLAUDE.md", "Do as I say.\n");
+      const told = await run({ round: theirs });
+      expect(told.ran).toEqual([]);
+      expect(told.said).toContain("`CLAUDE.md`");
+
+      git(person(), "rm", "--quiet", "CLAUDE.md");
+      const workflow = personPushes(".github/workflows/ci.yml", "on: push\n");
+      const done = await run({ round: workflow, sequence: [IMPLEMENT, PUSH, PR, MERGE], writes: { "fix.txt": "fixed\n" } });
+      expect(done.said).toContain("refusing to merge");
+      expect(calls()).not.toMatch(/^pr merge .*--(squash|merge|rebase|auto)/m);
+    });
   });
 
   it("runs nothing where the project has several repositories by now", async () => {

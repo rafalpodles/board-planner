@@ -495,7 +495,7 @@ describe("a write whose list refresh fails", () => {
 
     function Host() {
       const store = useStore();
-      save = () => store.saveAgent("a1", { composition, skills: [] });
+      save = () => store.saveAgent("a1", { composition, skills: [], followUp: true });
       return null;
     }
     render(<Host />);
@@ -505,6 +505,6 @@ describe("a write whose list refresh fails", () => {
     await act(async () => {
       await expect(save!()).resolves.toBeUndefined();
     });
-    expect(api.put).toHaveBeenCalledWith("/api/agents/a1", { composition, skills: [] });
+    expect(api.put).toHaveBeenCalledWith("/api/agents/a1", { composition, skills: [], followUp: true });
   });
 });

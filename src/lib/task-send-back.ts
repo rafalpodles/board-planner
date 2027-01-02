@@ -3,6 +3,7 @@ import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
 import { logActivities } from "@/lib/activity";
 import { isOwnPullRequest } from "@/lib/column-rules";
+import { raiseBoardVersion } from "@/lib/board-version";
 import { columnFor, columnIdsWithRole } from "@/lib/columns";
 import { rereadPullRequest } from "@/lib/github-sync";
 import { handoverVerdict } from "@/lib/handover-verdict";
@@ -30,7 +31,8 @@ import { taskKeyOf } from "@/lib/task-key";
 import { answersAsAPerson, NO_WAY_BACK, whyUnanswerable } from "@/lib/task-question-record";
 import { taskVerdict } from "@/lib/task-permission";
 import { announceStatusChange, CHANGED_MEANWHILE, HANDED_ON, NO_RUN, stillAssignable, taskPopulateFields } from "@/lib/task-service";
-import { CONTINUE_PULL_REQUEST } from "@/lib/worker-capabilities";
+import { MAX_ROUNDS } from "@/lib/follow-up";
+import { CONTINUE_PULL_REQUEST, CORRECT_CI } from "@/lib/worker-capabilities";
 import { claimingMachineIds } from "@/lib/machine-limit";
 import { JUDGED_MACHINE_FIELDS } from "@/lib/machine-judgement";
 import { liveMachinesFor } from "@/lib/worker-service";
@@ -42,7 +44,7 @@ export const SENT_BACK_KEPT = 20;
 export const SEND_BACK_NEEDS_A_PERSON = "sending work back to an agent needs an interactive session";
 export const SENT_BACK_FIELDS = "+sentBack";
 
-const PROJECT_FIELDS = "columns key name repositoryUrl repositories githubRepo gitlabRepo gitlabHost githubToken worker";
+export const SEND_BACK_PROJECT_FIELDS = "columns key name repositoryUrl repositories githubRepo gitlabRepo gitlabHost githubToken worker";
 
 interface PullRequest {
   url: string;
@@ -127,7 +129,7 @@ export async function sendBackView(
   now = new Date()
 ): Promise<ApiSendBack | undefined> {
   if (task.archivedAt) return undefined;
-  const project = await db.Project.findById(projectId, PROJECT_FIELDS).lean<IProject | null>();
+  const project = await db.Project.findById(projectId, SEND_BACK_PROJECT_FIELDS).lean<IProject | null>();
   if (!project) return undefined;
   const role = columnFor(project, task.status)?.role;
   if (task.sentBack?.length && (role === "approved" || role === "active")) {
@@ -157,19 +159,20 @@ async function toApiSent(db: ScopedDb, user: IUser, project: IProject, task: ITa
   return {
     remarks: sent.remarks,
     ...(sent.comments?.length ? { comments: sent.comments } : {}),
+    ...(sent.round ? { round: { number: sent.round.number, of: MAX_ROUNDS, failed: sent.round.failed.map(({ name, url }) => ({ name, url })) } } : {}),
     by: by ? { _id: String(by._id), username: by.username, fullName: by.fullName } : null,
     at: new Date(sent.at).toISOString(),
     ...(task.execution?.runId
       ? {}
       : {
           handover: await handoverVerdict(db, String(project._id), task),
-          ...((await onlyOlderWorkers(db, user, project, task, now)) ? { machineNeedsUpdate: true as const } : {}),
+          ...((await onlyOlderWorkers(db, user, project, task, sent, now)) ? { machineNeedsUpdate: true as const } : {}),
         }),
   };
 }
 
 /** Said to the assignee alone, of their own machines: whose machine runs what is not a member's business. */
-async function onlyOlderWorkers(db: ScopedDb, user: IUser, project: IProject, task: ITask, now: Date): Promise<boolean> {
+async function onlyOlderWorkers(db: ScopedDb, user: IUser, project: IProject, task: ITask, sent: ITaskSentBack, now: Date): Promise<boolean> {
   const assignee = (task.assignee as { _id?: unknown } | null)?._id ?? task.assignee;
   if (!assignee || String(assignee) !== String(user._id)) return false;
   const [machines, claiming] = await Promise.all([
@@ -177,8 +180,11 @@ async function onlyOlderWorkers(db: ScopedDb, user: IUser, project: IProject, ta
     claimingMachineIds(db),
   ]);
   const live = liveMachinesFor(machines as never[], project as never, now, claiming) as { capabilities?: string[] }[];
-  return live.length > 0 && !live.some(({ capabilities }) => capabilities?.includes(CONTINUE_PULL_REQUEST));
+  return live.length > 0 && !live.some(({ capabilities }) => canCorrect(sent, capabilities ?? []));
 }
+
+export const canCorrect = ({ round }: Pick<ITaskSentBack, "round">, capabilities: readonly string[]): boolean =>
+  capabilities.includes(CONTINUE_PULL_REQUEST) && (!round || capabilities.includes(CORRECT_CI));
 
 async function maySend(db: ScopedDb, user: IUser, projectId: string, taskId: string): Promise<boolean> {
   if (!answersAsAPerson(user)) return false;
@@ -196,7 +202,9 @@ async function settledMeanwhile(db: ScopedDb, project: IProject, link: ILinkedPR
     console.error(`Could not ask GitHub about ${link.url} before sending its work back`, error);
     return null;
   });
-  return now && now.state !== "open" ? now.state : null;
+  if (!now || now.state === "open") return null;
+  await raiseBoardVersion(db, project._id);
+  return now.state;
 }
 
 export interface Picked {
@@ -208,7 +216,7 @@ export interface Picked {
 export async function commentsToPick(db: ScopedDb, user: IUser, projectId: string, taskId: string): Promise<({ ok: true } & ApiPullRequestComments) | Refused> {
   await connectDB();
   const [project, task] = await Promise.all([
-    db.Project.findById(projectId, PROJECT_FIELDS).lean<IProject | null>(),
+    db.Project.findById(projectId, SEND_BACK_PROJECT_FIELDS).lean<IProject | null>(),
     db.Task.findOne({ _id: taskId, project: projectId }).select("+question").lean<ITask | null>(),
   ]);
   if (!task || !project) return refuse("Task not found", 404);
@@ -256,7 +264,7 @@ export async function sendBack(
 ): Promise<{ ok: true; task: ITask } | Refused> {
   await connectDB();
   const read = () => db.Task.findOne({ _id: taskId, project: projectId }).select(`+question ${WITH_HOLD}`).lean<ITask | null>();
-  const [project, task] = await Promise.all([db.Project.findById(projectId, PROJECT_FIELDS).lean<IProject | null>(), read()]);
+  const [project, task] = await Promise.all([db.Project.findById(projectId, SEND_BACK_PROJECT_FIELDS).lean<IProject | null>(), read()]);
   if (!task || !project) return refuse("Task not found", 404);
   const why = whyNotNow(project, task);
   if (why) return refuse(why);
@@ -272,6 +280,27 @@ export async function sendBack(
   const picks = await stillAsPicked(db, project, url, picked, actorId);
   if (!picks.ok) return picks;
 
+
+  const moved = await putBack(db, project, task, { reason: "remarks", remarks, pullRequest: url, ...(picks.comments.length > 0 ? { comments: picks.comments } : {}) }, { actorId, whileAssignedTo, holdActor });
+  if (moved.ok || moved.error) return moved;
+  const now = await read();
+  if (!now) return refuse("Task not found", 404);
+  if (whileAssignedTo && String(now.assignee) !== whileAssignedTo) return refuse(HANDED_ON, 403);
+  return refuse(whyNotNow(project, now) || CHANGED_MEANWHILE);
+}
+
+/**
+ * The entry and the task's way back to the approved column, as one write that holds only while the task is as it
+ * was read. An `error` that is empty says it is not.
+ */
+export async function putBack(
+  db: ScopedDb,
+  project: IProject,
+  task: ITask,
+  entry: Pick<ITaskSentBack, "reason" | "remarks" | "pullRequest" | "comments" | "round">,
+  { actorId, whileAssignedTo = null, holdActor = UNATTENDED }: { actorId: string; whileAssignedTo?: string | null; holdActor?: HoldActor }
+): Promise<{ ok: true; task: ITask } | Refused> {
+  const [projectId, taskId] = [String(project._id), String(task._id)];
   const sendsTo = columnIdsWithRole(project, "approved")[0];
   if (!sendsTo) return refuse(NO_WAY_BACK);
   const key = taskKeyOf(project.key, task.taskNumber);
@@ -281,12 +310,9 @@ export async function sendBack(
 
   const sent: ITaskSentBack = {
     _id: new Types.ObjectId(),
-    reason: "remarks",
-    remarks,
+    ...entry,
     by: new Types.ObjectId(actorId),
     at: new Date(),
-    pullRequest: url,
-    ...(picks.comments.length > 0 ? { comments: picks.comments } : {}),
     afterRun: task.execution?.lastRunId ?? "",
   };
   const moved = await db.Task.findOneAndUpdate(
@@ -311,33 +337,43 @@ export async function sendBack(
     },
     { returnDocument: "after" }
   ).populate(taskPopulateFields);
-  if (!moved) {
-    const now = await read();
-    if (!now) return refuse("Task not found", 404);
-    if (whileAssignedTo && String(now.assignee) !== whileAssignedTo) return refuse(HANDED_ON, 403);
-    return refuse(whyNotNow(project, now) || CHANGED_MEANWHILE);
-  }
+  if (!moved) return refuse("");
+  await raiseBoardVersion(db, projectId);
 
   const row = { projectId, taskId, userId: actorId };
   await logActivities(db, [
-    { ...row, action: "sent_back", newValue: inHistory(remarks, picks.comments.length) },
+    {
+      ...row,
+      action: "sent_back",
+      ...(entry.round
+        ? { field: entry.reason, oldValue: `${entry.round.number} of ${MAX_ROUNDS}`, newValue: namesOf(entry.round.failed) }
+        : { newValue: inHistory(entry.remarks, entry.comments?.length ?? 0) }),
+    },
     { ...row, action: "status_changed", field: "status", oldValue: task.status, newValue: sendsTo },
   ]);
   await announceStatusChange(db, { projectId, taskId, oldTask: task, task: moved, actorId, project });
   return { ok: true, task: moved as ITask };
 }
 
+const MAX_NAMED = 5;
+
+function namesOf(failed: { name: string }[]): string {
+  const more = failed.length - MAX_NAMED;
+  return `${failed.slice(0, MAX_NAMED).map(({ name }) => name).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+}
+
 /** True as well where it cannot be read. */
 export const everSentBack = (db: ScopedDb, taskId: string): Promise<boolean> =>
   db.Task.exists({ _id: taskId, "sentBack.0": { $exists: true } }).then(Boolean, () => true);
 
-/** The tasks a machine may not be offered, since its worker would start from base and replace the pull request's commits. */
-export async function tasksToContinue(db: ScopedDb, projectId: string): Promise<Types.ObjectId[]> {
+/** The tasks a machine may not be offered: its worker would start from base and replace the pull request's commits, or not know what to correct. */
+export async function tasksToContinue(db: ScopedDb, projectId: string, capabilities: readonly string[]): Promise<Types.ObjectId[]> {
+  if (capabilities.includes(CONTINUE_PULL_REQUEST) && capabilities.includes(CORRECT_CI)) return [];
   const project = await db.Project.findById(projectId, "columns").lean();
   const waiting = await db.Task.find(
     { project: projectId, status: { $in: columnIdsWithRole(project, "approved") }, archivedAt: null, "sentBack.0": { $exists: true } },
     "_id"
   ).lean();
   const open = await Promise.all(waiting.map(async ({ _id }) => openSendBack(await stopsSinceDelivery(db, projectId, String(_id)))));
-  return waiting.filter((_, index) => open[index]).map(({ _id }) => _id);
+  return waiting.filter((_, index) => open[index] && !canCorrect(open[index]!, capabilities)).map(({ _id }) => _id);
 }

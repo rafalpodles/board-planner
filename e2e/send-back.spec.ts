@@ -2,8 +2,8 @@ import { test, expect, type APIRequestContext, type Page } from "@playwright/tes
 import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
-import { db } from "./notification-grid";
 import { GITHUB_STUB_URL } from "../playwright.config";
+import { db } from "./notification-grid";
 import { ADMIN_ID, GRANT_ID, PROJECT_ID, PROJECT_KEY, WORKER_CREDENTIAL, WORKER_ID, seed, seedRepository } from "./seed";
 import { signIn } from "./session";
 
@@ -13,7 +13,7 @@ import { signIn } from "./session";
  */
 
 const AGENT = new mongoose.Types.ObjectId();
-const BLOCKS = ["send-back-step", "send-back-push"];
+const BLOCKS = ["send-back-step", "push"];
 const REPO = "https://github.com/e2e-owner/send-back";
 const TASK_NUMBER = 3700;
 const TASK_KEY = `${PROJECT_KEY}-${TASK_NUMBER}`;
@@ -139,6 +139,74 @@ test("a pull request merged meanwhile is said, and the remarks stay in sight", a
   await page.reload();
   await expect(page.getByText("Keep the invoices").first()).toBeVisible();
   await expect(card(page)).toHaveCount(0);
+});
+
+/** BP-1274. The switch is a person's; what CI says comes through the GitHub stub, and the worker asks the board about it. */
+test("failed CI goes back to the agent twice, and the third time it waits for a person", async ({ page, request }) => {
+  const heads = ["a", "b", "c"].map((each) => each.repeat(40));
+  const now = async (sha: string, conclusion: string) => {
+    const check = { id: 41, name: "test", status: "completed", conclusion, html_url: `${REPO}/actions/runs/7/job/41`, app: { slug: "github-actions" }, check_suite: { id: 70 } };
+    const workflow = { id: 7, check_suite_id: 70, event: "pull_request", status: "completed", head_branch: "tp-3700/worker", head_repository: { full_name: "e2e-owner/send-back" } };
+    const pull = { number: 12, title: "Keep the invoices for ten years", state: "open", html_url: PULL_REQUEST, merged_at: null, head: { ref: "tp-3700/worker", sha, repo: { full_name: "e2e-owner/send-back" } }, base: { ref: "main", sha: "f".repeat(40) }, updated_at: new Date().toISOString() };
+    const answered = await request.post(`${GITHUB_STUB_URL}/control`, { data: { repository: "e2e-owner/send-back", pulls: [pull], checks: { [sha]: { check_runs: [check], workflow_runs: [workflow] } } } });
+    expect(answered.status()).toBe(200);
+  };
+  const delivered = async (runId: string, head: string) => {
+    const at = new Date().toISOString();
+    const recorded = await request.post(`/api/projects/${PROJECT_ID}/runs`, {
+      headers: headers(CAN),
+      data: { taskId, taskKey: TASK_KEY, runId, outcome: "delivered", detail: "", startedAt: at, finishedAt: at, pullRequests: [{ url: PULL_REQUEST, commit: head }] },
+    });
+    expect(recorded.status(), await recorded.text()).toBe(201);
+    await (await db()).collection("tasks").updateOne(
+      { _id: taskId },
+      { $set: { status: "in_review", linkedPRs: [link({ headSha: head, ci: "failure", ciPassed: false })], "execution.runId": null, "execution.phase": null, "execution.lastRunId": runId } }
+    );
+    const ask = async (start?: string[]) =>
+      (await request.post(`/api/workers/${WORKER_ID}/ci`, { headers: headers(CAN), data: { taskId, runId, pullRequest: PULL_REQUEST, head, ...(start ? { start } : {}) } })).json();
+    return ask;
+  };
+  const CAN = "continue-pull-request,correct-ci";
+  await seedRepository({ repositoryUrl: REPO, githubToken: "e2e-token" });
+  await (await db()).collection("workers").updateOne({ _id: WORKER_ID }, { $set: { capabilities: CAN.split(",") } });
+  await signIn(page, "admin");
+
+  const first = await claim(request, CAN);
+  const before = await delivered(first.runId, heads[0]);
+  await now(heads[0], "failure");
+  expect(await before()).toEqual({ state: "over", why: "switched-off" });
+
+  await page.goto(`/agents/${AGENT}`);
+  await page.getByText("Fix Failed CI").click();
+  await expect(page.getByRole("switch", { name: "Fix Failed CI" })).toBeChecked();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(async () => (await (await db()).collection("agents").findOne({ _id: AGENT }))?.followUp).toBe(true);
+
+  let ask = before;
+  for (const [at, number] of [[0, 1], [1, 2]]) {
+    await now(heads[at], "failure");
+    expect(await ask()).toMatchObject({ state: "red", round: number, of: 2, failed: [{ name: "test", job: 41 }] });
+    expect(await ask(["job:41"])).toEqual({ state: "started", round: number, of: 2 });
+    expect(await ask(["job:41"])).toMatchObject({ state: "over" });
+
+    await openTask(page);
+    await expect(card(page).getByTestId("send-back-headline")).toHaveText(`Correction ${number} of 2: CI failed`);
+    await expect(card(page).getByTestId("sent-back-checks").getByRole("link", { name: "test" })).toHaveAttribute("href", `${REPO}/actions/runs/7/job/41`);
+    await expect(page.getByRole("main").getByRole("combobox", { name: "Status", exact: true })).toContainText("To Do");
+
+    expect((await claim(request, "continue-pull-request")).body).toBeNull();
+    const { runId, body } = await claim(request, CAN);
+    expect(body.sentBack).toMatchObject({ pullRequest: PULL_REQUEST, round: { head: heads[at], failed: [{ name: "test", job: 41 }] } });
+    ask = await delivered(runId, heads[at + 1]);
+  }
+
+  await now(heads[2], "failure");
+  expect(await ask()).toMatchObject({ state: "red", round: 3, of: 2 });
+  expect(await ask(["job:41"])).toEqual({ state: "over", why: "told" });
+  await page.reload();
+  await expect(card(page).getByRole("button", { name: "Send Back With Remarks" })).toBeVisible();
+  await sendBack(page, "Look at the time zone.");
+  await expect(card(page).getByTestId("send-back-headline")).toHaveText("Sent back to be corrected");
 });
 
 test("somebody whose role only reads is offered nothing", async ({ page, request }) => {

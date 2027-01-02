@@ -8,7 +8,8 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { CLAUDE_SIGNED_OUT } from "./agents/claude.js";
 import { CODEX_LIMIT_REACHED, CODEX_LOGIN_NOT_RENEWED } from "./agents/codex.js";
 import { capabilities } from "./capabilities.js";
-import { ApiClient, ClaimRefused, PhaseEvent } from "./api.js";
+import { ApiClient, type CiAnswer, ClaimRefused, PhaseEvent } from "./api.js";
+import type { Followed } from "./follow-up.js";
 import { ControlDeps } from "./control.js";
 import { CommandResult, Runner, RunOpts } from "./exec.js";
 import { LocalConfigView, LocalServer, LocalServerDeps } from "./local-server.js";
@@ -662,6 +663,9 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       onComment?: (nth: number) => void;
       // What queued-merges.json holds when the worker starts, and what `gh pr view` answers (BP-1128)
       queuedMerges?: string;
+      // What followed-pull-requests.json holds, and what the board answers about CI there (BP-1274)
+      followed?: string;
+      ciAnswers?: CiAnswer[];
       // What outbox.jsonl holds when the worker starts
       outbox?: string;
       // How many comments fail before the board takes one
@@ -678,6 +682,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
   ) {
     const queuedMergesStore = memoryStore(opts.queuedMerges ?? "");
     const pushedCommitsStore = memoryStore(opts.pushedCommits ?? "");
+    const followedStore = memoryStore(opts.followed ?? "");
     const prViews: RunOpts[] = [];
     let seenHeartbeat: HeartbeatDeps | undefined;
     const reportsBeforePreflight: ReturnType<NonNullable<HeartbeatDeps["preflight"]>>[] = [];
@@ -747,6 +752,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         { id: "done", role: "done" },
       ]),
       postRun: vi.fn<ApiClient["postRun"]>().mockResolvedValue(undefined),
+      ci: vi.fn<ApiClient["ci"]>(async () => opts.ciAnswers?.shift() ?? { state: "wait" }),
       postEvent: (event: PhaseEvent) => {
         posted.push(event);
         return postEvent(event);
@@ -888,7 +894,9 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
           }))
       )) as unknown as typeof fetch,
       createStore: (path) =>
-        path.endsWith("queued-merges.json")
+        path === join(stateDir, "followed-pull-requests.json")
+          ? followedStore
+          : path.endsWith("queued-merges.json")
           ? queuedMergesStore
           : path === join(stateDir, "pushed-commits.json")
             ? pushedCommitsStore
@@ -961,6 +969,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       stagingEnvs,
       queuedMerges: () => JSON.parse(queuedMergesStore.read() || "[]") as { taskId: string }[],
       prViews,
+      followed: () => JSON.parse(followedStore.read() || "[]") as Followed[],
       pushedCommits: () => JSON.parse(pushedCommitsStore.read() || "[]") as { repository: string; branch: string; commits: string[]; made: string[] }[],
     };
   }
@@ -1023,6 +1032,67 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     expect(api.setStatus).toHaveBeenCalledWith("p1", "t9", "done", { from: "in_review", fromRun: "run-9" });
     expect(prViews[0]?.env?.GH_TOKEN).toBe("gho_pinned");
     expect(queuedMerges()).toEqual([]);
+  });
+
+  describe("a pull request whose failed CI its agent corrects (BP-1274)", () => {
+    const head = "a".repeat(40);
+    const watch = (taskId: string, over: Partial<Followed> = {}): Followed => ({ projectId: "p1", taskId, taskKey: "CP-9", runId: "run-9", prUrl: "https://github.com/x/y/pull/7", head, queuedAt: "2027-01-02T10:00:00.000Z", ...over });
+    const delivering: ClaimedTask = {
+      ...CLAIMED,
+      agent: {
+        ...CLAIMED.agent,
+        followUp: true,
+        sequence: [
+          { key: "implement", kind: "step", name: "Implement", prompt: "make the change", capability: "edit" },
+          { key: "push", kind: "step", name: "Push", deterministic: true },
+          { key: "pull-request", kind: "step", name: "Pull request", deterministic: true },
+        ],
+      },
+    };
+
+    it("is noted with the run and the commit it was delivered at, and not asked about at once", async () => {
+      const { api, followed } = await runOneTask(undefined, undefined, { tasks: [delivering], deliverable: true });
+      expect(followed()).toEqual([expect.objectContaining({ projectId: "p1", taskId: "t1", runId: CLAIMED.runId, prUrl: "https://github.com/o/r/pull/1", head: "1234567812345678123456781234567812345678" })]);
+      expect(api.ci).not.toHaveBeenCalled();
+    });
+
+    it("has a round started, and says so, before the next task is claimed", async () => {
+      const order: string[] = [];
+      const check = { name: "test", url: null, job: 7, blocks: true, cancelled: false, onBase: false };
+      const { api, followed } = await runOneTask(undefined, undefined, {
+        tasks: [],
+        followed: JSON.stringify([watch("t9")]),
+        ciAnswers: [{ state: "red", base: "main", failed: [check], round: 1, of: 2 }, { state: "started", round: 1, of: 2 }],
+        onClaim: () => void order.push("claim"),
+        onComment: () => void order.push("comment"),
+        stateFiles: { "github.json": JSON.stringify({ account: "owner" }) },
+        gh: { token: "gho_pinned" },
+        answerRun: (command, args, cwd) => {
+          if (!command.endsWith("/gh") || (args[0] !== "pr" && args[0] !== "api") || args[1] === "user") return undefined;
+          const line = args.join(" ");
+          const answer = line.includes("pulls/7")
+            ? { state: "open", merged: false, head: { sha: head, ref: "cp-9/worker", repo: { full_name: "x/y" } } }
+            : line.includes("actions/jobs/7")
+              ? { id: 7, run_id: 3, run_attempt: 1, head_sha: head, conclusion: "failure", runner_id: 1, steps: [{}] }
+              : line.includes("runs/3/jobs")
+                ? { jobs: [{ id: 7, run_id: 3, head_sha: head, conclusion: "failure", runner_id: 1, steps: [{}] }] }
+                : { workflow_runs: [{ id: 3, status: "completed", head_branch: "cp-9/worker", head_repository: { full_name: "x/y" } }] };
+          expect(cwd).toContain("cp-wiring-run-");
+          return { code: 0, stdout: JSON.stringify(answer), stderr: "", timedOut: false };
+        },
+      });
+      expect(api.ci.mock.calls.map(([, start]) => start)).toEqual([undefined, ["job:7"]]);
+      expect(api.comment).toHaveBeenCalledWith("p1", "t9", "Correction 1 of 2: CI failed on `test`.");
+      expect(order[0]).toBe("comment");
+      expect(followed()).toEqual([]);
+    });
+
+    it("is forgotten once its task is claimed again, and the others are not", async () => {
+      const later = { checkedAt: "2999-01-01T00:00:00.000Z" };
+      const { claimed, followed } = await runOneTask(undefined, undefined, { followed: JSON.stringify([watch(CLAIMED.taskId, later), watch("t9", later)]) });
+      expect(claimed).toBe(true);
+      expect(followed().map(({ taskId }) => taskId)).toEqual(["t9"]);
+    });
   });
 
   // BP-1128. A merge an earlier run queued must not move the task over what this run reports
@@ -3846,7 +3916,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       });
 
       expect(seen.length).toBeGreaterThan(0);
-      expect(seen.every((headers) => headers["X-CP-Capabilities"] === "gate-commands,stop-run,plan-step,continue-pull-request,board-rules,skills,multi-repository,agent-claude")).toBe(true);
+      expect(seen.every((headers) => headers["X-CP-Capabilities"] === "gate-commands,stop-run,plan-step,continue-pull-request,correct-ci,board-rules,skills,multi-repository,agent-claude")).toBe(true);
     });
 
     // BP-688. The third site of the same class: a server this worker cannot reach at all (as

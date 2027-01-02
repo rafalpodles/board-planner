@@ -682,6 +682,9 @@
   "src/app/api/version/route.ts": [
     "people"
   ],
+  "src/app/api/workers/[workerId]/ci/route.ts": [
+    "automation"
+  ],
   "src/app/api/workers/[workerId]/command/route.ts": [
     "automation"
   ],

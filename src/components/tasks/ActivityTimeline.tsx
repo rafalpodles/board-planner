@@ -280,6 +280,7 @@ function describeAction(log: ApiActivityLog, people: ReadonlyMap<string, Mention
     case "stop_asked":
       return `${userName} asked the machine to stop this run`;
     case "sent_back":
+      if (log.field === "ci") return `${userName} sent the work back, correction ${log.oldValue}: CI failed on ${log.newValue}`;
       return `${userName} sent the work back with remarks: “${log.newValue}”`;
     case "plan_approved":
       return `${userName} approved the agent's plan`;

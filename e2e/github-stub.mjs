@@ -15,7 +15,8 @@ import { readBody, serve } from "./stub-guard.mjs";
  *   pulls  — the array `GET /repos/:owner/:repo/pulls` answers, in GitHub's own shape
  *   repositories — `{ "owner/repo": pulls[] }` for a project that lists several: each answers its own
  *                  listing and any other repository is a 404 (BP-1068)
- *   checks — `{ [sha]: { check_runs: [...], status: {...} } }`, what each commit's checks say
+ *   checks — `{ [sha]: { check_runs: [...], status: {...}, workflow_runs: [...] } }`, what each commit's checks say,
+ *                  and the workflow runs behind them (BP-1274)
  *   rules — `{ [branch]: [...] }`, the active ruleset rules of a base branch, `[]` for one not named (BP-1311)
  *   protection — `{ [branch]: { contexts, checks } }`, the status checks its classic protection requires
  *   rulesRefusedWith — the status both of those answer: 403 for a token that may not read them, 502 for a bad moment
@@ -57,6 +58,8 @@ import { readBody, serve } from "./stub-guard.mjs";
 const LOOPBACK = "127.0.0.1";
 
 const PORT = Number(process.env.GITHUB_STUB_PORT ?? 3995);
+
+const BRANCH_COMMIT = "f".repeat(40);
 
 let pulls = [];
 let checks = {};
@@ -425,6 +428,7 @@ serve({
         baseBranch[1] === "branches"
           ? {
               name,
+              commit: { sha: BRANCH_COMMIT },
               protected: !!classic,
               protection: {
                 enabled: !!classic,
@@ -441,7 +445,8 @@ serve({
     }
 
     if (/^\/repos\/[^/]+\/[^/]+\/actions\/runs$/.test(pathname)) {
-      const runs = workflowRuns[searchParams.get("head_sha")] ?? [];
+      const sha = searchParams.get("head_sha");
+      const runs = workflowRuns[sha] ?? checks[sha]?.workflow_runs ?? [];
       json(res, { total_count: runs.length, workflow_runs: runs });
       return;
     }

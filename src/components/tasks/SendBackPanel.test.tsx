@@ -599,3 +599,43 @@ describe("picking comments from the pull request (BP-1286)", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
   });
 });
+
+describe("a correction that failed CI started (BP-1274)", () => {
+  const round = (over = {}): ApiTask =>
+    task({
+      pullRequest: PULL_REQUEST,
+      canSend: false,
+      sent: {
+        ...SENT,
+        remarks: "",
+        by: { _id: "m1", username: "mac", fullName: "Mac mini" },
+        handover: { willRun: true },
+        round: { number: 1, of: 2, failed: [{ name: "test <b>", url: "https://github.com/acme/api/actions/runs/7/job/2" }, { name: "coverage", url: null }] },
+        ...over,
+      } as ApiSendBack["sent"],
+    });
+
+  it("shows its number and what failed, each a link to GitHub where there is one", () => {
+    open(round());
+    expect(headline().textContent).toBe("Correction 1 of 2: CI failed");
+    expect(screen.getByRole("link", { name: "test <b>" }).getAttribute("href")).toBe("https://github.com/acme/api/actions/runs/7/job/2");
+    expect(screen.getByTestId("sent-back-checks").textContent).toBe("test <b>coverage");
+    expect(screen.queryByRole("link", { name: "coverage" })).toBeNull();
+    expect(screen.queryByTestId("sent-back-remarks")).toBeNull();
+    expect(screen.getByTestId("send-back-panel").textContent).not.toContain("By ");
+  });
+
+  it("says that nothing will run it, as for any other", () => {
+    open(round({ machineNeedsUpdate: true }));
+    expect(screen.getByTestId("send-back-needs-update")).toBeTruthy();
+  });
+
+  it("keeps what somebody was writing when it starts", () => {
+    const { becomes } = open();
+    press("Send Back With Remarks");
+    write("Use the helper");
+    becomes(round());
+    expect(status()).toBe("Not sent: the work was sent back already.");
+    expect(screen.getByTestId("send-back-unsent").textContent).toContain("Use the helper");
+  });
+});

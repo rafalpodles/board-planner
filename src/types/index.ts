@@ -1265,12 +1265,29 @@ export interface ITaskQuestion {
 }
 
 /** What sent delivered work back: so far only a person, with remarks */
-export const SEND_BACK_REASONS = ["remarks"] as const;
+export const SEND_BACK_REASONS = ["remarks", "ci"] as const;
+
+/** A check that stands in the way of a commit */
+export interface FailedCheck {
+  name: string;
+  /** GitHub's own page of it, null where somebody else reported the check */
+  url: string | null;
+  /** Of a GitHub Actions job, whose log can be read */
+  job: number | null;
+}
+
+/** One of all that failed on a commit */
+export interface FailedOnCommit extends FailedCheck {
+  /** It is why the commit counts as failed; any other failed beside it */
+  blocks: boolean;
+  cancelled: boolean;
+}
 
 /** Delivered work sent back, to be corrected on the pull request it is on (BP-1269) */
 export interface ITaskSentBack {
   _id: Types.ObjectId;
   reason: (typeof SEND_BACK_REASONS)[number];
+  /** What a person asks for; empty where no person sent it */
   remarks: string;
   by: Types.ObjectId | IUser;
   at: Date;
@@ -1279,6 +1296,8 @@ export interface ITaskSentBack {
   comments?: PickedComment[];
   /** The last run before it, whose record may arrive later */
   afterRun: string;
+  /** Of a round no person started (BP-1274): the commit that was judged, what stood in its way and which round it is */
+  round?: { number: number; head: string; failed: FailedCheck[] };
 }
 
 /** A comment on a pull request. Anybody may have written it, so it is data wherever it goes. */
@@ -1323,6 +1342,8 @@ export interface ApiSendBack {
   sent?: {
     remarks: string;
     comments?: PickedComment[];
+    /** Set where CI sent it and not a person */
+    round?: { number: number; of: number; failed: Pick<FailedCheck, "name" | "url">[] };
     by: { _id: string; username: string; fullName: string } | null;
     at: string;
     /** Absent while a run has it */
@@ -2947,6 +2968,8 @@ export interface IAgent {
   composition: AgentComposition;
   /** Of the library. Absent on an agent nobody has chosen any for */
   skills?: Types.ObjectId[];
+  /** Failed CI on a pull request it delivered goes back to it */
+  followUp: boolean;
   builtIn: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -3063,6 +3086,7 @@ export interface ApiAgent {
   composition: AgentComposition;
   /** Ids of skills in the library */
   skills: string[];
+  followUp: boolean;
   builtIn: boolean;
 }
 

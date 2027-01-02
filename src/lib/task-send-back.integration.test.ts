@@ -166,6 +166,17 @@ describe.skipIf(!uri)("work sent back with remarks, through the real routes on a
     expect(actions.slice(0, 2)).toEqual([["sent_back", "Round to two decimals"], ["status_changed", "todo"]]);
   });
 
+  it("tells an open board, also of the merge it was refused for", async () => {
+    const version = async () => (await db.Project.findById(projectId).select("+boardVersion").lean())!.boardVersion ?? 0;
+    const before = await version();
+    rereadPullRequest.mockResolvedValueOnce({ state: "merged" });
+    await sendBack("x", { expected: 409 });
+    const refused = await version();
+    expect(refused).toBeGreaterThan(before);
+    await sendBack();
+    expect(await version()).toBeGreaterThan(refused);
+  });
+
   it("goes four rounds, each told its own remarks and not the ones delivered before", async () => {
     for (const remarks of ["first", "second", "third", "fourth"]) {
       await sendBack(remarks);

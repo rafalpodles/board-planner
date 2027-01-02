@@ -79,7 +79,7 @@ function database() {
       { user: JAN, task: "gone", action: "updated", field: "title", oldValue: "Deleted task's old", newValue: "Deleted task's new", createdAt: "2026-04-06" },
     ],
     Agent: [
-      { _id: "a1", scope: "user", owner: JAN, name: "Jan's refactorer", description: "mine", composition: { analysis: ["scan"], implementation: [{ key: "write", params: { n: 1 } }] }, skills: ["s1", "gone"], createdAt: "2026-09-01" },
+      { _id: "a1", scope: "user", owner: JAN, name: "Jan's refactorer", description: "mine", followUp: true, composition: { analysis: ["scan"], implementation: [{ key: "write", params: { n: 1 } }] }, skills: ["s1", "gone"], createdAt: "2026-09-01" },
       { _id: "a2", scope: "user", owner: OLA, name: "Olas agent", description: "", composition: {} },
       { _id: "a3", scope: "global", owner: null, name: "Default", description: "", composition: {} },
     ],
@@ -192,6 +192,7 @@ describe("a person's own export", () => {
           delivery: [],
         },
         skills: ["release-notes"],
+        fixesFailedCi: true,
       },
     ]);
     expect(JSON.stringify(data.personalAgents)).not.toContain("Default");

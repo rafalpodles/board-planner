@@ -50,6 +50,7 @@ export const remarksOnAPlan = (rejected: boolean, remarks: string): string =>
   `${rejected ? "I rejected the plan an agent wrote for this task:" : "I wrote this about an earlier plan for this task, which no longer counts:"}\n\n${remarks}`;
 
 export const SENT_BACK = "The work on this task was delivered, and it was sent back to be corrected.";
+export const SENT_BACK_BY_CI = "The work on this task was delivered, and CI failed on its pull request.";
 
 const workKeptBy = ({ askedBy }: ITaskQuestion): boolean => askedBy.workKept === true;
 
@@ -86,7 +87,8 @@ function withSentBack(runs: Ended[], sent: ITaskSentBack[]): Ended[] {
     // Two with no run between them followed the same one
     newest = Math.max(newest, followed >= 0 ? followed : ended.findLastIndex(({ at }) => at < record.at)) + 1;
     const answer = { option: "", text: record.remarks, by: record.by, at: record.at, ...(record.comments?.length ? { picked: record.comments } : {}) };
-    ended.splice(newest, 0, { at: record.at, stop: { outcome: "blocked", text: SENT_BACK, workKept: false, sentBack: true, answer, record } });
+    const said = record.round ? { text: SENT_BACK_BY_CI } : { text: SENT_BACK, answer };
+    ended.splice(newest, 0, { at: record.at, stop: { outcome: "blocked", workKept: false, sentBack: true, ...said, record } });
   }
   return ended;
 }
@@ -138,8 +140,10 @@ export async function stopsSinceDelivery(db: ScopedDb, projectId: string, taskId
   let from = 0;
   for (const [index, { runId, stop, at }] of ended.entries()) {
     // A worker that corrects names its run, so a delivery without one is never of a correction
-    const settles = !stop && (runId || !ended.slice(from, index).some((earlier) => earlier.stop?.sentBack));
-    if (settles || (deliveredAt && at < deliveredAt)) from = index + 1;
+    const counts = !stop && (runId || !ended.slice(from, index).some((earlier) => earlier.stop?.sentBack));
+    // Nobody accepted a delivery that CI sent back, so what people asked for before it still holds
+    const sentBackByCi = !!ended[index + 1]?.stop?.record?.round;
+    if ((counts && !sentBackByCi) || (deliveredAt && at < deliveredAt)) from = index + 1;
   }
   const stops = ended.slice(from).flatMap(({ runId = "", stop, at }) => (stop ? { ...stop, runId, askedAt: at } : []));
   const sentBack = stops.some((stop) => stop.sentBack);
@@ -150,10 +154,10 @@ export async function stopsSinceDelivery(db: ScopedDb, projectId: string, taskId
 }
 
 /** The send-back whose pull request the next run is to correct, or null where it would start from base. */
-export function openSendBack({ stops, gone }: Stops): { id: string; pullRequest: string } | null {
+export function openSendBack({ stops, gone }: Stops): ({ id: string } & Pick<ITaskSentBack, "pullRequest" | "round">) | null {
   const record = stops.findLast(({ sentBack }) => sentBack)?.record;
   if (!record || gone.some(({ url, at }) => url === record.pullRequest && at > record.at)) return null;
-  return { id: String(record._id), pullRequest: record.pullRequest };
+  return { id: String(record._id), pullRequest: record.pullRequest, ...(record.round ? { round: record.round } : {}) };
 }
 
 const laterOf = (one: Date, other: Date | null) => (other && other > one ? other : one);

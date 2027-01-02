@@ -4,6 +4,7 @@ import { githubApiBase, githubGraphqlUrl } from "./github-host";
 import { BlockedDestinationError, MAX_RESPONSE_BYTES, readBoundedJson, readBoundedText, safeFetch } from "@/lib/safe-fetch";
 import { type RequiredChecks, requiredChecksReader } from "./required-checks";
 import { isRunOf, type Run, withoutReplaced } from "./workflow-reruns";
+import type { FailedCheck, FailedOnCommit } from "@/types";
 
 /**
  * Every GitHub call goes through `safeFetch`, which re-checks the destination at each redirect hop
@@ -80,17 +81,29 @@ export interface CommitChecks extends PullRequestChecks {
   requirementsUnread?: boolean;
   /** GitHub did not say which workflow ran, and `ci` is `unknown` because its answer could change the result. */
   workflowsUnread?: "refused" | "failed";
+  /** What the answer was judged from. Absent where GitHub refused part of it or did not say what is required. */
+  reports?: CommitReports;
 }
 
-interface CheckRun extends Run {
+/** What speaks for a commit, whoever reported it: a run that a newer one of its workflow replaced is not here. */
+export interface CommitReports {
+  runs: CheckRun[];
+  status: CommitStatus | null;
+  required: RequiredChecks;
+  complete: boolean;
+}
+
+export interface CheckRun extends Run {
+  id?: number;
+  started_at?: string | null;
   completed_at?: string | null;
   html_url?: string | null;
 }
 
-interface CommitStatus {
+export interface CommitStatus {
   total_count?: number;
   state: "success" | "pending" | "failure" | "error" | string;
-  statuses: { context: string; state: string; target_url?: string | null }[];
+  statuses: { context: string; state: string; target_url?: string | null; updated_at?: string }[];
 }
 
 export const MAX_CHECK_URL = 2048;
@@ -602,6 +615,32 @@ export function reduceRequired(required: RequiredChecks, runs: CheckRun[], statu
   return { ...known, ciLabel: known.ciLabel ?? whatPassed(required.checks[0].name, runs, status) };
 }
 
+const isRequiredBy = (required: RequiredChecks, { name, app }: Pick<CheckRun, "name" | "app">) =>
+  required.checks.some((check) => check.name === name && (check.appId === null || app?.id === check.appId));
+
+/** All that failed on a commit, and which of it `reduceRequired` called it failed for: the required ones, or all where those did not decide it. */
+export function failedChecks(required: RequiredChecks, runs: CheckRun[], status: CommitStatus | null): FailedOnCommit[] {
+  const failing = runs.filter((run) => run.conclusion !== null && FAILING.has(run.conclusion));
+  const posted = (status?.statuses ?? []).filter((s) => s.state === "failure" || s.state === "error");
+  const every = [
+    ...failing.map((run) => ({ required: isRequiredBy(required, run), check: fromRun(run), cancelled: run.conclusion === "cancelled" })),
+    ...posted.map(({ context }) => ({
+      required: required.checks.some(({ name }) => name === context),
+      check: { name: context, url: null, job: null },
+      cancelled: false,
+    })),
+  ];
+  const all = required.partial || !every.some((each) => each.required);
+  return every.map(({ check, cancelled, required: its }) => ({ ...check, blocks: all || its, cancelled }));
+}
+
+// A job's check run carries the job's own number. One that a workflow publishes itself comes from the same app and is no job
+const fromRun = ({ id, name, app, html_url }: CheckRun): FailedCheck => ({
+  name,
+  url: html_url ?? null,
+  job: app?.slug === "github-actions" && id && /\/actions\/runs\/\d+\/job\/\d+/.test(html_url ?? "") ? id : null,
+});
+
 type FoundCheck = { name: string; runs: CheckRun[]; statuses: CommitStatus["statuses"] };
 
 function reduceFound(found: FoundCheck[]): PullRequestChecks {
@@ -723,6 +762,7 @@ export async function fetchChecks(
     ciReadAt: answer.ci === "unknown" && notAnswered ? null : new Date(),
     ...(required ? {} : { requirementsUnread: true }),
     ...(answer.ci === "unknown" && standing.unread ? { workflowsUnread: standing.unread } : {}),
+    ...(required && !checks.refusal && standing.unread !== "failed" && status.status === "fulfilled" ? { reports: { runs: standing.runs, status: statuses, required, complete: checks.complete } } : {}),
     missingAccess: lacking.length > 0 || wholeStory ? lacking : undefined,
   };
 }
@@ -771,7 +811,7 @@ export const MAX_CHECK_RUN_PAGES = 3;
  * read is not an error and not nothing: what was read is kept, because a failure in it is still a
  * failure, and `fetchChecks` refuses to draw any *other* conclusion from it.
  */
-async function fetchCheckRuns(
+export async function fetchCheckRuns(
   base: string,
   headers: Record<string, string>
 ): Promise<{ runs: CheckRun[]; complete: boolean; refusal?: unknown }> {
@@ -804,7 +844,7 @@ async function fetchCheckRuns(
   return { runs, complete: false };
 }
 
-async function fetchJson<T>(url: string, headers: Record<string, string>, signal = AbortSignal.timeout(15000)): Promise<T> {
+export async function fetchJson<T>(url: string, headers: Record<string, string>, signal = AbortSignal.timeout(15000)): Promise<T> {
   const res = await safeFetch(
     url,
     { headers, signal },
@@ -920,7 +960,7 @@ export interface GitHubDeploymentStatus {
   log_url?: string;
 }
 
-function headersFor(token: string): Record<string, string> {
+export function headersFor(token: string): Record<string, string> {
   return { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}` };
 }
 

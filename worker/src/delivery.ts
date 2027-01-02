@@ -179,6 +179,8 @@ export interface Corrected {
   aside?: string;
   /** Told when a push found auto-merge on and turned it off. */
   autoMergeTurnedOff?: () => Promise<void>;
+  /** What does not go on the pull request is kept in the clone, and on no other branch of the remote. */
+  nowhereElse?: true;
 }
 
 /** What a run continued from, besides the commit. */
@@ -347,7 +349,7 @@ export function repositoryOf(remote: string): string | null {
   return host.toLowerCase() === "github.com" ? `${owner}/${repo}` : `${host.toLowerCase()}/${owner}/${repo}`;
 }
 
-function pullRequestRepository(prUrl: string): { host: string; owner: string; repo: string } | null {
+export function pullRequestRepository(prUrl: string): { host: string; owner: string; repo: string } | null {
   let url: URL;
   try {
     url = new URL(prUrl);
@@ -368,7 +370,7 @@ export function repositoryOfPullRequest(prUrl: string): string | null {
 const named = ({ host, owner, repo }: { host: string; owner: string; repo: string }): string =>
   `${host === "github.com" ? "" : `${host}/`}${owner}/${repo}`;
 
-function repoArgs(prUrl: string): string[] {
+export function repoArgs(prUrl: string): string[] {
   const repository = pullRequestRepository(prUrl);
   return repository ? ["--repo", named(repository)] : [];
 }
@@ -518,6 +520,18 @@ export function hardenedGitConfig(ghPath: string): NodeJS.ProcessEnv {
   return env;
 }
 
+// Both names, not just the one gh prefers: an inherited GITHUB_TOKEN would otherwise decide the
+// identity behind the pin's back, and the failure it produces is a push that succeeds as the
+// wrong account rather than one that fails.
+export function deliveryEnv(ghPath: string, githubToken?: string): NodeJS.ProcessEnv {
+  const token = githubToken?.trim();
+  return {
+    ...childEnv(["SSH_AUTH_SOCK", "GH_TOKEN", "GITHUB_TOKEN", "GH_CONFIG_DIR", "XDG_CONFIG_HOME"]),
+    ...(token ? { GH_TOKEN: token, GITHUB_TOKEN: token } : {}),
+    ...hardenedGitConfig(ghPath),
+  };
+}
+
 // githubToken is the operator's pinned account, resolved by name at startup. Absent means what it
 // has always meant: gh resolves its own identity from the keyring, and pushes act as whichever
 // account is active. Present means the identity travels with the call, so a `gh auth switch` in
@@ -540,13 +554,6 @@ export function createDelivery(
   const trimmedBase = baseBranch?.trim() ?? "";
   const baseArgs =
     trimmedBase && isGitRefName(trimmedBase) ? ["--base", trimmedBase] : [];
-  // Both names, not just the one gh prefers: an inherited GITHUB_TOKEN would otherwise decide the
-  // identity behind the pin's back, and the failure it produces is a push that succeeds as the
-  // wrong account rather than one that fails.
-  const pinnedIdentity: NodeJS.ProcessEnv = githubToken?.trim()
-    ? { GH_TOKEN: githubToken.trim(), GITHUB_TOKEN: githubToken.trim() }
-    : {};
-
   // Delivery is the one place that may carry the credentials git and gh need for the remote — and
   // it runs inside the worktree the agent just wrote. The command is ours; what git *executes* on
   // our behalf is not. Every key below is a "run this program" hook, and the agent holds
@@ -566,18 +573,7 @@ export function createDelivery(
     return runner.run(command, args, {
       cwd,
       timeoutMs: TIMEOUT_MS,
-      env: {
-        ...childEnv([
-          "SSH_AUTH_SOCK",
-          "GH_TOKEN",
-          "GITHUB_TOKEN",
-          "GH_CONFIG_DIR",
-          "XDG_CONFIG_HOME",
-        ]),
-        ...pinnedIdentity,
-        ...hardenedGitConfig(ghPath),
-        ...alsoEnv,
-      },
+      env: { ...deliveryEnv(ghPath, githubToken), ...alsoEnv },
     });
   }
 
@@ -1036,6 +1032,7 @@ export function createDelivery(
         const address = await pushAddress(worktreePath);
         const standing = await correctedMeanwhile(worktreePath, address, corrects.aside, (await remoteHeads(worktreePath, address, corrects.aside)).get(corrects.aside), commit);
         if (standing?.kind === "not-ours") throw await keepHere(worktreePath, corrects.aside, nextFor(branch, commit, baseSha), standing);
+        if (corrects.nowhereElse) throw await keepHere(worktreePath, corrects.aside, nextFor(branch, commit, baseSha), { commit, why: `\`${corrects.aside}\` is not this worker's own branch` });
         return createDelivery(runner, gitPath, ghPath, baseBranch, githubToken, pushedCommits, continuedFrom, startBranch).push(worktreePath, branch, commit, baseSha);
       }
       const next = nextFor(branch, commit, baseSha);
@@ -1063,6 +1060,7 @@ export function createDelivery(
       }
 
       const why = standing.kind === "free" ? unready : standing.why;
+      if (corrects?.nowhereElse) throw await keepHere(worktreePath, branch, next, { commit, why });
       let savedTo = "";
       let notSaved = "";
       let declined = false;
