@@ -302,6 +302,39 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       expect(await version()).toBe(1);
     });
 
+    describe("with two pull requests it did not know, of which one cannot be read", () => {
+      async function refusedWhile(sixthAnswers: () => Promise<void>) {
+        const id = await task();
+        const { key } = (await db.Project.findById(projectId).lean())!;
+        for (const number of [5, 6]) github.pulls.set(number, { number, title: `feat: it (${key}-1)`, check: "failure" });
+        github.reading = async () => {
+          const path = github.calls.at(-1)!;
+          if (path.endsWith("/pulls/5")) github.pulls.delete(5);
+          if (path.endsWith("/pulls/6")) await sixthAnswers();
+        };
+        expect((await move(id, "adminToken")).status).toBe(409);
+        return async () => (await card(id)).linkedPRs!.find(({ number }) => number === 6)!.ci;
+      }
+
+      it("is what the other one says, before the move is refused", async () => {
+        const ci = await refusedWhile(() => new Promise((resolve) => setTimeout(resolve, 300)));
+        expect(await ci()).toBe("failure");
+        expect(await version()).toBe(1);
+      });
+
+      it("is told again when the other one answers past the deadline, which still ends the wait", async () => {
+        let answers!: () => void;
+        const waits = new Promise<void>((resolve) => (answers = resolve));
+        const began = Date.now();
+        const ci = await refusedWhile(() => waits);
+        expect(Date.now() - began).toBeLessThan(13_000);
+        expect(await version()).toBe(1);
+        answers();
+        await vi.waitFor(async () => expect(await version()).toBe(2), { timeout: 3_000 });
+        expect(await ci()).toBe("failure");
+      }, 20_000);
+    });
+
     it("is an answer that came after the move was refused for the want of it", async () => {
       const id = await task({ linkedPRs: [link({ state: "open", ci: "running", ciPassed: false })] });
       github.pulls.set(7, { number: 7, check: "failure" });

@@ -269,8 +269,8 @@ async function readAgain(db: ScopedDb, projectId: string, task: Task, asking: As
   if (tooOften) return tooOften;
 
   const read = async (): Promise<Unread | null> => {
-    const reread = (links: ILinkedPR[]) =>
-      Promise.all(
+    const reread = async (links: ILinkedPR[]) => {
+      const answers = await Promise.allSettled(
         links.map(async (link) => {
           asked.push(link.url);
           const pull = await READERS[hostOf(link)](db, project, link);
@@ -281,6 +281,11 @@ async function readAgain(db: ScopedDb, projectId: string, task: Task, asking: As
           return pull;
         })
       );
+      return answers.map((answer) => {
+        if (answer.status === "rejected") throw answer.reason;
+        return answer.value;
+      });
+    };
     // Beside what is linked too: a second pull request may have merged seconds ago, after the first was closed
     const missing = looksForMore ? linkWhatIsMissing(db, project, task, repositories, asking).then(reread) : Promise.resolve([]);
     const answers = await Promise.allSettled([...linked.map(async (link) => reread([link])), missing]);
