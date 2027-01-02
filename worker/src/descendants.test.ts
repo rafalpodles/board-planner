@@ -49,7 +49,7 @@ describe("the process list", () => {
   });
 
   it("has a real child under this process, with the same start time each time it is read", async () => {
-    const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+    const child = spawn(process.execPath, ["-e", "setTimeout(() => process.exit(), 60_000)"], { stdio: "ignore" });
     try {
       const first = listProcesses().get(child.pid!);
       expect(first?.parent).toBe(process.pid);
