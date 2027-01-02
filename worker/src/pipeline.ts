@@ -403,7 +403,7 @@ export async function unfinishedWork(
 
 const NOTHING_TO_PUSH = "The run changed nothing, so there was nothing to push.";
 
-type InspectionPush = { kind: "pushed" } | { kind: "nothing" } | { kind: "failed"; reason: string; unanswered?: boolean } | { kind: "taken"; error: BranchTakenError };
+type InspectionPush = { kind: "pushed" } | { kind: "nothing"; why?: string } | { kind: "failed"; reason: string; unanswered?: boolean } | { kind: "taken"; error: BranchTakenError };
 
 // The gate-rejected branch is still delivered for a human to see, so it gets the same provenance
 // check the push step does — a gate can reject on a diff that is not what actually reaches the
@@ -430,6 +430,9 @@ async function pushForInspection(
   const commit = newestCommit(expected, worktree);
   if (!commit) return { kind: "nothing" };
   try {
+    // A branch moved off the commits this run only continued from: pushed aside, they would come back as its work
+    const why = expected.length === 0 && (await delivery.takenBy(worktree.path, branch, commit, worktree.baseSha));
+    if (why) return { kind: "nothing", why };
     await delivery.push(worktree.path, branch, commit, worktree.baseSha);
     return { kind: "pushed" };
   } catch (error) {
@@ -821,7 +824,7 @@ export async function runTask(
       deps.api.comment(
         task.projectId,
         task.taskId,
-        scrub(`The worker gave the task back: ${String(error)}`),
+        scrub(`The worker stopped working on the task: ${String(error)}`),
       ),
     );
     // Charged, not refunded. Refunded, the task went back to the head of the queue, and the loop —
@@ -908,6 +911,11 @@ export async function runTask(
       await reportStop(by, `${state.committed ? "What it had committed is" : "The commits it continued from are"} on the branch \`${branch}\`.${standing} Anything the step under way had not committed is gone.`);
       return;
     }
+    if (pushed.kind === "nothing") {
+      keepWorktree = false;
+      await reportStop(by, `It had committed nothing of its own, and ${pushed.why}. ${WRITTEN_IS_GONE}`);
+      return;
+    }
     keepWorktree = pushed.kind !== "taken" || !pushed.error.savedTo;
     const earlier = state.pushed ? `An earlier step pushed \`${branch}\`.${standing} ` : "";
     await reportStop(
@@ -920,12 +928,12 @@ export async function runTask(
     );
   };
 
-  async function pushAtStop(): Promise<Exclude<InspectionPush, { kind: "nothing" }>> {
+  async function pushAtStop(): Promise<InspectionPush> {
     try {
       const refused = refusedAtPush(await deps.collectDiff(runner, worktree.path, await pushJudgedFrom(delivery, worktree, branch)));
       if (refused) return { kind: "failed", reason: refused };
       const pushed = await pushForInspection(runner, deps.gitPath, state.commits, delivery, worktree, branch);
-      return pushed.kind === "nothing" ? { kind: "failed", reason: "the worker lost track of what was committed" } : pushed;
+      return pushed.kind === "nothing" && !pushed.why ? { kind: "failed", reason: "the worker lost track of what was committed" } : pushed;
     } catch (error) {
       return { kind: "failed", reason: String(error) };
     }

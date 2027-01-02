@@ -334,6 +334,55 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
   });
 
   // Its own commit too: a continued run has no right to replace anything
+  function personRewrites(): string {
+    git(person(), "commit", "--quiet", "--amend", "-m", "without the secret");
+    git(person(), "push", "--quiet", "--force", "origin", BRANCH);
+    return remoteHead();
+  }
+
+  it("does not bring back a commit a person took off the branch meanwhile, when it added none there", async () => {
+    const start = personPushes("theirs.txt", "a secret\n");
+    const rewritten = personRewrites();
+
+    const done = await run({ startFrom: start, into: 1, ...(pipeline === "one repository" ? { writes: {} } : {}) });
+
+    expect(remoteHead()).toBe(rewritten);
+    expect(remoteBranches()).toEqual([BRANCH, "main"]);
+    if (pipeline === "one repository") {
+      expect(done.failure).toContain(`the agent changed nothing, and \`${BRANCH}\` on the remote is at \`${rewritten.slice(0, 10)}\``);
+      expect(done.pushes).toEqual([]);
+    } else {
+      expect(done.reporter.delivered).toHaveBeenCalledOnce();
+      expect(subjects(`main..${BRANCH}`, "web")).toHaveLength(1);
+      expect(remoteBranches("web")).toEqual([BRANCH, "main"]);
+      expect(done.pr.match(/^create$/gm)).toHaveLength(1);
+      expect(done.notes).toEqual([expect.stringMatching(/^api is left out: this run added no commit there, and .*by Jan, so it was left as it is\.$/)]);
+    }
+  });
+
+  it("does not bring it back either when a gate refused the change", async () => {
+    const start = personPushes("theirs.txt", "a secret\n");
+    const rewritten = personRewrites();
+
+    const done = await run({ startFrom: start, writes: {}, gateSays: "too big" });
+
+    expect(remoteHead()).toBe(rewritten);
+    expect(remoteBranches()).toEqual([BRANCH, "main"]);
+    expect(done.failure).toContain("too big");
+  });
+
+  it("ends a run that added nothing anywhere once the branch moved off what it continued from", async () => {
+    const start = personPushes("theirs.txt", "a secret\n");
+    personRewrites();
+
+    const done = await run({ startFrom: start, writes: {} });
+
+    expect(done.failure).toContain("the agent changed nothing");
+    expect(done.failure).toContain("by Jan, so it was left as it is");
+    expect(done.notes).toEqual([]);
+    expect(done.pushes).toEqual([]);
+  });
+
   it("does not replace even its own later push", async () => {
     await run();
     const first = remoteHead();
@@ -579,6 +628,20 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
       const done = await stopped({ startFrom: start, into: 1, writes: { ".github/workflows/ci.yml": "on: push\n" }, sequence: [IMPLEMENT, POLISH, PUSH], atStep: 2 });
 
       expect(done.said).toContain(`- api: the commits it continued from are on the branch \`${BRANCH}\`\n- web: not pushed`);
+    });
+
+    it.runIf(pipeline === "several repositories")("does not bring back a commit a person took off the branch, and still pushes what it committed beside it", async () => {
+      const start = personPushes("theirs.txt", "a secret\n");
+      const rewritten = personRewrites();
+
+      const done = await stopped({ startFrom: start, into: 1, sequence: [IMPLEMENT, POLISH, PUSH], atStep: 2 });
+
+      expect(remoteHead()).toBe(rewritten);
+      expect(remoteBranches()).toEqual([BRANCH, "main"]);
+      expect(remoteBranches("web")).toEqual([BRANCH, "main"]);
+      expect(done.said).toMatch(/^What it had committed is on the branch `bp-1\/worker` in web\. api is left out: this run added no commit there, and .*by Jan, so it was left as it is\. Anything/);
+      expect(done.record?.pushedCommits).toEqual([{ repositoryId: "web", commit: remoteHead(BRANCH, "web"), checks: [] }]);
+      expect(worktrees()).toEqual([0, 0]);
     });
 
     it("says where the work is kept after a refusal as long as a comment", async () => {

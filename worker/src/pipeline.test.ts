@@ -823,7 +823,7 @@ describe("runTask", () => {
     const body = h.api.comment.mock.calls[0][2];
     expect(body).not.toContain(credential);
     expect(body).not.toContain("cpw_");
-    expect(body).toContain("The worker gave the task back");
+    expect(body).toContain("The worker stopped working on the task");
     expect(body).toContain("401 for worker w1 with credential [redacted]");
   });
 
@@ -1792,9 +1792,13 @@ describe("runTask", () => {
       expect(h.reporter.noted).not.toHaveBeenCalled();
     });
 
-    it("does not call the commits it continued from untouched when their push got no answer", async () => {
+    it.each([
+      [null, "could not confirm that the commits it continued from were pushed, so `cp-158/worker` may or may not have them"],
+      ["`cp-158/worker` holds commits by Jan", "It had committed nothing of its own, and `cp-158/worker` holds commits by Jan."],
+    ])("does not call the commits it continued from untouched when their push got no answer, and the branch is then taken: %s", async (why, said) => {
       const controller = new AbortController();
       const delivery = deliverySpy({
+        takenBy: vi.fn<Delivery["takenBy"]>().mockResolvedValueOnce(null).mockResolvedValue(why),
         onRemote: vi.fn(async () => false),
         push: vi.fn<Delivery["push"]>(async () => {
           controller.abort(BY_ANN);
@@ -1808,8 +1812,8 @@ describe("runTask", () => {
 
       await runTask(h.deps, running("push"));
 
-      expect(h.reporter.stopped.mock.calls[0][2]).toContain("could not confirm that the commits it continued from were pushed, so `cp-158/worker` may or may not have them");
-      expect(h.workspace.destroy).not.toHaveBeenCalled();
+      expect(h.reporter.stopped.mock.calls[0][2]).toContain(said);
+      expect(h.workspace.destroy).toHaveBeenCalledTimes(why ? 1 : 0);
     });
 
     it("keeps the merged ending when the stop lands during the merge itself", async () => {

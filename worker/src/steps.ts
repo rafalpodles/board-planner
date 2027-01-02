@@ -152,6 +152,8 @@ async function deliver(
         if (earlierWork(ctx) === null) return { kind: "error", message: changedNothing(continuedFrom, "the base branch") };
         if (await ctx.delivery.onRemote(ctx.worktreePath, ctx.branch, continuedFrom))
           return { kind: "error", message: changedNothing(continuedFrom) };
+        const why = await ctx.delivery.takenBy(ctx.worktreePath, ctx.branch, continuedFrom, ctx.baseSha);
+        if (why) return { kind: "error", message: `the agent changed nothing, and ${why}` };
       }
       const commit = newestCommit(ctx.state.commits, ctx);
       try {

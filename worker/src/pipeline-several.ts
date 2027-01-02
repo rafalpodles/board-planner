@@ -99,6 +99,8 @@ interface Leg {
   state: RunState;
   /** The branch this run's work is on where the usual one was taken. */
   savedTo: string;
+  /** Why the branch was left alone in a repository this run only continued in, and added nothing to. */
+  leftOut: string;
   ignoredBeforeSteps: Awaited<ReturnType<typeof ignoredFiles>>;
 }
 
@@ -123,7 +125,7 @@ function lastCommitOf(leg: Leg): string {
 
 /** A repository with something to judge and deliver: this run's commits, or those it continued. */
 function hasWork(leg: Leg): boolean {
-  return leg.state.committed || earlierWork(leg.worktree) !== null;
+  return leg.state.committed || (earlierWork(leg.worktree) !== null && !leg.leftOut);
 }
 
 type Ending = {
@@ -206,7 +208,7 @@ export async function runTaskInRepositories(
     statusIds = await resolveStatusIds(deps.api, deps.boardColumns, task.projectId);
   } catch (error) {
     await quietly(() =>
-      deps.api.comment(task.projectId, task.taskId, scrub(`The worker gave the task back: ${String(error)}`)),
+      deps.api.comment(task.projectId, task.taskId, scrub(`The worker stopped working on the task: ${String(error)}`)),
     );
     await quietly(() => deps.api.release(task.projectId, task.taskId, { refund: false }));
     settle("released", "the board could not route the outcome");
@@ -274,6 +276,7 @@ export async function runTaskInRepositories(
       lastResult: EMPTY_RESULT,
     },
     savedTo: "",
+    leftOut: "",
     ignoredBeforeSteps: { kind: "listed", files: new Map<string, string>() },
   }));
 
@@ -308,12 +311,11 @@ export async function runTaskInRepositories(
   // All of them or none, as the Push step: half of one change on the usual branches helps nobody
   let mergeFault = "";
   const onStop = async (by: string): Promise<void> => {
-    const active = legs.filter(hasWork);
+    let active = legs.filter(hasWork);
     const own = active.filter((leg) => leg.state.committed);
-    const earlier = active.filter((leg) => !leg.state.committed);
     const named = (some: Leg[]) => some.map((leg) => leg.label).join(", ");
     const onBranch = (what: string, some: Leg[]) => (some.length > 0 ? `${what} on the branch \`${branch}\` in ${named(some)}.` : "");
-    const standing = pullRequestAtStop(active.map((leg) => leg.state.prUrl).filter(Boolean), mergeFault);
+    const standing = pullRequestAtStop(legs.map((leg) => leg.state.prUrl).filter(Boolean), mergeFault);
     const pushedNone = active.every((leg) => leg.state.pushedCommit === "");
     if (own.length === 0 && (pushedNone || active.every((leg) => leg.state.pushed))) {
       keepWorktrees = legs.some((leg) => leg.state.uncommittedWork);
@@ -330,11 +332,19 @@ export async function runTaskInRepositories(
     } catch (error) {
       refusal = shortFault(String(error));
     }
+    active = active.filter(hasWork);
+    const earlier = active.filter((leg) => !leg.state.committed);
+    const left = legs.filter((leg) => leg.leftOut && !leg.state.committed).map((leg) => ` ${leftOutNote(leg)}`).join("");
+    if (active.length === 0) {
+      keepWorktrees = false;
+      await reportStop(by, `It had committed nothing of its own.${left}${standing}`);
+      return;
+    }
     if (refusal === null) {
       keepWorktrees = false;
       await reportStop(
         by,
-        `${[onBranch("What it had committed is", own), onBranch("The commits it continued from are", earlier)].filter(Boolean).join(" ")}${standing} Anything the step under way had not committed is gone.`,
+        `${[onBranch("What it had committed is", own), onBranch("The commits it continued from are", earlier)].filter(Boolean).join(" ")}${left}${standing} Anything the step under way had not committed is gone.`,
       );
       return;
     }
@@ -344,9 +354,10 @@ export async function runTaskInRepositories(
     const each = told ? "" : `\n\n${(await Promise.all(active.map(async (leg) => `- ${leg.label}: ${await whereAtStop(leg)}`))).join("\n")}`;
     await reportStop(
       by,
-      `${own.length ? "What it had committed was" : "The commits it continued from were"} not all pushed to the usual branches: ${refusal.replace(/\.?$/, ".")}${standing}${each}${keepWorktrees ? kept() : ""}`,
+      `${own.length ? "What it had committed was" : "The commits it continued from were"} not all pushed to the usual branches: ${refusal.replace(/\.?$/, ".")}${left}${standing}${each}${keepWorktrees ? kept() : ""}`,
     );
   };
+  const leftOutNote = (leg: Leg): string => `${leg.label} is left out: this run added no commit there, and ${shortFault(leg.leftOut, 2)}.`;
   const whereAtStop = async (leg: Leg): Promise<string> => {
     if (leg.savedTo) return `on the branch \`${leg.savedTo}\``;
     const { pushedCommit } = leg.state;
@@ -676,9 +687,21 @@ export async function runTaskInRepositories(
   }
 
   /** Why the changes were not all pushed to the usual branches, or null once they are. */
-  async function pushAll(active: Leg[], inPushStep = true): Promise<string | null> {
+  async function pushAll(working: Leg[], inPushStep = true): Promise<string | null> {
     const refusals: [leg: Leg, reason: string][] = [];
     const listed = (all: typeof refusals) => all.map(([leg, reason]) => `${leg.label}: ${shortFault(reason, all.length)}`).join("; ");
+    // A branch moved off the commits this run only continued from: pushed aside, they would come back as its work
+    for (const leg of working.filter((each) => !each.state.committed)) {
+      try {
+        leg.leftOut = (await leg.delivery.takenBy(leg.worktree.path, branch, lastCommitOf(leg), leg.worktree.baseSha)) ?? "";
+      } catch (error) {
+        return `refusing to push anything: ${listed([[leg, String(error)]])}`;
+      }
+    }
+    const active = working.filter(hasWork);
+    const left = working.filter((leg) => !active.includes(leg));
+    if (active.length === 0) return `the agent changed nothing: ${listed(left.map((leg) => [leg, leg.leftOut]))}`;
+    if (inPushStep && left.length > 0 && !deps.signal?.aborted) await quietly(() => reporter.noted(task, left.map(leftOutNote).join("\n\n")));
     for (const leg of active) {
       const wrong = await unexpectedHistory(runner, deps.gitPath, leg.worktree.path, startOf(leg.worktree), leg.state.commits, leg.worktree.continuedFrom !== null);
       if (wrong) refusals.push([leg, wrong]);

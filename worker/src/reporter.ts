@@ -192,7 +192,7 @@ export function createReporter(
 
     async released(task, reason) {
       const text = safeText(reason);
-      if (lastRelease.get(task.taskId) !== text && (await comment(task, `The worker gave the task back: ${text}`))) {
+      if (lastRelease.get(task.taskId) !== text && (await comment(task, `The worker stopped working on the task: ${text}`))) {
         lastRelease.set(task.taskId, text);
       }
       await release(task);
@@ -203,7 +203,7 @@ export function createReporter(
     async requeued(task, reason) {
       lastRelease.delete(task.taskId);
       const attempt = task.attempts > 0 ? ` on attempt ${task.attempts}` : "";
-      await comment(task, `The run failed${attempt}, and the worker gave the task back.\n\n${safeText(reason)}`);
+      await comment(task, `The run failed${attempt}.\n\n${safeText(reason)}`);
       await release(task, { refund: false });
     },
 
