@@ -1700,8 +1700,9 @@ async function writeTask(
   }
   const ruled = await meetRules(db, projectId, oldTask, keyAndColumns, String(updates.status), hold.rules, answer, actorId, taskKey);
   if (ruled === "again") {
+    // A position belongs to the column it is sent with, so it is never an echo of the old one
     answer.sentBack ??= Object.fromEntries(
-      Object.keys(updates).filter((path) => sendsBack(path, updates[path], oldTask, fieldDefs)).map((path) => [path, storedAs(oldTask, path)])
+      Object.keys(updates).filter((path) => path !== "order" && sendsBack(path, updates[path], oldTask, fieldDefs)).map((path) => [path, storedAs(oldTask, path)])
     );
     return writeTask(db, projectId, taskId, body, actorId, force, onWhoseInstruction, { whileAssignedTo, holdActor }, answer);
   }

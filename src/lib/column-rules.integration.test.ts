@@ -687,14 +687,14 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       const dueDate = new Date("2027-02-01T00:00:00Z");
       const recurrence = { frequency: "weekly", interval: 1, endDate: null };
       const before = {
-        title: "A task", description: "As it was", priority: "medium", category: "feature", sprint, dueDate, order: 3, recurrence,
+        title: "A task", description: "As it was", priority: "medium", category: "feature", sprint, dueDate, recurrence,
         checklist: [{ text: "One", done: true }], customFieldValues: { [String(field)]: "red", [String(second)]: "north" }, assignee: new Types.ObjectId(adminId), assignedBy: new Types.ObjectId(adminId),
       };
       const id = await mergedSince(before);
       const page = JSON.parse(JSON.stringify(await db.Task.findById(id).lean()));
       const sent = Object.fromEntries(Object.keys(before).filter((name) => name !== "assignedBy").map((name) => [name, page[name]]));
       const theirs = {
-        title: "Theirs", description: "Theirs", priority: "high", category: "docs", sprint: other, dueDate: new Date("2027-03-01T00:00:00Z"), order: 9,
+        title: "Theirs", description: "Theirs", priority: "high", category: "docs", sprint: other, dueDate: new Date("2027-03-01T00:00:00Z"),
         recurrence: { frequency: "monthly", interval: 2, endDate: null }, checklist: [{ _id: new Types.ObjectId(), text: "One", done: false }],
         customFieldValues: { [String(field)]: "blue" }, assignee: member, assignedBy: member,
       };
@@ -704,6 +704,14 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       });
       expect(answer.status, JSON.stringify(answer.body)).toBe(200);
       expect(JSON.parse(JSON.stringify(await stored(id)))).toMatchObject(JSON.parse(JSON.stringify({ ...theirs, status: "done" })));
+    });
+
+    it("puts the task where the request placed it in the new column, though it was first in the old one too", async () => {
+      const id = await mergedSince({ order: 0 });
+      whileAsked(() => set(id, { order: 5 }));
+      expect((await save(id, "admin", { status: "done", order: 0 })).status).toBe(200);
+      expect(github.reading).toBeNull();
+      expect(await stored(id)).toMatchObject({ status: "done", order: 0 });
     });
 
     it("does not count a criterion unticked meanwhile as ticked because the form sent it so", async () => {
