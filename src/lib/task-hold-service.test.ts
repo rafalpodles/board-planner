@@ -205,7 +205,7 @@ describe("taking a task", () => {
     expect(results.map((r) => r.ok).sort()).toEqual([false, true]);
     const refused = results.find((r) => !r.ok)!;
     expect(refused).toMatchObject({ status: 409, holdConflict: { client: "Claude Code", user: { username: "maya", fullName: "Maya Stone" } } });
-    expect(!refused.ok && refused.error).toMatch(/^BP-7 is held by Maya Stone \(@maya\) through Claude Code since \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z \(UTC\), so it was not taken\. .*compare that time with the latest hold\.since you were given.*Later than that, or you never had one: another agent has it now, so stop working on it\..*The same time: .*resume: true/);
+    expect(!refused.ok && refused.error).toMatch(/^BP-7 is held by Maya Stone \(@maya\) through Claude Code since \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z \(UTC\), so it was not taken\. .*compare that time with the latest hold\.since you were given.*Later than that, or you never had one: another agent has it now, so stop working on it, .*The same time: .*resume: true/);
     expect(store.logs.filter((l) => l.action === "hold_taken")).toHaveLength(1);
     expect(warned).toHaveBeenCalledWith(expect.stringMatching(/^BP-7 not taken by Claude Code/));
   });
@@ -264,11 +264,14 @@ describe("taking a task", () => {
     expect(warned).toHaveBeenCalledOnce();
   });
 
-  it.each([["another connection", olas], ["another session of its own", second]])("sends %s to another task only when it was picking", async (_who, actor) => {
+  it.each([
+    ["another connection", olas, OR_ANOTHER],
+    ["another session of its own", second, "another agent has it now, so stop working on it, and if you were asked for this one, say so; if you were picking, take another."],
+  ])("sends %s to another task only when it was picking", async (_who, actor, said) => {
     await take();
     const refused = await take(actor);
-    expect(!refused.ok && refused.error).toContain(OR_ANOTHER);
-    expect(!refused.ok && refused.error.replace(OR_ANOTHER, "")).not.toMatch(/another task/);
+    expect(!refused.ok && refused.error).toContain(said);
+    expect(!refused.ok && refused.error).not.toMatch(/another task/);
   });
 
   it("says itself not to swap one task for another", () => {

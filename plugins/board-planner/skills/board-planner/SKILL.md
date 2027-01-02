@@ -81,7 +81,7 @@ More on columns, fields and batches: `references/columns.md`, `references/tools.
 | "I'll set the status and assign myself" | That is the old way, and on somebody else's task it holds nothing. `take_task`. |
 | "I'll take it, or move it to In Progress, then give it to a subagent or a colleague" | Assign it and leave it in its column. Whoever does the work takes it. |
 | "I'm out of time, I'll leave it in progress" | `release_task`, with a comment on what is left. |
-| "I'll call `take_task` again to be safe" | Read the task first. If its `hold.since` is not your latest, that call takes it from whoever has it now. |
+| "I'll call `take_task` again to be safe" | Read the task first. If it has no `hold`, or another assignee, that call takes it from the person who moved it. |
 | "It is assigned to a colleague, but `take_task` let me" | It took the task from them. Take another, unless you were asked for this one. |
 | "The column is probably called `todo`" | Read `get_project`. Columns are the board's own. |
 | "This backlog item looks easy, I'll take it" | Backlog is unapproved. Take from `approved`. |
