@@ -73,6 +73,7 @@ export const DEV_SERVER_SPECS = {
     "pr-link-several-repositories.spec.ts",
     "pr-link-several-tasks.spec.ts",
     "pr-status.spec.ts",
+    "pull-request-approval.spec.ts",
     "project-audit-log.spec.ts",
     "rest-contract.spec.ts",
     "sign-in-availability.spec.ts",
