@@ -1003,7 +1003,7 @@ describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () =
     ]);
     expect(card.blockedBy).toEqual([{ _id: "t3" }]);
     expect(card.linkedPRs).toEqual([
-      { provider: "github", number: 4, title: "PR", state: "open", url: "https://example.test/4", mergedAt: null, ci: "none", ciLabel: null, ciNotReported: false },
+      { provider: "github", number: 4, title: "PR", state: "open", url: "https://example.test/4", mergedAt: null, ci: "none", ciLabel: null, ciNotReported: false, ciPassed: false, ciRead: false },
     ]);
     expect(card.customFieldValues).toEqual({ f1: "x" });
   });
@@ -1026,6 +1026,15 @@ describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () =
       recurrence: { ...stored.recurrence, _id: "rec2" },
     };
     listed = [again];
+
+    expect((await GET(request("?view=board"), ctx())).headers.get("etag")).toBe(tag);
+  });
+
+  it("is the same list when CI was read again and said the same", async () => {
+    const readAt = (minute: number) => [{ ...stored, linkedPRs: [{ ...stored.linkedPRs[0], ci: "success", ciReadAt: new Date(Date.UTC(2027, 0, 2, 8, minute)) }] }];
+    listed = readAt(1);
+    const tag = (await GET(request("?view=board"), ctx())).headers.get("etag");
+    listed = readAt(6);
 
     expect((await GET(request("?view=board"), ctx())).headers.get("etag")).toBe(tag);
   });

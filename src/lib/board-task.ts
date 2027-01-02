@@ -41,7 +41,6 @@ const LINK_COPIED = [
   "ciLabel",
   "ciNotReported",
   "ciPassed",
-  "ciReadAt",
 ] as const satisfies readonly (keyof ApiBoardLinkedPR)[];
 
 const RECURRENCE_COPIED = ["frequency", "interval", "endDate"] as const satisfies readonly (keyof ApiRecurrence)[];
@@ -59,7 +58,7 @@ const DEFAULTS = {
   order: 0,
   archivedAt: null,
 };
-const LINK_DEFAULTS = { provider: "github", state: "open", mergedAt: null, ci: "none", ciLabel: null, ciNotReported: false, ciPassed: false, ciReadAt: null };
+const LINK_DEFAULTS = { provider: "github", state: "open", mergedAt: null, ci: "none", ciLabel: null, ciNotReported: false, ciPassed: false };
 const RECURRENCE_DEFAULTS = { endDate: null };
 
 export const BOARD_TASK_SELECT = [
@@ -137,7 +136,7 @@ export function toBoardTask(task: Row, linked: ReadonlySet<string>, holders: Hol
     blockedBy: blockersOf(task).filter((id) => linked.has(String(id))).map((id) => ({ _id: id })),
     // Neither subdocument whole: what a card does not read would keep the list from reading as unchanged
     recurrence: task.recurrence ? pick(task.recurrence as Row, RECURRENCE_COPIED, RECURRENCE_DEFAULTS) : null,
-    linkedPRs: links.map((link) => pick(link, LINK_COPIED, LINK_DEFAULTS)),
+    linkedPRs: links.map((link) => ({ ...pick(link, LINK_COPIED, LINK_DEFAULTS), ciRead: !!link.ciReadAt })),
     checklist: checklist.map(({ done }) => ({ done: !!done })),
     hold: toBoardHold(task.hold as ITaskHold | null | undefined, holders),
     relations: relationsOf(task).map(({ type, task: id }) => ({ type, task: linked.has(String(id)) ? { _id: id } : null })),

@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import { describe, expect, it, vi } from "vitest";
 import { Task } from "@/models/task";
 import type { ScopedDb } from "@/lib/db-scope";
+import { ciVerdict, type CiResult } from "./ci-verdict";
 import { BOARD_TASK_SELECT, holdersOf, linkedTaskIds, toBoardTask } from "./board-task";
 
 const id = () => new Types.ObjectId();
@@ -39,7 +40,8 @@ describe("toBoardTask", () => {
     const ciReadAt = new Date("2027-01-02T08:00:00Z");
     const row = { ...bare, linkedPRs: [{ number: 1, title: "PR", url: "https://example.test/1", ci: "success", ciPassed: false, ciReadAt }] };
 
-    expect(toBoardTask(row, new Set()).linkedPRs).toMatchObject([{ ci: "success", ciPassed: false, ciReadAt }]);
+    expect(toBoardTask(row, new Set()).linkedPRs).toMatchObject([{ ci: "success", ciPassed: false, ciRead: true }]);
+    expect(ciVerdict((toBoardTask(row, new Set()).linkedPRs as CiResult[])[0])).toBe("nothingRan");
   });
 
   it("leaves the failed check's page to the task itself, since a card links nowhere but to the task", () => {
