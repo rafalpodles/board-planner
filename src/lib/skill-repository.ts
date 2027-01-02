@@ -39,9 +39,10 @@ const HOSTED_API = "https://api.github.com";
 const TEXT_TYPES = /\.(?:md|markdown|txt|json|jsonl|ya?ml|toml|csv|tsv|xml)$|(?:^|\/)(?:LICEN[CS]E|NOTICE|COPYING)$/i;
 const SCRIPT_TYPES = /\.(?:sh|bash|zsh|fish|ps1|bat|cmd|py|ipynb|rb|pl|php|lua|r|jsx?|mjs|cjs|tsx?|mts|cts|go|rs|java|kts?|swift|c|cc|cpp|cs)$/i;
 // Marks that turn text round on the screen and characters no screen draws: the reader would not see what is saved.
-// The joiners U+200C and U+200D, the emoji mark U+FE0F and a byte order mark at the start are ordinary text.
+// The joiners U+200C and U+200D, the emoji marks U+FE0E and U+FE0F, a form feed, as licences have, and a byte
+// order mark at the start are ordinary text.
 const UNSEEN =
-  /[\0-\x08\v\f\x0E-\x1F\x7F-\x9F\u061C\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\u3164\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]|(?<!^)\uFEFF/u;
+  /[\0-\x08\v\x0E-\x1F\x7F-\x9F\u00AD\u034F\u061C\u115F\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0D\uFFA0\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]|(?<!^)\uFEFF/u;
 const TOO_LARGE = "That is too large to read whole. Paste the address of one folder.";
 
 /** A refusal in words for the person, with the status it is answered with */
@@ -100,12 +101,20 @@ async function ask(url: string, accept: string, { deadline }: Repository): Promi
   return response;
 }
 
+async function bytesOf(response: Response, maxBytes: number): Promise<Uint8Array | null> {
+  const body = await readBodyBytes(response, maxBytes);
+  if (body.ok) return body.value;
+  // Refused on its declared length, it has not been read and would hold the connection
+  await response.body?.cancel().catch(() => {});
+  return null;
+}
+
 async function askApi<T>(repository: Repository, path: string, accept = "application/vnd.github+json", maxBytes = MAX_RESPONSE_BYTES): Promise<T> {
   await repository.count?.();
   const response = await ask(`${githubApiBase()}/repos/${repository.owner}/${repository.repo}${path}`, accept, repository);
-  const body = await readBodyBytes(response, maxBytes);
-  if (!body.ok) throw refuse(TOO_LARGE);
-  return JSON.parse(new TextDecoder().decode(body.value)) as T;
+  const body = await bytesOf(response, maxBytes);
+  if (!body) throw refuse(TOO_LARGE);
+  return JSON.parse(new TextDecoder().decode(body)) as T;
 }
 
 const answered = (error: unknown, ...statuses: number[]) => error instanceof GitHubRefused && statuses.includes(error.status);
@@ -268,12 +277,12 @@ export async function readSourceFile(repository: Repository, commit: string, pat
     throw error instanceof GitHubRefused && error.status < 500 && error.status !== 429 ? refuse(UNREADABLE, 502) : error;
   });
   const name = path.split("/").at(-1);
-  const body = await readBodyBytes(response, SKILL_FILE_MAX_BYTES);
-  if (!body.ok) throw refuse(`${name} is too large`);
-  if (blobHash(body.value, sha.length) !== sha) throw refuse(UNREADABLE, 502);
+  const body = await bytesOf(response, SKILL_FILE_MAX_BYTES);
+  if (!body) throw refuse(`${name} is too large`);
+  if (blobHash(body, sha.length) !== sha) throw refuse(UNREADABLE, 502);
   let text: string;
   try {
-    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(body.value);
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(body);
   } catch {
     throw refuse(`${name} is not a text file`);
   }

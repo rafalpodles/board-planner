@@ -304,7 +304,7 @@ describe("reading one file", () => {
     await expect(readSourceFile(acme, C, "x.md", sha("mine"))).rejects.toMatchObject({ status, message: `GitHub answered ${status}` });
   });
 
-  it.each(["\0", "\x1B", "\x07", "\x85", "\u061C", "\u200B", "\u200E", "\u202E", "\u2060", "\u2064", "\u2066", "\u3164", "\u{E0041}", "\u{E0100}", "\uFEFF"])(
+  it.each(["\0", "\x1B", "\x07", "\x85", "\u00AD", "\u034F", "\u061C", "\u115F", "\u180E", "\u200B", "\u200E", "\u202E", "\u2060", "\u2064", "\u2066", "\u3164", "\uFE00", "\uFE0D", "\uFFA0", "\u{E0041}", "\u{E0100}", "\uFEFF"])(
     "refuses a character nobody would see: %j",
     async (hidden) => {
       const text = `a${hidden}b`;
@@ -313,10 +313,24 @@ describe("reading one file", () => {
     }
   );
 
-  it("keeps tabs, line ends, joiners and emoji", async () => {
-    const text = "a\tb\r\n\u{1F469}\u200D\u{1F4BB} \u2764\uFE0F \u0645\u06CC\u200C\u062E";
+  it("keeps tabs, line ends, form feeds, joiners and emoji", async () => {
+    const text = "a\tb\r\n\f\u{1F469}\u200D\u{1F4BB} \u2764\uFE0F \u2764\uFE0E \u0645\u06CC\u200C\u062E";
     answers[`${RAW}/x.md`] = { body: Buffer.from(text) };
     expect(await readSourceFile(acme, C, "x.md", sha(text))).toBe(text);
+  });
+
+  it.each([
+    ["a file", (url: string) => url.startsWith(RAW), () => readSourceFile(acme, C, "x.md", sha("x")), "x.md is too large"],
+    ["a tree", (url: string) => url.includes("/git/trees/"), () => look(SITE), "That is too large to read whole."],
+  ])("lets go of %s whose declared length is over the bound", async (_what, isIt, read, words) => {
+    repository({ "a/SKILL.md": md("a") });
+    const answer = safeFetch.getMockImplementation();
+    const cancel = vi.fn();
+    safeFetch.mockImplementation(async (url: string) =>
+      isIt(url) ? new Response(new ReadableStream({ cancel }), { headers: { "content-length": "99999999" } }) : answer?.(url)
+    );
+    await expect(read()).rejects.toThrow(words);
+    expect(cancel).toHaveBeenCalledTimes(1);
   });
 
   it("refuses one larger than it was said to be", async () => {
