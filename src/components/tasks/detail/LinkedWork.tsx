@@ -153,10 +153,10 @@ export function LinkedWork({
               <PullRequestProof proof={proof} expectsReports={expectsReports} />
             </div>
           ))}
-          {omitted > 0 && <p className="px-3 text-xs text-text-muted">{omitted} more pull requests are not shown.</p>}
+          {omitted > 0 && <p className="px-3 text-xs text-text-muted">{omitted} more pull requests</p>}
           {stoppedAt && (
             <p className="break-words px-3 text-xs text-warning">
-              The board has not been able to read GitHub since {stoppedAt}, so a newer commit may be missing here.
+              GitHub not read since {stoppedAt}. Newer commits may be missing.
             </p>
           )}
         </div>

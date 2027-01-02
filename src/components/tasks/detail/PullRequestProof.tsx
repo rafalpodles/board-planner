@@ -19,21 +19,21 @@ const refusedIn = ({ checks, refusedBy }: ApiCheckReport) =>
 
 const AGAINST: Partial<Record<ProofObjection, string>> = {
   checkRefused: "a check refused it",
-  runRefused: "the run that reported it was refused",
-  newerCommit: "a run reported a newer commit",
+  runRefused: "its run was refused",
+  newerCommit: "a run has a newer commit",
   laterRunRefused: "a later run was refused",
-  fork: "it comes from a fork",
-  headRepositoryGone: "the repository it came from is gone",
-  tooManyRuns: "the task has too many runs to read them all",
+  fork: "it is from a fork",
+  headRepositoryGone: "its repository is gone",
+  tooManyRuns: "there are too many runs to check",
 };
 
 const GREEN_ONLY: ProofObjection[] = ["nothingRan", "ciIncomplete", "passNotRecorded"];
 
-function Objections({ proof: { ci, against } }: { proof: ApiPullRequestProof }) {
-  const said = against.flatMap((objection) => AGAINST[objection] ?? []);
-  if (said.length === 0) return null;
+function FirstObjection({ proof: { ci, against } }: { proof: ApiPullRequestProof }) {
+  const reason = against.map((objection) => AGAINST[objection]).find(Boolean);
+  if (!reason) return null;
   const passed = ci === "success" && !GREEN_ONLY.some((objection) => against.includes(objection));
-  return `, ${passed ? "but" : "and"} ${said.join(" and ")}`;
+  return `, ${passed ? "but" : "and"} ${reason}`;
 }
 
 function CiLink({ href, children }: { href: string | null; children: string }) {
@@ -53,12 +53,12 @@ function CiLink({ href, children }: { href: string | null; children: string }) {
 
 function WhatCiSaid({ proof, provider }: { proof: ApiPullRequestProof; provider: ApiLinkedPR["provider"] }) {
   const { state, commit, ci, ciUrl, failedCheck, waitingFor, against } = proof;
-  if (state === null) return "the board has not read this pull request";
-  if (provider === "gitlab") return "the board reads no CI from GitLab";
-  if (!commit || !ci) return "its latest commit is not known";
+  if (state === null) return "the board has not read it yet";
+  if (provider === "gitlab") return "no CI from GitLab";
+  if (!commit || !ci) return "latest commit unknown";
   if (ci === "none") return `no CI result for ${short(commit)}`;
-  if (ci === "unknown") return `CI was not read for ${short(commit)}`;
-  if (waitingFor) return `the required check "${waitingFor}" has not reported on ${short(commit)}`;
+  if (ci === "unknown") return `CI not read for ${short(commit)}`;
+  if (waitingFor) return `waiting for "${waitingFor}" on ${short(commit)}`;
   if (ci === "failure" && failedCheck) {
     return (
       <>
@@ -69,7 +69,7 @@ function WhatCiSaid({ proof, provider }: { proof: ApiPullRequestProof; provider:
   if (against.includes("nothingRan")) {
     return (
       <>
-        <CiLink href={ciUrl}>nothing actually ran in CI</CiLink> on {short(commit)}
+        <CiLink href={ciUrl}>nothing ran in CI</CiLink> on {short(commit)}
       </>
     );
   }
@@ -83,20 +83,16 @@ function WhatCiSaid({ proof, provider }: { proof: ApiPullRequestProof; provider:
   return (
     <>
       <CiLink href={ciUrl}>{{ success: "CI passed", failure: "CI failed", running: "CI is running" }[ci]}</CiLink> on {short(commit)}
-      {against.includes("passNotRecorded") && ", before the board recorded what ran"}
+      {against.includes("passNotRecorded") && ", details not recorded"}
     </>
   );
 }
 
 export function ReportedBy({ fromWorker, machine, owner, at }: Pick<ApiCheckReport, "fromWorker" | "machine" | "owner" | "at">) {
-  const sender = !fromWorker
-    ? "posted by a person, not a worker"
-    : machine
-      ? `reported by ${machine}, ${owner ? `${owner}'s machine` : "a machine with no owner"}`
-      : "reported by a machine removed since";
+  const sender = !fromWorker ? "Posted by a person" : machine ? `${machine} (${owner ?? "no owner"})` : "Removed machine";
   return (
     <>
-      {sender}, <time dateTime={at}>{timeAgo(at)}</time>
+      {sender} · <time dateTime={at}>{timeAgo(at)}</time>
     </>
   );
 }
@@ -115,25 +111,18 @@ function Report({ report }: { report: ApiCheckReport }) {
           </span>
         )}
         {checks === null && refusedBy === undefined && <span className="font-medium">Not Reported</span>}
-        {checks?.length === 0 && <span className="font-medium">No Result for This Commit</span>}
+        {checks?.length === 0 && <span className="font-medium">No Result</span>}
         {checks?.map(({ name, result }, at) => (
           <span key={`${at}-${name}`} className="min-w-0 break-words">
             <span aria-hidden className={result === "refused" ? "text-danger" : counts ? "text-success" : "text-text-muted"}>
               {result === "refused" ? "✕" : "✓"}
             </span>{" "}
-            {name} <span className={result === "refused" ? "font-medium text-danger" : "text-text-muted"}>{result}</span>
+            {name} <span className={result === "refused" ? "font-medium text-danger" : "sr-only"}>{result}</span>
           </span>
         ))}
       </div>
       <p className="break-words text-text-muted">
-        {commit ? (
-          <>
-            On <span className="font-mono">{short(commit)}</span>
-          </>
-        ) : (
-          "Commit not named"
-        )}
-        , <ReportedBy {...report} />
+        {commit ? <span className="font-mono">{short(commit)}</span> : "No commit named"} · <ReportedBy {...report} />
       </p>
     </li>
   );
@@ -176,7 +165,7 @@ export function PullRequestProof({
           <span className="font-semibold">{look.label}</span>
           <span className="text-text-muted">
             : <WhatCiSaid proof={proof} provider={provider} />
-            <Objections proof={proof} />
+            <FirstObjection proof={proof} />
           </span>
         </p>
       )}
@@ -197,7 +186,7 @@ export function PullRequestProof({
                   {showAll ? "Hide" : "Show"} {older.length} Out of Date{olderRefused > 0 && `, ${olderRefused} Refused`}
                 </Button>
               )}
-              {omitted > 0 && <p className="text-text-muted">{omitted} more are not shown.</p>}
+              {omitted > 0 && <p className="text-text-muted">{omitted} more</p>}
             </div>
           )}
         </div>

@@ -155,7 +155,7 @@ describe("the last run, when no pull request speaks for it", () => {
   it("says how it ended and whose machine said so", () => {
     render(<ExecutionPanel lastRun={lastRun} />);
     expect(screen.getByText("Refused: review").className).toContain("text-danger");
-    expect(screen.getByTestId("last-run").textContent).toContain("reported by build-mini, ann's machine, 20m ago");
+    expect(screen.getByTestId("last-run").textContent).toContain("build-mini (ann) · 20m ago");
   });
 
   it("says it in the words a board uses, not those of the fleet", () => {

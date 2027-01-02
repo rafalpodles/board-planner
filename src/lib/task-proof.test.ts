@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { beforeEach, describe, expect, it } from "vitest";
+import { reduceRequired } from "./github";
 import { MAX_RUNS_READ, taskProofs } from "./task-proof";
 
 const REPO = "https://github.com/acme/board";
@@ -171,6 +172,21 @@ describe("the verdict", () => {
   it("takes no CI from GitLab, nor for a commit it does not know", async () => {
     expect(await first([link(1, { provider: "gitlab", headSha: HEAD })])).toMatchObject({ ci: null, verdict: "notProven" });
     expect(await first([link(1, { headSha: null })])).toMatchObject({ ci: null, commit: null, verdict: "notProven" });
+  });
+});
+
+describe("where the base branch requires a check", () => {
+  const ran = (name: string, conclusion: string) => ({ name, status: "completed", conclusion, html_url: `https://ci.test/${name}` }) as never;
+  const required = { checks: [{ name: "gate", appId: null }], partial: false };
+
+  it.each([
+    ["passed and another failed", [ran("macOS", "failure"), ran("gate", "success")], { verdict: "proven", against: [], ci: "success" }],
+    ["failed and another passed", [ran("macOS", "success"), ran("gate", "failure")], { verdict: "notProven", failedCheck: "gate", ciUrl: "https://ci.test/gate" }],
+    ["has not reported and another passed", [ran("macOS", "success")], { verdict: "waiting", waitingFor: "gate", ciUrl: null }],
+    ["was skipped and another passed", [ran("macOS", "success"), ran("gate", "skipped")], { verdict: "notProven", against: ["ciIncomplete"] }],
+    ["and everything else was skipped", [ran("macOS", "skipped"), ran("gate", "skipped")], { verdict: "notProven", against: ["nothingRan"] }],
+  ])("that one decides: it %s", async (_which, checks, expected) => {
+    expect(await first([link(1, { ...reduceRequired(required, checks, null) })])).toMatchObject(expected);
   });
 });
 

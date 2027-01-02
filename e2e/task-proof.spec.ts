@@ -139,7 +139,7 @@ test("the first line answers for the commit to be merged, and a refusal stays be
   await open(page);
   await expect(firstLine(page)).toHaveText("✓ Proven: CI passed on a1b2c3d");
   await expect(proofs(page)).toContainText("Agent ChecksNot Reported");
-  await expect(page.getByText("Ticked by whoever works the task. Nothing checks it.")).toBeVisible();
+  await expect(page.getByText("Nothing checks these ticks.")).toBeVisible();
 
   const url = `${REPO}/pull/12`;
   await report(request, asMachine(WORKER_ID), 30, { pullRequests: [{ url, commit: HEAD, checks: [build, reviewRefused] }] });
@@ -149,9 +149,9 @@ test("the first line answers for the commit to be merged, and a refusal stays be
   await expect(firstLine(page)).toHaveText("✕ Not Proven: CI passed on a1b2c3d, but a check refused it");
   await expect(reports(page)).toHaveCount(2);
   await expect(reports(page).nth(0)).toContainText("review refused");
-  await expect(reports(page).nth(0)).toContainText(`reported by ${WORKER_NAME}, owner's machine, 30m ago`);
+  await expect(reports(page).nth(0)).toContainText(`a1b2c3d · ${WORKER_NAME} (owner) · 30m ago`);
   await expect(reports(page).nth(1)).toContainText("test-run passed");
-  await expect(reports(page).nth(1)).toContainText(`reported by ${SECOND_WORKER_NAME}, member's machine, 5m ago`);
+  await expect(reports(page).nth(1)).toContainText(`a1b2c3d · ${SECOND_WORKER_NAME} (member) · 5m ago`);
 });
 
 test("the proof line opens what CI said: the failed check's page, else the pull request's checks", async ({ page, context }) => {
@@ -202,10 +202,10 @@ test("nothing that is missing, late or a person's own word reads as a pass", asy
   await expect(proofs(page)).toHaveCount(4);
   for (const proof of await proofs(page).all()) await expect(proof).toContainText("Not Proven: no CI result for a1b2c3d");
   await expect(reports(page).nth(0)).toContainText("Out of Date✓ build passed");
-  await expect(reports(page).nth(0)).toContainText("On 0f0f0f0");
-  await expect(reports(page).nth(1)).toContainText("No Result for This Commit");
+  await expect(reports(page).nth(0)).toContainText("0f0f0f0 · ");
+  await expect(reports(page).nth(1)).toContainText("No Result");
   await expect(reports(page).nth(2)).toContainText("Not Reported");
-  await expect(reports(page).nth(3)).toContainText("posted by a person, not a worker");
+  await expect(reports(page).nth(3)).toContainText("Posted by a person");
 });
 
 test("a green commit is not proven while the board knows of something later, or cannot vouch for it", async ({ page, request }) => {
@@ -223,13 +223,13 @@ test("a green commit is not proven while the board knows of something later, or 
   await signIn(page, "member");
   await open(page);
 
-  await expect(firstLine(page)).toHaveText("Not Proven: CI passed on a1b2c3d, but a run reported a newer commit");
+  await expect(firstLine(page)).toHaveText("Not Proven: CI passed on a1b2c3d, but a run has a newer commit");
   await expect(reports(page)).toHaveCount(2);
   await expect(reports(page).nth(1)).toContainText("Newer Commit✓ build passed✕ review refused");
-  await expect(firstLine(page, 1)).toHaveText("Not Proven: nothing actually ran in CI on a1b2c3d");
-  await expect(firstLine(page, 2)).toHaveText("Not Proven: CI passed on a1b2c3d, but it comes from a fork");
-  await expect(firstLine(page, 3)).toHaveText("Not Proven: CI was not read for a1b2c3d");
-  await expect(page.getByText("The board has not been able to read GitHub since")).toBeVisible();
+  await expect(firstLine(page, 1)).toHaveText("Not Proven: nothing ran in CI on a1b2c3d");
+  await expect(firstLine(page, 2)).toHaveText("Not Proven: CI passed on a1b2c3d, but it is from a fork");
+  await expect(firstLine(page, 3)).toHaveText("Not Proven: CI not read for a1b2c3d");
+  await expect(page.getByText("GitHub not read since")).toBeVisible();
 
   // Somebody pushes again, and the board reads it
   await db.collection("tasks").updateOne({ _id: TASK_ID }, { $set: { "linkedPRs.0.headSha": "c".repeat(40), "linkedPRs.0.updatedAt": new Date() } });
@@ -246,7 +246,7 @@ test("a refused run that says too little still keeps a commit from reading prove
 
   await report(request, asMachine(WORKER_ID), 20, { outcome: "refused", refusedBy: "review", pullRequests: [{ url: `${REPO}/pull/12`, commit: HEAD }] });
   await page.reload();
-  await expect(firstLine(page)).toHaveText("✕ Not Proven: CI passed on a1b2c3d, but the run that reported it was refused");
+  await expect(firstLine(page)).toHaveText("✕ Not Proven: CI passed on a1b2c3d, but its run was refused");
   await expect(reports(page)).toContainText("Run Refused: review");
 });
 
@@ -270,7 +270,7 @@ test("a pull request the board has not read shows, and so does a last run that h
   await signIn(page, "member");
   await open(page);
   await expect(page.getByTestId("last-run")).toContainText("Last Run Refused: review");
-  await expect(page.getByTestId("last-run")).toContainText(`reported by ${WORKER_NAME}, owner's machine, 20m ago`);
+  await expect(page.getByTestId("last-run")).toContainText(`${WORKER_NAME} (owner) · 20m ago`);
   await expect(page.getByText("src/private.ts")).toHaveCount(0);
   await expect(proofs(page)).toHaveCount(0);
 
@@ -282,7 +282,7 @@ test("a pull request the board has not read shows, and so does a last run that h
   });
   await page.reload();
   await expect(proofs(page)).toHaveCount(1);
-  await expect(proofs(page)).toContainText("Not Proven: the board has not read this pull request");
+  await expect(proofs(page)).toContainText("Not Proven: the board has not read it yet");
   await expect(page.getByRole("link", { name: "acme/board/pull/40" })).toBeVisible();
   await expect(page.getByTestId("last-run")).toHaveCount(0);
 });
@@ -297,7 +297,7 @@ test("a task with no pull request and no run shows none of it", async ({ page })
   await expect(page.getByText("Linked Work")).toBeVisible();
   await expect(proofs(page)).toHaveCount(0);
   await expect(page.getByTestId("last-run")).toHaveCount(0);
-  await expect(page.getByText("Ticked by whoever works the task")).toHaveCount(0);
+  await expect(page.getByText("Nothing checks these ticks.")).toHaveCount(0);
 });
 
 test("at 375 px it all fits, and older reports open from the keyboard", async ({ page, request }) => {

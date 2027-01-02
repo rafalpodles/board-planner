@@ -138,7 +138,7 @@ describe("TaskDetail", () => {
   });
 
   it("says beside a proof what a ticked criterion is worth, and how the last run ended", async () => {
-    const claim = "Ticked by whoever works the task. Nothing checks it.";
+    const claim = "Nothing checks these ticks.";
     renderDetail();
     await loaded();
     expect(screen.queryByText(claim)).toBeNull();
@@ -152,7 +152,7 @@ describe("TaskDetail", () => {
     renderDetail();
     await loaded();
     expect(screen.getByText(claim)).toBeTruthy();
-    expect(screen.getByTestId("last-run").textContent).toContain("build-mini, ann's machine");
+    expect(screen.getByTestId("last-run").textContent).toContain("build-mini (ann)");
   });
 
   // typeof null === "object", so a deleted creator used to take the populated branch and throw

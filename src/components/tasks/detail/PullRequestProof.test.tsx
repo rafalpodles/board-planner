@@ -49,14 +49,14 @@ describe("the first line", () => {
   it.each([
     [{}, "✓ Proven: CI passed on a1b2c3d"],
     [{ verdict: "waiting", ci: "running" }, "● Not Proven Yet: CI is running on a1b2c3d"],
-    [{ verdict: "waiting", ci: "running", waitingFor: "CI passed" }, '● Not Proven Yet: the required check "CI passed" has not reported on a1b2c3d'],
-    [{ verdict: "notProven", ci: "running", waitingFor: "gate", against: ["fork"] }, 'Not Proven: the required check "gate" has not reported on a1b2c3d, and it comes from a fork'],
+    [{ verdict: "waiting", ci: "running", waitingFor: "CI passed" }, '● Not Proven Yet: waiting for "CI passed" on a1b2c3d'],
+    [{ verdict: "notProven", ci: "running", waitingFor: "gate", against: ["fork"] }, 'Not Proven: waiting for "gate" on a1b2c3d, and it is from a fork'],
     [{ verdict: "notProven", ci: "failure" }, "✕ Not Proven: CI failed on a1b2c3d"],
     [{ verdict: "notProven", ci: "failure", failedCheck: "e2e" }, "✕ Not Proven: CI failed in e2e on a1b2c3d"],
     [{ verdict: "notProven", ci: "none" }, "Not Proven: no CI result for a1b2c3d"],
-    [{ verdict: "notProven", ci: "unknown" }, "Not Proven: CI was not read for a1b2c3d"],
-    [{ verdict: "notProven", ci: null, commit: null }, "Not Proven: its latest commit is not known"],
-    [{ verdict: "notProven", ci: null, commit: null, state: null }, "Not Proven: the board has not read this pull request"],
+    [{ verdict: "notProven", ci: "unknown" }, "Not Proven: CI not read for a1b2c3d"],
+    [{ verdict: "notProven", ci: null, commit: null }, "Not Proven: latest commit unknown"],
+    [{ verdict: "notProven", ci: null, commit: null, state: null }, "Not Proven: the board has not read it yet"],
   ] as [Partial<ApiPullRequestProof>, string][])("says %o as %s", (over, line) => {
     show(over);
     expect(firstLine()).toBe(line);
@@ -64,19 +64,19 @@ describe("the first line", () => {
 
   it.each([
     [["checkRefused"], "✕ Not Proven: CI passed on a1b2c3d, but a check refused it"],
-    [["runRefused"], "✕ Not Proven: CI passed on a1b2c3d, but the run that reported it was refused"],
-    [["newerCommit"], "Not Proven: CI passed on a1b2c3d, but a run reported a newer commit"],
+    [["runRefused"], "✕ Not Proven: CI passed on a1b2c3d, but its run was refused"],
+    [["newerCommit"], "Not Proven: CI passed on a1b2c3d, but a run has a newer commit"],
     [["laterRunRefused"], "Not Proven: CI passed on a1b2c3d, but a later run was refused"],
-    [["fork"], "Not Proven: CI passed on a1b2c3d, but it comes from a fork"],
-    [["headRepositoryGone"], "Not Proven: CI passed on a1b2c3d, but the repository it came from is gone"],
-    [["tooManyRuns"], "Not Proven: CI passed on a1b2c3d, but the task has too many runs to read them all"],
-    [["nothingRan"], "Not Proven: nothing actually ran in CI on a1b2c3d"],
+    [["fork"], "Not Proven: CI passed on a1b2c3d, but it is from a fork"],
+    [["headRepositoryGone"], "Not Proven: CI passed on a1b2c3d, but its repository is gone"],
+    [["tooManyRuns"], "Not Proven: CI passed on a1b2c3d, but there are too many runs to check"],
+    [["nothingRan"], "Not Proven: nothing ran in CI on a1b2c3d"],
     [["ciIncomplete"], "Not Proven: no full pass from CI on a1b2c3d"],
-    [["passNotRecorded"], "Not Proven: CI passed on a1b2c3d, before the board recorded what ran"],
-    [["checkRefused", "passNotRecorded"], "✕ Not Proven: CI passed on a1b2c3d, before the board recorded what ran, and a check refused it"],
+    [["passNotRecorded"], "Not Proven: CI passed on a1b2c3d, details not recorded"],
+    [["checkRefused", "passNotRecorded"], "✕ Not Proven: CI passed on a1b2c3d, details not recorded, and a check refused it"],
     [["checkRefused", "ciIncomplete"], "✕ Not Proven: no full pass from CI on a1b2c3d, and a check refused it"],
-    [["newerCommit", "fork"], "Not Proven: CI passed on a1b2c3d, but a run reported a newer commit and it comes from a fork"],
-    [["fork", "nothingRan"], "Not Proven: nothing actually ran in CI on a1b2c3d, and it comes from a fork"],
+    [["newerCommit", "fork"], "Not Proven: CI passed on a1b2c3d, but a run has a newer commit"],
+    [["fork", "nothingRan"], "Not Proven: nothing ran in CI on a1b2c3d, and it is from a fork"],
   ] as [ApiPullRequestProof["against"], string][])("gives %o as the reason", (against, line) => {
     show({ verdict: "notProven", against });
     expect(firstLine()).toBe(line);
@@ -99,7 +99,7 @@ describe("the first line", () => {
 
   it("blames no one for what GitLab does not tell the board", () => {
     show({ verdict: "notProven", ci: null, commit: null }, "gitlab");
-    expect(firstLine()).toBe("Not Proven: the board reads no CI from GitLab");
+    expect(firstLine()).toBe("Not Proven: no CI from GitLab");
   });
 });
 
@@ -112,7 +112,7 @@ describe("the link to CI", () => {
     [{ verdict: "notProven", ci: "failure" }, "CI failed"],
     [{ verdict: "proven", ci: "success" }, "CI passed"],
     [{ verdict: "waiting", ci: "running" }, "CI is running"],
-    [{ verdict: "notProven", against: ["nothingRan"] }, "nothing actually ran in CI"],
+    [{ verdict: "notProven", against: ["nothingRan"] }, "nothing ran in CI"],
     [{ verdict: "notProven", against: ["ciIncomplete"] }, "no full pass from CI"],
     [{ verdict: "notProven", against: ["passNotRecorded"] }, "CI passed"],
     [{ verdict: "notProven", against: ["runRefused"] }, "CI passed"],
@@ -169,7 +169,7 @@ describe("the checks", () => {
 
   it.each([
     [null, "Not Reported"],
-    [[], "No Result for This Commit"],
+    [[], "No Result"],
   ])("with %o say %s and nothing of a pass", (checks, said) => {
     show({ verdict: "notProven", ci: "none", reports: [report({ checks })] });
     expect(reports()[0].textContent).toContain(said);
@@ -197,10 +197,10 @@ describe("the checks", () => {
       ],
     });
     expect(reports().map((r) => r.querySelector("p")!.textContent)).toEqual([
-      "On a1b2c3d, reported by build-mini, ann's machine, 5m ago",
-      "On a1b2c3d, reported by build-mini, a machine with no owner, 5m ago",
-      "On a1b2c3d, reported by a machine removed since, 5m ago",
-      "On a1b2c3d, posted by a person, not a worker, 5m ago",
+      "a1b2c3d · build-mini (ann) · 5m ago",
+      "a1b2c3d · build-mini (no owner) · 5m ago",
+      "a1b2c3d · Removed machine · 5m ago",
+      "a1b2c3d · Posted by a person · 5m ago",
     ]);
   });
 });
@@ -249,7 +249,7 @@ describe("reports for another commit", () => {
     show({ verdict: "notProven", reports: [report({ checks: [refusal] }), report(), report()], omitted: 4 });
     expect(reports()).toHaveLength(3);
     expect(screen.queryByRole("button")).toBeNull();
-    expect(screen.getByText("4 more are not shown.")).toBeTruthy();
+    expect(screen.getByText("4 more")).toBeTruthy();
   });
 });
 

@@ -58,7 +58,7 @@ export function ExecutionPanel({ execution, lastRun }: ExecutionPanelProps) {
             <span className="text-text-muted">Last Run</span>{" "}
             <span className={`font-medium ${endedBadly(lastRun) ? "text-danger" : ""}`}>{endState(lastRun, "project")}</span>
           </p>
-          <p className="break-words text-xs text-text-muted first-letter:uppercase">
+          <p className="break-words text-xs text-text-muted">
             <ReportedBy {...lastRun} />
           </p>
         </div>

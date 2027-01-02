@@ -56,7 +56,7 @@ export function CriteriaSection({ items, onChange, triggers, scope, readOnly = f
         )}
       </div>
       {besideProof && items.length > 0 && (
-        <p className="text-xs text-text-muted">Ticked by whoever works the task. Nothing checks it.</p>
+        <p className="text-xs text-text-muted">Nothing checks these ticks.</p>
       )}
 
       <div className="flex flex-col">

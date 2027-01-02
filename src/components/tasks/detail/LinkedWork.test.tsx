@@ -208,7 +208,7 @@ describe("what is proven about a pull request (BP-1291)", () => {
     renderSection({ readOnly: true, task: task({ linkedPRs: [], proof: { pullRequests: [unread], lastRunWithoutPullRequest: null } } as never) });
 
     expect(screen.getByRole("link", { name: "o/r/pull/40" }).getAttribute("href")).toBe(unread.url);
-    expect(screen.getByTestId("pr-proof").textContent).toContain("the board has not read this pull request");
+    expect(screen.getByTestId("pr-proof").textContent).toContain("the board has not read it yet");
   });
 
   const withProof = (over: object, linkedPRs = task().linkedPRs) =>
@@ -218,7 +218,7 @@ describe("what is proven about a pull request (BP-1291)", () => {
     const [link] = task().linkedPRs;
     const proofs = { pullRequests: [proof({ url: link.url, verdict: "notProven", ci: null })] };
     withProof(proofs, [{ ...link, provider: "gitlab" }]);
-    expect(screen.getByTestId("pr-proof").textContent).toContain("the board reads no CI from GitLab");
+    expect(screen.getByTestId("pr-proof").textContent).toContain("no CI from GitLab");
   });
 
   it("says nobody reported only where somebody would have", () => {
@@ -230,7 +230,7 @@ describe("what is proven about a pull request (BP-1291)", () => {
   });
 
   it("says since when the board cannot read GitHub, and only of what may have moved", () => {
-    const stopped = /The board has not been able to read GitHub since 1 Jan( 2027)?, so a newer commit may be missing here\./;
+    const stopped = /GitHub not read since 1 Jan( 2027)?\. Newer commits may be missing\./;
     const githubRejectedAt = "2027-01-01T12:00:00.000Z";
     const [link] = task().linkedPRs;
     withProof({});
@@ -251,7 +251,7 @@ describe("what is proven about a pull request (BP-1291)", () => {
 
   it("counts those left out", () => {
     withProof({ omitted: 3 });
-    expect(screen.getByText("3 more pull requests are not shown.")).toBeTruthy();
+    expect(screen.getByText("3 more pull requests")).toBeTruthy();
   });
 
   it("adds nothing to a task with no proof", () => {
