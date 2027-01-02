@@ -390,6 +390,55 @@ describe("protectedPathsGate", () => {
     expect(verdict.ok).toBe(false);
   });
 
+  it.each([
+    "jest.config.json",
+    "vitest.workspace.ts",
+    "vitest.workspace.js",
+    "vitest.workspace.json",
+    "vitest.projects.ts",
+    "vitest.projects.json",
+    ".mocharc.cjs",
+    ".mocharc.js",
+    ".mocharc.mjs",
+    ".mocharc.yaml",
+    ".mocharc.yml",
+    ".mocharc.jsonc",
+    ".mocharc.json",
+    "karma.conf.js",
+    "karma.conf.ts",
+    "karma.conf.coffee",
+    ".config/karma.conf.js",
+    "cypress.config.js",
+    "cypress.config.ts",
+    "cypress.config.mjs",
+    "cypress.config.cjs",
+    "cypress.config.mts",
+    "cypress.config.cts",
+    "cypress.json",
+    "packages/web/cypress.config.ts",
+  ])("refuses %s, which decides what tests run (BP-1326)", async (file) => {
+    expect((await gate.run(context([file]))).ok).toBe(false);
+  });
+
+  it.each([
+    "src/jest.config.json.ts",
+    "docs/vitest.workspace.md",
+    "src/vitest.workspace.test.ts",
+    "src/workspace.ts",
+    "src/projects.json",
+    "docs/mocharc.md",
+    "src/karma.ts",
+    "src/karma.conf.test.ts",
+    "fixtures/my-cypress.json",
+    "cypress/fixtures/cypress.json.txt",
+    "cypress/e2e/login.cy.ts",
+    "cypress/support/commands.ts",
+    "vitest.setup.ts",
+    "jest.setup.js",
+  ])("does not refuse %s (BP-1326)", async (file) => {
+    expect((await gate.run(context([file]))).ok).toBe(true);
+  });
+
   // A package.json script pointing at scripts/build.js means editing that file is execution without
   // touching package.json, which is protected
   it.each(["scripts/build.js", "scripts/nested/deploy.sh", "tools/scripts/thing.ts"])(
@@ -526,6 +575,10 @@ describe("what the agent is told matches what the gate refuses", () => {
     ".gitmodules",
     ".github/actions/setup/action.yml",
   ];
+
+  it("names the test runners whose configuration the gate refuses (BP-1326)", () => {
+    expect(PROTECTED_PATHS_BRIEF).toMatch(/configs \([^)]*\bvitest\b[^)]*\bjest, mocha, karma, cypress\b[^)]*\)/);
+  });
 
   it("warns about every family the gate actually refuses", async () => {
     const brief = PROTECTED_PATHS_BRIEF.toLowerCase();
