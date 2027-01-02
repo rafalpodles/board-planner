@@ -1,5 +1,6 @@
 "use client";
 
+import { withoutOldActivity } from "@/lib/task-activity";
 import { boardRefusal } from "@/lib/board-load-failure";
 import { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
@@ -375,7 +376,7 @@ export function useProjectBoard(
 
     dropReadsInFlight();
     setTasks((prev) =>
-      prev.map((t) => (movedIds.has(t._id) ? { ...t, status: status as ApiBoardTask["status"] } : t))
+      prev.map((t) => (movedIds.has(t._id) ? withoutOldActivity({ ...t, status: status as ApiBoardTask["status"] }) : t))
     );
     setSelectedTasks(new Set());
     if (tasks.some((t) => movedIds.has(t._id) && t.parent)) loadDataRef.current();
@@ -489,7 +490,7 @@ export function useProjectBoard(
         api.put(`/api/projects/${projectId}/tasks/${taskId}`, { assignee: username || null })
       );
       setTasks((prev) =>
-        prev.map((t) => (t._id === taskId ? { ...t, assignee: updated.assignee } : t))
+        prev.map((t) => (t._id === taskId ? withoutOldActivity({ ...t, assignee: updated.assignee }) : t))
       );
     } catch {
       toast("Failed to update assignee", "error");
@@ -522,7 +523,7 @@ export function useProjectBoard(
       // is — a different status than the one it sent. Painting the request instead showed a value
       // nobody had written, until the next poll corrected it (BP-558)
       const updated = (await writing(patch)) as Partial<ApiTask>;
-      setTasks((prev) => prev.map((t) => (t._id === taskId ? { ...t, ...updated } : t)));
+      setTasks((prev) => prev.map((t) => (t._id === taskId ? withoutOldActivity({ ...t, ...updated }) : t)));
       if (tasks.find((t) => t._id === taskId)?.parent) loadDataRef.current();
     } catch (err) {
       if (parkIfHeld(err, taskId, () => patch(true))) return;
@@ -586,7 +587,7 @@ export function useProjectBoard(
     setTasks((prev) =>
       prev.map((t) =>
         t._id === taskId
-          ? { ...t, status: status as ApiBoardTask["status"], order: newOrder, ...optimisticLane }
+          ? withoutOldActivity({ ...t, status: status as ApiBoardTask["status"], order: newOrder, ...optimisticLane })
           : t
       )
     );
@@ -608,7 +609,7 @@ export function useProjectBoard(
       const updated = (await writing(() =>
         api.put(`/api/projects/${projectId}/tasks/${taskId}`, body)
       )) as Partial<ApiTask>;
-      setTasks((prev) => prev.map((t) => (t._id === taskId ? { ...t, ...updated } : t)));
+      setTasks((prev) => prev.map((t) => (t._id === taskId ? withoutOldActivity({ ...t, ...updated }) : t)));
       // The parent's progress is counted on the server, and only a read brings it back
       if (moved?.parent && moved.status !== status) loadDataRef.current();
     } catch (err) {

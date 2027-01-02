@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor, within, act } from "@testing-library/react";
 import { ViewsMenu, ViewSnapshot } from "./ViewsMenu";
 import type { ApiSavedView } from "@/types";
+import { nowView } from "@/lib/now-view";
 
 const { api, toast } = vi.hoisted(() => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() },
@@ -42,7 +43,7 @@ const snapshot: ViewSnapshot = {
 function renderMenu(over: Partial<React.ComponentProps<typeof ViewsMenu>> = {}) {
   const onApply = vi.fn();
   render(
-    <ViewsMenu projectId="p1" projectRef="TP" canShare={false} snapshot={() => snapshot} onApply={onApply} {...over} />
+    <ViewsMenu projectId="p1" projectRef="TP" canShare={false} snapshot={() => snapshot} now={nowView()} onApply={onApply} {...over} />
   );
   return { onApply };
 }
@@ -75,6 +76,19 @@ describe("ViewsMenu", () => {
     expect(rows).toHaveLength(2);
     expect(within(rows[1]).getByText("Shared")).toBeTruthy();
     expect(api.get).toHaveBeenCalledWith("/api/projects/p1/views");
+  });
+
+  it("offers Now first, to every reader, and applies it as a list of the three groups (BP-1247)", async () => {
+    const { onApply } = renderMenu({ canSave: false });
+    await open([view({ name: "Team", shared: true, mine: false, canEdit: false })]);
+    const names = within(screen.getByRole("dialog", { name: "Views" })).getAllByRole("button").map((b) => b.textContent);
+    expect(names.slice(0, 2)).toEqual(["Now", "Team"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Now" }));
+    expect(onApply).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ viewMode: "list", groupBy: "activity", filters: { activity: "any" }, sprintScope: "all" })
+    );
+    expect(screen.queryByRole("dialog", { name: "Views" })).toBeNull();
   });
 
   it("hands the view to the board and closes when one is picked", async () => {

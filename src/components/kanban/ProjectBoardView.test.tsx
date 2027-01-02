@@ -509,6 +509,46 @@ describe("The list view with a filter that matches nothing", () => {
   });
 });
 
+describe("The Now view (BP-1247)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    api.get.mockResolvedValue([]);
+  });
+  afterEach(() => localStorage.clear());
+
+  const now = async (over: Partial<ProjectBoard>) => {
+    render(<ProjectBoardView board={makeBoard({ project: twoColumns, viewMode: "list", ...over })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Views" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Now" }));
+  };
+  const headings = () => screen.getAllByTestId("list-group-header").map((row) => row.textContent);
+
+  it("leaves out a task in no group, and says of each empty group that it is", async () => {
+    await now({ tasks });
+    expect(screen.queryByText("A bug")).toBeNull();
+    expect(screen.queryByText(/No tasks match/)).toBeNull();
+    expect(headings()).toEqual(["Being Worked On0", "Waiting for a Person0", "Gone Quiet0"]);
+    expect(screen.getAllByTestId("list-group-empty").map((row) => row.textContent)).toEqual([
+      "Nothing is being worked on.",
+      "Nothing waits for a person.",
+      "Nothing has gone quiet.",
+    ]);
+  });
+
+  it("puts a task under its group with what it waits for, and leaves only Title, Key and Assignee beside it", async () => {
+    await now({ tasks: [{ ...tasks[0], waitingFor: { reason: "verdict" } }] as never });
+    expect(headings()[1]).toBe("Waiting for a Person1");
+    expect(screen.getByTestId("activity-line").textContent).toBe("A refused change waits for an answer");
+    expect(screen.getAllByRole("columnheader").map((th) => th.textContent?.trim())).toEqual(["Key", "Title", "Assignee"]);
+  });
+
+  it("says the filters match nothing when more than the activity is filtered", async () => {
+    await now({ tasks });
+    fireEvent.change(screen.getByPlaceholderText(/Search tasks/), { target: { value: "nothing here" } });
+    expect(screen.getByText("No tasks match the filters")).toBeTruthy();
+  });
+});
+
 describe("The board view with a filter that matches nothing", () => {
   beforeEach(() => localStorage.clear());
 

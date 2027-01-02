@@ -210,17 +210,21 @@ export function ProjectBoardView({
 
   // The board draws rows for the three choices it can lay out, and not on a page that pins its view
   const rowsBy = viewMode === "board" && !pinViewMode ? laneGroupBy(groupBy) : "";
+  const activityFilter = filterMeta?.activity ?? "";
   const groups = useMemo(
     () =>
       viewMode === "list" || rowsBy
         ? groupTasks(filteredTasks, viewMode === "list" ? groupBy : rowsBy, {
+            activity: activityFilter,
             columns: project?.columns,
             categories: project?.categories,
             customFields: project?.customFields,
           })
         : [],
-    [viewMode, rowsBy, filteredTasks, groupBy, project?.columns, project?.categories, project?.customFields]
+    [viewMode, rowsBy, filteredTasks, groupBy, activityFilter, project?.columns, project?.categories, project?.customFields]
   );
+  // Nothing but the activity filter at work: its empty groups say more than "no tasks match" does
+  const onlyActivity = groupBy === "activity" && !!activityFilter && filterMeta?.activeCount === 1 && !filterMeta.searching;
   const listTasks = useMemo(
     () => (groups.length > 0 ? flattenGroups(groups, collapsedGroups) : filteredTasks),
     [groups, collapsedGroups, filteredTasks]
@@ -466,7 +470,8 @@ export function ProjectBoardView({
             />
           ) : filterMeta &&
             (filterMeta.activeCount > 0 || filterMeta.searching) &&
-            filteredTasks.length === 0 ? (
+            filteredTasks.length === 0 &&
+            !onlyActivity ? (
             // Gated on a set filter: filteredTasks lags the tasks prop by a frame
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <h2 className="mb-2 text-title-md text-text-muted">
@@ -482,6 +487,7 @@ export function ProjectBoardView({
               groups={groups}
               collapsedGroups={collapsedGroups}
               onToggleGroup={toggleGroup}
+              showActivity={groupBy === "activity" || !!activityFilter}
               projectKey={project.key}
               projectId={projectId}
               customFields={project.customFields || []}
