@@ -12,6 +12,7 @@ const holdSchema = new Schema<ITaskHold>(
     credentialHash: { type: String, required: true, select: false },
     takenAt: { type: Date, required: true },
     renewedAt: { type: Date, required: true },
+    question: { type: Schema.Types.ObjectId },
     from: {
       status: { type: String, required: true },
       assignee: { type: Schema.Types.ObjectId, ref: "User", default: null },

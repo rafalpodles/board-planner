@@ -610,7 +610,7 @@ describe("runImport", () => {
     const { db, writes } = fakeDb({ existing: [{ id: "1", status: "doing", renewedAt: new Date(Date.now() - 3 * 60 * 60 * 1000) }] });
     await run(db, [{ id: "1", title: "a", status: "done", assignee: "maya" }]);
     expect(writes.updates[1]).toMatchObject({
-      filter: { $nor: [{ "hold.renewedAt": { $gte: expect.any(Date) } }] },
+      filter: { $nor: [{ "hold.renewedAt": { $gte: expect.any(Date) } }, { "hold.question": { $ne: null } }] },
       update: { $set: { status: "done", assignee: MEMBER }, $unset: { hold: "" } },
     });
   });

@@ -1039,6 +1039,8 @@ export interface ITaskHold {
   credentialHash: string;
   takenAt: Date;
   renewedAt: Date;
+  // The open question its session waits on (BP-1270). Only this says it is open, so whatever ends the hold closes it
+  question?: Types.ObjectId | null;
   // What the task was before, which giving it back restores
   from: {
     status: string;
@@ -1073,7 +1075,8 @@ export interface ApiTaskHold {
   session?: string;
   since: string;
   renewedAt: string;
-  expiresAt: string;
+  /** Null while its session waits for an answer: until then it does not run out */
+  expiresAt: string | null;
   /** Nothing heard from the session for `SESSION_QUIET_MS` */
   quiet: boolean;
   /** Silent past its lease when this was answered, so another session may take the task */
@@ -1160,7 +1163,7 @@ export interface ITaskDecision {
 export const TASK_QUESTION_KINDS = ["question", "plan"] as const;
 export type TaskQuestionKind = (typeof TASK_QUESTION_KINDS)[number];
 
-/** `open` waits on a person. `closed` was never answered here: a run took the task up again first. */
+/** `open` waits on a person. `closed` was never answered here: a run took the task up again first, or the session that asked no longer holds it. */
 export const TASK_QUESTION_STATES = ["open", "answered", "closed"] as const;
 export type TaskQuestionState = (typeof TASK_QUESTION_STATES)[number];
 
@@ -1988,12 +1991,12 @@ export type ApiBoardLinkedPR = Omit<
   "_id" | "updatedAt" | "headSha" | "ciUrl" | "ciPassed" | "ciReadAt" | "baseBranch" | "draft" | "headRepository"
 >;
 
-export type WaitingReason = "verdict" | "handover" | "blocked" | "escalated";
+export type WaitingReason = "question" | "verdict" | "handover" | "blocked" | "escalated";
 
 /** What a task waits for a person for. Worked out when the board is read, never stored */
 export interface ApiWaitingFor {
   reason: WaitingReason;
-  /** When a refused change was offered, else when the task entered its column; absent when that is not known */
+  /** When the question was asked or the refused change offered, else when the task entered its column; absent when that is not known */
   since?: string;
 }
 

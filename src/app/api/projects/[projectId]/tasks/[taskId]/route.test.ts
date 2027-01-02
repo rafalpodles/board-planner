@@ -823,7 +823,7 @@ describe("DELETE .../tasks/:taskId and an agent session's hold (BP-1246)", () =>
     reads(free, { ...free, hold: hold() });
     taskDeleteOne.mockResolvedValue({ deletedCount: 0 });
     expect((await DELETE(deleteRequest(undefined, true), ctx())).status).toBe(409);
-    expect(taskDeleteOne).toHaveBeenCalledWith(expect.objectContaining({ $nor: [{ "hold.renewedAt": { $gte: expect.any(Date) } }] }));
+    expect(taskDeleteOne).toHaveBeenCalledWith(expect.objectContaining({ $nor: [{ "hold.renewedAt": { $gte: expect.any(Date) } }, { "hold.question": { $ne: null } }] }));
     expect(commentDeleteMany).not.toHaveBeenCalled();
   });
 
@@ -897,6 +897,15 @@ describe("GET: an agent's question (BP-1267)", () => {
     ["a task moved since", { status: "done" }, {}],
   ])("offers no answer to %s", async (_, over, who) => {
     expect((await served({ question: question(), ...over }, who)).question).toMatchObject({ text: "Which database?", canAnswer: false });
+  });
+
+  it("shows a session's question as open only while its hold waits on it", async () => {
+    const asked = question({ askedBy: { kind: "session", stepName: "", workerId: "", runId: "" }, askedIn: "in_progress" });
+    const hold = { user: ANNA, client: "Claude Code", takenAt: new Date(), renewedAt: new Date(), from: { status: "todo" } };
+    const over = { status: "in_progress", execution: {} };
+    expect((await served({ ...over, question: asked, hold: { ...hold, question: asked._id } })).question).toMatchObject({ state: "open", canAnswer: true });
+    expect((await served({ ...over, question: asked, hold })).question).toMatchObject({ state: "closed", canAnswer: false });
+    expect((await served({ ...over, question: asked })).question).toMatchObject({ state: "closed", canAnswer: false });
   });
 
   it("keeps who answered, and the questions before it", async () => {

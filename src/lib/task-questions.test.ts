@@ -441,9 +441,9 @@ describe("an answer", () => {
 
   it("is refused to a session's question while a run holds the task", async () => {
     const held = { workerId: "w1", runId: "r2", lastRunId: "r2", attempts: 1 };
-    const { db, task } = board(waiting({}, { askedBy: { kind: "session" } }), { beforeWrite: (doc) => put(doc, "execution", held) });
+    const { db, task } = board(waiting({ status: "doing", hold: { ...heldByBen(), question: QUESTION_ID } }, { askedBy: { kind: "session" }, askedIn: "doing" }), { beforeWrite: (doc) => put(doc, "execution", held) });
 
-    expect(await answer(db)).toEqual({ ok: false, error: RUN_SINCE, status: 409 });
+    expect(await answer(db)).toEqual({ ok: false, error: CHANGED_MEANWHILE, status: 409 });
     expect(task().execution).toEqual(held);
   });
 

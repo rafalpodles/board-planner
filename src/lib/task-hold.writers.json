@@ -110,6 +110,10 @@
       "writes": 1,
       "why": "the mark on a worker's run only"
     },
+    "src/lib/session-questions.ts#askPerson": {
+      "writes": 1,
+      "why": "the question of the session that holds the task, pinned to that very hold; the task stays where it is"
+    },
     "src/lib/task-archive-service.ts#unarchiveTask": {
       "writes": 1,
       "why": "archiving ended the hold, and an archived task cannot be taken"
