@@ -550,14 +550,16 @@
     "people"
   ],
   "src/app/api/skills/[skillId]/restore/route.ts": [
-    "project"
+    "project",
+    "people"
   ],
   "src/app/api/skills/[skillId]/route.ts": [
     "project",
     "people"
   ],
   "src/app/api/skills/[skillId]/update/route.ts": [
-    "project"
+    "project",
+    "people"
   ],
   "src/app/api/skills/github/add/route.ts": [
     "project"
@@ -573,7 +575,8 @@
     "people"
   ],
   "src/app/api/skills/updates/route.ts": [
-    "project"
+    "project",
+    "people"
   ],
   "src/app/api/task-leaf/checklist-item/[...ids]/route.ts": [
     "project"
