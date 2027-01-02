@@ -30,8 +30,9 @@ export async function dropBoardPoll(page: Page) {
 /** Opens a board and waits past the read its first signal brings, so the next one can only be for a change made after it. */
 export async function openPastTheFirstSignal(page: Page, open: () => Promise<void>): Promise<() => number> {
   let reads = 0;
-  page.on("requestfinished", (req) => {
-    if (req.method() === "GET" && /\/api\/projects\/[^/]+\/tasks$/.test(new URL(req.url()).pathname)) reads++;
+  // Not "requestfinished": a 304 nobody reads the body of ends as a failed request
+  page.on("response", (res) => {
+    if (res.request().method() === "GET" && /\/api\/projects\/[^/]+\/tasks$/.test(new URL(res.url()).pathname)) reads++;
   });
   const followed = page.waitForResponse((res) => BOARD_STREAM.test(new URL(res.url()).pathname) && res.ok());
   await open();
