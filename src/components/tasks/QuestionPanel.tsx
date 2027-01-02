@@ -93,7 +93,8 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
   const unsent = !busy && written;
 
   const savedAfterAll = [question, ...(task.earlierQuestions ?? [])].find(({ id, answer }) => {
-    const sent = { option: choice.question === id ? choice.option : "", text: draft.question === id ? text : "" };
+    if ((choice.option && choice.question !== id) || (text && draft.question !== id)) return false;
+    const sent = { option: choice.option, text };
     return !!viewerId && answer?.by?._id === viewerId && answer.option === sent.option && answer.text === sent.text;
   });
   if (savedAfterAll) {

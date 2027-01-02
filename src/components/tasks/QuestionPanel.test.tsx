@@ -328,6 +328,18 @@ describe("a card that changes under somebody who writes", () => {
       expectAnEmptyForm();
     });
 
+    it("does so for a choice without words", async () => {
+      const saved = answeredBy(ME, { option: "Mongo", text: "" });
+      post.mockRejectedValueOnce(refusal(409, ALREADY_ANSWERED));
+      const view = open();
+      view.afterReload(task({ status: "todo", question: saved }));
+      fireEvent.click(screen.getByRole("radio", { name: /Mongo/ }));
+      fireEvent.click(button());
+      await waitFor(() => expect(status()).toBe("You already answered this question, and that answer is saved."));
+      view.becomes(next(saved));
+      expectAnEmptyForm();
+    });
+
     it("does so when the second try already finds the next question", async () => {
       const view = await lost();
       post.mockRejectedValueOnce(refusal(409, "There is no such question"));
@@ -345,6 +357,45 @@ describe("a card that changes under somebody who writes", () => {
       (await lost()).becomes(next(saved));
       expect((screen.getByRole("textbox") as HTMLTextAreaElement).value.trim()).toBe("keep them");
       expect(status()).toMatch(/asked something else since/);
+    });
+  });
+
+  describe("when part of the form is the answer saved to the question before", () => {
+    function ontoTheNext(saved: ApiTaskQuestion, words: string, choice = /Mongo/) {
+      const view = open();
+      fireEvent.click(screen.getByRole("radio", { name: choice }));
+      write(words);
+      view.becomes(task({ status: "todo", question: saved }));
+      expect(screen.getByTestId("question-unsent").textContent).toContain(words);
+      view.becomes(task({ question: question({ id: "q2" }), earlierQuestions: [saved] }));
+    }
+    const text = () => (screen.getByRole("textbox") as HTMLTextAreaElement).value;
+
+    it("keeps a note that is written on for the next question", () => {
+      ontoTheNext(answeredBy(ME, { option: "Mongo", text: "" }), "only for new rows");
+      write("only for new rows!");
+      expect(text()).toBe("only for new rows!");
+      expect(button().disabled).toBe(false);
+    });
+
+    it("takes a choice for the next question and keeps the words beside it", () => {
+      ontoTheNext(answeredBy(ME, { option: "", text: "v17" }), "v17");
+      fireEvent.click(screen.getByRole("radio", { name: /Postgres/ }));
+      expect((screen.getByRole("radio", { name: /Postgres/ }) as HTMLInputElement).checked).toBe(true);
+      expect(text()).toBe("v17");
+    });
+
+    it("keeps both when the choice for the next question completes the old answer", () => {
+      ontoTheNext(answeredBy(ME, { option: "Mongo", text: "v17" }), "v17", /Postgres/);
+      fireEvent.click(screen.getByRole("radio", { name: /Mongo/ }));
+      expect((screen.getByRole("radio", { name: /Mongo/ }) as HTMLInputElement).checked).toBe(true);
+      expect(text()).toBe("v17");
+    });
+
+    it("keeps words for the next question that complete the old answer", () => {
+      ontoTheNext(answeredBy(ME, { option: "Mongo", text: "v17" }), "v16");
+      write("v17");
+      expect(text()).toBe("v17");
     });
   });
 
