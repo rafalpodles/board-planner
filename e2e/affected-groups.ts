@@ -174,6 +174,7 @@ const CRITICAL_PREFIXES: readonly string[] = [
   "package-lock.json",
   "next.config.ts",
   "tsconfig.json",
+  "tsconfig.build.json",
   "vitest.config.ts",
   "vitest.setup.ts",
   "playwright.config.ts",
