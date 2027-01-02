@@ -29,6 +29,12 @@ describe("toBoardTask", () => {
     expect(json(toBoardTask(row, new Set()))).toEqual(json({ ...toBoardTask(document, new Set()), execution: undefined }));
   });
 
+  it("tells a card that a required check has not reported, which its badge says in words", () => {
+    const row = { ...bare, linkedPRs: [{ number: 1, title: "PR", url: "https://example.test/1", ci: "running", ciLabel: "gate", ciNotReported: true }] };
+
+    expect(toBoardTask(row, new Set()).linkedPRs).toMatchObject([{ ci: "running", ciLabel: "gate", ciNotReported: true }]);
+  });
+
   it("drops a blocker that is gone and empties a relation to one", () => {
     const [here, gone] = [id(), id()];
     const row = { ...bare, blockedBy: [here, gone], relations: [{ type: "relates", task: gone }, { type: "parent_of", task: here }] };

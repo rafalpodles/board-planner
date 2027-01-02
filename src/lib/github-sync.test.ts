@@ -1809,6 +1809,17 @@ describe("what CI said, after the merge (BP-1289)", () => {
       expect(stored()).toMatchObject({ ...expected, ciReadAt: readAt });
     });
 
+    it("stores that a required check has started, although nothing else about it changed", async () => {
+      rules.main = requires("job-0");
+      github[HEAD] = runs();
+      await round(open);
+      expect(stored()).toMatchObject({ ci: "running", ciLabel: "job-0", ciNotReported: true });
+
+      github[HEAD] = runs(null);
+      expect(await round(open)).toMatchObject({ tasksWritten: 1 });
+      expect(stored()).toMatchObject({ ci: "running", ciLabel: "job-0", ciNotReported: false });
+    });
+
     it("still owes a merged one its look when GitHub did not say what is required", async () => {
       rules.main = requires("job-0");
       github[HEAD] = runs(null);
@@ -2117,6 +2128,11 @@ describe("reading one pull request again (BP-1289)", () => {
     expect(fresh).not.toHaveProperty("requirementsUnread");
     expect(written()).toMatchObject({ "linkedPRs.$[link].ci": "failure", "linkedPRs.$[link].ciReadAt": new Date("2026-08-02") });
     expect(Object.keys(written())).not.toContain("linkedPRs.$[link].requirementsUnread");
+
+    taskUpdateMany.mockClear();
+    pull = { ...pull, state: "open", merged_at: null };
+    await rereadPullRequest(db, project(), link({ state: "open", ci: "running", ciPassed: false }));
+    expect(written()).toMatchObject({ "linkedPRs.$[link].ci": "running", "linkedPRs.$[link].ciReadAt": new Date("2026-08-02") });
   });
 
   it("has nothing to read for a merge request or a board with no token", async () => {
