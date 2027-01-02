@@ -290,6 +290,23 @@ describe("a run across several repositories", () => {
     expect(vi.mocked(run.deps.recordRun).mock.calls[0][1]).toMatchObject({ outcome: "blocked", detail: expect.stringContaining("Which database?") });
   });
 
+  it("records what it had pushed when a later step ends with a question", async () => {
+    const question = { text: "Which database?", reason: "", options: [], recommended: "" };
+    const run = build({
+      write: (w, call) => { if (call === 0) write(w.api, "api.txt", "a\n"); },
+      result: (call) => (call === 0 ? COMPLETED : { ...COMPLETED, status: "needs_answer", question }),
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, TESTS, PUSH, { ...IMPLEMENT, name: "Polish" }, PR));
+
+    expect(run.reporter.asked).toHaveBeenCalledTimes(1);
+    expect(run.reporter.asked.mock.calls[0][2]).toMatch(/^What the agent wrote after the last push is only on the worker host/);
+    expect(run.deps.recordRun).toHaveBeenCalledTimes(1);
+    const record = vi.mocked(run.deps.recordRun).mock.calls[0][1];
+    expect(record).toMatchObject({ outcome: "blocked", detail: expect.stringContaining("Which database?"), pullRequests: [] });
+    expect(record.pushedCommits).toEqual([{ repositoryId: "id-api", commit: pushedTo(run, "api")[0][2], checks: [{ name: "Tests", result: "passed" }] }]);
+  });
+
   it("does not deny the pull requests an earlier step of the run opened", async () => {
     const run = build({
       write: (w, call) => { write(w.api, `api${call}.txt`, "a\n"); write(w.web, `web${call}.txt`, "w\n"); },

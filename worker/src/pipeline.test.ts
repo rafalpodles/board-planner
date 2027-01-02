@@ -3569,6 +3569,27 @@ describe("the checks a pull request lists", () => {
     });
 
     it.each([
+      ["beside the question", ["implement", "build", "push", "polish"], (commit: object) => ({ pullRequests: [], pushedCommits: [commit] })],
+      ["under its pull request", ["implement", "build", "push", "pull-request", "polish"], (commit: object) => ({ pullRequests: [{ url: "https://x/pull/7", ...commit }], pushedCommits: [] })],
+    ])("is named %s when a later step asks one", async (_where, keys, reached) => {
+      const run = committing(...keys);
+      const edit = run.over.executor.execute;
+      const execute = vi.fn<Executor["execute"]>(async (options) => {
+        await edit(options);
+        const asks = edit.mock.calls.length > 1;
+        return { kind: "result", result: asks ? { ...completed, status: "needs_answer", question: { text: "Which database?" } } : completed };
+      });
+      const h = harness({ ...run.over, executor: { execute } });
+
+      await runTask(h.deps, run.task);
+
+      expect(h.reporter.asked).toHaveBeenCalledTimes(1);
+      expect(h.recordRun).toHaveBeenCalledTimes(1);
+      expect(recorded(h)).toMatchObject({ outcome: "blocked", detail: expect.stringContaining("Which database?"), stoppedAtMerge: false });
+      expect(recorded(h)).toMatchObject(reached({ commit: "sha-edit-1", checks: [passed("build")] }));
+    });
+
+    it.each([
       ["the refused commit was withheld", ["implement", "protected-paths"], "protected-paths", undefined],
       ["the push failed", ["implement", "review"], "review", new Error("git push failed (exit 1)")],
       ["the run's own pull request carries it", ["implement", "push", "pull-request", "review"], "review", undefined],
