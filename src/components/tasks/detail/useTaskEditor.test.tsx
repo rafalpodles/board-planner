@@ -501,6 +501,66 @@ describe("a criterion added on this screen", () => {
   });
 });
 
+describe("a write that waits for the edits to be saved (BP-1255)", () => {
+  let editor: ReturnType<typeof useTaskEditor>;
+  function Waiting() {
+    editor = useTaskEditor("p1", baseTask);
+    return null;
+  }
+  const edit = (title: string) => act(async () => editor.set("title", title));
+  const held = () => {
+    const answers: { resolve: () => void; reject: (err: Error) => void }[] = [];
+    api.put.mockImplementation(() => new Promise((resolve, reject) => answers.push({ resolve: () => resolve({}), reject })));
+    return answers;
+  };
+  const sent = () => api.put.mock.calls.map(([, body]) => body);
+
+  it("has nothing to wait for when nothing was edited", async () => {
+    render(<Waiting />);
+    expect(await editor.saveNow()).toBe(true);
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
+  it("waits for a save that is out already, without sending the edit twice", async () => {
+    const answers = held();
+    render(<Waiting />);
+    await edit("Sent");
+    await act(async () => void vi.advanceTimersByTime(700));
+    const done = vi.fn();
+    await act(async () => void editor.saveNow().then(done));
+    expect(done).not.toHaveBeenCalled();
+    await act(async () => answers[0].resolve());
+    expect(done).toHaveBeenCalledWith(true);
+    expect(sent()).toEqual([{ title: "Sent" }]);
+  });
+
+  it("says that an edit did not get there, and does not try it a second time by itself", async () => {
+    api.put.mockRejectedValue(new Error("Title is required"));
+    render(<Waiting />);
+    await edit("Refused");
+    await act(async () => expect(await editor.saveNow()).toBe(false));
+    await act(async () => void vi.advanceTimersByTime(2000));
+    expect(sent()).toEqual([{ title: "Refused" }]);
+    expect(editor).toMatchObject({ autoSaveState: "error", autoSaveError: "Title is required" });
+  });
+
+  it.each([true, false])("follows the edit when the view closes while it waits: %s", async (arrives) => {
+    const answers = held();
+    const { unmount } = render(<Waiting />);
+    await edit("First");
+    await act(async () => void vi.advanceTimersByTime(700));
+    await edit("Second");
+    const done = vi.fn();
+    await act(async () => void editor.saveNow().then(done));
+    await act(async () => unmount());
+    await act(async () => answers[0].resolve());
+    expect(done).not.toHaveBeenCalled();
+    await act(async () => (arrives ? answers[1].resolve() : answers[1].reject(new Error("offline"))));
+    expect(done).toHaveBeenCalledWith(arrives);
+    expect(sent()).toEqual([{ title: "First" }, { title: "Second" }]);
+  });
+});
+
 describe("project fields somebody else may be changing too (BP-1240)", () => {
   const PATH = "/api/projects/p1/tasks/t1";
   let editor: ReturnType<typeof useTaskEditor>;

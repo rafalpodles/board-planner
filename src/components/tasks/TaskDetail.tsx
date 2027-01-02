@@ -337,7 +337,7 @@ function TaskDetailView({
     },
   });
 
-  const { draft, set, autoSaveState, autoSaveError, retry, savedCount } = useTaskEditor(
+  const { draft, set, autoSaveState, autoSaveError, retry, saveNow, savedCount } = useTaskEditor(
     projectId,
     task,
     onRefused,
@@ -394,6 +394,8 @@ function TaskDetailView({
   async function handleStatusChange(status: string) {
     const patch = (answers: MoveAnswers = {}) =>
       api.patch(`/api/projects/${projectId}/tasks/${task._id}/status`, { status, ...answers });
+    // A rule reads what the server holds, and a criterion ticked a moment ago may not be there yet
+    if (!(await saveNow())) return;
     try {
       await patch();
       wroteHistory();
