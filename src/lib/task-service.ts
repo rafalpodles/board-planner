@@ -977,6 +977,7 @@ export async function changeStatus(
     return { ok: false, error: "Task not found", status: 404 };
   }
 
+  if (hold.takes) await logTake(db, projectId, taskId, actorId, oldTask.hold, hold.takes);
   if (oldTask.status !== status) {
     await logActivity(db, projectId, taskId, actorId, "status_changed", "status", oldTask.status, status);
     if (assignment) await logAssigneeMove(db, projectId, taskId, actorId, oldTask.assignee, assignment.assignee);
@@ -989,8 +990,6 @@ export async function changeStatus(
       project: projectColumns,
     });
   }
-
-  if (hold.takes) await logTake(db, projectId, taskId, actorId, oldTask.hold, hold.takes);
 
   return { ok: true, data: task as ITask };
 }

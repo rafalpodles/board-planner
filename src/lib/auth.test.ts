@@ -217,6 +217,18 @@ describe("getAuthUser — the agent session of a machine credential (BP-1280)", 
     expect(await sessionOf(API_TOKEN, {})).toBeUndefined();
   });
 
+  it("leaves the credential recognisable without a session, and apart from any other credential (BP-1246)", async () => {
+    const credentialOf = async (headers: Record<string, string>) =>
+      (await getAuthUser(request({ authorization: `Bearer ${API_TOKEN}`, ...headers })))!.agentCredential;
+    apiTokenRow("t1");
+    const own = await credentialOf(CLAIM);
+    expect(own).toMatch(/^[0-9a-f]{64}$/);
+    expect(await credentialOf({ "x-bp-agent-session": "b".repeat(64) })).toBe(own);
+    expect(await credentialOf({})).toBe(own);
+    apiTokenRow("t2");
+    expect(await credentialOf(CLAIM)).not.toBe(own);
+  });
+
   it("is nothing for a browser session, whatever header it sends", async () => {
     sessionFound(sessionRow());
     const found = await getAuthUser(withCookie(SESSION_TOKEN, CLAIM));

@@ -4243,6 +4243,15 @@ describe("a machine claims its owner's work", () => {
     return findOneAndUpdate.mock.calls[0]?.[0];
   }
 
+  it("leaves a task an agent session holds, until the session has been silent for two hours (BP-1246)", async () => {
+    const matches = sift(await claimFilterFor(OWNER));
+    const own = (renewedAt: Date) => task({ assignee: OWNER, assignedBy: OWNER, hold: { renewedAt } });
+
+    expect(matches(own(new Date()))).toBe(false);
+    expect(matches(own(new Date(Date.now() - 90 * 60 * 1000)))).toBe(false);
+    expect(matches(own(new Date(Date.now() - 121 * 60 * 1000)))).toBe(true);
+  });
+
   it("asks only for tasks its owner assigned to themselves, on an instance with no PM", async () => {
     const matches = sift(await claimFilterFor(OWNER));
 

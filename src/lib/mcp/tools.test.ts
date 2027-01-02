@@ -2156,6 +2156,35 @@ describe("archiving and deleting a task", () => {
   const parse = (result: unknown) => JSON.parse((result as { content: { text: string }[] }).content[0].text);
   const run = (name: string, args: Record<string, unknown>) => registered().get(name)!.handler(args, extra);
 
+  describe("take_task and release_task", () => {
+    const HOLD = { client: "Claude Code", since: "2027-01-02T10:00:00.000Z" };
+
+    it("take by key and say how long the task is held and what ends it", async () => {
+      const take = vi.spyOn(PlannerClient.prototype, "takeTask").mockResolvedValue({ taskNumber: 7, title: "T", status: "doing", hold: HOLD });
+
+      const answer = parse(await run("take_task", { taskKey: "bp-7" }));
+
+      expect(take).toHaveBeenCalledWith("p1", "t1", false);
+      expect(answer).toMatchObject({ taken: true, key: "BP-7", status: "doing", hold: HOLD });
+      expect(answer.next).toMatch(/2 hours.*change_task_status.*release_task/);
+    });
+
+    it("resume only when asked to", async () => {
+      const take = vi.spyOn(PlannerClient.prototype, "takeTask").mockResolvedValue({ taskNumber: 7 });
+      await run("take_task", { taskKey: "BP-7", resume: true });
+      expect(take).toHaveBeenCalledWith("p1", "t1", true);
+    });
+
+    it("give back by key", async () => {
+      const release = vi.spyOn(PlannerClient.prototype, "releaseTask").mockResolvedValue({ taskNumber: 7, status: "todo" });
+
+      const answer = parse(await run("release_task", { taskKey: "BP-7" }));
+
+      expect(release).toHaveBeenCalledWith("p1", "t1");
+      expect(answer).toMatchObject({ released: true, key: "BP-7", status: "todo" });
+    });
+  });
+
   describe("archive_task and unarchive_task", () => {
     it("archive by key and answer with the task's key and link", async () => {
       const archive = vi

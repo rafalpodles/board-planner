@@ -29,6 +29,8 @@ describe("what an export row keeps (BP-893)", () => {
       pm: { mcpServers: [{ name: "tracker", authToken: "enc:v3:k:ccc", oauth: { clientId: "id", accessToken: "enc:v3:k:ddd" } }] },
     });
     const user = exportableRow("User", { username: "boss", password: "$2b$...", notifications: { chat: { kind: "slack", webhookUrl: "enc:v3:k:eee" } } });
+    const task = exportableRow("Task", { title: "a", hold: { client: "Claude Code", sessionHash: "beef", credentialHash: "cafe" } });
+    expect(task).toEqual({ title: "a", hold: { client: "Claude Code" } });
     const token = exportableRow("ApiToken", { name: "ci", tokenHash: "f00", prefix: "cp_abc" });
 
     expect(JSON.stringify([project, user, token])).not.toMatch(/enc:v3|\$2b|f00|secret-token/);

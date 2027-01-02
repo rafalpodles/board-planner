@@ -15,6 +15,8 @@ vi.mock("./auth", () => ({ getAuthUser }));
 vi.mock("./db", () => ({ connectDB: vi.fn() }));
 vi.mock("./organisation", () => ({ getOrganisation }));
 vi.mock("@/models/user", () => ({ User: { exists: userExists } }));
+const taskUpdateMany = vi.hoisted(() => vi.fn());
+vi.mock("@/models/task", () => ({ Task: { updateMany: taskUpdateMany } }));
 
 const { withWorker, withAuth, protocolOf, withEntitlement, refusedOnThisHost } = await import("./middleware");
 const { scoped } = await import("./db-scope");
@@ -180,6 +182,36 @@ describe("the db a handler is handed (BP-663)", () => {
 
     expect(handler.mock.calls[0][1].db).toBe(scoped(OTHER));
     expect(handler.mock.calls[0][1].db).not.toBe(scoped(DEFAULT_ORGANISATION_ID));
+  });
+
+  it("withAuth renews what the caller's agent session holds before the handler runs, and asks nothing for anybody else (BP-1246)", async () => {
+    onOthersHost();
+    const order: string[] = [];
+    taskUpdateMany.mockImplementation(async () => void order.push("renewed"));
+    const handler = async () => (order.push("handled"), new Response(null, { status: 200 }));
+
+    getAuthUser.mockResolvedValue({ _id: "u1", organisation: OTHER, agentSession: "session" });
+    await withAuth(handler)(request(), { params: paramsOf() });
+    expect(order).toEqual(["renewed", "handled"]);
+    expect(taskUpdateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ "hold.sessionHash": "session", organisation: Types.ObjectId.createFromHexString(OTHER) }),
+      { $set: { "hold.renewedAt": expect.any(Date) } },
+      { timestamps: false }
+    );
+
+    getAuthUser.mockResolvedValue({ _id: "u1", organisation: OTHER });
+    await withAuth(handler)(request(), { params: paramsOf() });
+    expect(order).toEqual(["renewed", "handled", "handled"]);
+  });
+
+  it("withAuth answers the request even when the renewal fails", async () => {
+    onOthersHost();
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    taskUpdateMany.mockRejectedValue(new Error("down"));
+    getAuthUser.mockResolvedValue({ _id: "u1", organisation: OTHER, agentSession: "session" });
+    const res = await withAuth(async () => new Response(null, { status: 200 }))(request(), { params: paramsOf() });
+    expect(res.status).toBe(200);
+    warned.mockRestore();
   });
 
   it("withAuth runs the handler with the user's organisation in every log line (BP-894)", async () => {

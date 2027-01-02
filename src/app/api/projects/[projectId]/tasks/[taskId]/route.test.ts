@@ -49,6 +49,7 @@ vi.mock("@/models/comment", () => ({
 }));
 vi.mock("@/models/activityLog", () => ({ ActivityLog: { deleteMany: activityDeleteMany } }));
 vi.mock("@/models/notification", () => ({ Notification: { deleteMany: notificationDeleteMany } }));
+vi.mock("@/models/user", () => ({ User: { findOne: () => ({ lean: async () => ({ username: "maya", fullName: "Maya Stone" }) }) } }));
 vi.mock("@/models/worker", () => ({ Worker: { find: vi.fn(), findOne: workerFindOne } }));
 // `importOriginal`, so the projection constant the route selects with is the real string and this
 // file cannot pass by agreeing with its own copy of it.
@@ -721,5 +722,42 @@ describe("GET: an epic's progress", () => {
     const body = await served(new Map());
 
     expect(body).not.toHaveProperty("progress");
+  });
+});
+
+describe("DELETE .../tasks/:taskId and an agent session's hold (BP-1246)", () => {
+  const now = () => new Date();
+  const hold = () => ({ user: "u2", client: "Claude Code", sessionHash: "s", credentialHash: "c", takenAt: now(), renewedAt: now() });
+  const reads = (...tasks: unknown[]) => {
+    const next = () => Promise.resolve(tasks.length > 1 ? tasks.shift() : tasks[0]);
+    taskFindOne.mockImplementation(() => ({ select: () => ({ lean: next }), lean: next }));
+  };
+  const free = { _id: TASK, taskNumber: 7, title: "a", status: "doing", execution: {} };
+
+  beforeEach(() => {
+    heldRunRefusal.mockResolvedValue(null);
+    projectFindOne.mockReturnValue({ lean: () => Promise.resolve({ key: "TP" }) });
+  });
+
+  it("refuses a machine credential and deletes nothing", async () => {
+    reads({ ...free, hold: hold() });
+    const res = await DELETE(deleteRequest(undefined, true), ctx());
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: expect.stringMatching(/^TP-7 is held by .* so it was not deleted/), holdConflict: { client: "Claude Code" } });
+    expect(taskDeleteOne).not.toHaveBeenCalled();
+  });
+
+  it("refuses when a session takes the task between the read and the delete", async () => {
+    reads(free, { ...free, hold: hold() });
+    taskDeleteOne.mockResolvedValue({ deletedCount: 0 });
+    expect((await DELETE(deleteRequest(undefined, true), ctx())).status).toBe(409);
+    expect(taskDeleteOne).toHaveBeenCalledWith(expect.objectContaining({ $nor: [{ "hold.renewedAt": { $gte: expect.any(Date) } }] }));
+    expect(commentDeleteMany).not.toHaveBeenCalled();
+  });
+
+  it("lets a person in the app delete it", async () => {
+    reads({ ...free, hold: hold() });
+    taskDeleteOne.mockResolvedValue({ deletedCount: 1 });
+    expect((await DELETE(deleteRequest(), ctx())).status).toBe(200);
   });
 });
