@@ -1,4 +1,8 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { recipeKeys, recipeProblems } from "./owner-gate-recipes";
 import {
   inlineOwnerChecks,
   ownerGatedMethods,
@@ -325,3 +329,44 @@ describe("the inline owner-check scan", () => {
   });
 });
 
+
+describe("a request recipe for every owner gate (BP-1306)", () => {
+  const ADD = "project-owner-gate.spec.ts sends one request per owner gate";
+
+  it("is in the spec for every gated route, and for no other", () => {
+    expect(recipeProblems(scanOwnerGatedRoutes(), recipeKeys("RECIPES"), "RECIPES"), ADD).toEqual([]);
+  });
+
+  it("is in the spec for every inline owner check, and for no other", () => {
+    expect(recipeProblems(scanInlineOwnerChecks(), recipeKeys("INLINE_RECIPES"), "INLINE_RECIPES"), ADD).toEqual([]);
+  });
+
+  it("names a new route of either kind, and a recipe whose route is gone", () => {
+    const root = mkdtempSync(join(tmpdir(), "owner-gate-"));
+    try {
+      mkdirSync(join(root, "gated"));
+      mkdirSync(join(root, "inline"));
+      writeFileSync(join(root, "gated", "route.ts"), 'export const PUT = withProjectPermission("column.manage", async () => ok);');
+      writeFileSync(
+        join(root, "inline", "route.ts"),
+        'import { check } from "@/lib/grants";\nexport const GET = withAuth(async () => { await check(user, id, "project.settings"); });'
+      );
+      expect(recipeProblems(scanOwnerGatedRoutes(root), ["GET /api/gone"], "RECIPES")).toEqual([
+        "PUT /api/gated has no recipe: add one to RECIPES",
+        "GET /api/gone is no longer owner-gated: take it out of RECIPES",
+      ]);
+      expect(recipeProblems(scanInlineOwnerChecks(root), [], "INLINE_RECIPES")).toEqual([
+        "GET /api/inline (line 2) has no recipe: add one to INLINE_RECIPES",
+      ]);
+    } finally {
+      rmSync(root, { recursive: true });
+    }
+  });
+
+  it("reads every entry of a list, and refuses one it cannot read", () => {
+    const spec = 'const R: Record<string, X> = { "GET /a": { send: { "GET /no": 1 } }, "GET /b #2": probe };';
+    expect(recipeKeys("R", spec)).toEqual(["GET /a", "GET /b #2"]);
+    expect(() => recipeKeys("R", 'const R = { ...others };')).toThrow(/does not read: \.\.\.others/);
+    expect(() => recipeKeys("OTHER", spec)).toThrow(/OTHER is not an object literal/);
+  });
+});
