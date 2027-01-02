@@ -7,7 +7,7 @@ import { withApiExecution } from "@/lib/task-execution-view";
 import { heldBeside, holdActorOf, refusalBody } from "@/lib/task-hold";
 import { machineMayNotForce, MACHINE_FORCE_REFUSAL } from "@/lib/force-guard";
 
-export const PATCH = withProjectAccessOrWorker("task.move", async (request, { params, user, workerId, db }) => {
+export const PATCH = withProjectAccessOrWorker("task.move", async (request, { params, user, workerId, db, heldAsAssignee }) => {
   const { projectId, taskId } = await params;
   await connectDB();
 
@@ -40,6 +40,7 @@ export const PATCH = withProjectAccessOrWorker("task.move", async (request, { pa
     force: force === true,
     workerId,
     holdActor: holdActorOf(user, request),
+    ...(heldAsAssignee ? { whileAssignedTo: String(user._id) } : {}),
     refundAttempt: refundAttempt === true,
     endedWithQuestion: endedWithQuestion === true,
     ...(from !== undefined ? { from } : {}),

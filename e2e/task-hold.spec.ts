@@ -186,7 +186,7 @@ test("a skill that only moves the task takes the hold with the move, and a perso
 test("another person's agent only moves a task that is not its own, so the agent of the one it belongs to takes it", async ({ request }) => {
   const moved = await (await agent(request)).callTool("change_task_status", { taskKey: KEY, status: SOURCE_COLUMN.id, minimal: true });
   accepted(moved);
-  expect((moved.parsed as { notice: string }).notice).toContain(`${KEY} is assigned to ${MEMBER_FULL_NAME} (@member), so this session did not take it`);
+  expect((moved.parsed as { notice: string }).notice).toContain(`${KEY} is assigned to ${MEMBER_FULL_NAME} (@member), so nothing holds it for this session`);
   const now = (await stored())!;
   expect([now.status, String(now.assignee), now.hold]).toEqual([SOURCE_COLUMN.id, String(MEMBER_ID), undefined]);
   accepted(await (await agent(request, MEMBER_API_TOKEN)).callTool("take_task", { taskKey: KEY }));

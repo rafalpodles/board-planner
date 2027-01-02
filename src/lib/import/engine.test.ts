@@ -32,6 +32,7 @@ const project = {
 
 let linkFailure: Error | null = null;
 let takenMeanwhile = false;
+let deletedMeanwhile = false;
 
 const ACCOUNTS = [{ _id: MEMBER, username: "maya", email: "maya.k@example.com" }];
 
@@ -88,8 +89,9 @@ function fakeDb({ existing = [] as Existing[], failOn = 0, landBeforeFailing = 0
         void writes.updates.push(...ops.map((o) => o.updateOne)),
       updateOne: async (filter: unknown, update: { $set: Record<string, unknown> }) => {
         writes.updates.push({ filter, update });
-        return { matchedCount: takenMeanwhile ? 0 : 1 };
+        return { matchedCount: takenMeanwhile || deletedMeanwhile ? 0 : 1 };
       },
+      exists: async () => (deletedMeanwhile ? null : { _id: "x" }),
     },
     Comment: {
       find: (filter: Record<string, unknown>) =>
@@ -116,6 +118,7 @@ const run = (db: never, tasks: Record<string, unknown>[], mapping = {}, dryRun =
 beforeEach(() => {
   vi.clearAllMocks();
   takenMeanwhile = false;
+  deletedMeanwhile = false;
   recipientsWithAccess.mockImplementation(async (_db: unknown, ids: string[]) => ids);
 });
 
@@ -595,6 +598,12 @@ describe("runImport", () => {
     takenMeanwhile = false;
     await run(fakeDb({ existing: [{ id: "1", status: "backlog" }] }).db, [{ id: "1", title: "a", status: "done", assignee: "maya" }]);
     expect(moved()).toHaveLength(1);
+  });
+
+  it("says a task was deleted meanwhile, rather than that a session works on it", async () => {
+    deletedMeanwhile = true;
+    const report = await run(fakeDb({ existing: [{ id: "1", status: "backlog" }] }).db, [{ id: "1", title: "a", status: "done", assignee: "maya" }]);
+    expect(report.notImported).toEqual([{ id: "1", what: "the task: it was deleted during the import" }]);
   });
 
   it("guards the column and the assignee again in the write, for a session that takes the task meanwhile", async () => {

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import sift from "sift";
 import { Types } from "mongoose";
 
@@ -108,7 +108,7 @@ vi.mock("@/models/task", async () => ({
     exists: vi.fn(async () => null),
   },
 }));
-vi.mock("@/models/project", () => ({ Project: { findOne: () => ({ lean: async () => ({ _id: "p1", key: "BP", name: "Board", columns: COLUMNS, customFields: FIELDS }) }) } }));
+vi.mock("@/models/project", () => ({ Project: { findOne: () => query(() => ({ _id: "p1", key: "BP", name: "Board", columns: COLUMNS, customFields: FIELDS })) } }));
 vi.mock("@/models/user", () => ({
   User: {
     findOne: (filter: { _id?: unknown; username?: string }) => {
@@ -120,11 +120,13 @@ vi.mock("@/models/user", () => ({
 }));
 vi.mock("@/models/agent", () => ({ Agent: { findOne: () => ({ lean: async () => ({ name: "Coder", scope: "global", composition: { implementation: [{ key: "write-the-change" }] } }) }) } }));
 vi.mock("@/models/worker", () => ({ Worker: { findOne: () => ({ lean: async () => ({ name: "mac" }) }) } }));
-vi.mock("@/lib/grants", async (original) => ({ ...(await original<typeof import("@/lib/grants")>()), canBeAssigned: vi.fn(async () => true), permissionsIn: vi.fn(async () => ["project.read", "task.move"]) }));
+vi.mock("@/lib/grants", async (original) => ({ ...(await original<typeof import("@/lib/grants")>()), check: async () => true, canBeAssigned: vi.fn(async () => true), permissionsIn: vi.fn(async () => ["project.read", "task.move"]) }));
 vi.mock("@/lib/activity", () => ({
   logActivity: vi.fn(async (_db, _p, _t, user, action, field, oldValue, newValue) => void store.logs.push({ user: String(user), action, field, oldValue, newValue })),
   logActivities: vi.fn(),
 }));
+const getAuthUser = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/auth", () => ({ getAuthUser }));
 vi.mock("@/lib/webhooks", () => ({ dispatchWebhooks: vi.fn() }));
 vi.mock("@/lib/notifications", () => ({ dispatchNotifications: vi.fn() }));
 vi.mock("@/lib/in-app-notifications", async (original) => ({
@@ -143,6 +145,8 @@ const { releaseHold, takeTask } = await import("./task-hold-service");
 const { HOLD_LEASE_MS, PERSON, UNATTENDED, renewHolds } = await import("./task-hold");
 const { changeStatus, updateTask } = await import("./task-service");
 const { archiveTask } = await import("./task-archive-service");
+
+const { PATCH } = await import("@/app/api/projects/[projectId]/tasks/[taskId]/status/route");
 
 const db = scopedToDefaultOrganisation();
 const T = "64b7f0000000000000000001";
@@ -275,7 +279,7 @@ describe("taking a task", () => {
 
 describe("the two hours", () => {
   it.each([
-    ["hands it to somebody else", () => updateTask(db, P, T, { assignee: "ola" }, String(OLA), false, null, { holdActor: olas })],
+    ["hands it to somebody else", () => updateTask(db, P, T, { assignee: "ola" }, String(OLA), false, null, { holdActor: PERSON })],
     ["names an agent", () => updateTask(db, P, T, { agent: String(new Types.ObjectId()) }, String(OLA), false, null, { holdActor: olas })],
     ["moves it to another active column", () => changeStatus(db, P, T, "pairing", String(OLA), { holdActor: PERSON })],
     ["moves it there from the edit form", () => updateTask(db, P, T, { status: "pairing" }, String(OLA), false, null, { holdActor: PERSON })],
@@ -674,6 +678,50 @@ describe("a person whose write loses to somebody else's", () => {
   });
 });
 
+describe("a person whose role moves only some tasks, when an agent takes the one they move", () => {
+  const moveThroughTheRoute = (permissions: string[]) => {
+    vi.mocked(permissionsIn).mockResolvedValue(["project.read", ...permissions] as never);
+    getAuthUser.mockResolvedValue({ _id: OLA, username: "ola", role: "member", organisation: DEFAULT_ORGANISATION_ID, viaMachineCredential: false });
+    store.beforeWrite = () => takenBy(first);
+    const request = new Request(`https://app.example.com/api/projects/${P}/tasks/${T}/status`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ status: "review" }) });
+    return PATCH(request, { params: Promise.resolve({ projectId: P, taskId: T }) });
+  };
+  afterEach(() => void vi.mocked(permissionsIn).mockResolvedValue(["project.read", "task.move"]));
+
+  it("is refused once the task is no longer theirs, and the agent keeps it", async () => {
+    const response = await moveThroughTheRoute(["task.edit.assigned"]);
+    expect([response.status, (await response.json()).error]).toEqual([403, expect.stringContaining("no longer assigned to you")]);
+    expect(task().status).toBe("doing");
+    expect(hold()).toMatchObject({ sessionHash: "session-1" });
+  });
+
+  it.each([["task.edit.own"], ["task.move"]])("still moves it with %s, which does not depend on the assignee", async (permission) => {
+    task().createdBy = OLA;
+    expect((await moveThroughTheRoute([permission])).status).toBe(200);
+    expect(task().status).toBe("review");
+    expect(hold()).toBeUndefined();
+  });
+});
+
+describe("a person assigning a free task while an agent takes it", () => {
+  const assign = (username: string) => updateTask(db, P, T, { assignee: username }, String(OLA), false, null, { holdActor: PERSON });
+  beforeEach(() => {
+    task().assignee = null;
+    store.beforeWrite = () => takenBy(first);
+  });
+
+  it("leaves the hold of the one they assign it to", async () => {
+    expect(await assign("maya")).toMatchObject({ ok: true });
+    expect(hold()).toMatchObject({ sessionHash: "session-1" });
+  });
+
+  it("ends the hold when they give it to somebody else, as on any held task", async () => {
+    expect(await assign("ola")).toMatchObject({ ok: true });
+    expect(String(task().assignee)).toBe(String(OLA));
+    expect(hold()).toBeUndefined();
+  });
+});
+
 describe("the history of an update", () => {
   it("leaves out what somebody else changed meanwhile and this one did not send", async () => {
     store.beforeWrite = () => Object.assign(task(), { title: "theirs", priority: "high", customFieldValues: { [String(FIELDS[1]._id)]: "theirs" } });
@@ -692,12 +740,45 @@ describe("a task that is somebody else's", () => {
 
   it.each([["changeStatus"], ["updateTask"]])("is moved by another person's agent and not taken, and its own agent takes it (%s)", async (how) => {
     const moved = await move(how);
-    expect(moved).toMatchObject({ ok: true, notice: expect.stringMatching(/^BP-7 is assigned to Ola Reed \(@ola\), so this session did not take it .* call take_task\.$/) });
+    expect(moved).toMatchObject({ ok: true, notice: expect.stringMatching(/^BP-7 is assigned to Ola Reed \(@ola\), so nothing holds it for this session\. If you moved it for them, nothing more is needed; .* call take_task\.$/) });
     expect(moved).not.toHaveProperty("hold");
     expect(task().status).toBe("doing");
     expect(String(task().assignee)).toBe(String(OLA));
     expect(hold()).toBeUndefined();
     expect(await move(how, olas)).toMatchObject({ ok: true, hold: { client: "Codex" } });
+  });
+
+  const assignToSelf = (over: Doc = {}, who: Parameters<typeof updateTask>[7] = { holdActor: LEAD }) =>
+    updateTask(db, P, T, { assignee: "maya", ...over }, LEAD.user, false, null, who);
+
+  it("is taken by an agent that assigns it to its own person after moving it", async () => {
+    await move("changeStatus");
+    expect(await assignToSelf()).toMatchObject({ ok: true, hold: { since: (hold()!.takenAt as Date).toISOString() } });
+    expect(hold()).toMatchObject({ sessionHash: "session-1" });
+    expect(await move("changeStatus", olas)).toMatchObject({ ok: false, status: 409 });
+  });
+
+  it.each([
+    ["outside an active column", {}, {}, undefined],
+    ["when it names an agent", { status: "doing", agent: new Types.ObjectId() }, {}, undefined],
+    ["when the same edit names one", { status: "doing" }, { agent: String(new Types.ObjectId()) }, undefined],
+    ["when a machine runs it", { status: "doing", execution: { runId: "r1" } }, {}, undefined],
+    ["outside MCP", { status: "doing" }, {}, { holdActor: agent("session-1", { overMcp: false }) }],
+  ])("is assigned but not taken %s", async (_when, state, over, who) => {
+    Object.assign(task(), state);
+    expect(await assignToSelf(over, who)).toMatchObject({ ok: true });
+    expect(String(task().assignee)).toBe(String(MAYA));
+    expect(hold()).toBeUndefined();
+  });
+
+  it.each([
+    ["another session takes it", () => takenBy(olas)],
+    ["a person moves it on", () => { task().status = "review"; }],
+  ])("is neither assigned nor taken when %s meanwhile", async (_what, happens) => {
+    task().status = "doing";
+    store.beforeWrite = happens;
+    expect(await assignToSelf()).toMatchObject({ ok: false, status: 409 });
+    expect(hold()?.sessionHash).not.toBe("session-1");
   });
 
   it("is still taken on purpose with take_task", async () => {

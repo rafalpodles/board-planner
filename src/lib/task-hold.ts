@@ -86,6 +86,7 @@ interface HoldableTask extends Held {
   assignedBy?: unknown;
   pmAssignedFor?: unknown;
   agent?: unknown;
+  execution?: { runId?: string };
 }
 
 const idOf = (ref: unknown): string => {
@@ -172,8 +173,12 @@ export function judgeHold(
   const leaves = write.status !== undefined && write.status !== task.status;
   const active = write.status !== undefined && roleOf(board, write.status) === "active";
   const overMcp = actor.kind === "connection" && actor.overMcp;
-  const starts = active && overMcp;
   const live = liveHold(task, now);
+  // The other half of an older skill's start, on a task its move left to somebody else
+  const claims =
+    overMcp && write.status === undefined && write.assignee === actor.user && roleOf(board, task.status) === "active" &&
+    !live && !task.agent && !write.agent && !task.execution?.runId;
+  const starts = (active && overMcp) || claims;
   const holder = idOf(task.hold?.user);
   const namesAnother = overMcp && !!holder && !!write.named && write.named !== holder && !heldAgainst(task, actor, now);
   const guarded = leaves || starts || namesAnother || write.assignee !== undefined || write.agent !== undefined;
@@ -201,9 +206,9 @@ export function judgeHold(
     filter: {
       ...(guarded ? notHeldAgainst(takes ? UNATTENDED : actor, now) : {}),
       ...(leaves || starts ? { status: task.status } : {}),
-      // Whose the task is decided the take, and that it had run out decided the drop
+      // Whose the task is decided the take, and that nobody held it any more decided the drop
       ...(takes ? { assignee: objectId(task.assignee) } : {}),
-      ...(actor.kind === "person" && guarded && task.hold && !live ? { "hold.renewedAt": task.hold.renewedAt } : {}),
+      ...(actor.kind === "person" && guarded && !live ? { "hold.renewedAt": task.hold?.renewedAt ?? null } : {}),
     },
     assignment: restores ? givenBack(task, actor) : null,
   };
@@ -244,7 +249,7 @@ export async function startAnswer(
   const owner = leftTo ? await db.User.findById(leftTo, "username fullName").lean() : null;
   const whose = owner ? personNamed(owner) : leftTo ? "a deleted user" : "nobody";
   return {
-    notice: `${taskKey} is assigned to ${whose}, so this session did not take it and nothing holds it for you. To work on it yourself, call take_task.`,
+    notice: `${taskKey} is assigned to ${whose}, so nothing holds it for this session. If you moved it for them, nothing more is needed; to work on it yourself, call take_task.`,
   };
 }
 

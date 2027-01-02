@@ -839,6 +839,8 @@ export async function createTask(
 }
 
 export interface StatusChangeOptions {
+  /** The caller may move this task only as its assignee, so the write lands only while they are (BP-1246) */
+  whileAssignedTo?: string | null;
   /** A person's "take it from that worker anyway", after being shown the 409. Never a machine's. */
   force?: boolean;
   /**
@@ -897,7 +899,7 @@ async function writeStatus(
   taskId: string,
   status: string,
   actorId: string,
-  { force = false, workerId: callerWorkerId, refundAttempt = false, endedWithQuestion = false, from, fromRun, holdActor = UNATTENDED }: StatusChangeOptions
+  { force = false, workerId: callerWorkerId, refundAttempt = false, endedWithQuestion = false, from, fromRun, holdActor = UNATTENDED, whileAssignedTo = null }: StatusChangeOptions
 ): Promise<TaskServiceResult | LostRace> {
   await connectDB();
 
@@ -962,6 +964,7 @@ async function writeStatus(
       project: projectId,
       ...hold.filter,
       status: oldTask.status,
+      ...(whileAssignedTo ? { assignee: whileAssignedTo } : {}),
       ...(hold.takes ? NO_RUN : {}),
     },
     leavesColumn
@@ -977,7 +980,7 @@ async function writeStatus(
   ).populate(populateWithin(taskPopulateFields, db.organisation) as typeof taskPopulateFields);
 
   if (!task) {
-    return lostTo(db, projectId, taskId, hold, holdActor, key, { status }, "moved", leavesColumn ? [] : ["status"]);
+    return lostTo(db, projectId, taskId, hold, { holdActor, whileAssignedTo }, key, { status }, "moved", leavesColumn ? [] : ["status"]);
   }
 
   if (hold.takes) await logTake(db, projectId, taskId, actorId, oldTask.hold, hold.takes);
@@ -1007,7 +1010,10 @@ export async function stillAssignable<A extends HoldVerdict["assignment"]>(db: S
 interface LostRace {
   ok: null;
   current: ITask;
-  /** What the request sent back as it had read it, which a second try must not write over the change */
+  /**
+   * Which of status, assignee and agent the request sent back as it had read them, so a second try does
+   * not undo a take or a hand-over. Other fields sent back unchanged are written over a newer value
+   */
   echoed: string[];
 }
 
@@ -1039,15 +1045,17 @@ async function lostTo(
   projectId: string,
   taskId: string,
   verdict: HoldVerdict,
-  actor: HoldActor,
+  { holdActor: actor, whileAssignedTo }: { holdActor: HoldActor; whileAssignedTo: string | null },
   key: string,
   write: { status?: string },
   undone: string,
   echoed: string[] = []
 ): Promise<TaskServiceResult | LostRace> {
+  const current = await db.Task.findOne({ _id: taskId, project: projectId }).populate(taskPopulateFields);
+  // Before any second try: what the caller's role allowed on their own task is not allowed on this one
+  if (current && whileAssignedTo && refId(current.assignee) !== whileAssignedTo) return { ok: false, error: HANDED_ON, status: 403 };
   const taken = await takenMeanwhile(db, projectId, taskId, verdict, actor, key, write, undone);
   if (taken) return taken;
-  const current = await db.Task.findOne({ _id: taskId, project: projectId }).populate(taskPopulateFields);
   if (!current) return { ok: false, error: "Task not found", status: 404 };
   if (write.status === undefined && actor.kind !== "person") return { ok: false, error: CHANGED_MEANWHILE, status: 409 };
   return { ok: null, current: current as ITask, echoed };
@@ -1600,11 +1608,7 @@ async function writeTask(
   ).populate(taskPopulateFields);
 
   if (!task) {
-    const current = await db.Task.findOne({ _id: taskId, project: projectId }).populate(taskPopulateFields);
-    if (current && whileAssignedTo && refId(current.assignee) !== whileAssignedTo) {
-      return { ok: false, error: HANDED_ON, status: 403 };
-    }
-    return lostTo(db, projectId, taskId, hold, holdActor, taskKey, write, undone, echoed);
+    return lostTo(db, projectId, taskId, hold, { holdActor, whileAssignedTo }, taskKey, write, undone, echoed);
   }
 
   // Log field changes (parallel)

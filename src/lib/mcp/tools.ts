@@ -715,7 +715,7 @@ export function registerPlannerTools(server: McpServer): void {
   register(
     "update_task",
     {
-      description: "Update an existing task's fields by task key. Naming an assignee other than the one whose session holds the task ends that hold, even when the task was assigned to them already. Changing the assignee is refused while another session holds the task",
+      description: "Update an existing task's fields by task key. Naming an assignee other than the one whose session holds the task ends that hold, even when the task was assigned to them already. Changing the assignee is refused while another session holds the task. Assigning a task in an active column that nobody holds and that names no agent to the connected person takes it for this session, and the answer carries hold.since",
       inputSchema: strictInput({
         taskKey: z.string().describe("Task key (e.g. 'CP-1')"),
         ...UPDATE_SHAPE,
@@ -811,12 +811,12 @@ export function registerPlannerTools(server: McpServer): void {
       // everything else, before the lookup
       if (Object.keys(data).length === 0) throw new Error(`update_task ${NOTHING_TO_CHANGE}`);
 
-      const updated = (await client.updateTask(projectId, taskId, data)) as { taskNumber?: number; handover?: unknown };
+      const updated = (await client.updateTask(projectId, taskId, data)) as { taskNumber?: number; handover?: unknown; hold?: unknown };
       if (!minimal) return json(updated);
       // The verdict rides with the summary too: a hand-over that waits on somebody is the one thing
       // a caller writing many tasks at once must not be left to discover later
       const summary = summarised(client, updated, taskKey);
-      return json(updated.handover ? { ...summary, handover: updated.handover } : summary);
+      return json({ ...summary, handover: updated.handover, hold: updated.hold });
     }
   );
 

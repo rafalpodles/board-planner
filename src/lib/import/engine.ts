@@ -490,7 +490,7 @@ async function writeChunk(
   const again = chunk.filter((t) => !fresh.includes(t));
   if (again.length > 0) {
     // Apart from the rest, so a session that takes the task meanwhile costs the import only these, and
-    // one by one, since a bulk write does not say which of them matched
+    // each a write of its own, since a bulk write does not say which of them matched
     const guarded: (() => Promise<Parameters<typeof logActivities>[1]>)[] = [];
     await db.Task.bulkWrite(
       again.map((t) => {
@@ -512,7 +512,10 @@ async function writeChunk(
                 $unset: { hold: "" },
               }
             );
-            if (matchedCount === 0) noteHeld(report, t, { ...before, session: true });
+            if (matchedCount === 0) {
+              if (await db.Task.exists({ _id: before._id })) noteHeld(report, t, { ...before, session: true });
+              else report.notImported.push({ id: t.ref, what: "the task: it was deleted during the import" });
+            }
             return matchedCount > 0 && moved
               ? [{ projectId, taskId: before._id, userId: importer, action: "status_changed", field: "status", oldValue: before.status, newValue: t.status, at: now }]
               : [];
