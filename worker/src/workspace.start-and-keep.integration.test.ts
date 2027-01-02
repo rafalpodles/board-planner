@@ -292,6 +292,8 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
         expect(readFileSync(join(worktree.path, "sub", "old.txt"), "utf8")).toBe("as it was\n");
         expect((await collectDiff(runner, gitPath, worktree.path, mergeBase)).changedFiles).toEqual(["ours.txt", "theirs.txt"]);
         expect((await collectDiff(runner, gitPath, worktree.path, theirs)).changedFiles).toEqual(["ours.txt"]);
+        const forTests = await workspace(runner, url(), { GH_TOKEN: "t" }).checkoutBase("BP-1", worktree.baseSha);
+        expect(["sub/old.txt", "ours.txt", "theirs.txt"].map((file) => readFileSync(join(forTests.path, file), "utf8"))).toEqual(["as it was\n", "before\n", "before\n"]);
       });
 
       it("blames the machine, and moves no branch, when the files cannot be fetched", async () => {
