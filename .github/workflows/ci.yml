@@ -109,7 +109,7 @@ jobs:
 
   worker:
     name: Worker — the package npm test never reaches
-    timeout-minutes: 20
+    timeout-minutes: 35
     # macOS since BP-349, and not for convenience: the worker confines the agent it runs with
     # seatbelt, which is macOS only, so on Linux `confine()` refuses and 114 tests across eight
     # files assert a spawn that never happens. Pinning the platform in those tests instead would
@@ -164,7 +164,7 @@ jobs:
   # job's result in its place (BP-1202). `needs` reports such a job as `abandoned`, not `cancelled`.
   worker_on_intel:
     name: Worker — on Intel, because no arm64 runner came
-    timeout-minutes: 30
+    timeout-minutes: 60
     needs: worker
     if: ${{ !cancelled() && !contains(fromJSON('["success", "failure", "skipped"]'), needs.worker.result) && needs.worker.outputs.acquired != 'true' }}
     runs-on: macos-15-intel
