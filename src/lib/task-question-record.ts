@@ -32,6 +32,11 @@ export function whyUnanswerable(task: Asked, questionId: string): string {
   return task.status === question.askedIn ? "" : MOVED_SINCE;
 }
 
+/** Whether the question waits for somebody like this. They need the right to edit and move the task besides. */
+export function asksPerson(user: Parameters<typeof answersAsAPerson>[0], task: Asked): boolean {
+  return !!task.question && answersAsAPerson(user) && !whyUnanswerable(task, String(task.question._id));
+}
+
 /** What is quoted to the next run: the option in its own words, so that it says what was agreed. */
 export function answerAsText({ option, text }: { option: string; text: string }): string {
   return [option, text].filter(Boolean).join("\n\n");

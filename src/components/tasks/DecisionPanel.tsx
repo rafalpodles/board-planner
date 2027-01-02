@@ -14,6 +14,8 @@ interface DecisionPanelProps {
   decision?: ApiTaskDecision;
   onAnswered: () => void;
   canAnswer?: boolean;
+  /** Told of an answer that was recorded, or of why it was not, in place of the toast */
+  onSettled?: (refusal: unknown) => void;
 }
 
 /** What the panel calls a machine the fleet no longer names. */
@@ -172,7 +174,7 @@ function waitsForTheMachine(state: TaskDecisionState, acceptable: boolean): stri
 
 type Asking = "accept" | "abandon" | null;
 
-export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnswer = true }: DecisionPanelProps) {
+export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnswer = true, onSettled }: DecisionPanelProps) {
   const api = useApi();
   const { toast } = useToast();
   const [busy, setBusy] = useState<"accept" | "decline" | "abandon" | null>(null);
@@ -286,9 +288,11 @@ export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnsw
     setBusy(verdict);
     try {
       await api.post(`/api/projects/${projectId}/tasks/${taskId}/decision`, { verdict });
+      onSettled?.(null);
       onAnswered();
     } catch (error) {
-      toast(error instanceof Error ? error.message : "Could not record that", "error");
+      if (onSettled) onSettled(error);
+      else toast(error instanceof Error ? error.message : "Could not record that", "error");
       // Reloaded on the way out too. The verdict is pinned to the record this screen read, so a
       // refusal means what is on screen is not what is there any more — the patch, the file list
       // and the buttons all belong to a decision that has been answered or replaced. Leaving them

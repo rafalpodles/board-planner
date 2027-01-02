@@ -1993,6 +1993,40 @@ export interface ApiWaitingFor {
   since?: string;
 }
 
+/** One task that waits for the reader, from `GET /api/tasks/review` */
+export interface ApiReviewRow {
+  _id: string;
+  /** The key of `boards` in the same answer */
+  project: string;
+  taskNumber: number;
+  title: string;
+  status: string;
+  waitsFor: "review" | "question" | "verdict";
+  /** Since when; absent when the history does not show it */
+  since?: string;
+  may: { edit: boolean; move: boolean; approve: boolean };
+  /** On a review: what the board has read and is not closed */
+  linkedPRs?: ApiLinkedPR[];
+  approvals?: ApiPullRequestApproval[];
+  proof?: ApiTaskProof;
+  question?: ApiTaskQuestion;
+}
+
+export interface ApiReviewBoard {
+  _id: string;
+  name: string;
+  key: string;
+  columns: Omit<ApiProjectColumn, "_id">[];
+}
+
+export interface ApiReviewQueue {
+  /** Oldest first */
+  rows: ApiReviewRow[];
+  /** How many newer ones were left out */
+  omitted: number;
+  boards: Record<string, ApiReviewBoard>;
+}
+
 /** What `GET /tasks?view=board` answers: a task without what no card, row or filter reads */
 export interface ApiBoardTask
   extends Pick<

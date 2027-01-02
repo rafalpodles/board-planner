@@ -22,6 +22,8 @@ interface QuestionPanelProps {
   onAnswered: (reply: ApiTask) => Promise<void>;
   onReload: () => Promise<void>;
   onMove: (status: string) => Promise<void>;
+  /** Inside a row that already says it is a question */
+  inRow?: boolean;
 }
 
 /** What stands between the reader and an answer, judged from the task on screen. */
@@ -66,7 +68,7 @@ function headlineFor(standing: Standing, { hold }: ApiTask): string {
   }
 }
 
-export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onAnswered, onReload, onMove }: QuestionPanelProps) {
+export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onAnswered, onReload, onMove, inRow = false }: QuestionPanelProps) {
   const api = useApi();
   const { question } = task;
   const [choice, setChoice] = useState({ question: "", option: "" });
@@ -180,17 +182,17 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
 
   return (
     <section ref={card} className="flex flex-col gap-3" data-testid="question-panel" data-standing={standing} aria-labelledby={`${group}-headline`}>
-      <SectionLabel>Question from an Agent</SectionLabel>
+      {!inRow && <SectionLabel>Question from an Agent</SectionLabel>}
 
       <div
-        className={`flex flex-col gap-4 rounded-lg border bg-bg-card p-4 ${standing === "answerable" ? "border-primary" : "border-border"}`}
+        className={`flex flex-col gap-4 ${inRow ? "" : `rounded-lg border bg-bg-card p-4 ${standing === "answerable" ? "border-primary" : "border-border"}`}`}
       >
         <div className="flex flex-col gap-1">
           <h2
             ref={headline}
             id={`${group}-headline`}
             tabIndex={-1}
-            className="focus-ring rounded-tag text-title-xs text-text"
+            className={inRow && standing === "answerable" ? "sr-only" : "focus-ring rounded-tag text-title-xs text-text"}
             data-testid="question-headline"
           >
             {headlineFor(standing, task)}

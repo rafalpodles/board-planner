@@ -378,6 +378,7 @@ taskSchema.index({ "execution.workerId": 1 });
 // The worker asks "what is waiting on me" on every refresh, and the answer is nearly always
 // nothing — unindexed, that question is a scan of every task in every project on each poll
 taskSchema.index({ "decision.workerId": 1 });
+taskSchema.index({ organisation: 1, "question.state": 1 }, { partialFilterExpression: { "question.state": { $exists: true } } });
 // Every call of an agent session renews what it holds, and nearly every one holds nothing
 taskSchema.index({ "hold.sessionHash": 1 }, { sparse: true });
 taskSchema.index({ organisation: 1, "triage.state": 1, "triage.queuedAt": 1 }, { partialFilterExpression: { "triage.state": { $exists: true } } });

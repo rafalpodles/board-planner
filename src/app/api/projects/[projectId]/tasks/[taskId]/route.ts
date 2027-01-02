@@ -33,7 +33,7 @@ import {
   prUrlNamesProjectRepo,
   DECISION_FIELDS_A_READER_NEEDS,
 } from "@/lib/task-decisions";
-import { answersAsAPerson, QUESTION_FIELDS_A_READER_NEEDS, toApiQuestion, whyUnanswerable } from "@/lib/task-question-record";
+import { asksPerson, QUESTION_FIELDS_A_READER_NEEDS, toApiQuestion } from "@/lib/task-question-record";
 
 
 export const GET = withProjectPermission("project.read", async (_request, { params, user, db }) => {
@@ -139,7 +139,7 @@ async function waitsForTheRunThatReadsTheAnswer(db: ScopedDb, projectId: string,
 }
 
 async function mayAnswer(db: ScopedDb, user: IUser, projectId: string, task: ITask): Promise<boolean> {
-  if (!answersAsAPerson(user) || whyUnanswerable(task, String(task.question?._id))) return false;
+  if (!asksPerson(user, task)) return false;
   const verdicts = await Promise.all(
     (["edit", "move"] as const).map((action) => taskVerdict(db, user, projectId, String(task._id), action))
   );

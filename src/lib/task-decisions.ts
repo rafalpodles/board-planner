@@ -52,6 +52,14 @@ export function waitsForAnAnswer(decision: Pick<ITaskDecision, "state"> | null |
   return !!decision && ACCEPTABLE_FROM.includes(decision.state);
 }
 
+/** Answered, and the machine has still to act on the answer */
+export function waitsForItsMachine(decision: Pick<ITaskDecision, "state"> | null | undefined): boolean {
+  return !!decision && !isSettled(decision.state) && !waitsForAnAnswer(decision);
+}
+
+/** waitsForAnAnswer() as a filter, by the index the machine's own poll uses */
+export const WAITS_FOR_AN_ANSWER = { "decision.workerId": { $ne: null }, "decision.state": { $in: ACCEPTABLE_FROM } };
+
 export function isSettled(state: TaskDecisionState): boolean {
   return SETTLED.includes(state);
 }
