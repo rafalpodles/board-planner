@@ -44,6 +44,9 @@ describe("the stub's refusal rule still matches the server's", () => {
   // The worker treats a false ack as "the task was taken from me". If the server ever returned
   // false for a third reason, that reading would be wrong and the abort would kill healthy runs.
   it("still reports whether the update matched, and nothing else", () => {
-    expect(recordTaskPhaseSource()).toContain("return result.matchedCount > 0");
+    const source = recordTaskPhaseSource();
+    expect(source).toContain("const before = await db.Task.findOneAndUpdate(");
+    expect(source.match(/\breturn\b[^;]*;/g)).toEqual(["return false;", "return true;"]);
+    expect(source).toContain("if (!before) return false;");
   });
 });

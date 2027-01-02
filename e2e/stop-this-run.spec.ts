@@ -85,7 +85,8 @@ const button = (page: Page) => page.getByRole("button", { name: "Stop This Run" 
 
 async function openTask(page: Page) {
   await page.goto(`/projects/${PROJECT_KEY}/tasks/${HELD_TASK_NUMBER}`);
-  await expect(page.getByText(WORKER_NAME).first()).toBeVisible();
+  // The sidebar's Machines list names it too, and before the task has been read
+  await expect(page.getByRole("main").getByText(WORKER_NAME).first()).toBeVisible();
 }
 
 async function confirm(page: Page) {
