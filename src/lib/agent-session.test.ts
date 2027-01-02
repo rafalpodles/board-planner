@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { AGENT_SESSION_HEADER, MCP_SESSION_HEADER, agentSessionOf, mcpSessionHash, withMintedSession } from "./agent-session";
+import { withReadMessage } from "./mcp/read-message";
 
 const HASH = "a".repeat(64);
 const holder = { user: "u1", credential: "oauth:client-1" };
@@ -48,13 +49,7 @@ describe("withMintedSession", () => {
     new Request("http://localhost/api/mcp", { method: "POST", headers: { "content-type": "application/json", ...headers }, body });
   const INITIALIZE = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" });
   const sessionFrom = async (request: Request, status = 200) =>
-    (await withMintedSession(async (req) => new Response(await req.text(), { status }))(request)).headers.get(MCP_SESSION_HEADER);
-
-  it("leaves the body for the handler to read", async () => {
-    const response = await withMintedSession(async (req) => new Response(await req.text()))(post(INITIALIZE));
-
-    expect(await response.text()).toBe(INITIALIZE);
-  });
+    (await withReadMessage(withMintedSession(async (req) => new Response(await req.text(), { status })))(request)).headers.get(MCP_SESSION_HEADER);
 
   it("names a session when one opens, batched or not, and a different one each time", async () => {
     const ids = [await sessionFrom(post(INITIALIZE)), await sessionFrom(post(INITIALIZE)), await sessionFrom(post(`[${INITIALIZE}]`))];

@@ -12,6 +12,7 @@ import { originFor } from "@/lib/organisation-host";
 import { registerPlannerAppResources } from "@/lib/mcp/apps";
 import { registerPlannerTools } from "@/lib/mcp/tools";
 import { SERVER_INSTRUCTIONS } from "@/lib/mcp/instructions";
+import { withReadMessage } from "@/lib/mcp/read-message";
 
 /**
  * The MCP tools call this instance's own API through it, so the base URL must come from
@@ -106,7 +107,7 @@ const handler = async (req: Request) => {
   }
   let unreachable = false;
   const response = await withMcpAuth(
-    withMintedSession(baseHandler),
+    withReadMessage(withMintedSession(baseHandler)),
     makeVerifyToken(origin, db.organisation, () => {
       unreachable = true;
     }),
