@@ -518,12 +518,13 @@ export function createDelivery(
   }
 
   // gh finds `branch` in the repository the pull request goes to, and wants `owner:branch` for a fork's
-  async function headFor(worktreePath: string, branch: string): Promise<string> {
+  async function headFor(worktreePath: string, branch: string): Promise<string | null> {
     const pushed = await run(requireGitPath(gitPath), ["remote", "get-url", "--push", "origin"], worktreePath);
     const target = await run(requireToolPath("gh", ghPath), ["repo", "view", "--json", "owner", "--jq", ".owner.login"], worktreePath);
     const owner = repositoryOf(pushed.stdout)?.split("/").at(-2);
     const base = target.code === 0 ? target.stdout.trim() : "";
-    return owner && base && owner.toLowerCase() !== base.toLowerCase() ? `${owner}:${branch}` : branch;
+    if (!owner || !base) return null;
+    return owner.toLowerCase() === base.toLowerCase() ? branch : `${owner}:${branch}`;
   }
 
   /** The commits at `branch` and at every `<branch>-…`, read from the remote and never from the clone's refs. */
@@ -619,8 +620,9 @@ export function createDelivery(
     if (await isAncestor(worktreePath, next.commit, head)) return { kind: "already-there" };
 
     const own = ownPush(branch, head);
+    const under = own && (await holds(worktreePath, own.commit, own.base)) ? "are not" : "it could not find";
     const what = own
-      ? "holds, under a commit this worker pushed, commits that are not in the base this run started from"
+      ? `holds, under a commit this worker pushed, commits that ${under} in the base this run started from`
       : "holds commits this worker has no record of pushing";
     const known = own ? [next.base] : [next.commit, ...pushedCommits.ours(branch).map((each) => each.commit)];
     const authors = await authorsOf(worktreePath, own ? own.base : head, known);
@@ -699,7 +701,8 @@ export function createDelivery(
       let result = await run(gh, create, worktreePath);
       // gh asks the checkout's tracking ref, which a fetch moves once somebody adds a commit on top
       if (result.code !== 0 && NOT_PUSHED_SAYS_GH.test(result.stderr)) {
-        result = await run(gh, [...create, "--head", await headFor(worktreePath, branch)], worktreePath);
+        const head = await headFor(worktreePath, branch);
+        if (head) result = await run(gh, [...create, "--head", head], worktreePath);
       }
 
       if (result.code === 0) {

@@ -334,20 +334,30 @@ describe("openPr", () => {
         }
         return ok;
       });
-      const url = await createDelivery({ run } as never, gitPath, ghPath).openPr("/wt", "bp-1/worker", task, "summary");
-      expect(calls).toHaveLength(2);
+      const url = await createDelivery({ run } as never, gitPath, ghPath)
+        .openPr("/wt", "bp-1/worker", task, "summary")
+        .catch((error) => String(error));
       expect(calls[0]).not.toContain("--head");
-      expect(url).toBe("https://github.com/up/parent/pull/7");
-      return calls[1][calls[1].indexOf("--head") + 1];
+      return { url, heads: calls.slice(1).map((args) => args[args.indexOf("--head") + 1]) };
     };
+    const found = (head: string) => ({ url: "https://github.com/up/parent/pull/7", heads: [head] });
 
     it("names the branch, which finds the pull request that exists", async () => {
-      expect(await asked("git@github.com:up/parent.git", "up")).toBe("bp-1/worker");
-      expect(await asked("git@github.com:up/parent.git", "")).toBe("bp-1/worker");
+      expect(await asked("git@github.com:up/parent.git", "up")).toEqual(found("bp-1/worker"));
     });
 
     it("names the fork's owner when the pull request goes to the parent", async () => {
-      expect(await asked("https://github.com/me/fork.git", "up")).toBe("me:bp-1/worker");
+      expect(await asked("https://github.com/me/fork.git", "up")).toEqual(found("me:bp-1/worker"));
+    });
+
+    // A bare name could find another pull request in the parent, from a branch of the same name there
+    it.each([
+      ["gh does not say where the pull request goes", "https://github.com/me/fork.git", ""],
+      ["the push address names no owner", "elsewhere", "up"],
+    ])("reports gh's first answer when %s", async (_, origin, target) => {
+      const { url, heads } = await asked(origin, target);
+      expect(heads).toEqual([]);
+      expect(url).toContain("must first push the current branch");
     });
   });
 

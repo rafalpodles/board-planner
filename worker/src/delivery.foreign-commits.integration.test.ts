@@ -178,6 +178,21 @@ describe("a rerun and the commits somebody else pushed to its branch", () => {
     expect(remoteHead("api", `${BRANCH}-2`)).toBe("");
   });
 
+  it("replaces its own earlier push after the base moved on", async () => {
+    const checkout = clone("api", "checkout");
+    await delivery("api").push(checkout, BRANCH, attempt(checkout, "first"), base(checkout));
+    const older = base(checkout);
+    moveBase();
+    git(checkout, "Worker", "fetch", "--quiet", "origin");
+    expect(base(checkout)).not.toBe(older);
+    const second = attempt(checkout, "second");
+
+    await delivery("api").push(checkout, BRANCH, second, base(checkout));
+
+    expect(remoteHead("api", BRANCH)).toBe(second);
+    expect(remoteHead("api", `${BRANCH}-2`)).toBe("");
+  });
+
   it("keeps what it pushed to each repository apart, though the branch has one name in both", async () => {
     const api = clone("api", "api");
     const web = clone("web", "web");
@@ -377,15 +392,19 @@ describe("a rerun and the commits somebody else pushed to its branch", () => {
     expect(remoteHead("api", `${BRANCH}-2`)).toBe(second);
   });
 
-  it("counts a commit recorded with no base as not its own", async () => {
+  it.each([
+    ["no base", ""],
+    ["a base the clone does not have", "d".repeat(40)],
+  ])("counts a commit recorded with %s as not its own", async (_, recorded) => {
     const checkout = clone("api", "checkout");
     const first = attempt(checkout, "first");
     await delivery("api").push(checkout, BRANCH, first, base(checkout));
-    createPushedCommits(file)("acme/api").pushed(BRANCH, { commit: first, base: "" });
+    createPushedCommits(file)("acme/api").pushed(BRANCH, { commit: first, base: recorded });
 
-    await refusal(delivery("api").push(checkout, BRANCH, attempt(checkout, "second"), base(checkout)));
+    const error = await refusal(delivery("api").push(checkout, BRANCH, attempt(checkout, "second"), base(checkout)));
 
     expect(remoteHead("api", BRANCH)).toBe(first);
+    expect(error.why).toContain("commits that it could not find in the base this run started from, so it was left");
   });
 
   it("reads the branch where the push goes when the checkout pushes to another address than it fetches", async () => {
@@ -443,6 +462,31 @@ describe("a rerun and the commits somebody else pushed to its branch", () => {
     const saved = await refusal(refusing(/worker-2$/, []).push(checkout, BRANCH, second, base(checkout)));
     expect(saved.savedTo).toBe(`${BRANCH}-3`);
     expect(remoteHead("api", `${BRANCH}-3`)).toBe(second);
+  });
+
+  it("passes a side branch somebody took after the names were read", async () => {
+    const checkout = clone("api", "checkout");
+    await delivery("api").push(checkout, BRANCH, attempt(checkout, "first"), base(checkout));
+    const theirs = personPushes("api", "person", "Jan");
+    const real = createRunner();
+    const pushes: { said: string; locale?: string }[] = [];
+    const racing: Runner = {
+      run: async (command, args, options) => {
+        if (args[0] !== "push") return real.run(command, args, options);
+        if (pushes.length === 0) git(join(dir, "api.git"), "x", "update-ref", `refs/heads/${BRANCH}-2`, theirs);
+        const result = await real.run(command, args, options);
+        pushes.push({ said: result.stderr, locale: options?.env?.LC_ALL });
+        return result;
+      },
+    };
+    const late = createDelivery(racing, gitPath, GH_PATH, "main", undefined, createPushedCommits(file)("acme/api"));
+
+    const error = await refusal(late.push(checkout, BRANCH, attempt(checkout, "second"), base(checkout)));
+
+    expect(error.savedTo).toBe(`${BRANCH}-3`);
+    expect(remoteHead("api", `${BRANCH}-2`)).toBe(theirs);
+    expect(pushes.map((each) => each.locale)).toEqual(["C", "C"]);
+    expect(pushes[0].said).toContain("! [rejected]");
   });
 
   // A settlement the board did not take is retried whole, and somebody may have built on it by then
