@@ -53,7 +53,7 @@ for (const width of [1280, 375]) {
     await signIn(page);
     await openSkills(page);
     await expect(page.getByText("No skills yet.")).toBeVisible();
-    await expect(page.getByText("Written instructions for agents. Not used by agents yet.")).toBeVisible();
+    await expect(page.getByText("Instructions for agents. Not in use yet.")).toBeVisible();
 
     await button(page, "New Skill").click();
     const dialog = page.getByRole("dialog");

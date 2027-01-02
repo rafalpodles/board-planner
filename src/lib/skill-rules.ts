@@ -53,7 +53,7 @@ function pathProblem(path: string): string | null {
   if (!path) return "Every file needs a name";
   if (path.length > SKILL_PATH_MAX) return `A file name may have at most ${SKILL_PATH_MAX} characters`;
   if (!path.split("/").every((segment) => PATH_SEGMENT.test(segment))) {
-    return `${quoted(path)} is not a valid file name. Use one like references/format.md`;
+    return `${quoted(path)} is not valid. Use letters, digits, dots, hyphens and underscores.`;
   }
   return null;
 }

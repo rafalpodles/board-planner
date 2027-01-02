@@ -74,6 +74,10 @@ describe("a skill's files", () => {
     const text = "---\nname: x\n---\r\n<script>alert(1)</script>\t\n";
     expect(parseSkillDraft(skill({ files: [entry(text)] }))).toMatchObject({ ok: true, draft: { files: [{ path: "SKILL.md", text }] } });
   });
+
+  it("says which file name is not valid, and what one may hold", () => {
+    expect(errorOf(withFile("my notes.md"))).toBe('"my notes.md" is not valid. Use letters, digits, dots, hyphens and underscores.');
+  });
 });
 
 describe("the limits", () => {

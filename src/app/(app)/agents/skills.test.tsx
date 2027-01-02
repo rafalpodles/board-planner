@@ -72,7 +72,7 @@ describe("the skills tab", () => {
     await openTab();
     expect(screen.getByText("2 files · 2 KB")).toBeTruthy();
     expect(screen.getByTestId("skills-usage").textContent).toBe("1 of 30 skills, 2 KB of 1 MB");
-    expect(screen.getByText("Written instructions for agents. Not used by agents yet.")).toBeTruthy();
+    expect(screen.getByText("Instructions for agents. Not in use yet.")).toBeTruthy();
   });
 
   it("shows a skill's words as text", async () => {
@@ -186,10 +186,17 @@ describe("a new skill", () => {
     expect(valueOf("Name")).toBe("Bad Name");
   });
 
-  it("says a description is too long rather than cutting what was pasted", async () => {
+  it("cuts nothing that is pasted into a field with a limit", async () => {
+    await openNew();
+    fireEvent.click(button("+ Add File"));
+    for (const field of ["Name", "Description", "File Name"]) {
+      expect(screen.getByLabelText(field).getAttribute("maxlength"), field).toBeNull();
+    }
+  });
+
+  it("says a description is too long and keeps what was pasted", async () => {
     await openNew();
     const long = "d".repeat(1025);
-    expect((screen.getByLabelText("Description") as HTMLTextAreaElement).maxLength).toBe(-1);
     type("Name", "review");
     type("Description", long);
     fireEvent.click(inDialog("Create"));
