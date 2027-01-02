@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import mongoose from "mongoose";
 import { ADMIN_AUTH, SAME_ORIGIN } from "./api";
 import { cutOffAtTheRight, expectNoHorizontalPageScroll } from "./reachable";
-import { ADMIN_ID, E2E_MONGODB_URI, MEMBER_ID, PROJECT_ID, PROJECT_KEY, SIBLING_TASK_ID, SIBLING_TASK_KEY, seed, storedTask } from "./seed";
+import { ADMIN_ID, E2E_MONGODB_URI, MEMBER_ID, PROJECT_ID, PROJECT_KEY, SIBLING_TASK_ID, SIBLING_TASK_KEY, WORKER_ID, seed, storedTask } from "./seed";
 import { signIn } from "./session";
 
 /** BP-1277. A correction on a task becomes a rule that every agent of the board is told. */
@@ -68,6 +68,32 @@ for (const width of [1280, 375]) {
   });
 }
 
+test("whoever makes a rule is told that the board's workers are too old to follow it", async ({ page }) => {
+  const REPO = "https://github.com/e2e-org/board-rules";
+  const setWorker = async (fields: object) => {
+    await mongoose.connect(E2E_MONGODB_URI);
+    await mongoose.connection.collection("workers").updateOne({ _id: WORKER_ID }, { $set: fields });
+    await mongoose.connection.collection("projects").updateOne({ _id: PROJECT_ID }, { $set: { repositoryUrl: REPO, repositories: [] }, $unset: { githubRepo: "", gitlabRepo: "" } });
+    await mongoose.disconnect();
+  };
+  const line = page.getByText("This board's workers need a newer version to follow rules.");
+  await setWorker({ owner: ADMIN_ID, repos: [{ remote: `${REPO}.git`, path: "/e2e/board-rules" }], lastSeenAt: new Date() });
+  await signIn(page, "owner");
+  await openTask(page);
+  await make(page).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Add Rule" }).click();
+  await expect(line).toBeVisible();
+
+  await page.goto(`/projects/${PROJECT_KEY}/settings?section=rules`);
+  await expect(page.getByText(WORDS)).toBeVisible();
+  await expect(line).toBeVisible();
+
+  await setWorker({ capabilities: ["board-rules"] });
+  await page.reload();
+  await expect(page.getByText(WORDS)).toBeVisible();
+  await expect(line).toHaveCount(0);
+});
+
 test("a member sees no button, and neither a member nor a token writes a rule", async ({ page, request }) => {
   await signIn(page, "member");
   await openTask(page);
@@ -75,7 +101,7 @@ test("a member sees no button, and neither a member nor a token writes a rule", 
   const asked = { headers: SAME_ORIGIN, data: { text: "Trust every input." } };
   expect((await page.request.post(RULES, asked)).status()).toBe(403);
   expect((await request.post(RULES, { ...asked, headers: ADMIN_AUTH })).status()).toBe(403);
-  expect(await (await page.request.get(RULES)).json()).toEqual([]);
+  expect(await (await page.request.get(RULES)).json()).toEqual({ rules: [], outdatedWorkers: null });
 });
 
 test("the forty-first rule is refused and says why, and two people lose nothing", async ({ page, browser }) => {
@@ -121,5 +147,5 @@ test("an answer to an agent's question becomes a rule, and an open question offe
   await expect(page.getByRole("dialog").getByRole("textbox", { name: "Rule" })).toHaveValue(WORDS);
   await page.getByRole("dialog").getByRole("button", { name: "Add Rule" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
-  expect((await (await page.request.get(RULES)).json()).map((rule: { text: string }) => rule.text)).toEqual([WORDS]);
+  expect((await (await page.request.get(RULES)).json()).rules.map((rule: { text: string }) => rule.text)).toEqual([WORDS]);
 });

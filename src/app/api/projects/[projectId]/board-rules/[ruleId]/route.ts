@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
 import { parseBoardRule } from "@/lib/board-rule-text";
-import { changeBoardRule, removeBoardRule } from "@/lib/board-rules";
+import { changeBoardRule, removeBoardRule, rulesWithWorkers } from "@/lib/board-rules";
 import { machineRefusal } from "@/lib/machine-refusal";
 import { withProjectPermission } from "@/lib/middleware";
 import { logProjectAudit } from "@/lib/projectAudit";
@@ -27,7 +27,7 @@ export const PUT = withProjectPermission("agent.manage", async (request, { param
   const changed = await changeBoardRule(db, projectId, ruleId, user._id, was, rule.text);
   if (!changed.ok) return NextResponse.json({ error: changed.error }, { status: changed.status });
   await logProjectAudit(db, projectId, user._id, "board_rule_changed", changed.changed);
-  return NextResponse.json(changed.rules);
+  return NextResponse.json(await rulesWithWorkers(db, projectId, changed.rules));
 });
 
 export const DELETE = withProjectPermission("agent.manage", async (request, { params, user, db }) => {
@@ -44,5 +44,5 @@ export const DELETE = withProjectPermission("agent.manage", async (request, { pa
   const removed = await removeBoardRule(db, projectId, ruleId, was);
   if (!removed.ok) return NextResponse.json({ error: removed.error }, { status: removed.status });
   await logProjectAudit(db, projectId, user._id, "board_rule_removed", removed.changed);
-  return NextResponse.json(removed.rules);
+  return NextResponse.json(await rulesWithWorkers(db, projectId, removed.rules));
 });

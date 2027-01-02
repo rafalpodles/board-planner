@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { parseBoardRule } from "@/lib/board-rule-text";
-import { addBoardRule, boardRules } from "@/lib/board-rules";
+import { addBoardRule, boardRules, rulesWithWorkers } from "@/lib/board-rules";
 import { machineRefusal } from "@/lib/machine-refusal";
 import { withProjectPermission } from "@/lib/middleware";
 import { logProjectAudit } from "@/lib/projectAudit";
@@ -11,7 +11,7 @@ export const GET = withProjectPermission("project.read", async (_request, { para
   const { projectId } = await params;
   await connectDB();
   const rules = await boardRules(db, projectId);
-  return rules ? NextResponse.json(rules) : NextResponse.json({ error: "Project not found" }, { status: 404 });
+  return rules ? NextResponse.json(await rulesWithWorkers(db, projectId, rules)) : NextResponse.json({ error: "Project not found" }, { status: 404 });
 });
 
 export const POST = withProjectPermission("agent.manage", async (request, { params, user, db }) => {
@@ -27,5 +27,5 @@ export const POST = withProjectPermission("agent.manage", async (request, { para
   const added = await addBoardRule(db, projectId, user._id, rule.text);
   if (!added.ok) return NextResponse.json({ error: added.error }, { status: added.status });
   await logProjectAudit(db, projectId, user._id, "board_rule_added", added.changed);
-  return NextResponse.json(added.rules, { status: 201 });
+  return NextResponse.json(await rulesWithWorkers(db, projectId, added.rules), { status: 201 });
 });

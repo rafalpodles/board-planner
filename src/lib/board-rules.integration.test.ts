@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import mongoose, { Types } from "mongoose";
 import { BOARD_RULES_MAX } from "./board-rule-text";
 import { eraseReferencesTo, findOrphanReferences } from "./account-erasure";
-import { addBoardRule, boardRules, changeBoardRule, removeBoardRule } from "./board-rules";
+import { addBoardRule, boardRules, changeBoardRule, removeBoardRule, rulesWithWorkers } from "./board-rules";
 import { scoped, type ScopedDb } from "./db-scope";
 
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
@@ -29,6 +29,22 @@ describe.skipIf(!uri)("a board's rules, on a real database (BP-1277)", () => {
 
   const texts = async () => (await boardRules(db, board))!.map(({ text }) => text);
   const add = (text: string, by = anna) => addBoardRule(db, board, by, text);
+  it("come with whether the workers that serve this board are too old to be told them", async () => {
+    const remote = "https://github.com/acme/shop.git";
+    const machine = (over: object) =>
+      db.Worker.create({ name: String(new Types.ObjectId()), protocolVersion: 1, credentialHash: String(new Types.ObjectId()), owner: anna, enabled: true, lastSeenAt: new Date(), repos: [{ remote, path: "/x" }], ...over } as never);
+    const outdated = async () => (await rulesWithWorkers(db, board, [])).outdatedWorkers;
+    await db.User.updateOne({ _id: anna }, { $set: { role: "admin" } });
+    await machine({});
+    expect(await outdated()).toBeNull();
+    await db.Project.updateOne({ _id: board }, { $set: { repositoryUrl: "https://github.com/acme/shop" } });
+    expect(await outdated()).toBe("all");
+    await machine({ capabilities: ["board-rules"] });
+    expect(await outdated()).toBe("some");
+    await db.Worker.updateMany({ capabilities: { $ne: "board-rules" } }, { $set: { lastSeenAt: new Date(Date.now() - 8 * 86_400_000) } });
+    expect(await outdated()).toBeNull();
+  });
+
   const fill = async (count: number) => {
     for (let n = 1; n <= count; n++) await add(`rule ${n}`);
   };

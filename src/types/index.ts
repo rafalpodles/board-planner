@@ -609,6 +609,11 @@ export interface ApiBoardRule {
   unusable?: string;
 }
 
+export interface ApiBoardRules {
+  rules: ApiBoardRule[];
+  outdatedWorkers: OutdatedWorkers;
+}
+
 export type WebhookEvent =
   | "task_created"
   | "status_changed"

@@ -132,6 +132,7 @@ export const PRODUCTION_SPECS: readonly string[] = [
   "board-panels-on-the-screen.spec.ts",
   "board-poll-brings-changes.spec.ts",
   "board-reorder-vs-poll.spec.ts",
+  "board-rules.spec.ts",
   "board-scope-and-filters.spec.ts",
   "board-swimlanes.spec.ts",
   "board-toolbar-geometry.spec.ts",

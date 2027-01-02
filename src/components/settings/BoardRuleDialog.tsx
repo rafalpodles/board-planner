@@ -8,7 +8,8 @@ import { Modal } from "@/components/ui/Modal";
 import { Textarea } from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
 import { parseBoardRule } from "@/lib/board-rule-text";
-import type { ApiBoardRule } from "@/types";
+import { rulesNotFollowed } from "@/lib/outdated-workers-text";
+import type { ApiBoardRule, ApiBoardRules } from "@/types";
 
 interface BoardRuleDialogProps {
   projectId: string;
@@ -17,7 +18,7 @@ interface BoardRuleDialogProps {
   rule?: Pick<ApiBoardRule, "_id" | "text">;
   /** What a new rule starts as */
   draft?: string;
-  onSaved?: (rules: ApiBoardRule[]) => void;
+  onSaved?: (answer: ApiBoardRules) => void;
   /** The server refused, so the list on screen may be out of date */
   onRefused?: () => void;
   onClose: () => void;
@@ -47,11 +48,13 @@ export function BoardRuleDialog({ projectId, title, rule, draft = "", onSaved, o
     setError("");
     const address = `/api/projects/${projectId}/board-rules`;
     try {
-      const rules: ApiBoardRule[] = rule
+      const answer: ApiBoardRules = rule
         ? await api.put(`${address}/${rule._id}`, { text: parsed.text, was: rule.text })
         : await api.post(address, { text: parsed.text });
-      toast(rule ? "Rule changed" : "Rule added", "success");
-      onSaved?.(rules);
+      const done = rule ? "Rule changed" : "Rule added";
+      const notFollowed = !onSaved && rulesNotFollowed(answer.outdatedWorkers);
+      toast(notFollowed ? `${done}. ${notFollowed}` : done, notFollowed ? "info" : "success");
+      onSaved?.(answer);
       onClose();
     } catch (reason) {
       setError(reason instanceof Error && reason.message ? reason.message : "The rule was not saved. Try again.");

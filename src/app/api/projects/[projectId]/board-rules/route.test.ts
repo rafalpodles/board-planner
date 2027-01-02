@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const service = { addBoardRule: vi.fn(), boardRules: vi.fn(), changeBoardRule: vi.fn(), removeBoardRule: vi.fn() };
+const service = { addBoardRule: vi.fn(), boardRules: vi.fn(), changeBoardRule: vi.fn(), removeBoardRule: vi.fn(), rulesWithWorkers: vi.fn() };
 vi.mock("@/lib/board-rules", () => service);
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 const logProjectAudit = vi.fn();
@@ -22,6 +22,7 @@ const { PUT, DELETE } = await import("./[ruleId]/route");
 
 const RULE = "6aa5093477594ac4be8677ea";
 const LIST = [{ _id: RULE, text: "One." }];
+const ANSWER = { rules: LIST, outdatedWorkers: "all" };
 type Route = (req: Request, ctx: never) => Promise<Response>;
 async function call(route: unknown, method: string, body?: unknown, ruleId = RULE) {
   const request = new Request("https://app.example.com/x", { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -33,6 +34,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   user.viaMachineCredential = false;
   service.boardRules.mockResolvedValue(LIST);
+  service.rulesWithWorkers.mockImplementation(async (db, id, rules) => db === DB && id === "p1" && { ...ANSWER, rules });
   for (const write of ["addBoardRule", "changeBoardRule", "removeBoardRule"] as const) service[write].mockResolvedValue({ ok: true, rules: LIST, changed: "what changed" });
 });
 
@@ -42,17 +44,17 @@ describe("a board's rules over HTTP", () => {
   });
 
   it("are listed, and 404 for a board that is gone", async () => {
-    expect(await call(GET, "GET")).toEqual({ status: 200, body: LIST });
+    expect(await call(GET, "GET")).toEqual({ status: 200, body: ANSWER });
     service.boardRules.mockResolvedValue(null);
     expect((await call(GET, "GET")).status).toBe(404);
   });
 
   it("are written as they were checked, answered whole, and named in the audit log with who did it", async () => {
-    expect(await call(POST, "POST", { text: " One\n rule. " })).toEqual({ status: 201, body: LIST });
+    expect(await call(POST, "POST", { text: " One\n rule. " })).toEqual({ status: 201, body: ANSWER });
     expect(service.addBoardRule).toHaveBeenCalledWith(DB, "p1", "anna", "One rule.");
-    expect(await call(PUT, "PUT", { text: "Two ", was: "One." })).toEqual({ status: 200, body: LIST });
+    expect(await call(PUT, "PUT", { text: "Two ", was: "One." })).toEqual({ status: 200, body: ANSWER });
     expect(service.changeBoardRule).toHaveBeenCalledWith(DB, "p1", RULE, "anna", "One.", "Two");
-    expect(await call(DELETE, "DELETE", { was: "Two" })).toEqual({ status: 200, body: LIST });
+    expect(await call(DELETE, "DELETE", { was: "Two" })).toEqual({ status: 200, body: ANSWER });
     expect(service.removeBoardRule).toHaveBeenCalledWith(DB, "p1", RULE, "Two");
     expect(logProjectAudit.mock.calls).toEqual(["added", "changed", "removed"].map((what) => [DB, "p1", "anna", `board_rule_${what}`, "what changed"]));
   });

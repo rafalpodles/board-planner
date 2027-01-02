@@ -10,7 +10,8 @@ import { LoadFailed } from "@/components/ui/LoadFailed";
 import { Loading } from "@/components/ui/Spinner";
 import { useToast } from "@/components/ui/Toast";
 import { timeAgo } from "@/lib/time";
-import type { ApiBoardRule } from "@/types";
+import { rulesNotFollowed } from "@/lib/outdated-workers-text";
+import type { ApiBoardRule, ApiBoardRules, OutdatedWorkers } from "@/types";
 
 const nameOf = (person: ApiBoardRule["author"]) => person?.fullName || person?.username || "Deleted user";
 
@@ -21,6 +22,7 @@ export function BoardRulesSection({ projectId, active }: { projectId: string; ac
   const api = useApi();
   const { toast } = useToast();
   const [rules, setRules] = useState<ApiBoardRule[] | null>(null);
+  const [outdatedWorkers, setOutdatedWorkers] = useState<OutdatedWorkers>(null);
   const [failed, setFailed] = useState(false);
   const [reading, setReading] = useState(false);
   const [editing, setEditing] = useState<ApiBoardRule | "new" | null>(null);
@@ -30,9 +32,10 @@ export function BoardRulesSection({ projectId, active }: { projectId: string; ac
   const addRef = useRef<HTMLButtonElement>(null);
   const latest = useRef(0);
 
-  const show = useCallback((next: ApiBoardRule[]) => {
+  const show = useCallback((next: ApiBoardRules) => {
     latest.current++;
-    setRules(next);
+    setRules(next.rules);
+    setOutdatedWorkers(next.outdatedWorkers);
     setFailed(false);
   }, []);
 
@@ -107,6 +110,11 @@ export function BoardRulesSection({ projectId, active }: { projectId: string; ac
             </li>
           ))}
         </ul>
+      )}
+      {rules && rules.length > 0 && outdatedWorkers && (
+        <p role="status" className="text-meta text-warning">
+          {rulesNotFollowed(outdatedWorkers)}
+        </p>
       )}
       {rules && (
         <Button ref={addRef} type="button" variant="secondary" size="sm" onClick={() => setEditing("new")}>

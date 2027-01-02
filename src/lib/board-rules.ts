@@ -1,7 +1,9 @@
 import { Types } from "mongoose";
 import type { ScopedDb } from "@/lib/db-scope";
 import { BOARD_RULES_MAX, parseBoardRule } from "@/lib/board-rule-text";
-import type { ApiBoardRule, IBoardRule } from "@/types";
+import { workersWithout } from "@/lib/outdated-workers";
+import { BOARD_RULES } from "@/lib/worker-capabilities";
+import type { ApiBoardRule, ApiBoardRules, IBoardRule } from "@/types";
 
 type Id = Types.ObjectId | string;
 type Refusal = { ok: false; status: 404 | 409; error: string };
@@ -46,6 +48,12 @@ export async function boardRules(db: ScopedDb, projectId: string): Promise<ApiBo
       unusable: unusable(text),
     }))
   );
+}
+
+/** The list as the screen needs it: with what the board's workers make of it */
+export async function rulesWithWorkers(db: ScopedDb, projectId: string, rules: ApiBoardRule[]): Promise<ApiBoardRules> {
+  const board = await db.Project.findById(projectId, "repositories repositoryUrl githubRepo gitlabRepo").lean();
+  return { rules, outdatedWorkers: board && (await workersWithout(db, BOARD_RULES, board)) };
 }
 
 async function written(db: ScopedDb, projectId: string, changed: string): Promise<Written> {

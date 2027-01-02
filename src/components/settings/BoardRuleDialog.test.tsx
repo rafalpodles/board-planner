@@ -8,7 +8,7 @@ vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ toast }) }));
 const { BoardRuleDialog } = await import("./BoardRuleDialog");
 
 const on = { onSaved: vi.fn(), onRefused: vi.fn(), onClose: vi.fn() };
-const LIST = [{ _id: "r1", text: "One." }];
+const LIST = { rules: [{ _id: "r1", text: "One." }], outdatedWorkers: null as string | null };
 const field = () => screen.getByRole("textbox", { name: "Rule" }) as HTMLTextAreaElement;
 const write = (value: string) => fireEvent.change(field(), { target: { value } });
 const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
@@ -75,4 +75,20 @@ it("stays open with the text when the server refuses, and says why", async () =>
   expect(on.onRefused).toHaveBeenCalledOnce();
   expect(on.onClose).not.toHaveBeenCalled();
   expect(button("Add Rule").disabled).toBe(false);
+});
+
+it("says with the confirmation that the workers are too old to follow it, unless the list behind it does", async () => {
+  api.post.mockResolvedValue({ ...LIST, outdatedWorkers: "all" });
+  open({ draft: "One.", onSaved: undefined });
+  await press("Add Rule");
+  expect(toast.mock.calls).toEqual([["Rule added. This board's workers need a newer version to follow rules.", "info"]]);
+  cleanup();
+  open({ draft: "One." });
+  await press("Add Rule");
+  expect(toast).toHaveBeenLastCalledWith("Rule added", "success");
+  cleanup();
+  api.post.mockResolvedValue(LIST);
+  open({ draft: "One.", onSaved: undefined });
+  await press("Add Rule");
+  expect(toast).toHaveBeenLastCalledWith("Rule added", "success");
 });
