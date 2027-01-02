@@ -13,7 +13,7 @@ The tools are the Board Planner MCP server's (`list_tasks`, `get_task`, `get_pro
 
 - `get_project` with the project key. Its `columns` are this board's own: ids, labels and a **role** each — `backlog`, `approved`, `active`, `review`, `blocked`, `done`. Choose columns by role, then use the column's `id` in calls. Never assume `todo` or `in_progress` exist. `references/columns.md` maps each stage to a role.
 - Its `customFields` are the board's own fields. Write them through `fields`, keyed by name: `{"Difficulty": "M"}`.
-- `whoami` gives the username this connection acts as. That is who you assign work to when you take it.
+- `whoami` gives the username this connection acts as. That is who a task is assigned to when you take it.
 - Project instructions (CLAUDE.md, AGENTS.md) may name a board, a process or a column to use. They win over this skill.
 
 ## 1. Pick
@@ -22,15 +22,24 @@ The tools are the Board Planner MCP server's (`list_tasks`, `get_task`, `get_pro
 - Otherwise take from an `approved` column, never a `backlog` one: backlog is unapproved ideas. Order: assigned to you, then highest priority, then oldest. `list_tasks` with `status` set to the approved column ids.
 - Read the task and its comments (`get_task`, `list_comments`) before starting: decisions are often left there. Skip it when it is assigned to somebody else, already has an open pull request, or is blocked by a task that is not yet in a `done` column. A `blocked_by` link stays after its blocker is finished, so read the blocker's status rather than filtering on the link.
 
-## 2. Claim before you code
+## 2. Take it before you code
 
-Three writes, before the first line of code:
+Two writes, before the first line of code:
 
-1. `change_task_status` to the board's `active` column.
-2. `update_task` with `assignee` set to the `whoami` username.
-3. `add_comment` with the approach in a few sentences.
+1. `take_task`. In one step the task moves to the board's `active` column, is assigned to you and is held for this session, so no other session or worker machine can start it. Keep the time in `hold.since`.
+2. `add_comment` with the approach in a few sentences.
 
-A task another person or agent is visibly working is theirs. Claiming late is how two agents end up fixing the same thing.
+- **Do not move and assign it by hand instead.** On a task assigned to somebody else that moves the card and holds nothing.
+- **Refused?** Do what the refusal says. Held by somebody else, run by a worker machine or already done means: take another task.
+- **The hold lasts** 2 hours from your last call, reads included, and ends when you move the task to review. During long work away from the board, read the task now and then.
+- **After a reconnect** the session is new and the refusal names your own connection. If its time is your own `hold.since`, call `take_task` with `resume: true`. If it is later, another agent has the task: stop.
+- **Stopping without finishing:** `release_task` puts the task back in its column and with the person it had. Comment what is done and what is left first.
+- **A person took it back:** your next move is refused and names them. Stop, and say so.
+- **Server with no `take_task`** (an older one): move the task to the `active` column, then `update_task` with yourself as `assignee`.
+
+### Dispatching is not taking
+
+When you only hand out work or move a card for somebody else, use `update_task` and `change_task_status` and leave it there. `take_task` would take the task from the person it was given to. Give every subagent a different task: subagents of one session share its hold, so it does not keep them apart.
 
 ## 3. Work
 
@@ -48,7 +57,7 @@ A task another person or agent is visibly working is theirs. Claiming late is ho
 A product question, a missing credential, two valid designs with a real trade-off: do not guess.
 
 - `add_comment` with the question, the options and your recommendation.
-- Move the task to the escalation column (`references/columns.md`) and stop working on it.
+- Move the task to the escalation column (`references/columns.md`) and stop working on it. The move ends your hold, so there is nothing to release.
 
 ## 6. Close
 
@@ -66,7 +75,10 @@ More on columns, fields and batches: `references/columns.md`, `references/tools.
 
 | Thought | Reality |
 |---------|---------|
-| "I'll move it to In Progress once it works" | Claim first. The board is how others know it is taken. |
+| "I'll move it to In Progress once it works" | `take_task` first. It is what keeps others off it. |
+| "I'll set the status and assign myself" | That is the old way, and on somebody else's task it holds nothing. `take_task`. |
+| "I'll take it, then give it to a subagent or a colleague" | Assign it and stop there. Taking it is for whoever does the work. |
+| "I'm out of time, I'll leave it in progress" | `release_task`, with a comment on what is left. |
 | "The column is probably called `todo`" | Read `get_project`. Columns are the board's own. |
 | "This backlog item looks easy, I'll take it" | Backlog is unapproved. Take from `approved`. |
 | "I found it, so I'll file it as approved" | Filed work goes to the backlog. A person approves it. |

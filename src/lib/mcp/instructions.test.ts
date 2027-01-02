@@ -40,9 +40,34 @@ describe("the server's instructions", () => {
     expect([...named].filter((name) => !tools.has(name))).toEqual([]);
   });
 
+  it("start work by taking the task, and stop by releasing it", () => {
+    expect(SERVER_INSTRUCTIONS).toContain("Before working a task yourself: take_task");
+    expect(SERVER_INSTRUCTIONS).toContain("release_task");
+    expect(SERVER_INSTRUCTIONS).toContain("resume: true");
+  });
+
   it("list every column role and no other", () => {
     const listed = SERVER_INSTRUCTIONS.match(/role \(([^)]+)\)/)?.[1].split(", ");
     expect(listed).toEqual([...COLUMN_ROLES]);
+  });
+});
+
+describe("every text an agent here starts a task by", () => {
+  const read = (file: string) => readFileSync(path.join(process.cwd(), file), "utf8");
+
+  it.each(["plugins/board-planner/skills/board-planner/SKILL.md", ".claude/skills/bp-task/SKILL.md"])("%s takes it and releases it", (file) => {
+    expect(read(file)).toContain("`take_task`");
+    expect(read(file)).toContain("`release_task`");
+  });
+
+  it("is where AGENTS.md sends Codex", () => {
+    const agents = read("AGENTS.md");
+    for (const file of [".claude/skills/bp-task/SKILL.md", "CLAUDE.md"]) {
+      expect(agents).toContain(file);
+      expect(read(file).length).toBeGreaterThan(0);
+    }
+    expect(agents).toContain("`take_task`");
+    expect(agents).toContain("`release_task`");
   });
 });
 
@@ -66,6 +91,8 @@ describe("the board-planner skill", () => {
     ["create_tasks", []],
     ["update_tasks", []],
     ["whoami", []],
+    ["take_task", ["resume"]],
+    ["release_task", []],
   ])("%s takes every argument the skill names", (tool, args) => {
     const tools = registeredTools();
     expect(tools.has(tool)).toBe(true);

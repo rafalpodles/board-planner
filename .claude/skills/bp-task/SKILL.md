@@ -13,7 +13,9 @@ This is the board-planner skill (`plugins/board-planner/skills/board-planner/SKI
 
 - A task named in the request wins. Otherwise pick from `todo`, never from `planned`: assigned to the board's own account first, then highest priority, then oldest.
 - Before anything else: `git ls-remote --heads origin | grep -i <n>`, `gh pr list --state all --search BP-<n>`, and grep `list_tasks` titles for the same subject. Somebody may be on it, or it may already be fixed. Details in `references/git-github.md`.
-- `change_task_status` to `in_progress`, `update_task` assignee the board's own account (`references/board.md` says how to read it), `add_comment` with the approach. Every size starts at once; no plan waits for approval.
+- `take_task`, then `add_comment` with the approach. Taking moves the task to `in_progress`, assigns it to the account this connection acts as and holds it, so no other session and no worker starts it. Refused: do what the refusal says, usually pick another. After a reconnect, `take_task` with `resume: true`, and only when the time in the refusal is your own. Every size starts at once; no plan waits for approval.
+- Stopping before review, for whatever reason: comment what is done and what is left, then `release_task`.
+- One task per agent. A lead that hands tasks to others does not take them: the agent that does the work does, and two subagents of one session never get the same task, since the hold cannot tell them apart.
 - Own worktree outside the repo, branch `bp-<n>/<slug>`, own Mongo container. Recipe in `references/git-github.md`.
 
 ## 1. Build
@@ -50,6 +52,7 @@ This is the board-planner skill (`plugins/board-planner/skills/board-planner/SKI
 
 | Thought | Reality |
 |---------|---------|
+| "I'll set `in_progress` and assign it" | `take_task`. The old two writes hold nothing on a task that is somebody else's. |
 | "The unit tests cover it" | The e2e ships too. |
 | "The test passed first time" | Then it never went red. Do the red check. |
 | "Four lines, one reviewer is enough" | One reviewer scaled to the diff is fine. Skipping is not. |
