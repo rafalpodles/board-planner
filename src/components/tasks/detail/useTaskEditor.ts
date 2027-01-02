@@ -205,6 +205,7 @@ export function useTaskEditor(
   const lastSave = useRef<Promise<void>>(Promise.resolve());
   // A flush carries every pending edit, so the autosaves still queued behind it would only write older values
   const generation = useRef(0);
+  const closingFlush = useRef<Promise<boolean>>(Promise.resolve(true));
 
   // Read as the save leaves: the one before it, or a reload, may have moved what the server holds
   const bodyLeaving = useCallback((pending: TaskEdits): TaskEdits => {
@@ -220,9 +221,9 @@ export function useTaskEditor(
   }, []);
 
   const save = useCallback(
-    async (pending: TaskEdits) => {
+    async (pending: TaskEdits): Promise<boolean> => {
       const edited = bodyLeaving(pending);
-      if (isEmpty(edited)) return;
+      if (isEmpty(edited)) return true;
       const sent = unanswered.current;
       setAutoSaveState("saving");
       savesOut.current++;
@@ -245,10 +246,12 @@ export function useTaskEditor(
         setAutoSaveState("saved");
         setSavedCount((n) => n + 1);
         emitBoardRefresh(projectId);
+        return true;
       } catch (err) {
-        if (refused.current?.(err)) return;
+        if (refused.current?.(err)) return false;
         setAutoSaveError(err instanceof Error && err.message ? err.message : null);
         setAutoSaveState("error");
+        return false;
       } finally {
         savesOut.current--;
       }
@@ -258,21 +261,33 @@ export function useTaskEditor(
   );
 
   const persist = useCallback(
-    (edited: TaskEdits) => {
-      if (isEmpty(edited)) return Promise.resolve();
+    (edited: TaskEdits): Promise<boolean> => {
+      if (isEmpty(edited)) return Promise.resolve(true);
       const queuedIn = generation.current;
       const run = afterAtMost(lastSave.current).then(() => (queuedIn === generation.current ? save(edited) : undefined));
-      lastSave.current = run.catch(() => {});
-      return run;
+      lastSave.current = run.then(() => {});
+      // The closing flush carries again what a save did not get through
+      return run.then((saved) => (saved || queuedIn === generation.current ? !!saved : closingFlush.current));
     },
     [save]
   );
 
+  const debounce = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
     if (signature === "{}") return;
     const timer = setTimeout(() => persist(JSON.parse(signature)), AUTOSAVE_DEBOUNCE_MS);
+    debounce.current = timer;
     return () => clearTimeout(timer);
   }, [signature, persist]);
+
+  /** For a write that is judged by what the server holds: false when an edit made here did not get there */
+  const saveNow = useCallback(async (): Promise<boolean> => {
+    clearTimeout(debounce.current);
+    const askedIn = generation.current;
+    await afterAtMost(lastSave.current);
+    if (askedIn !== generation.current) return closingFlush.current;
+    return persist(editsBetween(serverValues.current, localValues.current, unanswered.current));
+  }, [persist]);
 
   // Closing within the debounce window used to drop the edit on the floor: the
   // cleanup above also runs on unmount. Now the pending edit goes out on the way.
@@ -293,14 +308,17 @@ export function useTaskEditor(
         keepaliveFlush(url, body());
       };
       window.addEventListener("pagehide", sendOnUnload, { once: true });
-      afterAtMost(lastSave.current)
+      closingFlush.current = afterAtMost(lastSave.current)
         .then(() => {
           window.removeEventListener("pagehide", sendOnUnload);
           const edited = body();
           if (!sent && !isEmpty(edited)) return api.put(url, edited);
         })
-        .then(() => emitBoardRefresh(projectId))
-        .catch(() => {});
+        .then(() => {
+          emitBoardRefresh(projectId);
+          return true;
+        })
+        .catch(() => false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task._id, projectId]);
@@ -327,5 +345,5 @@ export function useTaskEditor(
 
   const retry = useCallback(() => persist(editedFields()), [persist, editedFields]);
 
-  return { draft, set, autoSaveState, autoSaveError, retry, savedCount };
+  return { draft, set, autoSaveState, autoSaveError, retry, saveNow, savedCount };
 }

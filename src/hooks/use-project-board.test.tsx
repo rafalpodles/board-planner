@@ -283,23 +283,23 @@ describe("a force that is still running", () => {
     await act(async () => {
       await board.handleStatusChange("t1", "blocked");
     });
-    expect(board.heldMove, "the refusal parked it").not.toBeNull();
+    expect(board.moveQuestions.question, "the refusal parked it").not.toBeNull();
 
     api.patch.mockReturnValueOnce(held);
     act(() => {
-      forcing = board.forceHeldMove();
+      forcing = board.moveQuestions.answer({ force: true });
     });
 
-    expect(board.forcing, "the dialog can say it is working").toBe(true);
-    expect(board.heldMove, "and it is still on screen").not.toBeNull();
+    expect(board.moveQuestions.sending, "the dialog can say it is working").toBe(true);
+    expect(board.moveQuestions.question, "and it is still on screen").not.toBeNull();
 
     await act(async () => {
       release();
       await forcing;
     });
 
-    expect(board.forcing).toBe(false);
-    expect(board.heldMove, "and goes when there is an answer").toBeNull();
+    expect(board.moveQuestions.sending).toBe(false);
+    expect(board.moveQuestions.question, "and goes when there is an answer").toBeNull();
   });
 
   it("lets go of the flag even when the write fails", async () => {
@@ -314,11 +314,11 @@ describe("a force that is still running", () => {
 
     api.patch.mockRejectedValueOnce(new Error("the worker would not let go"));
     await act(async () => {
-      await board.forceHeldMove();
+      await board.moveQuestions.answer({ force: true });
     });
 
-    expect(board.forcing).toBe(false);
-    expect(board.heldMove).toBeNull();
+    expect(board.moveQuestions.sending).toBe(false);
+    expect(board.moveQuestions.question).toBeNull();
   });
 });
 
@@ -914,11 +914,11 @@ describe("a drop into another row of the board", () => {
     await act(async () => {
       await board.handleTaskDrop("t3", "todo", 0, lane("v:urgent"));
     });
-    expect(board.heldMove).not.toBeNull();
+    expect(board.moveQuestions.question).not.toBeNull();
 
     api.put.mockResolvedValue({});
     await act(async () => {
-      await board.forceHeldMove();
+      await board.moveQuestions.answer({ force: true });
     });
     expect(sent()).toEqual({ order: 4, status: "todo", priority: "urgent", force: true });
   });

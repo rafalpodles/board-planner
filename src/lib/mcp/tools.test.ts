@@ -46,6 +46,12 @@ beforeEach(() => {
   });
 });
 
+it("gives no tool a way past a column's rules: that is a person's, in the browser (BP-1255)", () => {
+  const schemas = [...registered()].map(([name, { schema }]) => [name, JSON.stringify(z.toJSONSchema(schema, { unrepresentable: "any" }))]);
+  expect(schemas.length).toBeGreaterThan(10);
+  expect(schemas.filter(([, schema]) => schema.includes("overrideReason")).map(([name]) => name)).toEqual([]);
+});
+
 /**
  * BP-358: a claim requires a named agent, so a task assigned over MCP with no way to name one is
  * structurally unclaimable — and this repo's own workflow runs through MCP. Resolved by name

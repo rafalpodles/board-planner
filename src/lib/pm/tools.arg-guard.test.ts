@@ -20,6 +20,12 @@ describe("a PM tool argument the tool does not declare", () => {
     expect(refuseUndeclaredArgs(PM_TOOLS.update_task, { taskKey: "BP-1", title: "x" })).toBeNull();
   });
 
+  it("is how an override of a column's rules reaches nobody through the PM (BP-1255)", () => {
+    for (const name of ["create_task", "update_task", "change_status"]) {
+      expect(refuseUndeclaredArgs(PM_TOOLS[name], { taskKey: "BP-1", overrideReason: "x" }), name).toContain("overrideReason");
+    }
+  });
+
   it("claims nothing was written only where something could have been", () => {
     const write = refuseUndeclaredArgs(PM_TOOLS.update_task, { taskKey: "BP-1", stray: 1 });
     const read = refuseUndeclaredArgs(PM_TOOLS.list_tasks, { stray: 1 });

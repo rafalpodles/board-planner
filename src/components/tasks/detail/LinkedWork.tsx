@@ -23,6 +23,7 @@ interface LinkedWorkProps {
   mayEditTask?: (other: { createdBy?: unknown; assignee?: unknown; status: string }) => boolean;
   mayMoveTask?: (other: { createdBy?: unknown; assignee?: unknown; status: string }) => boolean;
   users?: ApiUserSummary[];
+  mayOverride?: boolean;
 }
 
 export function LinkedWork({
@@ -39,6 +40,7 @@ export function LinkedWork({
   mayEditTask,
   mayMoveTask,
   users,
+  mayOverride,
 }: LinkedWorkProps) {
   const api = useApi();
   const { toast } = useToast();
@@ -151,6 +153,7 @@ export function LinkedWork({
         mayEditTask={mayEditTask}
         mayMoveTask={mayMoveTask}
         users={users}
+        mayOverride={mayOverride}
         actions={
           canCreate && (
           <Button type="button" variant="linkMuted" onClick={onAddChild} className="min-h-11 sm:min-h-0">

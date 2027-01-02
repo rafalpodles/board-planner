@@ -183,6 +183,7 @@ export const GROUPS = {
     "project-settings-controls.spec.ts",
     "dark-theme.spec.ts",
     "mcp-config.spec.ts",
+    "refused-move.spec.ts",
     "mcp-admin-tools.spec.ts",
   ],
   people: [

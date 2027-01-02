@@ -310,6 +310,7 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       await db.Project.updateOne({ _id: projectId }, { $set: { repositoryUrl: gitlab.repositoryUrl } });
       const own = await move(await task({ linkedPRs: [link({ provider: "gitlab", state: "open", url: "https://gitlab.com/acme/app/-/merge_requests/7" })] }), "admin");
       expect(own.body.ruleConflict?.unread).toBe("GitLab is read only when the board is synced, in its settings");
+      expect(own.body.ruleConflict).toMatchObject({ missing: [{ reason: "unread", known: "not_merged" }], unreadShort: "Sync the board" });
 
       await board([MERGED]);
       github.answer = "down";
@@ -321,6 +322,7 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       github.repositories = {};
       const answer = await move(await task({ linkedPRs: [link({ state: "open" })] }), "admin");
       expect(answer.body.ruleConflict?.unread).toBe("GitHub answered 404: check the repository's address in Settings, Integrations, and that the board's token may read it");
+      expect(answer.body.ruleConflict?.unreadShort).toBe("GitHub did not find the repository");
     });
 
     it("says that a board has no token to read GitHub with", async () => {
@@ -328,18 +330,19 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       const answer = await move(await task({ linkedPRs: [link({ state: "open" })] }), "admin");
       refusedFor(answer, "merged:unread");
       expect(answer.body.ruleConflict?.unread).toBe("the board has no GitHub token");
+      expect(answer.body.ruleConflict).toMatchObject({ missing: [{ known: "not_merged" }], unreadShort: "No GitHub token" });
       expect(github.calls).toEqual([]);
     });
 
     it.each([
-      [500, "GitHub did not say what CI has found"],
-      [403, "the board's GitHub token may not read check runs or commit statuses"],
-    ])("refuses when what CI says is answered with %s, and says why", async (status, why) => {
+      [500, "GitHub did not say what CI has found", "GitHub did not answer"],
+      [403, "the board's GitHub token may not read check runs or commit statuses", "The token may not read check runs or commit statuses"],
+    ])("refuses when what CI says is answered with %s, and says why", async (status, why, short) => {
       github.pulls.set(7, { number: 7, merged: true });
       github.ci = status;
       const answer = await move(await task({ linkedPRs: [link({ ci: "running", ciPassed: false })] }), "admin");
       refusedFor(answer, "ci:unread");
-      expect(answer.body.ruleConflict?.unread).toBe(why);
+      expect(answer.body.ruleConflict).toMatchObject({ missing: [{ known: "unread" }], unread: why, unreadShort: short });
       expect(answer.body.error).toContain(why);
     });
 
@@ -377,24 +380,29 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       const refused = await move(id, "adminToken");
       refusedFor(refused, "merged:unread");
       expect(refused.body.ruleConflict?.unread).toBe("this account or token has had GitHub asked too often in the last ten minutes");
+      expect(refused.body.ruleConflict?.unreadShort).toMatch(/^GitHub asked too often, try in ([1-9]|10) min$/);
       expect(github.calls).toEqual([]);
       for (const who of ["admin", "memberToken"] as Who[]) refusedFor(await move(id, who), "merged:not_merged");
 
       await RateLimit.updateOne({ _id: `rule-reread:${projectId}` }, { $set: { count: BOARD_READS } });
-      expect((await move(id, "member")).body.ruleConflict?.unread).toBe("this board has asked GitHub too often in the last ten minutes");
+      expect((await move(id, "member")).body.ruleConflict).toMatchObject({
+        unread: "this board has asked GitHub too often in the last ten minutes",
+        unreadShort: expect.stringMatching(/^GitHub asked too often, try in ([1-9]|10) min$/),
+      });
       github.pulls.set(7, { number: 7, merged: true });
       expect(await move(id, "worker")).toMatchObject({ status: 200, body: { status: "done" } });
     });
 
     it.each([
-      ["down", "GitHub did not answer"],
-      [401, "GitHub refused this board's token"],
-    ] as const)("refuses when GitHub is %s, and says it could not be read", async (state, said) => {
+      ["down", "GitHub did not answer", "GitHub did not answer"],
+      [401, "GitHub refused this board's token", "GitHub refused the token"],
+    ] as const)("refuses when GitHub is %s, and says it could not be read", async (state, said, short) => {
       const id = await task({ linkedPRs: [link({ state: "open" })] });
       github.answer = state;
       const answer = await move(id, "admin");
       refusedFor(answer, "merged:unread");
       expect(answer.body.error).toContain(`could not be read again now: ${said}`);
+      expect(answer.body.ruleConflict?.unreadShort).toBe(short);
     });
 
     it("waits for GitHub no longer than the deadline", async () => {

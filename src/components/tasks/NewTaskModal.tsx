@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ApiProject, ApiSprint } from "@/types";
-import { creationRights } from "@/lib/permissions";
+import { creationRights, holds } from "@/lib/permissions";
 import { TaskForm } from "@/components/tasks/TaskForm";
 import { Modal } from "@/components/ui/Modal";
 import { ALL_TASKS, sprintDefaultForNewTask } from "@/lib/sprint-scope";
@@ -45,6 +45,7 @@ export function NewTaskModal({
         onBusyChange={setSaving}
         mayPlace={rights.place}
         mayAssign={rights.assign}
+        mayOverride={holds(project, "column.override")}
       />
     </Modal>
   );

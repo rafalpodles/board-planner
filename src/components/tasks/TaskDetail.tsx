@@ -4,6 +4,7 @@ import { creationRights, holds, mayOnTask } from "@/lib/permissions";
 import { taskStanding } from "@/lib/task-standing";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
+import { useMoveQuestion, type MoveAnswers } from "@/hooks/use-move-question";
 import { emitBoardRefresh, subscribeBoardRefresh } from "@/lib/board-refresh";
 import { taskPath } from "@/lib/urls";
 import { duplicatePayload } from "@/lib/task-duplicate";
@@ -24,6 +25,7 @@ import { APP_NAME } from "@/lib/brand";
 import { columnFor, effectiveColumns } from "@/lib/columns";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Modal } from "@/components/ui/Modal";
+import { MoveQuestionDialog } from "@/components/tasks/RefusedMove";
 import { TaskForm } from "@/components/tasks/TaskForm";
 import { TaskActivityPanel } from "@/components/tasks/TaskActivityPanel";
 import { DecisionPanel } from "@/components/tasks/DecisionPanel";
@@ -297,15 +299,9 @@ function TaskDetailView({
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [scrollBox, setScrollBox] = useState<HTMLElement | null>(null);
   const [titleBehindBar, watchTitle] = useScrolledBehind(scrollBox);
-  // A status change the server refused because a worker holds this task, parked for the dialog
-  const [heldStatus, setHeldStatus] = useState<{
-    conflict: RunConflict;
-    retry: () => Promise<unknown>;
-  } | null>(null);
-  // Deliberately its own state rather than reusing heldStatus: the two dialogs say different
+  // Deliberately its own state rather than a question about a move: the two dialogs say different
   // things about what is lost, and one is undoable while the other is not (BP-337)
   const [heldDelete, setHeldDelete] = useState<RunConflict | null>(null);
-  const [forcingStatus, setForcingStatus] = useState(false);
   const [addingChild, setAddingChild] = useState(false);
   const [addingChildSaving, setAddingChildSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -324,12 +320,26 @@ function TaskDetailView({
     archive: mayOnTask(held, "archive", standing),
     comment: holds(project, "task.comment"),
   };
+  const mayOverride = holds(project, "column.override");
   const archivedAt = task.archivedAt ?? null;
   const [commentRefreshKey, setCommentRefreshKey] = useState(0);
   const [historyWrites, setHistoryWrites] = useState(0);
   const wroteHistory = () => setHistoryWrites((n) => n + 1);
+  const moveQuestions = useMoveQuestion({
+    failed: "Failed to update status",
+    onMoved: () => {
+      wroteHistory();
+      emitBoardRefresh(projectId);
+    },
+    onSettled: () => void onReload(),
+    // The refusal is in the history, and GitHub was asked about the pull requests before it
+    onRefusedByRules: () => {
+      wroteHistory();
+      void onReload();
+    },
+  });
 
-  const { draft, set, autoSaveState, autoSaveError, retry, savedCount } = useTaskEditor(
+  const { draft, set, autoSaveState, autoSaveError, retry, saveNow, savedCount } = useTaskEditor(
     projectId,
     task,
     onRefused,
@@ -394,11 +404,13 @@ function TaskDetailView({
   );
 
   async function handleStatusChange(status: string) {
-    const patch = (force?: boolean) =>
-      api.patch(`/api/projects/${projectId}/tasks/${task._id}/status`, {
-        status,
-        ...(force ? { force: true } : {}),
-      });
+    const patch = (answers: MoveAnswers = {}) =>
+      api.patch(`/api/projects/${projectId}/tasks/${task._id}/status`, { status, ...answers });
+    // A rule reads what the server holds, and a criterion ticked a moment ago may not be there yet
+    if (!(await saveNow())) {
+      toast(`${taskKey} not moved: your changes are not saved`, "error");
+      return;
+    }
     try {
       await patch();
       wroteHistory();
@@ -411,34 +423,10 @@ function TaskDetailView({
       // The board asks before taking a task off a worker; the detail view reaches the same refusal
       // through the same endpoint and has to offer the same way out, or the only answer here is an
       // error message for something that is not an error.
-      const failure = err as { status?: number; body?: { runConflict?: RunConflict } };
-      if (failure?.status === 409 && failure.body?.runConflict) {
-        setHeldStatus({ conflict: failure.body.runConflict, retry: () => patch(true) });
-        return;
-      }
+      if (moveQuestions.ask(err, { taskKey, write: patch })) return;
       if (onRefused(err)) return;
       toast("Failed to update status", "error");
     }
-  }
-
-  async function forceHeldStatus() {
-    if (!heldStatus) return;
-    const pending = heldStatus;
-    // Kept up for its own write, like the forced delete beside it: taking a task off a running
-    // worker is not something to do behind a closed dialog (BP-588)
-    setForcingStatus(true);
-    try {
-      await pending.retry();
-      wroteHistory();
-      emitBoardRefresh(projectId);
-      toast(`${taskKey} taken from the worker`, "success");
-    } catch {
-      toast("Failed to update status", "error");
-    } finally {
-      setForcingStatus(false);
-      setHeldStatus(null);
-    }
-    onReload();
   }
 
   async function handleToggleWatch() {
@@ -763,6 +751,7 @@ function TaskDetailView({
               mayEditTask={(other) => mayOnTask(held, "edit", taskStanding(project, other, currentUser?._id))}
               mayMoveTask={(other) => mayOnTask(held, "move", taskStanding(project, other, currentUser?._id))}
               users={users}
+              mayOverride={mayOverride}
             />
 
             {may.edit && holds(project, "ai.use") && (
@@ -897,6 +886,7 @@ function TaskDetailView({
           parentTaskId={task._id}
           mayPlace={creationRights(held).place}
           mayAssign={creationRights(held).assign}
+          mayOverride={mayOverride}
           categories={(project.categories || []).map((c) => c.name)}
           columns={project.columns || []}
           sprints={sprints}
@@ -954,20 +944,7 @@ function TaskDetailView({
         loading={archiving}
       />
 
-      <ConfirmDialog
-        open={!!heldStatus}
-        onClose={() => setHeldStatus(null)}
-        onConfirm={forceHeldStatus}
-        loading={forcingStatus}
-        loadingLabel="Moving…"
-        title="This Task Is Being Executed"
-        message={
-          heldStatus
-            ? `${taskKey} is being executed by ${heldStatus.conflict.workerName || heldStatus.conflict.workerId || "a worker"} (phase ${heldStatus.conflict.phase}). Moving it takes the task off that worker and its work is lost.`
-            : ""
-        }
-        confirmLabel="Move Anyway"
-      />
+      <MoveQuestionDialog questions={moveQuestions} mayOverride={mayOverride} />
     </div>
   );
 }

@@ -36,9 +36,10 @@ vi.mock("./TaskActivityPanel", () => ({
   ),
 }));
 vi.mock("./TaskLinks", () => ({
-  TaskLinks: ({ mayEditTask }: { mayEditTask?: (other: { createdBy?: unknown; status: string }) => boolean }) => (
+  TaskLinks: ({ mayEditTask, mayOverride }: { mayEditTask?: (other: { createdBy?: unknown; status: string }) => boolean; mayOverride?: boolean }) => (
     <div
       data-testid="task-links"
+      data-may-override={String(mayOverride)}
       data-edits-mine={String(mayEditTask?.({ createdBy: { _id: "u1" }, status: "todo" }))}
       data-edits-theirs={String(mayEditTask?.({ createdBy: { _id: "u2" }, status: "todo" }))}
     />
@@ -48,8 +49,8 @@ vi.mock("./GitlabActivity", () => ({ GitlabActivity: () => <div data-testid="git
 // The form is stubbed, but it keeps the one part the dialog around it depends on: the write it
 // reports upwards, which is what tells that dialog to stay put (BP-565).
 vi.mock("./TaskForm", () => ({
-  TaskForm: ({ onBusyChange, onSaved }: { onBusyChange?: (busy: boolean) => void; onSaved?: () => void }) => (
-    <div data-testid="task-form">
+  TaskForm: ({ onBusyChange, onSaved, mayOverride }: { onBusyChange?: (busy: boolean) => void; onSaved?: () => void; mayOverride?: boolean }) => (
+    <div data-testid="task-form" data-may-override={String(mayOverride)}>
       <button onClick={() => onSaved?.()}>stub: saved</button>
       <button onClick={() => onBusyChange?.(true)}>stub: start the write</button>
       <button onClick={() => onBusyChange?.(false)}>stub: finish the write</button>
@@ -1035,8 +1036,7 @@ describe("TaskDetail, moving a task a worker is running", () => {
     await act(async () => screen.getByRole("option", { name: /In Progress/i }).click());
 
     expect(screen.getByText("This Task Is Being Executed")).toBeTruthy();
-    expect(screen.getByText(/mac-mini/)).toBeTruthy();
-    expect(screen.getByText(/phase agent/)).toBeTruthy();
+    expect(screen.getByText("TP-6 is running on mac-mini. Its work will be lost.")).toBeTruthy();
   });
 
   it("re-issues the change with force when the person confirms", async () => {
@@ -1837,6 +1837,116 @@ describe("TaskDetail when a save is refused", () => {
 
     expect(await screen.findByText("We couldn’t find this page. The link may have changed, or this page may not be available to you.", {}, { timeout: 3000 })).toBeTruthy();
     expect(screen.queryByLabelText("Task title")).toBeNull();
+  });
+});
+
+describe("TaskDetail, a move the column's rules refuse (BP-1255)", () => {
+  const refusal = () => Object.assign(new Error("TP-4 cannot move: no pull request is linked to it"), {
+      status: 409,
+      body: { ruleConflict: { column: { id: "in_progress", label: "In Progress" }, missing: [{ rule: "merged", reason: "no_pull_request", text: "no pull request is linked to it" }] } },
+    });
+  const moveIt = async () => {
+    api.patch.mockRejectedValueOnce(refusal());
+    await loaded();
+    await act(async () => screen.getByRole("combobox", { name: "Status" }).click());
+    await act(async () => screen.getByRole("option", { name: /In Progress/i }).click());
+  };
+  const as = (permissions: Iterable<string>) => {
+    const base = api.get.getMockImplementation()!;
+    api.get.mockImplementation((url: string) => (url === "/api/projects/TP" ? Promise.resolve({ ...project, permissions: [...permissions] }) : base(url)));
+  };
+
+  it("says what is missing, reads the history the refusal wrote, and moves it with a reason", async () => {
+    renderDetail();
+    await loaded();
+    const key = () => Number(screen.getByTestId("activity-panel").dataset.historyKey);
+    const reads = () => api.get.mock.calls.filter(([url]) => url === "/api/projects/TP/tasks/6").length;
+    const before = key();
+    const opened = reads();
+    await moveIt();
+    expect(reads()).toBe(opened + 1);
+
+    expect(screen.getByRole("dialog", { name: "TP-6 Not Moved: 1 Thing Missing" }).textContent).toContain("No pull request");
+    expect(toast).not.toHaveBeenCalledWith("Failed to update status", "error");
+    expect(key()).toBeGreaterThan(before);
+
+    api.patch.mockResolvedValueOnce({});
+    vi.mocked(emitBoardRefresh).mockClear();
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Shipped by hand" } });
+    await act(async () => screen.getByRole("button", { name: "Move Anyway" }).click());
+
+    expect(api.patch).toHaveBeenLastCalledWith("/api/projects/TP/tasks/t1/status", { status: "in_progress", overrideReason: "Shipped by hand" });
+    expect(emitBoardRefresh).toHaveBeenCalledWith("TP");
+    expect(reads()).toBe(opened + 2);
+  });
+
+  describe("with an edit not saved yet", () => {
+    const retitle = () => fireEvent.change(screen.getByRole("textbox", { name: "Task title" }), { target: { value: "Edited a moment ago" } });
+    const choose = async () => {
+      await act(async () => screen.getByRole("combobox", { name: "Status" }).click());
+      await act(async () => screen.getByRole("option", { name: /In Progress/i }).click());
+    };
+    beforeEach(() => api.patch.mockReset().mockResolvedValue({}));
+
+    it("saves it before the move, and waits for the answer", async () => {
+      let answered = () => {};
+      api.put.mockReturnValueOnce(new Promise<object>((resolve) => (answered = () => resolve({}))));
+      renderDetail();
+      await loaded();
+      retitle();
+      await choose();
+
+      expect(api.put.mock.calls).toEqual([["/api/projects/TP/tasks/t1", { title: "Edited a moment ago" }]]);
+      expect(api.patch).not.toHaveBeenCalled();
+      await act(async () => answered());
+      expect(api.patch.mock.calls).toEqual([["/api/projects/TP/tasks/t1/status", { status: "in_progress" }]]);
+    });
+
+    it("does not move the task when it cannot be saved, and says both", async () => {
+      api.put.mockRejectedValueOnce(Object.assign(new Error("Title is required"), { status: 400 }));
+      toast.mockClear();
+      renderDetail();
+      await loaded();
+      retitle();
+      await choose();
+
+      expect(api.patch).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: /Title is required\. Retry/ })).toBeTruthy();
+      expect(toast.mock.calls).toEqual([["TP-6 not moved: your changes are not saved", "error"]]);
+    });
+
+    it("says so after the task is closed too", async () => {
+      api.put.mockRejectedValue(new Error("offline"));
+      toast.mockClear();
+      const { unmount } = renderDetail();
+      await loaded();
+      retitle();
+      await act(async () => screen.getByRole("combobox", { name: "Status" }).click());
+      await act(async () => {
+        screen.getByRole("option", { name: /In Progress/i }).click();
+        unmount();
+      });
+      await waitFor(() => expect(toast.mock.calls).toEqual([["TP-6 not moved: your changes are not saved", "error"]]));
+      expect(api.patch).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each([
+    ["owner", "true", 1],
+    ["member", "false", 0],
+  ] as const)("lets the %s past the rules here, on a linked task and on a new child: %s", async (role, linked, fields) => {
+    as(PRESET_ROLES[role]);
+    renderDetail();
+    await moveIt();
+
+    expect(screen.getByRole("dialog", { name: "TP-6 Not Moved: 1 Thing Missing" })).toBeTruthy();
+    expect(screen.queryAllByLabelText("Reason")).toHaveLength(fields);
+    expect(screen.getByTestId("task-links").dataset.mayOverride).toBe(linked);
+
+    await act(async () => screen.getByRole("button", { name: fields ? "Cancel" : "Close" }).click());
+    await act(async () => screen.getByRole("button", { name: "More actions" }).click());
+    await act(async () => screen.getByRole("option", { name: "Add Subtask" }).click());
+    expect(screen.getByTestId("task-form").dataset.mayOverride).toBe(linked);
   });
 });
 

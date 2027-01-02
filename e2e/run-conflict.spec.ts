@@ -190,7 +190,7 @@ test("a task a worker is running cannot be dragged away without confirming", asy
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("heading", { name: "This Task Is Being Executed" })).toBeVisible();
     await expect(dialog).toContainText(
-      `${HELD_TASK_KEY} is being executed by ${WORKER_NAME} (phase ${RUN_PHASE})`
+      `${HELD_TASK_KEY} is running on ${WORKER_NAME}. Its work will be lost.`
     );
     await expect(dialog.getByRole("button", { name: "Move Anyway" })).toBeVisible();
   });
@@ -252,7 +252,7 @@ test("the same refusal reaches the person through the right-click menu", async (
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: "This Task Is Being Executed" })).toBeVisible();
     await expect(dialog).toContainText(
-      `${HELD_TASK_KEY} is being executed by ${WORKER_NAME} (phase ${RUN_PHASE})`
+      `${HELD_TASK_KEY} is running on ${WORKER_NAME}. Its work will be lost.`
     );
 
     await expect(source.locator(`a[href="${heldCardHref}"]`)).toBeVisible();
@@ -461,7 +461,7 @@ test("a project member, holding a grant and nothing else, meets the same refusal
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: "This Task Is Being Executed" })).toBeVisible();
     await expect(dialog).toContainText(
-      `${HELD_TASK_KEY} is being executed by ${WORKER_NAME} (phase ${RUN_PHASE})`
+      `${HELD_TASK_KEY} is running on ${WORKER_NAME}. Its work will be lost.`
     );
     await expect(dialog.getByRole("button", { name: "Move Anyway" })).toBeVisible();
   });
@@ -507,7 +507,7 @@ test("the list view refuses the same move, and confirming there releases the run
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: "This Task Is Being Executed" })).toBeVisible();
     await expect(dialog).toContainText(
-      `${HELD_TASK_KEY} is being executed by ${WORKER_NAME} (phase ${RUN_PHASE})`
+      `${HELD_TASK_KEY} is running on ${WORKER_NAME}. Its work will be lost.`
     );
 
     // The row still reads In Progress: this path applies nothing before the server agrees
@@ -624,7 +624,7 @@ test("a run that has gone quiet still holds its task", async ({ page, request })
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: "This Task Is Being Executed" })).toBeVisible();
     await expect(dialog).toContainText(
-      `${QUIET_TASK_KEY} is being executed by ${WORKER_NAME} (phase ${RUN_PHASE})`
+      `${QUIET_TASK_KEY} is running on ${WORKER_NAME}. Its work will be lost.`
     );
   });
 

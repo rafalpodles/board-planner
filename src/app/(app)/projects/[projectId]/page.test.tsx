@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { PRESET_ROLES } from "@/lib/permissions";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup, act, waitFor, within } from "@testing-library/react";
+import { render, screen, cleanup, act, fireEvent, waitFor, within } from "@testing-library/react";
 import KanbanPage from "./page";
 import { ApiProject, ApiTask } from "@/types";
 
@@ -312,7 +312,7 @@ describe("Dragging a task a worker is running", () => {
     await waitFor(() => expect(heldDialog()).toBeTruthy());
     expect(
       heldDialog()!.getByText(
-        "TP-3 is being executed by mac-mini (phase implementing). Moving it takes the task off that worker and its work is lost."
+        "TP-3 is running on mac-mini. Its work will be lost."
       )
     ).toBeTruthy();
     expect(toast).not.toHaveBeenCalledWith("Failed to move task", "error");
@@ -398,6 +398,106 @@ describe("Moving a held task through the status endpoint", () => {
 
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Failed to update status", "error"));
     expect(heldDialog()).toBeNull();
+  });
+});
+
+describe("A move the column's rules refuse (BP-1255)", () => {
+  const rulesError = () =>
+    apiError(409, {
+      error: "TP-3 cannot move to In Progress: 2 of its 3 acceptance criteria are not ticked",
+      reason: "column_rules",
+      ruleConflict: {
+        column: { id: "in_progress", label: "In Progress" },
+        missing: [{ rule: "checklist", reason: "unticked", text: "2 of its 3 acceptance criteria are not ticked", open: 2 }],
+      },
+    });
+  const dialog = () => screen.queryByRole("dialog", { name: "TP-3 Not Moved: 1 Thing Missing" });
+  const answer = async (reason: string) => {
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: reason } });
+    await click(within(dialog()!).getByRole("button", { name: "Move Anyway" }));
+  };
+  const reads = () => api.get.mock.calls.filter(([url]) => url.startsWith("/api/projects/p1/tasks")).length;
+
+  it("asks over a dropped card, which is back in its column before the answer", async () => {
+    api.put.mockRejectedValueOnce(rulesError()).mockResolvedValue({});
+    await renderBoard();
+    await dragCardInto("t3", "in_progress");
+
+    await waitFor(() => expect(dialog()?.textContent).toContain("2 acceptance criteria open"));
+    await waitFor(() => expect(columnOf("TP-3")).toBe("column-todo"));
+    expect(toast).not.toHaveBeenCalled();
+
+    const before = reads();
+    await answer("Shipped by hand");
+    expect(reads()).toBe(before + 1);
+    expect(api.put).toHaveBeenLastCalledWith("/api/projects/p1/tasks/t3", { order: 0, status: "in_progress", overrideReason: "Shipped by hand" });
+    expect(toast).toHaveBeenCalledWith("TP-3 moved to In Progress", "success");
+  });
+
+  it("asks over the card's menu rather than saying the update failed", async () => {
+    api.patch.mockRejectedValueOnce(rulesError()).mockResolvedValue({});
+    await renderBoard();
+    await rightClick("TP-3");
+    await moveTo("In Progress");
+
+    await waitFor(() => expect(dialog()).toBeTruthy());
+    expect(toast).not.toHaveBeenCalled();
+    await answer("Shipped by hand");
+    expect(api.patch).toHaveBeenLastCalledWith("/api/projects/p1/tasks/t3/status", { status: "in_progress", overrideReason: "Shipped by hand" });
+  });
+
+  it("reads the board again when the question is closed unanswered", async () => {
+    api.patch.mockRejectedValueOnce(rulesError());
+    await renderBoard();
+    await rightClick("TP-3");
+    await moveTo("In Progress");
+    await waitFor(() => expect(dialog()).toBeTruthy());
+
+    const before = reads();
+    await click(within(dialog()!).getByRole("button", { name: "Cancel" }));
+    expect(reads()).toBe(before + 1);
+  });
+
+  it("asks over the list's status picker too", async () => {
+    localStorage.setItem("view-mode:p1", "list");
+    api.patch.mockRejectedValue(rulesError());
+    await renderBoard();
+    await click(screen.getByRole("combobox", { name: /Status.*TP-3/ }));
+    await click(await screen.findByRole("option", { name: /In Progress/ }));
+
+    await waitFor(() => expect(dialog()).toBeTruthy());
+  });
+
+  it("gives a member, whose role lacks the permission, the list alone", async () => {
+    api.patch.mockRejectedValue(rulesError());
+    await renderBoard({ ...project, permissions: [...PRESET_ROLES.member] } as ApiProject);
+    await rightClick("TP-3");
+    await moveTo("In Progress");
+
+    await waitFor(() => expect(dialog()).toBeTruthy());
+    expect(screen.queryByLabelText("Reason")).toBeNull();
+    expect(within(dialog()!).queryByRole("button", { name: "Move Anyway" })).toBeNull();
+  });
+
+  it("names every refused task of a bulk move and why, and moves the rest", async () => {
+    const more = { ...tasks[1], _id: "t4", taskNumber: 4, title: "Another a worker runs" } as ApiTask;
+    api.patch.mockImplementation((url: string) =>
+      url.includes("/t3/") ? Promise.reject(rulesError()) : url.includes("/t4/") ? Promise.reject(heldError()) : Promise.resolve({})
+    );
+    await renderBoard(project, [...tasks, more]);
+    await select("TP-2", "TP-3", "TP-4");
+    await rightClick("TP-2");
+    await moveTo("In Progress");
+
+    const said = await screen.findByRole("dialog", { name: "Moved 1 of 3 Tasks" });
+    expect(within(said).getAllByRole("listitem").map((row) => [...row.children].map((cell) => cell.textContent))).toEqual([
+      ["TP-3", "2 acceptance criteria open"],
+      ["TP-4", "Running on mac-mini"],
+    ]);
+    await click(within(said).getByRole("button", { name: "Close" }));
+    expect(columnOf("TP-2")).toBe("column-in_progress");
+    expect(columnOf("TP-3")).toBe("column-todo");
+    expect(toast).not.toHaveBeenCalled();
   });
 });
 

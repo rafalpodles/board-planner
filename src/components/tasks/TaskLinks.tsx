@@ -2,7 +2,7 @@
 
 import { useState, useEffect, type CSSProperties, type ReactNode } from "react";
 import { useApi } from "@/hooks/use-api";
-import { ApiProjectCategory, ApiTask, ApiTaskLink, ApiUserSummary, DependencyType, RunConflict } from "@/types";
+import { ApiProjectCategory, ApiTask, ApiTaskLink, ApiUserSummary, DependencyType } from "@/types";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { Input } from "@/components/ui/Input";
@@ -17,7 +17,8 @@ import { TaskType } from "@/components/tasks/TaskType";
 import { Avatar } from "@/components/tasks/detail/atoms";
 import { assigneeOptions } from "@/components/tasks/detail/assignee-display";
 import { Combobox } from "@/components/ui/Combobox";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { MoveQuestionDialog } from "@/components/tasks/RefusedMove";
+import { useMoveQuestion, type MoveAnswers } from "@/hooks/use-move-question";
 import { emitBoardRefresh } from "@/lib/board-refresh";
 
 type PickerType = DependencyType | "child_of";
@@ -51,6 +52,8 @@ interface TaskLinksProps {
   mayEditTask?: (other: { createdBy?: unknown; assignee?: unknown; status: string }) => boolean;
   mayMoveTask?: (other: { createdBy?: unknown; assignee?: unknown; status: string }) => boolean;
   users?: ApiUserSummary[];
+  /** Whether the reader may move a task past a column's rules */
+  mayOverride?: boolean;
 }
 
 type Candidate = ApiTaskLink;
@@ -69,6 +72,7 @@ export function TaskLinks({
   mayEditTask = ANY_TASK,
   mayMoveTask = ANY_TASK,
   users = [],
+  mayOverride = false,
 }: TaskLinksProps) {
   const api = useApi();
   const openTask = useOpenTask();
@@ -77,12 +81,11 @@ export function TaskLinks({
   const [showPicker, setShowPicker] = useState(false);
   const [search, setSearch] = useState("");
   const [pickerType, setPickerType] = useState<PickerType>("blocked_by");
-  const [heldMove, setHeldMove] = useState<{
-    taskKey: string;
-    conflict: RunConflict;
-    retry: () => Promise<unknown>;
-  } | null>(null);
-  const [forcingMove, setForcingMove] = useState(false);
+  const moveQuestions = useMoveQuestion({
+    failed: "Failed to update status",
+    onMoved: () => emitBoardRefresh(projectId),
+    onSettled: onChanged,
+  });
   const [saving, setSaving] = useState<ReadonlySet<string>>(new Set());
 
   async function whileSaving(id: string, write: () => Promise<void>) {
@@ -177,46 +180,18 @@ export function TaskLinks({
   }
 
   async function moveLinked(linked: ApiTaskLink, status: string) {
-    const patch = (force?: boolean) =>
-      api.patch(`/api/projects/${projectId}/tasks/${linked._id}/status`, {
-        status,
-        ...(force ? { force: true } : {}),
-      });
+    const patch = (answers: MoveAnswers = {}) =>
+      api.patch(`/api/projects/${projectId}/tasks/${linked._id}/status`, { status, ...answers });
     await whileSaving(linked._id, async () => {
       try {
         await patch();
         emitBoardRefresh(projectId);
       } catch (err) {
-        const failure = err as { status?: number; body?: { runConflict?: RunConflict } };
-        if (failure?.status === 409 && failure.body?.runConflict) {
-          setHeldMove({
-            taskKey: `${projectKey}-${linked.taskNumber}`,
-            conflict: failure.body.runConflict,
-            retry: () => patch(true),
-          });
-          return;
-        }
+        if (moveQuestions.ask(err, { taskKey: `${projectKey}-${linked.taskNumber}`, write: patch })) return;
         toast(err instanceof Error ? err.message : "Failed to update status", "error");
       }
       onChanged();
     });
-  }
-
-  async function forceHeldMove() {
-    if (!heldMove) return;
-    const pending = heldMove;
-    setForcingMove(true);
-    try {
-      await pending.retry();
-      emitBoardRefresh(projectId);
-      toast(`${pending.taskKey} taken from the worker`, "success");
-    } catch {
-      toast("Failed to update status", "error");
-    } finally {
-      setForcingMove(false);
-      setHeldMove(null);
-    }
-    onChanged();
   }
 
   function rowControls(linked: ApiTaskLink) {
@@ -500,20 +475,7 @@ export function TaskLinks({
         </div>
       )}
 
-      <ConfirmDialog
-        open={!!heldMove}
-        onClose={() => setHeldMove(null)}
-        onConfirm={forceHeldMove}
-        loading={forcingMove}
-        loadingLabel="Moving…"
-        title="This Task Is Being Executed"
-        message={
-          heldMove
-            ? `${heldMove.taskKey} is being executed by ${heldMove.conflict.workerName || heldMove.conflict.workerId || "a worker"} (phase ${heldMove.conflict.phase}). Moving it takes the task off that worker and its work is lost.`
-            : ""
-        }
-        confirmLabel="Move Anyway"
-      />
+      <MoveQuestionDialog questions={moveQuestions} mayOverride={mayOverride} />
     </div>
   );
 }
