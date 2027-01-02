@@ -40,7 +40,14 @@ export async function askQuestion(
   { step, stepName, stepIndex, ...asked }: AskedQuestion
 ): Promise<{ ok: true } | Refused> {
   await connectDB();
-  const task = await db.Task.findOne({ _id: taskId, "execution.workerId": workerId, "execution.lastRunId": runId })
+  const task = await db.Task.findOne({
+    _id: taskId,
+    $or: [
+      { "execution.workerId": workerId, "execution.lastRunId": runId },
+      // Kept already, and answered and claimed again before the worker heard so
+      { "question.askedBy.workerId": workerId, "question.askedBy.runId": runId },
+    ],
+  })
     .select("+question")
     .lean<ITask | null>();
   if (!task) return { ok: false, error: NOT_HELD_BY_THE_RUN, status: 412 };

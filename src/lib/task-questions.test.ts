@@ -178,6 +178,15 @@ describe("a run that ends with a question", () => {
     expect(task().status).toBe("doing");
   });
 
+  it("answers a late repeat the same after the question was answered and the task claimed again", async () => {
+    const { db, task } = board({ ...running({ workerId: "w2", runId: "r2", lastRunId: "r2" }), question: { ...(waiting().question as Doc), state: "answered" } });
+    const before = structuredCloneWithIds(task());
+
+    expect(await ask(db)).toEqual({ ok: true });
+    expect(await ask(db, "r1", "w3")).toMatchObject({ ok: false, status: 412 });
+    expect(task()).toEqual(before);
+  });
+
   it("does not undo where a person put the task while it ran", async () => {
     const { db, task } = board({ ...running({ runId: "" }), status: "done" });
 

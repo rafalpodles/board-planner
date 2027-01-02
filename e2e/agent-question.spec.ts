@@ -245,7 +245,7 @@ test("lists leave the question's text out", async ({ request }) => {
 test("the question in a comment is read whole on a phone, as it was written", async ({ page, request }) => {
   const { runId } = await claim(request);
   const line = "# Which **database** should hold the invoices once the two are one, and who moves the rows?";
-  const body = ["The agent needs an answer.", "", "```text", line, "```"].join("\n");
+  const body = ["The agent needs an answer.", "", "```question", line, "```"].join("\n");
   expect((await request.post(`${taskUrl()}/comments`, { headers: asWorker, data: { body } })).status()).toBe(201);
   expect((await postQuestion(request, runId)).status()).toBe(201);
 

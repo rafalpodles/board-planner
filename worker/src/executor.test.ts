@@ -197,6 +197,23 @@ describe("createExecutor", () => {
     expect(prompt.indexOf("untrusted party")).toBeLessThan(prompt.indexOf("tidy the imports"));
   });
 
+  it("tells the agent how to ask a person, and not to ask what it can settle itself", async () => {
+    const { runner, run } = runnerReturning({ code: 0, stdout: FIXTURE, stderr: "", timedOut: false });
+
+    await createExecutor(config, runner, CLAUDE_PATH).execute(options);
+
+    const args = run.mock.calls[0][1] as string[];
+    const prompt = args[args.indexOf("--append-system-prompt") + 1];
+    expect(prompt).toContain("return status 'needs_answer' and fill 'question'");
+    expect(prompt).toContain("only when the answer changes what you build and neither the task nor the code settles it");
+    expect(prompt).toContain("Otherwise choose, and say in your summary what you chose");
+    expect(prompt).not.toContain("If the task is ambiguous");
+    const schema = JSON.parse(args[args.indexOf("--json-schema") + 1]);
+    expect(schema.properties.status.enum).toContain("needs_answer");
+    expect(schema.required).toContain("question");
+    expect(schema.properties.question.required).toEqual(["text", "reason", "options", "recommended"]);
+  });
+
   // BP-985: the brief forbids what a project's commands name, which an agent can only obey if told them
   it("names the project's own gate commands, and says nothing on the npm gates", async () => {
     const { runner, run } = runnerReturning({ code: 0, stdout: FIXTURE, stderr: "", timedOut: false });

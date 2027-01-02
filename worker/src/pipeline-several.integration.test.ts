@@ -282,8 +282,8 @@ describe("a run across several repositories", () => {
 
     expect(run.reporter.asked).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),
-      { ...question, step: IMPLEMENT.key, stepName: "Polish", stepIndex: 1 },
-      expect.stringMatching(/committed in .*api.* is not pushed/)
+      { ...question, optionsLeftOut: 0, step: IMPLEMENT.key, stepName: "Polish", stepIndex: 1 },
+      expect.stringMatching(/^What the run committed in .*api.* is not pushed\. It is only on the worker host, in .*web/)
     );
     expect(run.reporter.blocked).not.toHaveBeenCalled();
     for (const name of names) expect(pushedTo(run, name)).toHaveLength(0);

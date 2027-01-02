@@ -191,7 +191,7 @@ describe("runStep — a model step", () => {
 
     expect(await runStep(entry({ key: "implement", name: "Implement", capability: "edit" }), c)).toEqual({
       kind: "asked",
-      question: { ...question, step: "implement", stepName: "Implement", stepIndex: 2 },
+      question: { ...question, optionsLeftOut: 0, step: "implement", stepName: "Implement", stepIndex: 2 },
     });
     expect(c.commit).not.toHaveBeenCalled();
   });

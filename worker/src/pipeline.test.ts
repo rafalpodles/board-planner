@@ -824,7 +824,7 @@ describe("runTask", () => {
     const h = harness({ executor: { execute } });
     await runTask(h.deps, task);
 
-    expect(h.reporter.asked).toHaveBeenCalledExactlyOnceWith(task, expect.objectContaining({ ...question, stepIndex: expect.any(Number) }), "");
+    expect(h.reporter.asked).toHaveBeenCalledExactlyOnceWith(task, expect.objectContaining({ ...question, stepIndex: expect.any(Number) }), expect.stringMatching(/^No files of this run are kept/));
     expect(h.reporter.blocked).not.toHaveBeenCalled();
     expect(h.delivery.openPr).not.toHaveBeenCalled();
     expect(h.workspace.destroy).toHaveBeenCalledWith("CP-158");
@@ -2412,6 +2412,49 @@ describe("runTask", () => {
     expect(h.reporter.blocked).toHaveBeenCalled();
     expect(h.workspace.destroy).not.toHaveBeenCalled();
     expect(h.reporter.blocked.mock.calls[0][1]).toMatch(/not pushed/);
+  });
+
+  it("says that a question asked after a commit leaves that work in the worktree, unpushed", async () => {
+    let calls = 0;
+    const runner = {
+      run: vi.fn<Runner["run"]>(async (_command, args) => {
+        // The pre-staging config scan (BP-403) is not one of the calls this fixture counts
+        if (args.includes("--list")) return shell("");
+        if (args.includes("ls-files")) return shell("");
+        calls += 1;
+        // rev-parse HEAD is what commitAll hands back as the sha it made — a real commit always
+        // resolves it, so a mock that left it empty would prove nothing about state.committed
+        // beyond what an unconditional flag already faked.
+        if (args.includes("rev-parse")) return shell(IMPLEMENT_COMMIT_SHA);
+        // 1: the commit's status, dirty so a commit happens; the rest clean
+        return calls === 1 ? shell(" M src/a.ts\n") : shell("");
+      }),
+    };
+    const second: SnapshotEntry = {
+      key: "polish",
+      kind: "step",
+      name: "Polish",
+      capability: "edit",
+    };
+    let step = 0;
+    const executor = {
+      execute: vi.fn<Executor["execute"]>(async () => {
+        step += 1;
+        return step === 1
+          ? { kind: "result", result: completed }
+          : {
+              kind: "result",
+              result: { ...completed, status: "needs_answer", question: { text: "Which database?" } },
+            };
+      }),
+    };
+    const h = harness({ runner, executor });
+
+    await runTask(h.deps, { ...task, agent: agentOf([KNOWN.get("implement")!, second]) });
+
+    expect(h.reporter.asked).toHaveBeenCalled();
+    expect(h.workspace.destroy).not.toHaveBeenCalled();
+    expect(h.reporter.asked.mock.calls[0][2]).toMatch(/^An earlier step had already committed, and that work is not pushed\. It is only on the worker host, in `.+`/);
   });
 
   // gh pr merge deliberately runs with no signal, so a stop pressed during it is only observed

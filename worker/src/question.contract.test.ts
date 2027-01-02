@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { MAX_OPTION_CHARS, MAX_OPTIONS, MAX_REASON_CHARS, MAX_TEXT_CHARS } from "./question.js";
+import { literally, MAX_OPTION_CHARS, MAX_OPTIONS, MAX_REASON_CHARS, MAX_TEXT_CHARS } from "./question.js";
 
 const SERVER = join(import.meta.dirname, "..", "..", "src");
 const ROUTE = readFileSync(join(SERVER, "app", "api", "workers", "[workerId]", "questions", "route.ts"), "utf8");
@@ -18,6 +18,15 @@ const limit = (source: string, name: string) => Number(new RegExp(`const ${name}
 describe("a question on both sides", () => {
   it("is put into words the same way, so the comment and the next run say one thing", () => {
     expect(bodyOf(WORKER, "questionText")).toBe(bodyOf(RECORD, "questionAsText"));
+  });
+
+  it("wraps in a comment by a tag of its own, and nobody's other blocks do", () => {
+    const styles = readFileSync(join(SERVER, "app", "globals.css"), "utf8");
+    const tag = /^`+(\S+)\n/.exec(literally("Which?"))?.[1];
+
+    expect(styles).toMatch(new RegExp(`pre > code\\.language-${tag} \\{\\s+white-space: pre-wrap;`));
+    expect(styles.match(/code\.language-/g)).toHaveLength(1);
+    expect(tag).toBe("question");
   });
 
   it("is never cut by the server, which would cut what the person was shown in the comment", () => {

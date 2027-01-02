@@ -385,12 +385,6 @@ body {
 }
 
 /* The plugin fences inline code with backticks and bolds it; a badge says "code" without either */
-/* A block marked as plain text is something to read to its end, such as an agent's question */
-.prose pre > code.language-text {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .prose :not(pre) > code::before,
 .prose :not(pre) > code::after {
   content: none;
@@ -401,6 +395,12 @@ body {
   padding: 0.1em 0.35em;
   font-weight: 400;
   box-decoration-break: clone;
+}
+
+/* An agent's question is read to its end, unlike code. The worker tags the block (worker/src/question.ts) */
+.prose pre > code.language-question {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .mention {

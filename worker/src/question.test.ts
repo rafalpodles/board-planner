@@ -3,20 +3,23 @@ import { ApiClient, ApiError } from "./api.js";
 import { createOutbox } from "./outbox.js";
 import {
   AskedByStep,
+  filesAfterAQuestion,
   literally,
   MAX_OPTION_CHARS,
   MAX_OPTIONS,
   MAX_REASON_CHARS,
   MAX_TEXT_CHARS,
+  NOT_KEPT_ON_THE_TASK,
   questionIn,
   questionText,
   stoppedForAPerson,
 } from "./question.js";
 import { createReporter } from "./reporter.js";
+import { scrub } from "./scrub.js";
 import { claimedTask } from "./__fixtures__/task.js";
 
 const ASKED = { text: "Which database?", reason: "It decides the schema", options: ["Postgres", "Mongo"], recommended: "Postgres" };
-const BY_STEP: AskedByStep = { ...ASKED, step: "implement", stepName: "Implement", stepIndex: 1 };
+const BY_STEP: AskedByStep = { ...ASKED, optionsLeftOut: 0, step: "implement", stepName: "Implement", stepIndex: 1 };
 const ENTRY = { key: "implement", name: "Implement" };
 const result = (over: object) => ({ status: "completed" as const, summary: "", filesChanged: [], testsAdded: [], blockedReason: "", ...over });
 
@@ -25,6 +28,12 @@ describe("what a model asked", () => {
     expect(stoppedForAPerson(result({ status: "needs_answer", question: ASKED }), ENTRY, 1)).toEqual({ kind: "asked", question: BY_STEP });
     expect(stoppedForAPerson(result({ status: "blocked", blockedReason: "no" }), ENTRY, 1)).toEqual({ kind: "blocked", reason: "no" });
     expect(stoppedForAPerson(result({ question: ASKED }), ENTRY, 1)).toBeNull();
+  });
+
+  it("is asked when the step says blocked, gives no reason and fills the question", () => {
+    expect(stoppedForAPerson(result({ status: "blocked", blockedReason: " ", question: ASKED }), ENTRY, 1)).toEqual({ kind: "asked", question: BY_STEP });
+    expect(stoppedForAPerson(result({ status: "blocked", blockedReason: "no", question: ASKED }), ENTRY, 1)).toEqual({ kind: "blocked", reason: "no" });
+    expect(stoppedForAPerson(result({ status: "blocked", question: { text: "" } }), ENTRY, 1)).toEqual({ kind: "blocked", reason: "" });
   });
 
   it.each([undefined, null, "Which?", { text: " \u200b " }, { text: 7 }])("ends blocked when the question is %j", (question) => {
@@ -65,6 +74,34 @@ describe("what a model asked", () => {
     expect(asked.recommended).toBe("Postgres and a second line");
   });
 
+  it("holds no value a later line of an option or of the reason assigns to a secret's name", () => {
+    const leak = "Use this\nDB_PASSWORD=hunter2";
+    const asked = questionIn({ text: leak, reason: leak, options: ["Ask for it", leak], recommended: leak })!;
+
+    expect(JSON.stringify(asked)).not.toContain("hunter2");
+    expect(asked.options[1]).toBe("Use this DB_PASSWORD=[redacted]");
+    expect(asked.recommended).toBe(asked.options[1]);
+  });
+
+  it("is not changed when it is scrubbed again, so the comment, the record and the next prompt say one thing", () => {
+    const assigned = 'API_KEY="abc",';
+    const long = (limit: number) => `${"a".repeat(limit - 14)}\nAPI_KEY="${"b".repeat(40)}", and more`;
+    for (const asked of [
+      questionIn({ text: assigned, reason: assigned, options: [assigned], recommended: assigned })!,
+      questionIn({ text: long(MAX_TEXT_CHARS), reason: long(MAX_REASON_CHARS), options: [long(MAX_OPTION_CHARS)] })!,
+    ]) {
+      for (const part of [asked.text, asked.reason, ...asked.options, questionText(asked)]) expect(scrub(part)).toBe(part);
+      expect(asked.text.length).toBeLessThanOrEqual(MAX_TEXT_CHARS);
+    }
+  });
+
+  it("keeps the recommended option when it lists too many, and counts what it left out", () => {
+    const asked = questionIn({ ...ASKED, options: ["a", "b", "c", "d", "e", "f"], recommended: "f" })!;
+
+    expect(asked).toMatchObject({ options: ["a", "b", "c", "f"], recommended: "f", optionsLeftOut: 2 });
+    expect(questionIn({ ...ASKED, options: ["a", "b", "c", "d", "e"], recommended: "b" })).toMatchObject({ options: ["a", "b", "c", "d"], optionsLeftOut: 1 });
+  });
+
   it("recommends nothing that is not among the options", () => {
     expect(questionIn({ ...ASKED, recommended: "Oracle" })?.recommended).toBe("");
   });
@@ -75,7 +112,7 @@ describe("the question in a comment", () => {
     const text = "# Title\n[x](javascript:alert(1)) @anna\n````\n<!-- hidden -->";
     const shown = literally(text);
 
-    expect(shown.split("\n")).toEqual(["`````text", ...text.split("\n"), "`````"]);
+    expect(shown.split("\n")).toEqual(["`````question", ...text.split("\n"), "`````"]);
   });
 
   it("needs no scrolling to be read to its end", () => {
@@ -114,11 +151,11 @@ const answers = (status: number) => async () => {
 describe("reporting a question", () => {
   it("comments it literally and leaves the record, which moves the task by itself", async () => {
     const { api, calls, reporter, outbox } = board(async () => {});
-    await reporter.asked(TASK, BY_STEP, "\n\nThe worktree is kept.");
+    await reporter.asked(TASK, BY_STEP, "The worktree is kept.");
 
     expect(calls).toEqual(["comment", "question"]);
     expect(api.comment.mock.calls[0][2]).toBe(
-      "The execution worker stopped: the agent needs an answer before it can finish.\n\n```text\nWhich database?\n\nWhy it matters: It decides the schema\n\nOptions:\n1. Postgres (recommended)\n2. Mongo\n```\n\nThe worktree is kept."
+      "The execution worker stopped: the agent needs an answer before it can finish.\n\n```question\nWhich database?\n\nWhy it matters: It decides the schema\n\nOptions:\n1. Postgres (recommended)\n2. Mongo\n```\n\nThe worktree is kept."
     );
     expect(api.askQuestion).toHaveBeenCalledWith(REQUEST);
     expect(outbox.pending()).toBe(0);
@@ -155,11 +192,35 @@ describe("reporting a question", () => {
     expect(await outbox.flush(api)).toMatchObject({ pending: 1, dropped: 0 });
   });
 
-  it("lets go of a question whose run no longer holds the task", async () => {
-    const { api, reporter, outbox } = board(answers(412));
-    await reporter.asked(TASK, BY_STEP, "");
+  it("says in the comment how many options were left out, and sends the board none of that", async () => {
+    const { api, reporter } = board(async () => {});
+    await reporter.asked(TASK, { ...BY_STEP, optionsLeftOut: 2 }, "The worktree is kept.");
 
-    expect(await outbox.flush(api)).toMatchObject({ pending: 0, dropped: 1 });
+    expect(api.comment.mock.calls[0][2]).toMatch(/```\n\nThe agent listed more options than a question holds, so 2 are left out\.\n\nThe worktree is kept\.$/);
+    expect(api.askQuestion).toHaveBeenCalledWith(REQUEST);
+  });
+
+  it("leaves a question the run was too late for as a comment that says so, and moves nothing", async () => {
+    let late = false;
+    const { api, reporter, outbox } = board(async () => answers(late ? 412 : 500)());
+    await reporter.asked(TASK, BY_STEP, "");
+    late = true;
+    api.comment.mockClear();
+    api.comment.mockRejectedValueOnce(new ApiError("down", 502, ""));
+
+    expect(await outbox.flush(api)).toMatchObject({ pending: 1, dropped: 0 });
+    expect(await outbox.flush(api)).toEqual({ delivered: 1, pending: 0, dropped: 0 });
+    expect(api.comment).toHaveBeenLastCalledWith(TASK.projectId, TASK.taskId, expect.stringContaining(NOT_KEPT_ON_THE_TASK));
+    expect(api.comment.mock.calls.at(-1)?.[2]).toContain("Which database?");
     expect(api.setStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe("what becomes of the files", () => {
+  it("is gone without a commit, and until the next run with one", () => {
+    expect(filesAfterAQuestion({ keptAt: "", unpushed: "" })).toMatch(/^No files of this run are kept/);
+    const kept = filesAfterAQuestion({ keptAt: "`/wt`", unpushed: "That is not pushed." });
+    expect(kept).toMatch(/^That is not pushed\. It is only on the worker host, in `\/wt`\. The next run, which an answer starts, replaces it/);
+    expect(filesAfterAQuestion({ keptAt: "`/wt`", unpushed: "" })).toMatch(/^What the agent wrote after the last push is only/);
   });
 });

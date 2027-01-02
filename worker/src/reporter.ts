@@ -1,7 +1,7 @@
 import { ApiClient, StatusIds, StatusOptions } from "./api.js";
 import { Outbox, OutboxOp } from "./outbox.js";
 import { QueuedMerges } from "./queued-merges.js";
-import { AskedByStep, askOrMove, literally, questionText } from "./question.js";
+import { AskedByStep, askOrMove, besideTheQuestion, literally, questionText } from "./question.js";
 import { scrub } from "./scrub.js";
 import { ClaimedTask } from "./types.js";
 
@@ -13,8 +13,8 @@ const MAX_PATCH_COMMENT_CHARS = 12_000;
 
 export interface Reporter {
   blocked(task: ClaimedTask, reason: string): Promise<void>;
-  /** `where` is the worker's own sentence on where unfinished work is, or empty. */
-  asked(task: ClaimedTask, question: AskedByStep, where: string): Promise<void>;
+  /** `files` is the worker's own sentence on what becomes of what the run wrote. */
+  asked(task: ClaimedTask, question: AskedByStep, files: string): Promise<void>;
   gateRejected(
     task: ClaimedTask,
     gate: string,
@@ -148,11 +148,11 @@ export function createReporter(
 
     // The comment stays with a board that keeps the question too: it is where a person reads it until the
     // task screen shows it, and all there is on a board from before the record
-    async asked(task, question, where) {
+    async asked(task, question, files) {
       lastRelease.delete(task.taskId);
       await comment(
         task,
-        `The execution worker stopped: the agent needs an answer before it can finish.\n\n${literally(questionText(question))}${where && safeText(where)}`
+        `The execution worker stopped: the agent needs an answer before it can finish.\n\n${literally(questionText(question))}\n\n${safeText(besideTheQuestion(question, files))}`
       );
       const op = { projectId: task.projectId, taskId: task.taskId, runId: task.runId, review: statusIds.review, question };
       try {

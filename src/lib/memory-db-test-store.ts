@@ -25,8 +25,12 @@ function matchesValue(actual: unknown, wanted: unknown): boolean {
   return same(actual, wanted);
 }
 
-const at = (row: Row, path: string): unknown =>
-  path.split(".").reduce<unknown>((value, key) => (value as Row | null | undefined)?.[key], row);
+// A path through an array names every element, as in Mongo
+function valuesAt(value: unknown, [key, ...rest]: string[]): unknown[] {
+  if (key === undefined) return [value];
+  if (Array.isArray(value)) return value.flatMap((item) => valuesAt(item, [key, ...rest]));
+  return valuesAt((value as Row | null | undefined)?.[key], rest);
+}
 
 function put(row: Row, path: string, value: unknown): void {
   const [head, ...rest] = path.split(".");
@@ -43,7 +47,8 @@ export function matches(row: Row, filter: Filter): boolean {
   return Object.entries(filter).every(([key, wanted]) => {
     if (key.startsWith("$") && key !== "$or") throw new Error(`memoryDb does not understand ${key}`);
     if (key === "$or") return (wanted as Filter[]).some((branch) => matches(row, branch));
-    return matchesValue(at(row, key), wanted);
+    if (key.includes(".") && /"\$(ne|nin)"/.test(JSON.stringify(wanted ?? null))) throw new Error(`memoryDb does not negate the path ${key}`);
+    return valuesAt(row, key.split(".")).some((value) => matchesValue(value, wanted));
   });
 }
 

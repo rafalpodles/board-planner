@@ -30,7 +30,7 @@ import {
   whatLanded,
 } from "./pipeline.js";
 import { unexpectedHistory } from "./provenance.js";
-import { questionText, stoppedForAPerson } from "./question.js";
+import { filesAfterAQuestion, questionText, stoppedForAPerson } from "./question.js";
 import { createRunCost } from "./run-cost.js";
 import { describedOnPushedCommit, onTheRemote, recordFor } from "./run-record.js";
 import { scrub } from "./scrub.js";
@@ -240,12 +240,11 @@ export async function runTaskInRepositories(
       .filter(Boolean)
       .map((text, index) => (index === 0 ? `: ${text}` : text))
       .join("; ");
-  const unpushed = (): string => {
+  const notPushed = (): string => {
     const stuck = legs.filter((leg) => leg.state.committed && !leg.state.pushed);
-    return stuck.length
-      ? `\n\nWhat the run committed in ${stuck.map((leg) => leg.label).join(", ")} is not pushed${kept()}`
-      : "";
+    return stuck.length ? `What the run committed in ${stuck.map((leg) => leg.label).join(", ")} is not pushed` : "";
   };
+  const unpushed = (): string => (notPushed() ? `\n\n${notPushed()}${kept()}` : "");
   const settleStop = () => (legs.some((leg) => leg.state.pushedCommit !== "") ? settle : undefined);
   const end = async (ending: Ending): Promise<RunDisposition> => {
     if (ending.keep) keepWorktrees = true;
@@ -649,7 +648,8 @@ export async function runTaskInRepositories(
       return done({ outcome: "blocked", detail: outcome.reason, report: () => reporter.blocked(task, `${outcome.reason}${unpushed()}`) });
     }
     if (outcome.kind === "asked") {
-      return done({ outcome: "blocked", detail: questionText(outcome.question), report: () => reporter.asked(task, outcome.question, unpushed()) });
+      const files = filesAfterAQuestion({ keptAt: keepWorktrees ? where() : "", unpushed: notPushed() && `${notPushed()}.` });
+      return done({ outcome: "blocked", detail: questionText(outcome.question), report: () => reporter.asked(task, outcome.question, files) });
     }
     if (outcome.kind === "tampered") {
       return done({

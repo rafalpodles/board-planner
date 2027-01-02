@@ -655,6 +655,19 @@ describe("what the tools answer", () => {
     expect(plain.children).toEqual([]);
   });
 
+  it("get_task counts the questions answered before and keeps the last one whole", async () => {
+    const question = { id: "q3", text: "Which database?", state: "answered", answer: { option: "Postgres", text: "" } };
+    const get = vi.spyOn(PlannerClient.prototype, "getTask");
+    get.mockResolvedValueOnce({ title: "Asked", relations: [], question, earlierQuestions: [{ text: "first" }, { text: "second" }] });
+    get.mockResolvedValueOnce({ title: "Plain", relations: [] });
+
+    const asked = parse(await registered().get("get_task")!.handler({ taskKey: "my-app-5" }, extra));
+    const plain = parse(await registered().get("get_task")!.handler({ taskKey: "my-app-6" }, extra));
+
+    expect(asked).toMatchObject({ question, earlierQuestions: 2 });
+    expect(plain).not.toHaveProperty("earlierQuestions");
+  });
+
   it("link_tasks says what it linked, not just that something was", async () => {
     vi.spyOn(PlannerClient.prototype, "addTaskLink").mockResolvedValue({ message: "Dependency added" });
     vi.spyOn(PlannerClient.prototype, "resolveTaskKey").mockResolvedValue({ projectId: "p1", taskId: "t" });

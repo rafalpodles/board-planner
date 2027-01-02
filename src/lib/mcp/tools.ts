@@ -455,7 +455,10 @@ export function registerPlannerTools(server: McpServer): void {
       const client = clientFrom(extra);
       const { projectId, taskId } = await client.resolveTaskKey(taskKey);
       const task = (await client.getTask(projectId, taskId)) as Record<string, unknown>;
-      return json(withTaskKeys(task, keyPrefix(taskKey)));
+      // Twenty answers of 4,000 characters would fill an agent's context, so only how many there are
+      const { earlierQuestions, ...rest } = task;
+      const asked = Array.isArray(earlierQuestions) ? { earlierQuestions: earlierQuestions.length } : {};
+      return json(withTaskKeys({ ...rest, ...asked }, keyPrefix(taskKey)));
     }
   );
 

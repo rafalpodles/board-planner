@@ -64,12 +64,15 @@ characters. A board older than this worker sends none, and the prompt is then wh
 
 An agent that needs a person's decision ends its step with `needs_answer`: one question, why it
 matters, up to four options and the one it recommends. The worker strips secrets and control characters
-from it, shortens what is too long, posts it as a comment exactly as written (in a plain-text block,
-never as Markdown) and leaves it on the task (`POST /api/workers/:id/questions`), which goes to the
+from it, shortens what is too long, posts it as a comment exactly as written (in a block
+of its own, never as Markdown, with a sentence on what becomes of the run's files) and leaves it on the task (`POST /api/workers/:id/questions`), which goes to the
 review column. Somebody signed in to the app who may edit and move the task answers it (`POST
 /api/projects/:id/tasks/:id/answer`): the task returns to the approved column it came from with all its
 attempts back, and the answer reaches the next run in `lastQuestion`. No token, connected app or machine
-can answer. A new claim closes a question nobody answered. A board older than this has no such endpoint,
+can answer. A new claim closes a question nobody answered. A question that could not be delivered
+waits in the outbox; if the task has left the run by then, it becomes a comment that says it cannot be
+answered on the task. The next run gets the comments written since the question was recorded, so one
+written while it still waited in the outbox is not among them. A board older than this has no such endpoint,
 so there the worker posts the comment and moves the task, and the run is recorded as `blocked` on
 either.
 
