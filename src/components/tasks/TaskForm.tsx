@@ -108,6 +108,7 @@ export function TaskForm({
   const [recurrenceEnd, setRecurrenceEnd] = useState("");
   const [users, setUsers] = useState<ApiUserSummary[]>([]);
   const [error, setError] = useState("");
+  const submitButton = useRef<HTMLButtonElement>(null);
   const [refused, setRefused] = useState<RuleConflict | null>(null);
   const [loading, setLoading] = useState(false);
   const [aiPrompt, setAiPrompt] = useState("");
@@ -652,7 +653,7 @@ export function TaskForm({
           <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>
             Cancel
           </Button>
-          <Button type="submit" disabled={busy}>
+          <Button ref={submitButton} type="submit" disabled={busy}>
             {loading ? "Saving…" : "Create Task"}
           </Button>
         </DialogActions>
@@ -668,6 +669,7 @@ export function TaskForm({
           sending={loading}
           onOverride={(reason) => void create(reason)}
           error={error}
+          returnFocusTo={submitButton}
           onClose={() => {
             setRefused(null);
             setError("");

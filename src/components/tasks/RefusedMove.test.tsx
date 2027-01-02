@@ -33,7 +33,7 @@ function refuse(err: unknown, { mayOverride = true, taskKey = "TP-1" } = {}) {
   act(() => void (asked = questions.ask(err, { taskKey, write })));
   return asked;
 }
-const rulesDialog = () => screen.queryByRole("dialog", { name: "Not Moved: 2 Things Missing" });
+const rulesDialog = () => screen.queryByRole("dialog", { name: /^TP-\d Not Moved: 2 Things Missing$/ });
 const heldDialog = () => screen.queryByRole("dialog", { name: "This Task Is Being Executed" });
 const press = (name: string) => act(async () => screen.getByRole("button", { name }).click());
 const giveReason = (value: string) => fireEvent.change(screen.getByLabelText("Reason"), { target: { value } });
@@ -48,11 +48,28 @@ describe("a move a column's rules refuse", () => {
   it("lists what is missing in short, and prints none of the server's sentences", () => {
     expect(refuse(RULES)).toBe(true);
 
-    const dialog = rulesDialog()!;
+    const dialog = screen.getByRole("dialog", { name: "TP-1 Not Moved: 2 Things Missing" });
     expect(within(dialog).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["No pull request", "2 acceptance criteria open"]);
     expect(dialog.textContent).not.toMatch(/linked to it|not ticked/);
     expect(calls.onRefusedByRules).toHaveBeenCalledOnce();
     expect(toast).not.toHaveBeenCalled();
+  });
+
+  it("says why what the board knew could not be read again, and does not count it as missing", () => {
+    refuse(
+      refused({
+        ruleConflict: {
+          column: { id: "done", label: "Done" },
+          missing: [{ rule: "merged", reason: "unread", known: "not_merged", pullRequest: 7, text: "its pull request #7 is not merged" }],
+          unread: "GitLab is read only when the board is synced, in its settings",
+          unreadShort: "Sync the board",
+        },
+      })
+    );
+    const dialog = screen.getByRole("dialog", { name: "TP-1 Not Moved: 1 Thing Missing" });
+    expect(within(dialog).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Pull request #7 not merged"]);
+    expect(within(dialog).getByText("Sync the board")).toBeTruthy();
+    expect(document.getElementById(dialog.getAttribute("aria-describedby")!)!.textContent).toContain("Sync the board");
   });
 
   it("moves it only with a reason that says something", async () => {
@@ -85,7 +102,7 @@ describe("a move a column's rules refuse", () => {
   it.each([
     [new Error("offline"), "Not moved. Try again."],
     [refused({}, 403), "Your role does not allow this."],
-  ])("keeps the typed reason when the write fails: %s", async (err, said) => {
+  ])("keeps the typed reason, returns to it and reads the task again when the write fails: %s", async (err, said) => {
     refuse(RULES);
     write.mockRejectedValueOnce(err);
     giveReason("Shipped by hand");
@@ -93,7 +110,21 @@ describe("a move a column's rules refuse", () => {
 
     expect(screen.getByRole("alert").textContent).toBe(said);
     expect(screen.getByLabelText<HTMLTextAreaElement>("Reason").value).toBe("Shipped by hand");
-    expect(calls.onSettled).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByLabelText("Reason"));
+    expect(calls.onSettled).toHaveBeenCalledOnce();
+  });
+
+  it("leaves a role that has lost the permission the list and the way out, with the focus on it", async () => {
+    const { rerender } = render(<Board mayOverride />);
+    act(() => void questions.ask(RULES, { taskKey: "TP-1", write }));
+    write.mockRejectedValueOnce(refused({}, 403));
+    giveReason("Shipped by hand");
+    await press("Move Anyway");
+    rerender(<Board mayOverride={false} />);
+
+    expect(screen.queryByRole("button", { name: "Move Anyway" })).toBeNull();
+    expect(screen.getByRole("alert").textContent).toBe("Your role does not allow this.");
+    expect(document.activeElement).toBe(screen.getAllByRole("button", { name: "Close" }).at(-1));
   });
 });
 
@@ -101,7 +132,7 @@ describe("a held task that also fails a rule", () => {
   it("asks two questions, and the first answer does not stand for the second", async () => {
     refuse(HELD);
     write.mockRejectedValueOnce(RULES);
-    expect(heldDialog()).not.toBeNull();
+    expect(heldDialog()?.textContent).toContain("TP-1 is running on mac-mini. Its work will be lost.");
     await press("Move Anyway");
 
     expect(write.mock.calls).toEqual([[{ force: true }]]);
@@ -127,6 +158,28 @@ describe("a held task that also fails a rule", () => {
     await press("Move Anyway");
     expect(write).toHaveBeenLastCalledWith({ overrideReason: "Shipped by hand", force: true });
   });
+
+  it("keeps the reason given first while taking it from the worker fails", async () => {
+    refuse(RULES);
+    write.mockRejectedValueOnce(HELD).mockRejectedValueOnce(new Error("offline"));
+    giveReason("Shipped by hand");
+    await press("Move Anyway");
+    await press("Move Anyway");
+    expect(toast.mock.calls).toEqual([["Failed to move task", "error"]]);
+
+    await press("Move Anyway");
+    expect(write).toHaveBeenCalledTimes(3);
+    expect(write).toHaveBeenLastCalledWith({ overrideReason: "Shipped by hand", force: true });
+    expect(heldDialog()).toBeNull();
+  });
+
+  it("closes when taking it from the worker fails and no reason was given", async () => {
+    refuse(HELD);
+    write.mockRejectedValueOnce(new Error("offline"));
+    await press("Move Anyway");
+    expect(toast.mock.calls).toEqual([["Failed to move task", "error"]]);
+    expect(heldDialog()).toBeNull();
+  });
 });
 
 describe("the questions", () => {
@@ -144,6 +197,32 @@ describe("the questions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(questions.question?.taskKey).toBe("TP-2");
     expect(screen.getByLabelText<HTMLTextAreaElement>("Reason").value).toBe("");
+  });
+});
+
+describe("one task refused twice", () => {
+  const again = vi.fn(async () => ({}));
+
+  it("asks once about the later refusal, without the reason typed for the first", () => {
+    refuse(RULES);
+    giveReason("For the first");
+    act(() => void questions.ask(RULES, { taskKey: "TP-2", write }));
+    act(() => void questions.ask(RULES, { taskKey: "TP-1", write: again }));
+
+    expect(questions.question).toMatchObject({ taskKey: "TP-1", write: again });
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Reason").value).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(questions.question?.taskKey).toBe("TP-2");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(questions.question).toBeNull();
+  });
+
+  it("is taken from its worker once", async () => {
+    refuse(HELD);
+    act(() => void questions.ask(HELD, { taskKey: "TP-1", write }));
+    await press("Move Anyway");
+    expect(heldDialog()).toBeNull();
+    expect(write).toHaveBeenCalledOnce();
   });
 });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
 import { overrideFailed, ruleConflictIn, runConflictIn } from "@/lib/move-refusal";
 import type { RuleConflict, RunConflict } from "@/types";
@@ -12,6 +12,8 @@ export interface MoveAnswers {
 }
 
 export interface MoveQuestion {
+  /** One refusal: the same task refused again is another question */
+  id: number;
   taskKey: string;
   /** The same move again, with what has been agreed to */
   write: (answers: MoveAnswers) => Promise<unknown>;
@@ -42,6 +44,7 @@ export interface MoveQuestions {
 export function useMoveQuestion({ failed, onMoved, onSettled, onRefusedByRules }: Options): MoveQuestions {
   const { toast } = useToast();
   // A move may wait seconds for GitHub, so a second one can be refused before the first was answered
+  const refusals = useRef(0);
   const [waiting, setWaiting] = useState<MoveQuestion[]>([]);
   const question = waiting[0] ?? null;
   const [sending, setSending] = useState(false);
@@ -56,12 +59,17 @@ export function useMoveQuestion({ failed, onMoved, onSettled, onRefusedByRules }
     const run = runConflictIn(err);
     const rules = run ? undefined : ruleConflictIn(err);
     if (rules) onRefusedByRules?.();
-    return run || rules ? { taskKey, write, answers, run, rules } : null;
+    return run || rules ? { id: ++refusals.current, taskKey, write, answers, run, rules } : null;
   }
 
   function ask(err: unknown, move: Pick<MoveQuestion, "taskKey" | "write">): boolean {
     const asked = questionIn(err, move);
-    if (asked) setWaiting((before) => [...before, asked]);
+    // Of two refusals of one task only the later is true
+    if (asked) {
+      setWaiting((before) =>
+        before.some(({ taskKey }) => taskKey === asked.taskKey) ? before.map((one) => (one.taskKey === asked.taskKey ? asked : one)) : [...before, asked]
+      );
+    }
     return !!asked;
   }
 
@@ -83,10 +91,12 @@ export function useMoveQuestion({ failed, onMoved, onSettled, onRefusedByRules }
       }
       if (question.rules) {
         setError(overrideFailed(err, "moved"));
+        onSettled();
         return;
       }
       toast(failed, "error");
-      next();
+      // A reason already given is worth another try
+      if (!answers.overrideReason) next();
     } finally {
       setSending(false);
     }

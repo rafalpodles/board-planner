@@ -430,7 +430,7 @@ describe("ProjectBoardView's emptyState prop", () => {
         board={makeBoard({
           tasks,
           moveQuestions: {
-            question: { taskKey: "TP-1", run: { workerName: "mac", phase: "agent" } as never, answers: {}, write: async () => {} },
+            question: { id: 1, taskKey: "TP-1", run: { workerName: "mac", phase: "agent" } as never, answers: {}, write: async () => {} },
             sending: true,
             error: "",
             ask: () => false,

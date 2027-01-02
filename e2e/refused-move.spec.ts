@@ -57,7 +57,7 @@ test.beforeEach(async ({ page }) => {
 
 const column = (page: Page, id: string) => page.getByTestId(`column-${id}`);
 const card = (scope: Locator | Page, number: number) => scope.locator(`a[href="/projects/${PROJECT_KEY}/tasks/${number}"]`);
-const refused = (page: Page) => page.getByRole("dialog", { name: "Not Moved: 1 Thing Missing" });
+const refused = (page: Page, key = UNFINISHED.key) => page.getByRole("dialog", { name: `${key} Not Moved: 1 Thing Missing` });
 const openBoard = async (page: Page) => {
   await page.goto(`/projects/${PROJECT_KEY}`);
   await expect(page.getByText(UNFINISHED.title)).toBeVisible();
@@ -119,6 +119,17 @@ test("the card's menu, the list and the task's page say it too", async ({ page }
   expect((await storedTask(UNFINISHED.number)).status).toBe(TARGET_COLUMN.id);
 });
 
+test("criteria ticked a moment before the move count", async ({ page }) => {
+  await page.goto(`/projects/${PROJECT_KEY}/tasks/${UNFINISHED.number}`);
+  for (const { text, done } of OPEN) if (!done) await page.getByRole("checkbox", { name: text, exact: true }).click();
+  await page.getByRole("combobox", { name: "Status", exact: true }).click();
+  await page.getByRole("option", { name: DONE, exact: true }).click();
+
+  await expect.poll(async () => (await storedTask(UNFINISHED.number)).status).toBe("done");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await overrides(page, UNFINISHED.number)).toEqual([]);
+});
+
 test("a member is told what is missing and offered no way past it", async ({ page }) => {
   await signIn(page, "member");
   await openBoard(page);
@@ -151,15 +162,16 @@ test("a held task that fails a rule asks two questions, and one click answers on
   await page.getByTestId("task-context-menu").getByRole("button", { name: DONE, exact: true }).click();
 
   const held = page.getByRole("dialog", { name: "This Task Is Being Executed" });
+  await expect(held).toContainText(`${HELD_TASK_KEY} is running on ${WORKER_NAME}. Its work will be lost.`);
   await held.getByRole("button", { name: "Move Anyway" }).click();
-  await expect(refused(page)).toBeVisible();
+  await expect(refused(page, HELD_TASK_KEY)).toBeVisible();
   await expect(held).toHaveCount(0);
   const between = await storedTask(1);
   expect(between.status).toBe(SOURCE_COLUMN.id);
   expect((between.execution as { runId?: string }).runId).toBeTruthy();
 
-  await refused(page).getByLabel("Reason").fill(REASON);
-  await refused(page).getByRole("button", { name: "Move Anyway" }).click();
+  await refused(page, HELD_TASK_KEY).getByLabel("Reason").fill(REASON);
+  await refused(page, HELD_TASK_KEY).getByRole("button", { name: "Move Anyway" }).click();
   await expect(card(column(page, "done"), 1)).toBeVisible();
   expect(await overrides(page, 1)).toHaveLength(1);
 });

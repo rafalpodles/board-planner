@@ -946,10 +946,13 @@ describe("TaskDetail, a move the column's rules refuse (BP-1255)", () => {
     renderDetail();
     await loaded();
     const key = () => Number(screen.getByTestId("activity-panel").dataset.historyKey);
+    const reads = () => api.get.mock.calls.filter(([url]) => url === "/api/projects/TP/tasks/6").length;
     const before = key();
+    const opened = reads();
     await moveIt();
+    expect(reads()).toBe(opened + 1);
 
-    expect(screen.getByRole("dialog", { name: "Not Moved: 1 Thing Missing" }).textContent).toContain("No pull request");
+    expect(screen.getByRole("dialog", { name: "TP-6 Not Moved: 1 Thing Missing" }).textContent).toContain("No pull request");
     expect(toast).not.toHaveBeenCalledWith("Failed to update status", "error");
     expect(key()).toBeGreaterThan(before);
 
@@ -960,6 +963,43 @@ describe("TaskDetail, a move the column's rules refuse (BP-1255)", () => {
 
     expect(api.patch).toHaveBeenLastCalledWith("/api/projects/TP/tasks/t1/status", { status: "in_progress", overrideReason: "Shipped by hand" });
     expect(emitBoardRefresh).toHaveBeenCalledWith("TP");
+    expect(reads()).toBe(opened + 2);
+  });
+
+  describe("with an edit not saved yet", () => {
+    const retitle = () => fireEvent.change(screen.getByRole("textbox", { name: "Task title" }), { target: { value: "Edited a moment ago" } });
+    const choose = async () => {
+      await act(async () => screen.getByRole("combobox", { name: "Status" }).click());
+      await act(async () => screen.getByRole("option", { name: /In Progress/i }).click());
+    };
+    beforeEach(() => api.patch.mockReset().mockResolvedValue({}));
+
+    it("saves it before the move, and waits for the answer", async () => {
+      let answered = () => {};
+      api.put.mockReturnValueOnce(new Promise<object>((resolve) => (answered = () => resolve({}))));
+      renderDetail();
+      await loaded();
+      retitle();
+      await choose();
+
+      expect(api.put.mock.calls).toEqual([["/api/projects/TP/tasks/t1", { title: "Edited a moment ago" }]]);
+      expect(api.patch).not.toHaveBeenCalled();
+      await act(async () => answered());
+      expect(api.patch.mock.calls).toEqual([["/api/projects/TP/tasks/t1/status", { status: "in_progress" }]]);
+    });
+
+    it("does not move the task when it cannot be saved, and says the save's own error", async () => {
+      api.put.mockRejectedValueOnce(Object.assign(new Error("Title is required"), { status: 400 }));
+      toast.mockClear();
+      renderDetail();
+      await loaded();
+      retitle();
+      await choose();
+
+      expect(api.patch).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: /Title is required\. Retry/ })).toBeTruthy();
+      expect(toast).not.toHaveBeenCalled();
+    });
   });
 
   it.each([
@@ -970,7 +1010,7 @@ describe("TaskDetail, a move the column's rules refuse (BP-1255)", () => {
     renderDetail();
     await moveIt();
 
-    expect(screen.getByRole("dialog", { name: "Not Moved: 1 Thing Missing" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "TP-6 Not Moved: 1 Thing Missing" })).toBeTruthy();
     expect(screen.queryAllByLabelText("Reason")).toHaveLength(fields);
     expect(screen.getByTestId("task-links").dataset.mayOverride).toBe(linked);
 
@@ -999,8 +1039,7 @@ describe("TaskDetail, moving a task a worker is running", () => {
     await act(async () => screen.getByRole("option", { name: /In Progress/i }).click());
 
     expect(screen.getByText("This Task Is Being Executed")).toBeTruthy();
-    expect(screen.getByText(/mac-mini/)).toBeTruthy();
-    expect(screen.getByText(/phase agent/)).toBeTruthy();
+    expect(screen.getByText("TP-6 is running on mac-mini. Its work will be lost.")).toBeTruthy();
   });
 
   it("re-issues the change with force when the person confirms", async () => {

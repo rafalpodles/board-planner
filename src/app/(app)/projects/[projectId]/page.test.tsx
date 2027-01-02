@@ -312,7 +312,7 @@ describe("Dragging a task a worker is running", () => {
     await waitFor(() => expect(heldDialog()).toBeTruthy());
     expect(
       heldDialog()!.getByText(
-        "TP-3 is being executed by mac-mini (phase implementing). Moving it takes the task off that worker and its work is lost."
+        "TP-3 is running on mac-mini. Its work will be lost."
       )
     ).toBeTruthy();
     expect(toast).not.toHaveBeenCalledWith("Failed to move task", "error");
@@ -411,11 +411,12 @@ describe("A move the column's rules refuse (BP-1255)", () => {
         missing: [{ rule: "checklist", reason: "unticked", text: "2 of its 3 acceptance criteria are not ticked", open: 2 }],
       },
     });
-  const dialog = () => screen.queryByRole("dialog", { name: "Not Moved: 1 Thing Missing" });
+  const dialog = () => screen.queryByRole("dialog", { name: "TP-3 Not Moved: 1 Thing Missing" });
   const answer = async (reason: string) => {
     fireEvent.change(screen.getByLabelText("Reason"), { target: { value: reason } });
     await click(within(dialog()!).getByRole("button", { name: "Move Anyway" }));
   };
+  const reads = () => api.get.mock.calls.filter(([url]) => url.startsWith("/api/projects/p1/tasks")).length;
 
   it("asks over a dropped card, which is back in its column before the answer", async () => {
     api.put.mockRejectedValueOnce(rulesError()).mockResolvedValue({});
@@ -426,7 +427,9 @@ describe("A move the column's rules refuse (BP-1255)", () => {
     await waitFor(() => expect(columnOf("TP-3")).toBe("column-todo"));
     expect(toast).not.toHaveBeenCalled();
 
+    const before = reads();
     await answer("Shipped by hand");
+    expect(reads()).toBe(before + 1);
     expect(api.put).toHaveBeenLastCalledWith("/api/projects/p1/tasks/t3", { order: 0, status: "in_progress", overrideReason: "Shipped by hand" });
     expect(toast).toHaveBeenCalledWith("TP-3 moved to In Progress", "success");
   });
@@ -441,6 +444,18 @@ describe("A move the column's rules refuse (BP-1255)", () => {
     expect(toast).not.toHaveBeenCalled();
     await answer("Shipped by hand");
     expect(api.patch).toHaveBeenLastCalledWith("/api/projects/p1/tasks/t3/status", { status: "in_progress", overrideReason: "Shipped by hand" });
+  });
+
+  it("reads the board again when the question is closed unanswered", async () => {
+    api.patch.mockRejectedValueOnce(rulesError());
+    await renderBoard();
+    await rightClick("TP-3");
+    await moveTo("In Progress");
+    await waitFor(() => expect(dialog()).toBeTruthy());
+
+    const before = reads();
+    await click(within(dialog()!).getByRole("button", { name: "Cancel" }));
+    expect(reads()).toBe(before + 1);
   });
 
   it("asks over the list's status picker too", async () => {

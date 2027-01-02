@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TaskForm } from "./TaskForm";
 
@@ -177,7 +177,10 @@ describe("a task created straight into a column whose rules refuse it (BP-1255)"
     api.post.mockRejectedValueOnce(refusal);
     render(<TaskForm projectId="p1" onSaved={onSaved} onCancel={() => {}} mayOverride={mayOverride} />);
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Login is broken" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create Task" }));
+    const submit = screen.getByRole("button", { name: "Create Task" });
+    fireEvent.click(submit);
+    // A browser takes the focus from a button that is disabled
+    act(() => submit.blur());
     return { onSaved, dialog: await screen.findByRole("dialog", { name: "Not Created: 1 Thing Missing" }) };
   }
 
@@ -200,6 +203,7 @@ describe("a task created straight into a column whose rules refuse it (BP-1255)"
 
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByLabelText<HTMLInputElement>("Title").value).toBe("Login is broken");
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Create Task" })));
     expect(onSaved).not.toHaveBeenCalled();
   });
 
@@ -211,5 +215,6 @@ describe("a task created straight into a column whose rules refuse it (BP-1255)"
 
     expect((await screen.findByRole("alert")).textContent).toBe("Not created. Try again.");
     expect(screen.getByLabelText<HTMLTextAreaElement>("Reason").value).toBe("Shipped by hand");
+    expect(document.activeElement).toBe(screen.getByLabelText("Reason"));
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { DialogActions } from "@/components/ui/DialogActions";
@@ -15,6 +15,8 @@ import type { RuleConflict } from "@/types";
 
 interface RefusedByRulesProps {
   conflict: RuleConflict;
+  /** Which task, when there is one already */
+  taskKey?: string;
   done?: "Moved" | "Created";
   anyway?: string;
   sendingLabel?: string;
@@ -24,10 +26,12 @@ interface RefusedByRulesProps {
   error?: string;
   onOverride: (reason: string) => void;
   onClose: () => void;
+  returnFocusTo?: RefObject<HTMLElement | null>;
 }
 
 export function RefusedByRules({
   conflict,
+  taskKey,
   done = "Moved",
   anyway = "Move Anyway",
   sendingLabel = "Moving…",
@@ -36,20 +40,35 @@ export function RefusedByRules({
   error,
   onOverride,
   onClose,
+  returnFocusTo,
 }: RefusedByRulesProps) {
   const [reason, setReason] = useState("");
   const listId = useId();
-  const items = missingItems(conflict);
+  const reasonField = useRef<HTMLTextAreaElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const { items, cause } = missingItems(conflict);
+  const title = `${taskKey ? `${taskKey} ` : ""}Not ${done}: ${items.length} ${items.length === 1 ? "Thing" : "Things"} Missing`;
+
+  // The field was disabled while the write ran, and goes with the permission: both take the focus from it
+  useEffect(() => {
+    if (error && !sending) (reasonField.current ?? closeButton.current)?.focus();
+  }, [error, sending, mayOverride]);
 
   return (
-    <Modal open onClose={onClose} closeDisabled={sending} title={`Not ${done}: ${items.length} ${items.length === 1 ? "Thing" : "Things"} Missing`} describedBy={listId}>
-      <ul id={listId} className="mb-6 list-disc space-y-1 pl-5 text-body">
-        {items.map((item) => (
-          <li key={item}>{item}</li>
-        ))}
-      </ul>
+    <Modal open onClose={onClose} closeDisabled={sending} title={title} describedBy={listId} returnFocusTo={returnFocusTo}>
+      <div id={listId} className="mb-6 space-y-2 text-body">
+        <ul className="list-disc space-y-1 pl-5">
+          {items.map((item) => (
+            <li key={item} className="break-words">
+              {item}
+            </li>
+          ))}
+        </ul>
+        {cause && <p className="text-text-muted">{cause}</p>}
+      </div>
       {mayOverride && (
         <Textarea
+          ref={reasonField}
           label="Reason"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
@@ -65,7 +84,7 @@ export function RefusedByRules({
         </p>
       )}
       <DialogActions>
-        <Button type="button" variant="secondary" size="sm" onClick={onClose} disabled={sending}>
+        <Button ref={closeButton} type="button" variant="secondary" size="sm" onClick={onClose} disabled={sending}>
           {mayOverride ? "Cancel" : "Close"}
         </Button>
         {mayOverride && (
@@ -89,7 +108,8 @@ export function MoveQuestionDialog({ questions, mayOverride, onCancel }: { quest
   if (question?.rules) {
     return (
       <RefusedByRules
-        key={question.taskKey}
+        key={question.id}
+        taskKey={question.taskKey}
         conflict={question.rules}
         mayOverride={mayOverride}
         sending={sending}
@@ -107,11 +127,7 @@ export function MoveQuestionDialog({ questions, mayOverride, onCancel }: { quest
       loading={sending}
       loadingLabel="Moving…"
       title="This Task Is Being Executed"
-      message={
-        question?.run
-          ? `${question.taskKey} is being executed by ${workerIn(question.run)} (phase ${question.run.phase}). Moving it takes the task off that worker and its work is lost.`
-          : ""
-      }
+      message={question?.run ? `${question.taskKey} is running on ${workerIn(question.run)}. Its work will be lost.` : ""}
       confirmLabel="Move Anyway"
     />
   );

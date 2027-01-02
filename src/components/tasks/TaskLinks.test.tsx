@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { subscribeBoardRefresh } from "@/lib/board-refresh";
 import { TaskLinks } from "./TaskLinks";
 import { ApiTask, ApiTaskLink } from "@/types";
 
@@ -602,18 +603,24 @@ describe("editing a linked task from its row (BP-1187)", () => {
       status: 409,
       body: { ruleConflict: { column: { id: "in_progress", label: "In Progress" }, missing: [{ rule: "merged", reason: "no_pull_request", text: "no pull request is linked to it" }] } },
     }));
-    renderRow({ mayOverride: true });
+    const onChanged = renderRow({ mayOverride: true });
+    const refreshed = vi.fn();
+    const unsubscribe = subscribeBoardRefresh("p1", refreshed);
 
     fireEvent.click(screen.getByRole("combobox", { name: "Status of TP-4: To Do" }));
     fireEvent.click(await screen.findByRole("option", { name: /In Progress/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Not Moved: 1 Thing Missing" });
+    const dialog = await screen.findByRole("dialog", { name: "TP-4 Not Moved: 1 Thing Missing" });
     expect(dialog.textContent).toContain("No pull request");
+    expect(onChanged).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Shipped by hand" } });
     fireEvent.click(screen.getByRole("button", { name: "Move Anyway" }));
 
     await vi.waitFor(() =>
       expect(api.patch).toHaveBeenLastCalledWith("/api/projects/p1/tasks/child/status", { status: "in_progress", overrideReason: "Shipped by hand" })
     );
+    await vi.waitFor(() => expect(onChanged).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(refreshed).toHaveBeenCalledOnce());
+    unsubscribe();
   });
 
   it("does not force a held linked task when the dialog is cancelled", async () => {
