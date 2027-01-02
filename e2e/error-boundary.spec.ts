@@ -44,8 +44,9 @@ test("the stack is there for a bug report, and behind a disclosure until asked f
 }) => {
   await crash(page);
 
-  // The error this test meant to cause, not merely some TypeError from elsewhere in the tree
-  await expect(boundary(page).locator("p", { hasText: /projects\.find is not a function/ })).toBeVisible();
+  // The error this test meant to cause, not merely some TypeError from elsewhere in the tree. A production
+  // build shortens the variable's name, `projects`, to a letter
+  await expect(boundary(page).locator("p", { hasText: /^\w+\.find is not a function/ })).toBeVisible();
 
   const stack = boundary(page).locator("details > pre");
   await expect(stack).toBeHidden();

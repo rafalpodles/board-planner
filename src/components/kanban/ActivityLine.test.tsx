@@ -78,6 +78,8 @@ describe("the line under a title in Now", () => {
   });
 
   it("says what each waiting task waits for", () => {
+    expect(line({ hold, waitingFor: { reason: "question", since: ago(5) } })).toBe("An agent needs an answer | asked 5m ago");
+    cleanup();
     expect(line({ waitingFor: { reason: "verdict", since: ago(5) } })).toBe("A refused change waits for an answer | asked 5m ago");
     cleanup();
     expect(line({ status: "c2", waitingFor: { reason: "handover", since: ago(180) } })).toBe("Maya Stone has not accepted it | in this column for 3h");

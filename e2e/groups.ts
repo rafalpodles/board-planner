@@ -113,6 +113,7 @@ export const GROUPS = {
     "save-bar-keeps-its-button.spec.ts",
     "project-dashboard.spec.ts",
     "my-tasks.spec.ts",
+    "review-queue.spec.ts",
     "projects-list.spec.ts",
     "onboarding-next-step.spec.ts",
     "project-audit-log.spec.ts",
@@ -178,6 +179,7 @@ export const GROUPS = {
     "mcp-tools.spec.ts",
     "mcp-session.spec.ts",
     "task-hold.spec.ts",
+    "ask-over-mcp.spec.ts",
     "column-rules.spec.ts",
     "pull-request-approval.spec.ts",
     "mcp-apps.spec.ts",
@@ -343,7 +345,7 @@ export const GROUPS = {
     "rows-announce-apart.spec.ts",
     "removed-member-notifications.spec.ts",
   ],
-  a11y: ["a11y-sweep.spec.ts"],
+  a11y: ["a11y-sweep.spec.ts", "a11y-sweep-provider.spec.ts"],
 } as const satisfies Record<string, readonly string[]>;
 
 /**

@@ -246,10 +246,10 @@ describe("RequestLogReporter", () => {
     vi.setSystemTime(5000);
     const dir = mkdtempSync(join(tmpdir(), "request-log-"));
     const reporter = new RequestLogReporter({ dir });
-    const test = {
-      parent: { project: () => ({ name: "automation" }) },
-      location: { file: "/repo/e2e/claim-ownership.spec.ts" },
-    };
+    const project = () => ({ name: "automation" });
+    const specFile = { type: "file", project, location: { file: "/repo/e2e/claim-ownership.spec.ts" } };
+    // Declared in a helper the spec calls, as a11y.ts does
+    const test = { parent: { type: "describe", project, parent: specFile }, location: { file: "/repo/e2e/helper.ts" } };
     reporter.onTestEnd(test as never, { startTime: new Date(1000), duration: 250 } as never);
     vi.setSystemTime(6000);
     reporter.onEnd();

@@ -126,11 +126,69 @@ describe.skipIf(!onMac)("a confined spawn leaves nothing running behind it", () 
       expect(sibling.exitCode).toBeNull();
       expect(sibling.signalCode).toBeNull();
       const reaped = await createReaper().reap(other.marker);
-      expect(reaped).toEqual({ ok: true, killed: 1 });
+      // A process slow to die is signalled, and counted, once more on the next pass
+      expect(reaped).toEqual({ ok: true, killed: expect.any(Number) });
+      expect(reaped.ok && reaped.killed).toBeGreaterThanOrEqual(1);
     } finally {
       sibling.kill("SIGKILL");
     }
   }, 30_000);
+});
+
+// The race is a process that exits between the look at its sandbox mark and the read of the process.
+// It cannot be timed from outside, so here the mark is stubbed onto a real child nobody collects.
+describe.skipIf(!onMac)("a killed process its parent has not collected", () => {
+  let dir: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "bp1336-"));
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  function reapOwnChild(state: "killed" | "running") {
+    const harness = join(dir, "harness");
+    const source = `#define main reap_main
+${REAPER_SOURCE}
+#undef main
+#include <stdarg.h>
+#include <sys/wait.h>
+static pid_t child;
+int sandbox_check(pid_t pid, const char *operation, int type, ...) {
+  va_list names;
+  va_start(names, type);
+  const char *name = va_arg(names, const char *);
+  va_end(names);
+  return pid == child && strcmp(name, "marker") == 0;
+}
+int main(void) {
+  child = fork();
+  if (child == 0) for (;;) pause();
+  siginfo_t exited;
+  if (${state === "killed"} && (kill(child, SIGKILL) || waitid(P_PID, child, &exited, WEXITED | WNOWAIT))) return 1;
+  char *args[] = {"reap", "marker", "control", 0};
+  int code = reap_main(3, args);
+  kill(child, SIGKILL);
+  return code;
+}
+`;
+    const built = spawnSync("/usr/bin/cc", ["-include", "stdbool.h", compilerDefine(), "-x", "c", "-", "-o", harness], { input: source });
+    if (built.status !== 0) throw new Error(String(built.stderr));
+    const { status, stdout, stderr } = spawnSync(harness, [], { encoding: "utf8", timeout: 20_000 });
+    return { status, killed: Number.parseInt(stdout, 10), stderr };
+  }
+
+  it("counts as gone", () => {
+    expect(reapOwnChild("killed")).toEqual({ status: 0, killed: 0, stderr: "" });
+  });
+
+  it("is killed first when it is still running", () => {
+    const { status, killed, stderr } = reapOwnChild("running");
+    expect({ status, stderr }).toEqual({ status: 0, stderr: "" });
+    expect(killed).toBeGreaterThanOrEqual(1);
+  });
 });
 
 describe("when a confined spawn cannot be reaped", () => {

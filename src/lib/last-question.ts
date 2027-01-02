@@ -17,7 +17,7 @@ interface LastStop extends Pick<LastQuestion, "outcome" | "text" | "askedAt"> {
   answer?: NonNullable<ITaskQuestion["answer"]>;
 }
 
-/** What last stopped this task for a person, unless a later run delivered. Only a worker's own records count. */
+/** What last stopped this task for a person, unless a later run delivered. Only a worker's own records count: a worker quotes this as what an earlier run stopped with. */
 export async function lastStopOf(db: ScopedDb, projectId: string, taskId: string): Promise<LastStop | null> {
   const [run, task] = await Promise.all([
     db.AgentRun.findOne(
@@ -26,10 +26,10 @@ export async function lastStopOf(db: ScopedDb, projectId: string, taskId: string
     )
       .sort({ finishedAt: -1 })
       .lean(),
-    db.Task.findOne({ _id: taskId, project: projectId }).select("question decision.state decision.decidedAt").lean(),
+    db.Task.findOne({ _id: taskId, project: projectId }).select("question earlierQuestions decision.state decision.decidedAt").lean(),
   ]);
 
-  const question = task?.question;
+  const question = [...(task?.earlierQuestions ?? []), task?.question].findLast((each) => each?.askedBy.kind === "worker");
   // The run's own record may never have arrived. Both moments are this server's clock, unlike finishedAt
   const isTheLastStop =
     !run || run.runId === question?.askedBy.runId || (!!run.createdAt && !!question && run.createdAt < question.askedAt);

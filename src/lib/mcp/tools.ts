@@ -6,6 +6,7 @@ import { PlannerClient } from "./planner-client";
 import { clientFrom, json, type ToolExtra } from "./tool-kit";
 import { registerSetupTools } from "./setup-tools";
 import { registerAssistTools } from "./assist-tools";
+import { registerQuestionTools } from "./question-tools";
 import { resolveFieldsByName } from "@/lib/custom-fields";
 import { COLUMN_ROLES, CUSTOM_FIELD_TYPES, DEPENDENCY_TYPES, OPTION_FIELD_TYPES, ROLE_LABELS } from "@/types";
 import { MAX_OPTIONS } from "@/lib/custom-fields";
@@ -524,7 +525,7 @@ export function registerPlannerTools(server: McpServer): void {
       description:
         "Give back a task this session took and will not finish: it returns to the column it came from, or to the " +
         "approved column when that one is active or done, and to whoever it was assigned to before, free for anybody to " +
-        "take. Not for a question only a person can answer: move that one to a review column. Do not call it after moving the task to " +
+        "take. Not for a question only a person can answer: ask_person keeps the task held for that, and giving it back closes the question. Do not call it after moving the task to " +
         "review or done, which already ended the hold. Refused for a task another session holds.",
       inputSchema: strictInput({ taskKey: z.string().describe("Task key (e.g. 'CP-1')") }, { writes: true }),
     },
@@ -1735,6 +1736,7 @@ export function registerPlannerTools(server: McpServer): void {
 
   registerSetupTools(registerTool);
   registerAssistTools(registerTool);
+  registerQuestionTools(registerTool);
 
   // --- Repository ---
 

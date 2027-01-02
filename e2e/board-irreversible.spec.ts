@@ -171,6 +171,7 @@ test.describe("duplicate", () => {
     request,
   }) => {
     await dressTheOriginal(request);
+    await silenceBoardPoll(page);
     await openBoard(page);
 
     const posted = page.waitForRequest(
@@ -201,11 +202,9 @@ test.describe("duplicate", () => {
     expect((await created).status()).toBe(201);
     await expectToast(page, "Task duplicated");
 
-    // Minted with the next number and landing in the backlog column, not the original's.
-    // Tight: the board's ten-second poll would show the copy anyway, and the reload the
-    // duplicate makes is what this waits for
+    // Minted with the next number and landing in the backlog column, not the original's
     const copy = card(page, NEXT_TASK_NUMBER);
-    await expect(copy).toHaveCount(1, { timeout: 2_000 });
+    await expect(copy).toHaveCount(1);
     await expect(boardColumn(page, "planned").locator(`a[href="${taskUrl(NEXT_TASK_NUMBER)}"]`)).toContainText(
       `Copy of ${SIBLING_TASK_TITLE}`
     );
@@ -287,6 +286,7 @@ test.describe("delete", () => {
     page,
     request,
   }) => {
+    await silenceBoardPoll(page);
     await openBoard(page);
 
     await test.step("cancelling the dialog deletes nothing", async () => {
@@ -310,10 +310,8 @@ test.describe("delete", () => {
       expect((await deleted).status()).toBe(200);
 
       await expectToast(page, "Task deleted");
-      // Tight, here and below: the ten-second poll would drop the card on its own, and the
-      // board's own removal is what is under test
-      await expect(card(page, FINISHED_TASK_NUMBER)).toHaveCount(0, { timeout: 1_000 });
-      await expect(page.locator(CARDS)).toHaveCount(SEEDED_TASKS - 1, { timeout: 1_000 });
+      await expect(card(page, FINISHED_TASK_NUMBER)).toHaveCount(0);
+      await expect(page.locator(CARDS)).toHaveCount(SEEDED_TASKS - 1);
       expect((await readTask(request, FINISHED_TASK_NUMBER)).status).toBe(404);
     });
   });
@@ -328,6 +326,7 @@ test.describe("delete", () => {
     page,
     request,
   }) => {
+    await silenceBoardPoll(page);
     await openBoard(page);
 
     let deleteRequests = 0;
@@ -352,7 +351,7 @@ test.describe("delete", () => {
 
     expect(deleteRequests).toBe(1);
     await expect.poll(() => recordedToasts(page)).toEqual(["Task deleted"]);
-    await expect(card(page, FINISHED_TASK_NUMBER)).toHaveCount(0, { timeout: 1_000 });
+    await expect(card(page, FINISHED_TASK_NUMBER)).toHaveCount(0);
     expect((await readTask(request, FINISHED_TASK_NUMBER)).status).toBe(404);
   });
 
@@ -456,7 +455,7 @@ test.describe("delete", () => {
     page,
     request,
   }) => {
-    // The 2s window below is a fifth of the poll's period, not proof the board removed it (BP-712)
+    // Otherwise the poll drops the card with the board's own removal deleted (BP-712)
     await silenceBoardPoll(page);
     await openBoard(page);
     const heldWording = `${HELD_TASK_KEY} is being executed by ${WORKER_NAME} (phase ${RUN_PHASE}). Deleting it takes the task off that worker`;
@@ -499,7 +498,7 @@ test.describe("delete", () => {
       expect((await forced).status()).toBe(200);
 
       await expectToast(page, "Task deleted");
-      await expect(card(page, HELD_TASK_NUMBER)).toHaveCount(0, { timeout: 2_000 });
+      await expect(card(page, HELD_TASK_NUMBER)).toHaveCount(0);
       expect((await readTask(request, HELD_TASK_NUMBER)).status).toBe(404);
     });
   });
@@ -507,6 +506,7 @@ test.describe("delete", () => {
 
 test.describe("bulk delete", () => {
   test("names the count, and Cancel keeps every selected task", async ({ page, request }) => {
+    await silenceBoardPoll(page);
     await openBoard(page);
     await select(page, [SIBLING_TASK_NUMBER, FINISHED_TASK_NUMBER]);
 
@@ -536,13 +536,14 @@ test.describe("bulk delete", () => {
     for (const res of await Promise.all(deletes)) expect(res.status()).toBe(200);
 
     await expectToast(page, "Deleted 2 tasks");
-    await expect(page.locator(CARDS)).toHaveCount(SEEDED_TASKS - 2, { timeout: 1_000 });
+    await expect(page.locator(CARDS)).toHaveCount(SEEDED_TASKS - 2);
     expect((await readTask(request, SIBLING_TASK_NUMBER)).status).toBe(404);
     expect((await readTask(request, FINISHED_TASK_NUMBER)).status).toBe(404);
     await expect(page.getByRole("button", { name: "Select", exact: true })).toBeVisible();
   });
 
   test("a held task in the selection is reported by name and kept", async ({ page, request }) => {
+    await silenceBoardPoll(page);
     await openBoard(page);
     await select(page, [HELD_TASK_NUMBER, DECOY_TASK_NUMBER]);
 
@@ -560,7 +561,7 @@ test.describe("bulk delete", () => {
 
     await expectToast(page, `Deleted 1 of 2. ${HELD_TASK_KEY} being executed by a worker.`);
     await expect(card(page, HELD_TASK_NUMBER)).toBeVisible();
-    await expect(card(page, DECOY_TASK_NUMBER)).toHaveCount(0, { timeout: 1_000 });
+    await expect(card(page, DECOY_TASK_NUMBER)).toHaveCount(0);
     expect((await readTask(request, HELD_TASK_NUMBER)).status).toBe(200);
     expect((await readTask(request, DECOY_TASK_NUMBER)).status).toBe(404);
     expect((await storedExecution(HELD_TASK_ID))?.runId).toBe("e2e-run-0001");
@@ -658,6 +659,8 @@ test.describe("sprints from the card menu", () => {
     page,
     request,
   }) => {
+    // Otherwise the poll drops the succeeded card too, and a wrong id slips past unnoticed
+    await silenceBoardPoll(page);
     await signIn(page);
     await page.goto(scopedUrl);
     await expect(page.getByRole("heading", { name: PROJECT_NAME })).toBeVisible();
@@ -678,13 +681,8 @@ test.describe("sprints from the card menu", () => {
     expect((await failed).status()).toBe(500);
 
     await expectToast(page, "Moved 1 of 2 to backlog");
-    // Tight on purpose: the board's own ten-second poll would eventually drop the succeeded
-    // card too, which would let a wrong id slip past this assertion unnoticed
-    await expect(card(page, PLANNING_SPRINT_TASK_NUMBER)).toHaveCount(0, { timeout: 1_000 });
-    // A one-shot count, not toBeVisible/toHaveCount's retry: the failed task's card is only
-    // ever removed optimistically, by the same code path a wrong id would also take — by the
-    // time the assertion above resolves, that path has already run, so a retrying assertion here
-    // would just wait out the ten-second poll putting a wrongly-removed card back and pass anyway
+    await expect(card(page, PLANNING_SPRINT_TASK_NUMBER)).toHaveCount(0);
+    // Both cards leave by the same code path, so by now a wrongly removed one is gone already
     expect(await card(page, PLANNING_SPRINT_DONE_TASK_NUMBER).count()).toBe(1);
 
     expect((await readTask(request, PLANNING_SPRINT_TASK_NUMBER)).body.sprint).toBeNull();
@@ -698,6 +696,8 @@ test.describe("sprints from the card menu", () => {
     page,
     request,
   }) => {
+    // Otherwise the poll drops the card with the board's own removal deleted
+    await silenceBoardPoll(page);
     // A third card in the sprint, so a single removal and a two-card selection can both happen
     const joined = await request.put(`/api/projects/${PROJECT_ID}/tasks/${SIBLING_TASK_ID}`, {
       headers: ADMIN_AUTH,
@@ -719,10 +719,8 @@ test.describe("sprints from the card menu", () => {
       expect((await written).status()).toBe(200);
       await expectToast(page, "Moved to backlog");
 
-      // Tight on purpose: the board also polls every ten seconds and would drop the card on its
-      // own, so a patient wait here would pass with the board's own removal deleted
-      await expect(card(page, SIBLING_TASK_NUMBER)).toHaveCount(0, { timeout: 1_000 });
-      await expect(page.locator(CARDS)).toHaveCount(2, { timeout: 1_000 });
+      await expect(card(page, SIBLING_TASK_NUMBER)).toHaveCount(0);
+      await expect(page.locator(CARDS)).toHaveCount(2);
       expect((await readTask(request, SIBLING_TASK_NUMBER)).body.sprint).toBeNull();
     });
 
@@ -738,7 +736,7 @@ test.describe("sprints from the card menu", () => {
       for (const res of await Promise.all(writes)) expect(res.status()).toBe(200);
       await expectToast(page, "Moved 2 tasks to backlog");
 
-      await expect(page.locator(CARDS)).toHaveCount(0, { timeout: 1_000 });
+      await expect(page.locator(CARDS)).toHaveCount(0);
       expect((await readTask(request, PLANNING_SPRINT_TASK_NUMBER)).body.sprint).toBeNull();
       expect((await readTask(request, PLANNING_SPRINT_DONE_TASK_NUMBER)).body.sprint).toBeNull();
     });
@@ -823,6 +821,7 @@ test.describe("selecting without opening", () => {
 
 test.describe("keyboard", () => {
   test("the shortcuts the help dialog advertises do what it says", async ({ page }) => {
+    await silenceBoardPoll(page);
     await openBoard(page);
 
     await test.step("? opens the help, and ? closes it again", async () => {
@@ -847,11 +846,8 @@ test.describe("keyboard", () => {
       await expect(page.getByRole("button", { name: "List", exact: true })).toHaveAttribute("aria-current", "true");
       await expect(page.locator("tr", { hasText: SIBLING_TASK_TITLE })).toBeVisible();
 
-      // Two seconds, not the default thirty: the board polls every ten, and a poll's response
-      // is indistinguishable from the one the key is supposed to cause
       const reloaded = page.waitForResponse(
-        (res) => res.request().method() === "GET" && /\/api\/projects\/[^/]+\/tasks/.test(res.url()),
-        { timeout: 2_000 }
+        (res) => res.request().method() === "GET" && /\/api\/projects\/[^/]+\/tasks/.test(res.url())
       );
       await page.keyboard.press("r");
       expect([200, 304]).toContain((await reloaded).status());
@@ -1210,10 +1206,10 @@ test.describe("a board with nothing on it, and one that would not load", () => {
   });
 
   test("when the board cannot load, Retry loads it", async ({ page }) => {
+    // Otherwise the poll brings the board back with the button doing nothing (BP-1320)
+    await silenceBoardPoll(page);
     await signIn(page);
 
-    // The project request fails until Retry is pressed. The board polls every ten seconds, so a
-    // failure that cleared itself would let the poll do Retry's job and leave the button unproven.
     let failing = true;
     await page.route(`**/api/projects/${PROJECT_KEY}`, (route) =>
       failing ? route.fulfill({ status: 500, body: "{}" }) : route.continue()

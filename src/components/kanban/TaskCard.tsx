@@ -160,7 +160,7 @@ export function TaskCard({
 
       {hold && (
         <div className="mb-1">
-          <HoldLabel hold={hold} where="card" />
+          <HoldLabel hold={hold} where="card" asks={task.waitingFor?.reason === "question"} />
         </div>
       )}
 

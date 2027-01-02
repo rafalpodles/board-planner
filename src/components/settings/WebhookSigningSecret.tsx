@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useApi } from "@/hooks/use-api";
+import { useShownBriefly } from "@/hooks/use-shown-briefly";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -11,7 +12,7 @@ export function WebhookSigningSecret({ projectId }: { projectId: string }) {
   const api = useApi();
   const { toast } = useToast();
   const [signing, setSigning] = useState<WebhookSigning | null>(null);
-  const [copied, setCopied] = useState(false);
+  const { shown: copied, show: showCopied } = useShownBriefly();
   const [confirming, setConfirming] = useState(false);
   const [rotating, setRotating] = useState(false);
 
@@ -39,8 +40,7 @@ export function WebhookSigningSecret({ projectId }: { projectId: string }) {
   async function copy(secret: string) {
     try {
       await navigator.clipboard.writeText(secret);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      showCopied();
     } catch {
       toast("Copy failed; select the secret and copy it manually", "error");
     }

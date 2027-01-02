@@ -90,6 +90,26 @@ describe("what a board's row says a task waits for", () => {
     expect((await read([{ ...handed, assignedBy: PM, pmAssignedFor: OWEN }])).activity.t1.waitingFor?.reason).toBe("handover");
   });
 
+  const asked = (kind: string, over: object = {}) => ({
+    _id: "q1", state: "open", askedBy: { kind, runId: "r1" }, askedIn: kind === "worker" ? "c5" : "c3", askedAt: at(4), ...over,
+  });
+
+  it.each([
+    ["a session's, while its hold waits on it", { status: "c3", assignee: MAYA, hold: { question: "q1" }, question: asked("session") }],
+    ["a worker's, in the column it was left in", { status: "c5", execution: { lastRunId: "r1" }, question: asked("worker") }],
+  ])("is an answer to an agent's question: %s", async (_name, task) => {
+    const { activity } = await read([{ _id: "t1", ...task }]);
+    expect(activity).toEqual({ t1: { waitingFor: { reason: "question", since: at(4).toISOString() } } });
+  });
+
+  it.each([
+    ["was answered", { hold: {}, question: asked("session", { state: "answered" }) }],
+    ["lost its hold", { question: asked("session") }],
+  ])("is not a question that %s", async (_name, task) => {
+    const { activity } = await read([{ _id: "t1", status: "c3", assignee: MAYA, ...task }]);
+    expect(activity.t1?.waitingFor).toBeUndefined();
+  });
+
   it("publishes neither who handed the task over nor anything of the refused change", async () => {
     const { activity } = await read([handed, { _id: "t2", status: "c4", decision: { state: "pending", createdAt: at(1), worker: "w-secret" } }]);
     expect(JSON.stringify(activity)).not.toMatch(new RegExp(`${OWEN}|w-secret|pending`));

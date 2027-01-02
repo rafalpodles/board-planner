@@ -317,6 +317,15 @@ export async function managingRelations(db: ScopedDb): Promise<string[]> {
   return relationsHolding(db, "member.manage");
 }
 
+/** Boards this person owns by their own grant. An admin reaches every board and owns only these. */
+export async function projectIdsManagedBy(db: ScopedDb, userId: string): Promise<Set<string>> {
+  await connectDB();
+  const owned = await db.Grant.find({ subject: userId, objectType: "project", relation: { $in: await managingRelations(db) } })
+    .select("object")
+    .lean();
+  return new Set(owned.map((grant) => String(grant.object)));
+}
+
 export async function managerCounts(db: ScopedDb, projectIds: string[]): Promise<Map<string, number>> {
   const counts = new Map(projectIds.map((id) => [String(id), 0]));
   if (projectIds.length === 0) return counts;

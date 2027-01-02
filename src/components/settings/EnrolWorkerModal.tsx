@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useApi } from "@/hooks/use-api";
+import { useShownBriefly } from "@/hooks/use-shown-briefly";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
 import { DialogActions } from "@/components/ui/DialogActions";
@@ -39,7 +40,7 @@ export function EnrolWorkerModal({ open, onClose, title = "Enrol a Worker" }: En
   const [label, setLabel] = useState("");
   const [minting, setMinting] = useState(false);
   const [minted, setMinted] = useState<MintedEnrolment | null>(null);
-  const [copied, setCopied] = useState(false);
+  const { shown: copied, show: showCopied, hide: hideCopied } = useShownBriefly();
   const [limit, setLimit] = useState("");
 
   async function mint() {
@@ -67,8 +68,7 @@ export function EnrolWorkerModal({ open, onClose, title = "Enrol a Worker" }: En
     if (!minted) return;
     try {
       await navigator.clipboard.writeText(minted.token);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      showCopied();
     } catch {
       toast("Copy failed; select the token and copy it manually", "error");
     }
@@ -77,7 +77,7 @@ export function EnrolWorkerModal({ open, onClose, title = "Enrol a Worker" }: En
   function close() {
     setMinted(null);
     setLabel("");
-    setCopied(false);
+    hideCopied();
     setLimit("");
     onClose();
   }

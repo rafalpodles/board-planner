@@ -258,6 +258,9 @@ describe("reports for another commit", () => {
     expect(reports()).toHaveLength(3);
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByText("4 more")).toBeTruthy();
+    cleanup();
+    show({ reports: [report()], omitted: 4, omittedRefused: 2 });
+    expect(screen.getByText("4 more, 2 refused")).toBeTruthy();
   });
 });
 

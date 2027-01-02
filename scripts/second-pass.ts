@@ -19,8 +19,9 @@ interface ReportedTest {
 }
 
 interface ReportedSuite {
+  /** The spec file at the top of the tree; further down, where the test was declared, which a helper may share */
   file: string;
-  specs: { file: string; tests: ReportedTest[] }[];
+  specs: { tests: ReportedTest[] }[];
   suites?: ReportedSuite[];
 }
 
@@ -37,17 +38,11 @@ const didNotRun = (test: ReportedTest) =>
 /** `null` when only a whole second run can answer */
 export function filesToRunAgain(report: Report, cwd: string): string[] | null {
   if (report.errors.length > 0) return null;
-  const files = new Set<string>();
-  const visit = (suite: ReportedSuite) => {
-    for (const spec of suite.specs) {
-      if (spec.tests.some((test) => test.status === "unexpected" || didNotRun(test))) {
-        files.add(relative(cwd, join(report.config.rootDir, spec.file)));
-      }
-    }
-    suite.suites?.forEach(visit);
-  };
-  report.suites.forEach(visit);
-  return [...files];
+  const runsAgain = (suite: ReportedSuite): boolean =>
+    suite.specs.some((spec) => spec.tests.some((test) => test.status === "unexpected" || didNotRun(test))) ||
+    (suite.suites ?? []).some(runsAgain);
+  const files = report.suites.filter(runsAgain).map(({ file }) => relative(cwd, join(report.config.rootDir, file)));
+  return [...new Set(files)];
 }
 
 function readAnswer(file: string): string[] | null {

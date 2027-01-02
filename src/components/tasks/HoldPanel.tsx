@@ -73,7 +73,7 @@ export function HoldPanel({ projectId, taskId, taskKey, hold, canTakeBack, onTak
         <StopControl
           label="Take It Back"
           title={`Take ${taskKey} Back?`}
-          message="The agent loses this task. Its work stays on its machine."
+          message={`The agent loses this task${hold.expiresAt === null ? " and its open question" : ""}. Its work stays on its machine.`}
           busyLabel="Taking it back…"
           onStop={async () => {
             try {

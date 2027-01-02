@@ -53,6 +53,15 @@ beforeEach(() => {
   updates.readShown.mockResolvedValue({ draft: DRAFT, source: { ...SOURCE, commit: C } });
 });
 
+it("reads no more than 64 KB of a request, where the files shown are named by path and hash", async () => {
+  const files = Array.from({ length: 80 }, (_, i) => ({ path: `${i}`.padEnd(200, "x"), sha: C.padEnd(64, "0") }));
+  expect((await call(update.POST, { ...SHOWN, files })).status).toBe(200);
+  vi.clearAllMocks();
+  getAuthUser.mockResolvedValue(ADMIN);
+  for (const handler of [update.POST, restore.POST]) expect((await call(handler, { ...SHOWN, pad: "x".repeat(64 * 1024) })).status).toBe(413);
+  for (const fn of Object.values(library)) expect(fn).not.toHaveBeenCalled();
+});
+
 describe.each([
   ["checking", check.POST, {}],
   ["reading an update", update.GET, undefined],

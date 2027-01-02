@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { basename, join } from "node:path";
-import type { Reporter, TestCase, TestResult } from "@playwright/test/reporter";
+import type { Reporter, Suite, TestCase, TestResult } from "@playwright/test/reporter";
 
 /**
  * With E2E_REQUEST_LOG_DIR set, writes when each test ran and in which group, so e2e/route-groups.ts
@@ -27,7 +27,7 @@ export default class RequestLogReporter implements Reporter {
       start: result.startTime.getTime(),
       end: Date.now(),
       group: test.parent.project()?.name ?? "",
-      spec: basename(test.location.file),
+      spec: basename(specFileOf(test)),
     };
     appendFileSync(this.file, `${JSON.stringify(window)}\n`);
   }
@@ -40,4 +40,11 @@ export default class RequestLogReporter implements Reporter {
   printsToStdio(): boolean {
     return false;
   }
+}
+
+// Not `test.location`: a test declared in a helper, as a11y.ts does, has the helper's
+function specFileOf(test: TestCase): string {
+  let suite: Suite | undefined = test.parent;
+  while (suite && suite.type !== "file") suite = suite.parent;
+  return suite?.location?.file ?? test.location.file;
 }

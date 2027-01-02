@@ -656,7 +656,7 @@ export function ListView({
                       <span data-testid="row-title" className={`truncate ${task.archivedAt ? "text-text-muted" : ""}`}>{task.title}</span>
                     </div>
                     {activity && <ActivityLine task={task} activity={activity} columns={columns} />}
-                    {task.hold && !task.execution && !holderTold && <HoldLabel hold={task.hold} where="row" />}
+                    {task.hold && !task.execution && !holderTold && <HoldLabel hold={task.hold} where="row" asks={!activity && task.waitingFor?.reason === "question"} />}
                   </td>
                   {show("status") && (
                     <td className="px-2 py-2">

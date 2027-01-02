@@ -35,7 +35,7 @@ import {
   prUrlNamesProjectRepo,
   DECISION_FIELDS_A_READER_NEEDS,
 } from "@/lib/task-decisions";
-import { answersAsAPerson, QUESTION_FIELDS_A_READER_NEEDS, toApiQuestion, whyUnanswerable } from "@/lib/task-question-record";
+import { asksPerson, QUESTION_FIELDS_A_READER_NEEDS, standingState, toApiQuestion } from "@/lib/task-question-record";
 
 
 export const GET = withProjectPermission("project.read", async (_request, { params, user, db }) => {
@@ -118,7 +118,8 @@ export const GET = withProjectPermission("project.read", async (_request, { para
     task.decision ? await mayDecide(db, task.decision.workerId, user, decider) : false,
     await prUrlNamesProjectRepo(db, task.decision?.prUrl, projectId)
   );
-  taskObj.question = task.question && toApiQuestion(task.question, await mayAnswer(db, user, projectId, task));
+  const { question } = task;
+  taskObj.question = question && { ...toApiQuestion(question, await mayAnswer(db, user, projectId, task)), state: standingState(task, question) };
   taskObj.earlierQuestions = task.earlierQuestions?.map((question) => toApiQuestion(question));
   if (await waitsForTheRunThatReadsTheAnswer(db, projectId, task)) {
     taskObj.handover = await handoverVerdict(db, projectId, task);
@@ -142,13 +143,13 @@ async function deciderOf(db: ScopedDb, workerId: string | undefined) {
 async function waitsForTheRunThatReadsTheAnswer(db: ScopedDb, projectId: string, task: ITask): Promise<boolean> {
   const { question, execution } = task;
   if (question?.state !== "answered" || task.archivedAt || execution?.runId) return false;
-  if (question.askedBy.kind === "worker" && execution?.lastRunId !== question.askedBy.runId) return false;
+  if (question.askedBy.kind === "session" || execution?.lastRunId !== question.askedBy.runId) return false;
   const project = await db.Project.findById(projectId, "columns").lean();
   return columnIdsWithRole(project, "approved").includes(String(task.status));
 }
 
 async function mayAnswer(db: ScopedDb, user: IUser, projectId: string, task: ITask): Promise<boolean> {
-  if (!answersAsAPerson(user) || whyUnanswerable(task, String(task.question?._id))) return false;
+  if (!asksPerson(user, task)) return false;
   const verdicts = await Promise.all(
     (["edit", "move"] as const).map((action) => taskVerdict(db, user, projectId, String(task._id), action))
   );

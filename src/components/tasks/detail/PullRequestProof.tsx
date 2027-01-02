@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { isRefusal, reportsToShow } from "@/lib/review-row";
 import { timeAgo } from "@/lib/time";
 import type { ApiCheckReport, ApiLinkedPR, ApiPullRequestProof, ProofObjection } from "@/types";
 
@@ -13,9 +14,6 @@ const LOOK = {
   refused: { label: "Not Proven", glyph: "✕", tone: "text-danger" },
   notProven: { label: "Not Proven", glyph: null, tone: "" },
 };
-
-const refusedIn = ({ checks, refusedBy }: ApiCheckReport) =>
-  refusedBy !== undefined || (checks ?? []).some(({ result }) => result === "refused");
 
 const AGAINST: Partial<Record<ProofObjection, string>> = {
   checkRefused: "a check refused it",
@@ -140,16 +138,15 @@ export function PullRequestProof({
 }) {
   const [showAll, setShowAll] = useState(false);
   const heading = useId();
-  const { verdict, against, reports, omitted = 0 } = proof;
+  const { verdict, against, reports, omitted = 0, omittedRefused = 0 } = proof;
   if (verdict === null && reports.length === 0) return null;
 
   const failed = proof.ci === "failure" || against.includes("checkRefused") || against.includes("runRefused");
   const look = LOOK[verdict === "notProven" && failed ? "refused" : (verdict ?? "notProven")];
 
-  const comparable = reports.filter(({ standing }) => standing !== "outOfDate");
-  const shown = comparable.length > 0 ? comparable : reports.slice(0, 1);
+  const shown = reportsToShow(reports);
   const older = reports.slice(shown.length);
-  const olderRefused = older.filter(refusedIn).length;
+  const olderRefused = older.filter(isRefusal).length;
 
   return (
     <div data-testid="pr-proof" data-verdict={verdict ?? "closed"} className="flex flex-col gap-1.5 px-3 pb-2 text-xs">
@@ -186,7 +183,11 @@ export function PullRequestProof({
                   {showAll ? "Hide" : "Show"} {older.length} Out of Date{olderRefused > 0 && `, ${olderRefused} Refused`}
                 </Button>
               )}
-              {omitted > 0 && <p className="text-text-muted">{omitted} more</p>}
+              {omitted > 0 && (
+                <p className="text-text-muted">
+                  {omitted} more{omittedRefused > 0 && `, ${omittedRefused} refused`}
+                </p>
+              )}
             </div>
           )}
         </div>
