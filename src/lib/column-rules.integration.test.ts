@@ -1972,6 +1972,31 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       refusedFor(await move(id, "adminToken"), "ci:ci_failed");
     });
 
+    it.each([["success", 200], ["failure", 409]] as const)("judges by a workflow that started after the merge once it ends: %s", async (conclusion, status) => {
+      const { id, sync } = await merge({ check: "running" });
+      refusedFor(await move(id, "adminToken"), "ci:ci_running");
+      (github.pulls.get(7) as Pull).check = conclusion;
+      await sync();
+      github.calls.length = 0;
+      const answer = await move(id, "adminToken");
+      expect(answer.status).toBe(status);
+      if (status === 409) refusedFor(answer, "ci:ci_failed");
+      else expect(github.calls).toEqual([]);
+    });
+
+    it("moves the task on by a person's sync once the build that was going has ended", async () => {
+      const { syncGithubPullRequests } = await import("./github-sync");
+      const { id } = await merge({ check: "running" });
+      const columns = COLUMNS.map((column) => (column.id === "ready_to_test" ? { ...column, role: "done" } : column));
+      await db.Project.updateOne({ _id: projectId }, { $set: { columns, columnRules: [{ ...CI, column: "ready_to_test" }] } });
+      const sync = async () => syncGithubPullRequests(db, (await db.Project.findById(projectId).lean()) as never, adminId);
+      await sync();
+      expect((await stored(id)).status).toBe("in_review");
+      (github.pulls.get(7) as Pull).check = "success";
+      await sync();
+      expect((await stored(id)).status).toBe("ready_to_test");
+    });
+
     it("makes the same requests as before for what did not change", async () => {
       const { sync } = await merge();
       github.calls.length = 0;

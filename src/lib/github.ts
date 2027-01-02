@@ -807,7 +807,8 @@ export type CheckedPR = ParsedPR & CommitChecks;
  * the merge rather than the checks, and not asking is both the rate-limit answer and the "stop
  * polling what has finished" one. The exception is `unsettled`, the merged ones whose result the
  * board never learned, or whose pass it learned before the merge: a column's rule may need it, so they
- * are asked about once, inside the same cap (BP-1289, BP-1340). An open one past the cap is `unknown` for the honest reason — nobody asked.
+ * are asked about once, or until a build that is going ends, inside the same cap (BP-1289, BP-1340). An
+ * open one past the cap is `unknown` for the honest reason — nobody asked.
  */
 export async function withChecks(
   prs: ParsedPR[],
@@ -826,7 +827,9 @@ export async function withChecks(
   /** Addresses of merged pull requests to ask about; the caller must store the answer, or it is asked again. */
   unsettled: ReadonlySet<string> = new Set(),
   requiredBy = requiredChecksOf(owner, repo, token),
-  askedAt?: number
+  askedAt?: number,
+  /** Those of `unsettled` that were read before, which give way to the rest when the cap is short */
+  again: ReadonlySet<string> = new Set()
 ): Promise<CheckedPR[]> {
   const eligible = prs.filter((pr) => (pr.state === "open" || unsettled.has(pr.url)) && pr.headSha);
   // Capped like everything else. The comment here used to say "bounded by construction: a task has
@@ -842,7 +845,7 @@ export async function withChecks(
     ...insisted,
     ...eligible
       .filter((pr) => !insisted.includes(pr))
-      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
+      .sort((a, b) => Number(again.has(a.url)) - Number(again.has(b.url)) || b.updatedAt.getTime() - a.updatedAt.getTime())
       .slice(0, MAX_CHECKED_PULL_REQUESTS),
   ];
 
