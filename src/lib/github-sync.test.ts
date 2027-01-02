@@ -2213,6 +2213,22 @@ describe("reading one pull request again (BP-1289)", () => {
     expect(written()).toMatchObject({ "linkedPRs.$[link].ci": "success", "linkedPRs.$[link].ciPassed": true });
   });
 
+  it("does not turn a renamed repository into a fork, nor a fork into the repository", async () => {
+    const renamed = { ...pull, html_url: "https://github.com/o/renamed/pull/1" };
+    const headOf = (full_name: string) => ({ ref: "bp-5/x", sha: "abc123", repo: { full_name } });
+
+    pull = { ...renamed, head: headOf("o/renamed") };
+    expect(await rereadPullRequest(db, project(), link())).toMatchObject({ url: "https://github.com/o/renamed/pull/1", headRepository: "o/renamed" });
+    expect(written()).toMatchObject({ "linkedPRs.$[link].url": prUrl(1), "linkedPRs.$[link].headRepository": "o/r" });
+
+    for (const head of ["fork/renamed", "fork/r"]) {
+      taskUpdateMany.mockClear();
+      pull = { ...renamed, head: headOf(head) };
+      await rereadPullRequest(db, project(), link());
+      expect(written()).toMatchObject({ "linkedPRs.$[link].headRepository": head });
+    }
+  });
+
   it("keeps the failed check's page with a stored outcome, and replaces it with a read one's", async () => {
     const failed = { ci: "failure", ciLabel: "e2e", ciPassed: false, ciUrl: "https://ci.test/7" };
     await rereadPullRequest(db, project(), link(failed));

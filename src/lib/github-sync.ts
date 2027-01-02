@@ -868,7 +868,10 @@ export async function rereadPullRequest(
         )
       : { ci: "unknown", ciLabel: null, ciUrl: null, ciPassed: false, ciReadAt: null };
     const fresh = { ...pull, ...checks };
-    const stored = { ...fresh, ...carryForward({ ...fresh, requirementsUnread, url: link.url }, [link]), url: link.url };
+    // Under the address the link has, so that a repository renamed since does not read as a fork
+    const ownBranch = sameRepo(pull.headRepository, pull.url.replace(/\/pull\/\d+\/?$/, ""));
+    const headRepository = ownBranch ? new URL(linkRepository).pathname.slice(1) : pull.headRepository;
+    const stored = { ...fresh, ...carryForward({ ...fresh, requirementsUnread, url: link.url }, [link]), url: link.url, headRepository };
     await db.Task.updateMany(
       { project: project._id, linkedPRs: { $elemMatch: { url: link.url, provider: { $in: ["github", null] } } } },
       { $set: Object.fromEntries(Object.entries(stored).map(([field, value]) => [`linkedPRs.$[link].${field}`, value])) },
