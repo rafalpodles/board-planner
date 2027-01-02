@@ -426,17 +426,15 @@ export function createWorkspace(
     withNeutralGitHome(({ cwd, env: neutralEnv }) => remoteRun(env, cwd, ["ls-remote", "--", url, pattern], neutralEnv));
 
   /** Objects only: no ref of the operator's clone moves, FETCH_HEAD included. */
-  async function fetchObjects(what: string): Promise<CommandResult | null> {
+  async function fetchObjects(...wanted: string[]): Promise<CommandResult | null> {
     if (!remoteEnv || !remoteUrl) return null;
-    return remoteRun(remoteEnv, config.repoPath, [
-      "fetch",
-      "--no-tags",
-      "--no-write-fetch-head",
-      "--refmap=",
-      "--",
-      remoteUrl,
-      what,
-    ]);
+    return remoteRun(
+      remoteEnv,
+      config.repoPath,
+      ["fetch", "--no-tags", "--no-write-fetch-head", "--refmap=", "--stdin", "--", remoteUrl],
+      {},
+      { stdin: wanted.map((each) => `${each}\n`).join("") }
+    );
   }
 
   const isCommit = async (sha: string): Promise<boolean> =>
@@ -508,11 +506,15 @@ export function createWorkspace(
     return listed.stdout.split("\n").map((line) => line.trim()).filter(Boolean);
   }
 
-  async function remoteHeadShas(): Promise<string[]> {
+  async function remoteHeads(): Promise<{ sha: string; ref: string }[]> {
     if (!remoteEnv || !remoteUrl) return [];
     const listed = await lsRemoteRefs(remoteEnv, remoteUrl, "refs/heads/*");
     if (listed.code !== 0) return [];
-    return listed.stdout.split("\n").map((line) => line.trim().split(/\s+/)[0]).filter((sha) => OBJECT_ID.test(sha));
+    return listed.stdout
+      .split("\n")
+      .map((line) => line.trim().split(/\s+/))
+      .map(([sha, ref]) => ({ sha, ref }))
+      .filter(({ sha, ref }) => OBJECT_ID.test(sha) && ref?.startsWith("refs/heads/"));
   }
 
   /** What is under `tip` that this worker did not make and the remote does not have. */
@@ -525,17 +527,17 @@ export function createWorkspace(
     }
     if (left.size === 0) return left;
 
-    const heads = await remoteHeadShas();
+    const heads = await remoteHeads();
     if (heads.length === 0) return left;
     const dropPushed = async () => {
-      const unpushed = await beyond(tip, [...known, ...heads], true);
+      const unpushed = await beyond(tip, [...known, ...heads.map((head) => head.sha)], true);
       if (!unpushed) return;
       const still = new Set(unpushed);
       for (const sha of left) if (!still.has(sha)) left.delete(sha);
     };
     await dropPushed();
     if (left.size > 0) {
-      await fetchObjects("refs/heads/*");
+      await fetchObjects(...heads.map((head) => head.ref));
       await dropPushed();
     }
     return left;
