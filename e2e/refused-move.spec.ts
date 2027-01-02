@@ -94,7 +94,7 @@ test("the card's menu, the list and the task's page say it too", async ({ page }
     await expect(refused(page)).toHaveCount(0);
   };
   const picks = async (name: string) => {
-    await page.getByRole("combobox", { name }).click();
+    await page.getByRole("combobox", { name, exact: true }).click();
     await page.getByRole("option", { name: DONE, exact: true }).click();
   };
 
@@ -133,7 +133,7 @@ test("a member is told what is missing and offered no way past it", async ({ pag
 test("a bulk move names each refused task and why, and moves the rest", async ({ page }) => {
   await openBoard(page);
   await page.getByTitle("Select multiple tasks, then right-click one of them").click();
-  for (const key of [SIBLING_TASK_KEY, HELD_TASK_KEY, UNFINISHED.key]) await page.getByLabel(`Select ${key}`).click();
+  for (const key of [SIBLING_TASK_KEY, HELD_TASK_KEY, UNFINISHED.key]) await page.getByLabel(`Select ${key}`, { exact: true }).click();
   await card(page, UNFINISHED.number).click({ button: "right" });
   await page.getByTestId("task-context-menu").getByRole("button", { name: DONE, exact: true }).click();
 
