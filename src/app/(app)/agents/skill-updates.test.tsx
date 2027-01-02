@@ -128,6 +128,7 @@ describe("checking for updates", () => {
 
   it("reads the list again with each check, so a skill somebody changed meanwhile is held against its own version", async () => {
     await openTab();
+    expect(screen.queryByText("Not checked.")).toBeNull();
     rows = [skill("notes"), skill("review", { revision: 9 })];
     checks = [check("notes"), check("review", { revision: 9, commit: NEW })];
     fireEvent.click(button("Check for Updates"));
@@ -244,11 +245,11 @@ describe("the changes of an update", () => {
   });
 
   it("draw 500 lines of a file, and the rest when asked", async () => {
-    update = { ...update, before: text({ "SKILL.md": "" }), after: text({ "SKILL.md": Array.from({ length: 501 }, (_, at) => `${at}\n`).join("") }) };
+    update = { ...update, before: text({ "SKILL.md": "" }), after: text({ "SKILL.md": Array.from({ length: 1204 }, (_, at) => `${at}\n`).join("") }) };
     await openUpdate();
     expect(lines("SKILL.md")).toHaveLength(500);
-    fireEvent.click(button("Show All changes in SKILL.md", dialog()));
-    expect(lines("SKILL.md")).toHaveLength(501);
+    fireEvent.click(button("Show All 1,204 Lines in SKILL.md", dialog()));
+    expect(lines("SKILL.md")).toHaveLength(1204);
     expect(document.activeElement).toBe(dialog().getByRole("group", { name: "Changes in SKILL.md" }));
     expect(dialog().queryByRole("button", { name: /^Show All/ })).toBeNull();
   });
@@ -297,6 +298,7 @@ it("calls nothing up to date that was brought back after its update", async () =
   rows = [skill("notes"), skill("review", { revision: 5 })];
   fireEvent.click(button("Restore", dialog()));
   await waitFor(() => expect(screen.getByRole("status").textContent).toBe("1 not checked"));
+  expect(screen.getAllByText("Not checked.")).toHaveLength(1);
 });
 
 describe("a skill from GitHub that is open", () => {

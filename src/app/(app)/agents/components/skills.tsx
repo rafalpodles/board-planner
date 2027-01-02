@@ -50,6 +50,7 @@ function useSkillCheck(ask: () => Promise<SkillCheck[]>, skills: ApiSkillSummary
   for (const { _id, revision } of followers) {
     const check = checks?.find(({ skillId }) => skillId === _id);
     if (check?.revision === revision) current.set(_id, check);
+    else if (checks) current.set(_id, { skillId: _id, revision, commit: null, problem: "Not checked.", reason: "waiting" });
   }
   const all = [...current.values()];
   const updates = all.filter((check) => check.commit).length;

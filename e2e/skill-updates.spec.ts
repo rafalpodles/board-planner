@@ -109,6 +109,7 @@ for (const width of [1280, 375]) {
     await button(dialog, "Restore").click();
     await expect(dialog).toBeHidden();
     await expect(status(page)).toHaveText("1 not checked");
+    await expect(page.getByText("Not checked.", { exact: true })).toHaveCount(1);
     expect((await library(page)).map(({ name, source }) => [name, source.commit])).toEqual([["notes", OLD], ["review", OLD]]);
     await page.goto("/settings/audit");
     await expect(page.getByRole("row").filter({ hasText: "Previous version restored" })).toHaveCount(1);

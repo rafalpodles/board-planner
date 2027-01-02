@@ -90,7 +90,8 @@ function Difference({ before, after, label }: { before: string; after: string; l
             box.current?.focus();
           }}
         >
-          Show All<span className="sr-only"> changes in {label}</span>
+          Show All {parts.filter(({ kind }) => kind !== "gap").length.toLocaleString("en-US")} Lines
+          <span className="sr-only"> in {label}</span>
         </Button>
       )}
     </>
