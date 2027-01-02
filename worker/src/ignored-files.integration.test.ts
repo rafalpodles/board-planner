@@ -93,6 +93,10 @@ describe("an ignored file a step wrote, before a gate runs it", () => {
       push: vi.fn<Delivery["push"]>(async () => {}),
       takenBy: vi.fn<Delivery["takenBy"]>(async () => null),
       pushAside: vi.fn<Delivery["pushAside"]>(async () => ""),
+      onRemote: vi.fn<Delivery["onRemote"]>(async () => false),
+      continuing: () => {
+        throw new Error("this run started from base");
+      },
       openPr: vi.fn<Delivery["openPr"]>(async () => "https://x/pull/1"),
       merge: vi.fn<Delivery["merge"]>(async () => "merged"),
       isPrivate: vi.fn<Delivery["isPrivate"]>(async () => null),

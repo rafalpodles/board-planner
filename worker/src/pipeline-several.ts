@@ -17,6 +17,7 @@ import {
   gateCapFor,
   faultOf,
   hitUsageLimit,
+  keptNote,
   keptWorktree,
   MIN_ENTRY_MS,
   passOver,
@@ -37,7 +38,7 @@ import { besideRefusal, redOnBaseDetail } from "./red-on-base.js";
 import { createRunCost } from "./run-cost.js";
 import { describedOnPushedCommit, onTheRemote, recordFor, toldOfTheRemote } from "./run-record.js";
 import { scrub } from "./scrub.js";
-import { failedToMerge, RunState } from "./steps.js";
+import { changedNothing, failedToMerge, newestCommit, RunState } from "./steps.js";
 import { StreamEvent } from "./stream.js";
 import { PictureInChangeError } from "./picture-leak.js";
 import { GivenPicture } from "./pictures.js";
@@ -45,7 +46,7 @@ import { SentTaskContext } from "./task-context.js";
 import { OutcomeKind } from "./telemetry.js";
 import { gitArgs, localGitEnv, requireGitPath } from "./git-safety.js";
 import { pinGit } from "./worktree-pin.js";
-import { BaseAccess, Workspace, Worktree } from "./workspace.js";
+import { BaseAccess, startOf, Workspace, Worktree } from "./workspace.js";
 import { ClaimedTask, JudgedCheck, SnapshotEntry } from "./types.js";
 import { StepOutcome } from "./steps.js";
 
@@ -64,11 +65,13 @@ export interface RepositoryRunDeps {
   config: WorkerConfig;
   workspace: Workspace;
   base?: BaseAccess;
+  /** What `PipelineDeps.startFrom` is, for this repository. */
+  startFrom?: string;
   createDelivery: (runner: Runner, baseBranch?: string) => Delivery;
 }
 
 export interface SeveralRepositoriesDeps
-  extends Omit<PipelineDeps, "workspace" | "base" | "createDelivery" | "quarantineProject"> {
+  extends Omit<PipelineDeps, "workspace" | "base" | "startFrom" | "createDelivery" | "quarantineProject"> {
   /** Every repository of the project, the primary first. `config` above is the project's. */
   repositories: RepositoryRunDeps[];
   /**
@@ -99,8 +102,18 @@ function labelFor(name: string): string {
   return clean.slice(0, MAX_LABEL) || "repository";
 }
 
+function deliveryOf(repo: RepositoryRunDeps, worktree: Worktree, runner: Runner): Delivery {
+  const delivery = repo.createDelivery(runner, repo.config.baseBranch);
+  return worktree.continuedFrom === null ? delivery : delivery.continuing(worktree.continuedFrom);
+}
+
 function lastCommitOf(leg: Leg): string {
-  return leg.state.commits[leg.state.commits.length - 1] ?? "";
+  return newestCommit(leg.state.commits, leg.worktree.continuedFrom);
+}
+
+/** A repository with something to judge and deliver: this run's commits, or those it continued. */
+function hasWork(leg: Leg): boolean {
+  return leg.state.committed || (leg.worktree.continuedFrom !== null && leg.worktree.continuedFrom !== leg.worktree.baseSha);
 }
 
 type Ending = {
@@ -200,7 +213,13 @@ export async function runTaskInRepositories(
   try {
     enter("worktree");
     for (const repo of deps.repositories) {
-      made.push({ repo, worktree: await repo.workspace.create(task.taskKey, WORKER_BRANCH_SLUG) });
+      made.push({
+        repo,
+        worktree: await repo.workspace.create(task.taskKey, WORKER_BRANCH_SLUG, {
+          startFrom: repo.startFrom,
+          onKept: (kept) => reporter.noted(task, `${labelFor(repo.name)}: ${keptNote(kept)}`),
+        }),
+      });
     }
   } catch (error) {
     const failing = made.length;
@@ -221,7 +240,7 @@ export async function runTaskInRepositories(
     repo,
     label: labelFor(repo.name),
     worktree,
-    delivery: repo.createDelivery(runner, repo.config.baseBranch),
+    delivery: deliveryOf(repo, worktree, runner),
     state: {
       committed: false,
       uncommittedWork: false,
@@ -444,6 +463,7 @@ export async function runTaskInRepositories(
             [...pictures.values()],
           );
           if (sha) {
+            leg.worktree.recordCommit(sha);
             leg.state.commits.push(sha);
             changed.push(leg);
           }
@@ -474,7 +494,7 @@ export async function runTaskInRepositories(
   // last one leaves the first untouched.
   async function deliver(entry: SnapshotEntry): Promise<StepOutcome> {
     try {
-      const active = legs.filter((leg) => leg.state.committed);
+      const active = legs.filter(hasWork);
       const tampered = await tamperingAnywhere();
       if (tampered) {
         const act = entry.key === "pull-request" ? "open a pull request" : entry.key;
@@ -486,14 +506,16 @@ export async function runTaskInRepositories(
           if (active.length === 0) return { kind: "error", message: "refusing to push: the agent changed no repository" };
           const refusals: string[] = [];
           for (const leg of active) {
-            const wrong = await unexpectedHistory(runner, deps.gitPath, leg.worktree.path, leg.worktree.baseSha, leg.state.commits);
+            const wrong = await unexpectedHistory(runner, deps.gitPath, leg.worktree.path, startOf(leg.worktree), leg.state.commits, leg.worktree.continuedFrom !== null);
             if (wrong) refusals.push(`${leg.label}: ${wrong}`);
-            const refused = wrong ? null : refusedAtPush(await deps.collectDiff(runner, leg.worktree.path, leg.worktree.baseSha));
+            const refused = wrong ? null : refusedAtPush(await deps.collectDiff(runner, leg.worktree.path, leg.worktree.pushJudgedFrom));
             if (refused) refusals.push(`${leg.label}: ${refused}`);
           }
           if (refusals.length > 0) {
             return { kind: "error", message: `refusing to push anything: ${refusals.join("; ")}` };
           }
+          const unchanged = await nothingToAdd(active);
+          if (unchanged) return { kind: "error", message: unchanged };
           const taken: string[] = [];
           for (const leg of active) {
             try {
@@ -582,6 +604,18 @@ export async function runTaskInRepositories(
     } catch (error) {
       return { kind: "error", message: String(error) };
     }
+  }
+
+  // Only when it is so in every repository: one that changed still has its others to deliver beside it
+  async function nothingToAdd(active: Leg[]): Promise<string> {
+    const reasons: string[] = [];
+    for (const leg of active) {
+      const { continuedFrom } = leg.worktree;
+      if (continuedFrom === null || leg.state.commits.length > 0) return "";
+      if (!(await leg.delivery.onRemote(leg.worktree.path, branch, continuedFrom))) return "";
+      reasons.push(`${leg.label}: ${changedNothing(continuedFrom)}`);
+    }
+    return reasons.join("; ");
   }
 
   // All of them aside, or the run would leave half of one change on the usual branches
@@ -756,7 +790,7 @@ export async function runTaskInRepositories(
       }
     }
 
-    const active = legs.filter((leg) => leg.state.committed);
+    const active = legs.filter(hasWork);
     if (active.length === 0) {
       return done({
         outcome: "gateRejected",

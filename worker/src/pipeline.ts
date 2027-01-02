@@ -10,7 +10,7 @@ import { GateFallbacks } from "./gates/from-entry.js";
 import { refusedAtPush } from "./gates/protected-paths.js";
 import { gateCommandsOf, gateConfigFault, usesOwnCommands } from "./gates/gate-commands.js";
 import { unexpectedHistory } from "./provenance.js";
-import { failedToMerge, RunState, runStep } from "./steps.js";
+import { failedToMerge, newestCommit, RunState, runStep } from "./steps.js";
 import { besideRefusal, redOnBaseDetail } from "./red-on-base.js";
 import { createRunCost } from "./run-cost.js";
 import { onTheRemote, recordFor, RunRecord } from "./run-record.js";
@@ -33,7 +33,10 @@ import { OutcomeKind, Phase, Telemetry } from "./telemetry.js";
 import {
   BaseAccess,
   BaseUnavailableError,
+  KeptCommits,
   PoisonedCheckoutError,
+  StartUnavailableError,
+  startOf,
   Workspace,
   Worktree,
 } from "./workspace.js";
@@ -57,6 +60,12 @@ export interface PipelineDeps {
   /** With `baseTests`, what tells a test that fails because of the change from one that failed before it. */
   base?: BaseAccess;
   baseTests?: BaseTests;
+  /**
+   * The one way to have a run continue instead of starting from base: the full id of the commit to go
+   * on from. Whoever assembles the run sets it, and answers for what it does when `runTask` reports
+   * that the commit cannot be used (BP-1293).
+   */
+  startFrom?: string;
   executor: Executor;
   collectDiff: (
     runner: Runner,
@@ -398,12 +407,10 @@ type InspectionPush = { kind: "pushed" } | { kind: "failed"; reason: string; una
 async function pushForInspection(
   runner: Runner,
   gitPath: string,
-  baseSha: string,
   expected: string[],
   delivery: Delivery,
   worktree: Worktree,
   branch: string,
-  commit: string,
 ): Promise<InspectionPush> {
   const tampered = await worktree.tampering();
   if (tampered) return { kind: "failed", reason: `refusing to push: the checkout now has ${tampered}` };
@@ -411,12 +418,13 @@ async function pushForInspection(
     runner,
     gitPath,
     worktree.path,
-    baseSha,
+    startOf(worktree),
     expected,
+    worktree.continuedFrom !== null,
   );
   if (wrong) return { kind: "failed", reason: `refusing to push: ${wrong}` };
   try {
-    await delivery.push(worktree.path, branch, commit, baseSha);
+    await delivery.push(worktree.path, branch, newestCommit(expected, worktree.continuedFrom), worktree.baseSha);
     return { kind: "pushed" };
   } catch (error) {
     return error instanceof BranchTakenError ? { kind: "taken", error } : { kind: "failed", reason: String(error), unanswered: error instanceof UnansweredPushError };
@@ -478,6 +486,12 @@ export type RunDisposition = void | "machine-fault" | "settings-fault" | "sessio
  */
 export function faultOf(message: string): "machine-fault" | "session-fault" {
   return message === CLAUDE_SIGNED_OUT ? "session-fault" : "machine-fault";
+}
+
+/** What the board is told when a run moves a branch that held commits nobody had pushed (BP-1300). */
+export function keptNote(kept: KeptCommits): string {
+  const some = kept.commits === 1 ? "a commit" : `${kept.commits} commits`;
+  return `\`${kept.from}\` in the clone on this worker's machine held ${some} that the worker did not make and the remote does not have. This run uses that branch name, so the work is kept there on \`${kept.branch}\`. Push that branch, or delete it once nobody needs it.`;
 }
 
 /**
@@ -559,6 +573,12 @@ export async function refuseWorktree(
     ctx.settle("machineFault", "this machine has no git identity to commit as");
     await ctx.reporter.released(task, String(error));
     return "machine-fault";
+  }
+  // Not returned to the queue: the next claim would name the same commit and get the same answer
+  if (error instanceof StartUnavailableError) {
+    ctx.settle("failed", error.message);
+    await ctx.reporter.failed(task, error.message);
+    return;
   }
   if (error instanceof BaseUnavailableError) {
     ctx.logError?.(`${task.taskKey}: ${String(error)}`);
@@ -754,7 +774,10 @@ export async function runTask(
   let worktree: Worktree;
   try {
     enter("worktree");
-    worktree = await workspace.create(task.taskKey, WORKER_BRANCH_SLUG);
+    worktree = await workspace.create(task.taskKey, WORKER_BRANCH_SLUG, {
+      startFrom: deps.startFrom,
+      onKept: (kept) => reporter.noted(task, keptNote(kept)),
+    });
   } catch (error) {
     return refuseWorktree(error, {
       task,
@@ -771,7 +794,8 @@ export async function runTask(
 
   const pinned = worktree;
   const runner = pinGit(deps.runner, () => [pinned.pin]);
-  const delivery = deps.createDelivery(runner, config.baseBranch);
+  const fromBase = deps.createDelivery(runner, config.baseBranch);
+  const delivery = worktree.continuedFrom === null ? fromBase : fromBase.continuing(worktree.continuedFrom);
 
   let keepWorktree = false;
   const state: RunState = {
@@ -839,7 +863,9 @@ export async function runTask(
           commit: async (message) => {
             const tampered = await worktree.tampering();
             if (tampered) throw new TamperedCheckoutError(tampered);
-            return commitAll(runner, deps.gitPath, worktree.path, message, worktree.commitIdentity, worktree.baseSha, onOwnCommands ? ignoredBeforeSteps : undefined, [...pictures.values()]);
+            const sha = await commitAll(runner, deps.gitPath, worktree.path, message, worktree.commitIdentity, worktree.baseSha, onOwnCommands ? ignoredBeforeSteps : undefined, [...pictures.values()]);
+            if (sha) worktree.recordCommit(sha);
+            return sha;
           },
           // What a gate left must not reach the gate after this step: that one judges a new tree
           treeChanged: onOwnCommands ? () => worktree.emptyGateHome() : undefined,
@@ -852,10 +878,11 @@ export async function runTask(
           onContext,
           onPictures,
           baseSha: worktree.baseSha,
+          continuedFrom: worktree.continuedFrom,
           runner,
           gitPath: deps.gitPath,
           position,
-          refusedAtPush: async () => refusedAtPush(await deps.collectDiff(runner, worktree.path, worktree.baseSha)),
+          refusedAtPush: async () => refusedAtPush(await deps.collectDiff(runner, worktree.path, worktree.pushJudgedFrom)),
         });
         stoppedAtMerge = failedToMerge(entry, outcome) && state.prUrl !== "";
         // Before the abort check, not after it. An earlier step may already have committed, and
@@ -1118,7 +1145,11 @@ export async function runTask(
           // runs in Actions with the repository's secrets, whatever this verdict said — and since
           // BP-1127 an agent without a Protected files gate can reach here carrying one.
           const opensDecision = entry.gateKind === "protected-paths";
-          const withheldAtPush = refusedAtPush(diff);
+          const withheldAtPush = refusedAtPush(
+            worktree.pushJudgedFrom === worktree.baseSha
+              ? diff
+              : await deps.collectDiff(runner, worktree.path, worktree.pushJudgedFrom),
+          );
           const withholdsPush = opensDecision || withheldAtPush !== null;
 
           // Before the report, and that ordering is the entitlement rather than a nicety: the
@@ -1137,6 +1168,7 @@ export async function runTask(
                 worktreePath: worktree.path,
                 worktreeRoot: config.worktreeRoot,
                 baseSha: worktree.baseSha,
+                continuedFrom: worktree.continuedFrom,
                 pin: worktree.pin,
                 dir: worktree.dir,
                 commands: gateCommandsOf(config),
@@ -1148,19 +1180,17 @@ export async function runTask(
             }
           }
 
-          const refusedCommit = state.commits[state.commits.length - 1] ?? "";
+          const refusedCommit = newestCommit(state.commits, worktree.continuedFrom);
           // Otherwise the worktree goes next, so the pushed branch is the only copy a human reaches
           const pushed: InspectionPush | null = withholdsPush
             ? null
             : await pushForInspection(
                 runner,
                 deps.gitPath,
-                worktree.baseSha,
                 state.commits,
                 delivery,
                 worktree,
                 branch,
-                refusedCommit,
               );
           if (pushed?.kind === "pushed") state.pushedCommit = refusedCommit;
           if (pushed?.kind === "failed" && pushed.unanswered) state.pushedCommit = null;

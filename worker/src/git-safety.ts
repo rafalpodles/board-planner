@@ -37,6 +37,9 @@ const SAFE_CONFIG = [
   // `core.ignoreStat=true` makes git set assume-unchanged on every entry it checks out or stages,
   // which is the flag worktree-pin.ts refuses a run over when the run did not start with it (BP-794)
   "core.ignoreStat=false",
+  // Parents cached in a file under .git, which git believes before the commits themselves. What a run
+  // may replace, and which commits it made, are both read from parents (BP-1292, BP-1293)
+  "core.commitGraph=false",
 ];
 
 // Delivery does not go through here: it carries GH_TOKEN and has to reach the remote, so it
@@ -56,6 +59,9 @@ const SAFE_CONFIG = [
 export const GIT_SAFE_ENV: Record<string, string> = {
   GIT_CONFIG_NOSYSTEM: "1",
   GIT_NO_REPLACE_OBJECTS: "1",
+  // `.git/info/grafts` answers the same question as a replace ref. Under /dev/null so that nobody can
+  // put a file there, and a missing one is the case git is silent about
+  GIT_GRAFT_FILE: "/dev/null/grafts",
 };
 
 // One spelling of "read no global config at all", shared with delivery.ts so the two cannot drift.

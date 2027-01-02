@@ -62,6 +62,7 @@ function ctx(over: Partial<StepContext> = {}) {
     timeoutMs: 1000,
     onEvent: vi.fn(),
     baseSha,
+    continuedFrom: over.continuedFrom ?? null,
     runner,
     // Not the literal "git" — see commit.test.ts's gitPath comment (BP-641 review).
     gitPath: "/opt/homebrew/bin/git",

@@ -125,7 +125,7 @@ const IDENTITY = { name: "The Operator", email: "operator@example.com" };
 const PIN = { workTree: "/wt", gitDir: "/repo/.git/worktrees/wt", pointer: "gitdir: /repo/.git/worktrees/wt\n", flagged: [] };
 
 function worktreeAt(baseSha: string, tampering: () => Promise<string | null> = async () => null) {
-  return { path: "/wt", baseSha, commitIdentity: IDENTITY, pin: PIN, dir: { path: "/wt", dev: 0, ino: 0 }, gateHome: { path: "/wt.home", dev: 0, ino: 1 }, emptyGateHome: vi.fn(), tampering };
+  return { path: "/wt", baseSha, continuedFrom: null, pushJudgedFrom: baseSha, recordCommit: vi.fn(), commitIdentity: IDENTITY, pin: PIN, dir: { path: "/wt", dev: 0, ino: 0 }, gateHome: { path: "/wt.home", dev: 0, ino: 1 }, emptyGateHome: vi.fn(), tampering };
 }
 
 // A worktree that starts dirty, the way the implement step actually leaves one, and goes clean the
@@ -160,6 +160,10 @@ function deliverySpy(overrides: Partial<Delivery> = {}) {
     push: vi.fn<Delivery["push"]>().mockResolvedValue(undefined),
     takenBy: vi.fn<Delivery["takenBy"]>().mockResolvedValue(null),
     pushAside: vi.fn<Delivery["pushAside"]>().mockResolvedValue(""),
+    onRemote: vi.fn<Delivery["onRemote"]>().mockResolvedValue(false),
+    continuing: () => {
+      throw new Error("this run started from base");
+    },
     openPr: vi.fn<Delivery["openPr"]>().mockResolvedValue("https://x/pull/7"),
     merge: vi.fn<Delivery["merge"]>().mockResolvedValue("merged"),
     isPrivate: vi.fn<Delivery["isPrivate"]>().mockResolvedValue(null),

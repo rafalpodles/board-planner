@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { createDelivery, prBody, repositoryOf, UnansweredPushError } from "./delivery.js";
 import { CommandResult, RunOpts } from "./exec.js";
+import { NOTHING_PUSHED } from "./pushed-commits.js";
 import { ClaimedTask } from "./types.js";
 import { claimedTask } from "./__fixtures__/task.js";
 import { scopedConfigListZ } from "./config-list.fixtures.js";
@@ -133,7 +134,7 @@ describe("push", () => {
   it("names the commit this machine pushed before as the only one it may replace", async () => {
     const [before, base] = ["a".repeat(40), "b".repeat(40)];
     const { runner, run } = fakeCli({ "git ls-remote": { stdout: `${before}\trefs/heads/cp-158/worker\n` } });
-    const pushed = { ours: () => [{ commit: before, base }], pushing: vi.fn(), pushed: vi.fn() };
+    const pushed = { ...NOTHING_PUSHED, ours: () => [{ commit: before, base }], pushing: vi.fn(), pushed: vi.fn() };
     await createDelivery(runner, gitPath, ghPath, "main", undefined, pushed).push("/wt", "cp-158/worker", COMMIT, base);
 
     const args = argsOf(run);
@@ -146,7 +147,7 @@ describe("push", () => {
 
   it("does not count a push that failed as one that landed", async () => {
     const { runner } = fakeCli({ "git push": { code: 1, stderr: "! [rejected] (stale info)" } });
-    const pushed = { ours: () => [], pushing: vi.fn(), pushed: vi.fn() };
+    const pushed = { ...NOTHING_PUSHED, ours: () => [], pushing: vi.fn(), pushed: vi.fn() };
     await expect(
       createDelivery(runner, gitPath, ghPath, "main", undefined, pushed).push("/wt", "cp-158/worker", COMMIT, "")
     ).rejects.toThrow(/stale info/);
@@ -186,7 +187,7 @@ describe("push", () => {
       const answers: Partial<CommandResult>[] = [{ stdout: before }, after];
       const { runner, run } = fakeCli({ "git push": how });
       const asked = vi.fn();
-      const pushed = { ours: () => [{ commit: BEFORE, base: BEFORE }], pushing: vi.fn(), pushed: vi.fn() };
+      const pushed = { ...NOTHING_PUSHED, ours: () => [{ commit: BEFORE, base: BEFORE }], pushing: vi.fn(), pushed: vi.fn() };
       const answering = {
         run: async (...args: Parameters<typeof run>): Promise<CommandResult> => {
           if (!withoutConfigFlags(args[1]).includes("ls-remote")) return run(...args);

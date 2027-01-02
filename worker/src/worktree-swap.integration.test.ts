@@ -124,6 +124,7 @@ describe.skipIf(process.platform !== "darwin")("a worktree a confined process re
       state,
       timeoutMs: 30_000,
       baseSha: worktree.baseSha,
+      continuedFrom: worktree.continuedFrom,
       runner: recording,
       gitPath,
       refusedAtPush: async () => null,

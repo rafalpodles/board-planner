@@ -148,6 +148,10 @@ describe("a run across several repositories", () => {
         push: vi.fn(async () => {}),
         takenBy: vi.fn(async () => null),
         pushAside: vi.fn(async () => "bp-1/worker-2"),
+        onRemote: vi.fn(async () => false),
+        continuing: () => {
+          throw new Error("this run started from base");
+        },
         openPr: vi.fn(async () => `https://github.com/acme/${name}/pull/${name === "api" ? 3 : 9}`),
         merge: vi.fn(async () => "merged" as const),
         isPrivate: vi.fn(async () => false),

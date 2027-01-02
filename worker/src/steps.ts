@@ -83,12 +83,24 @@ export interface StepContext {
   onContext?: (sent: SentTaskContext) => void;
   onPictures?: (given: GivenPicture[]) => void;
   baseSha: string;
+  /** The commit a continued run goes on from, or null for a run from base. */
+  continuedFrom: string | null;
   runner: Runner;
   gitPath: string;
   /** Where this entry sits in the agent's sequence — two identical steps are not the same step */
   position?: number;
   /** What the change carries that no agent may push, read just before the push. */
   refusedAtPush: () => Promise<string | null>;
+}
+
+/** The commit a run delivers. A continued run that added none still has the work it continued. */
+export function newestCommit(commits: string[], continuedFrom: string | null): string {
+  return commits[commits.length - 1] ?? continuedFrom ?? "";
+}
+
+/** A run that continued, and its agent added nothing to what the remote already has. */
+export function changedNothing(continuedFrom: string): string {
+  return `the agent changed nothing: the branch on the remote already holds \`${continuedFrom.slice(0, 10)}\`, which this run continued from, and there is no commit to add to it`;
 }
 
 // A push or a merge that throws must not reach the pipeline's outer catch: that requeues and
@@ -119,15 +131,24 @@ async function deliver(
         ctx.runner,
         ctx.gitPath,
         ctx.worktreePath,
-        ctx.baseSha,
+        ctx.continuedFrom ?? ctx.baseSha,
         ctx.state.commits,
+        ctx.continuedFrom !== null,
       );
       if (wrong)
         return { kind: "error", message: `refusing to push: ${wrong}` };
       const refused = await ctx.refusedAtPush();
       if (refused)
         return { kind: "error", message: `refusing to push: ${refused}` };
-      const commit = ctx.state.commits[ctx.state.commits.length - 1] ?? "";
+      const { continuedFrom } = ctx;
+      // Before the push, which answers a commit already on the branch with success
+      if (
+        continuedFrom !== null &&
+        ctx.state.commits.length === 0 &&
+        (await ctx.delivery.onRemote(ctx.worktreePath, ctx.branch, continuedFrom))
+      )
+        return { kind: "error", message: changedNothing(continuedFrom) };
+      const commit = newestCommit(ctx.state.commits, continuedFrom);
       try {
         await ctx.delivery.push(ctx.worktreePath, ctx.branch, commit, ctx.baseSha);
       } catch (error) {
@@ -158,7 +179,7 @@ async function deliver(
           message: "the merge step ran with no pull request to merge",
         };
       }
-      const pushed = ctx.state.commits[ctx.state.commits.length - 1] ?? "";
+      const pushed = newestCommit(ctx.state.commits, ctx.continuedFrom);
       if ((await ctx.delivery.merge(ctx.worktreePath, ctx.state.prUrl, pushed)) === "queued") {
         ctx.state.mergeQueued = true;
       } else {

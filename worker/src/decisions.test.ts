@@ -216,6 +216,7 @@ describe("opening a decision", () => {
       worktreePath: "/wt/CP-158",
       worktreeRoot: "/wt",
       baseSha: "base1",
+      continuedFrom: null,
       pin: PIN,
       dir: { path: "/wt/CP-158", dev: 1, ino: 2 },
     };
@@ -393,7 +394,7 @@ describe("acting on a verdict", () => {
     const context: DecisionContext = {
       worktreeRoot: "/wt",
       destroyWorktree,
-      delivery: { push, openPr },
+      delivery: { push, openPr, continuing: vi.fn() },
       runner: { run } as never,
       gitPath,
       collectDiff,
@@ -724,6 +725,7 @@ describe("acting on a verdict", () => {
       delivery: {
         push: vi.fn().mockResolvedValue(undefined),
         openPr: vi.fn().mockResolvedValue("https://x-access-token:ghp_0123456789abcdefghijklmnopqrstuvwxyz@github.com/o/r/pull/7"),
+        continuing: vi.fn(),
       },
     } as Partial<DecisionContext>);
     h.settleFails();
@@ -1047,7 +1049,7 @@ describe("how the retries are spaced", () => {
         contextFor: async () => ({
           worktreeRoot: "/wt",
           destroyWorktree: vi.fn().mockResolvedValue(undefined),
-          delivery: { push, openPr: vi.fn().mockResolvedValue("https://x/pull/1") },
+          delivery: { push, openPr: vi.fn().mockResolvedValue("https://x/pull/1"), continuing: vi.fn() },
           runner: {
             run: vi.fn().mockResolvedValue({
               code: 0,
@@ -1165,7 +1167,7 @@ describe("telling one verdict from a retry of it", () => {
       contextFor: async () => ({
         worktreeRoot: "/wt",
         destroyWorktree: vi.fn().mockResolvedValue(undefined),
-        delivery: { push: vi.fn().mockResolvedValue(undefined), openPr: vi.fn().mockResolvedValue("https://x/pull/1") },
+        delivery: { push: vi.fn().mockResolvedValue(undefined), openPr: vi.fn().mockResolvedValue("https://x/pull/1"), continuing: vi.fn() },
         runner: {
           run: vi.fn().mockResolvedValue({
             code: 0,

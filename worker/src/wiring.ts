@@ -1060,7 +1060,10 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
             gitPath,
             remoteFetchEnv(githubToken, ghPath),
             repository.remote,
-            commitIdentity
+            commitIdentity,
+            undefined,
+            undefined,
+            pushedCommitsOf(repository.remote)
           );
           return {
             id: repository.id,
@@ -1102,7 +1105,10 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
         gitPath,
         remoteFetchEnv(githubToken, ghPath),
         remoteUrl,
-        commitIdentity
+        commitIdentity,
+        undefined,
+        undefined,
+        pushedCommitsOf(remoteUrl)
       );
       return await runs.under((signal) => {
         const pipeline: PipelineDeps = {

@@ -16,6 +16,7 @@ import { gitArgs, localGitEnv, requireGitPath } from "./git-safety.js";
 import { dirReplaced, RecordedDir, recordDir } from "./sandbox.js";
 import { GitPin, nodePointerFiles, pinTampering, PointerFiles, recordPin } from "./worktree-pin.js";
 import { DISCARDED, nodeWorktreeDisk, WorktreeDisk } from "./worktree-disk.js";
+import { builtOn, NOTHING_PUSHED, PushedCommits } from "./pushed-commits.js";
 
 export { nodeWorktreeDisk, type WorktreeDisk };
 
@@ -82,10 +83,48 @@ export class PoisonedCheckoutError extends Error {
   }
 }
 
+/** The run was to go on from a commit and cannot. Never answered with a run from base: the caller decides that. */
+export class StartUnavailableError extends Error {
+  constructor(commit: string, why: string) {
+    const named = OBJECT_ID.test(commit) ? `\`${commit.slice(0, SHORT)}\`` : "an earlier commit";
+    super(`this run was to continue from ${named}, but ${why}. Nothing was run, and the work was not started over from the base branch`);
+    this.name = "StartUnavailableError";
+  }
+}
+
+const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+const SHORT = 10;
+
+/** Commits on the task's local branch that were neither this worker's nor on the remote (BP-1300). */
+export interface KeptCommits {
+  from: string;
+  branch: string;
+  commits: number;
+}
+
+export interface CreateOptions {
+  /** The full id of the commit to continue from. Left out, the run starts from base. */
+  startFrom?: string;
+  /** Told before the branch is moved, so that whatever goes wrong afterwards the commits are not lost track of. */
+  onKept?: (kept: KeptCommits) => Promise<void>;
+}
+
 export interface Worktree {
   path: string;
-  /** Resolved before the agent runs and held in this process: a ref name is rewritable by the run. */
+  /**
+   * What the whole change is judged from: the base branch's head for a run from base, and for one
+   * that continues, the commit its start and the base branch have in common. Resolved before the
+   * agent runs and held in this process: a ref name is rewritable by the run.
+   */
   baseSha: string;
+  /** The commit a continued run goes on from; null for a run from base. What the run itself added is measured from `startOf`. */
+  continuedFrom: string | null;
+  /**
+   * What no agent may push is judged from here. Not from the start when the start is the worker's own
+   * or was never on the remote: what an earlier run wrote there has not met that rule yet. Not from
+   * the base when a person's commits are in between, since those are theirs to push (BP-1293).
+   */
+  pushJudgedFrom: string;
   /**
    * Who this run's commits are by, resolved before the worktree exists and held in this process for
    * the same reason `baseSha` is. Every git call inside the checkout has `~/.gitconfig` out of the
@@ -120,10 +159,17 @@ export interface Worktree {
   emptyGateHome(): void;
   /** What a step or gate has done to the directory, `.git` or the index flags since creation, or null. */
   tampering(): Promise<string | null>;
+  /** Remembers a commit of this run's as the worker's own, which is what lets a later run move the branch off it. */
+  recordCommit(commit: string): void;
+}
+
+/** Where the commits this run makes begin. */
+export function startOf(worktree: Pick<Worktree, "baseSha" | "continuedFrom">): string {
+  return worktree.continuedFrom ?? worktree.baseSha;
 }
 
 export interface Workspace {
-  create(taskKey: string, slug: string): Promise<Worktree>;
+  create(taskKey: string, slug: string, options?: CreateOptions): Promise<Worktree>;
   destroy(taskKey: string): Promise<void>;
   listWorktrees(): Promise<string[]>;
 }
@@ -154,6 +200,7 @@ export interface BaseAccess {
 }
 
 const GATE_HOME_SUFFIX = ".home";
+const KEPT_BRANCH = /^[a-z0-9][a-z0-9_-]*-\d+\/kept-[0-9a-f]{10}$/;
 
 /** The task a directory under the root belongs to: `<KEY>`, since BP-804 `<KEY>.<nonce>`, and that with `.home`. */
 export function taskKeyOf(name: string): string {
@@ -193,7 +240,8 @@ export function createWorkspace(
   // The pinned GitHub account's identity; without one, whatever git config names (BP-779)
   pinnedIdentity?: CommitIdentity,
   files: PointerFiles = nodePointerFiles,
-  disk: WorktreeDisk = nodeWorktreeDisk
+  disk: WorktreeDisk = nodeWorktreeDisk,
+  record: PushedCommits = NOTHING_PUSHED
 ): Workspace & BaseAccess {
   // api.ts refuses a key that is not a name; this is the sink where a key becomes a path, and the
   // only place that can still tell a traversal from a directory name
@@ -221,6 +269,15 @@ export function createWorkspace(
       throw new Error(`git ${args[0]} failed: ${result.stderr || result.stdout}`);
     }
     return result.stdout;
+  }
+
+  function ask(args: string[], stdin?: string): Promise<CommandResult> {
+    return runner.run(requireGitPath(gitPath), gitArgs(args), {
+      cwd: config.repoPath,
+      timeoutMs: GIT_TIMEOUT_MS,
+      env: localGitEnv(),
+      ...(stdin === undefined ? {} : { stdin }),
+    });
   }
 
   async function registeredWorktreePaths(): Promise<string[]> {
@@ -365,11 +422,158 @@ export function createWorkspace(
     return "";
   }
 
+  const lsRemoteRefs = (env: () => NodeJS.ProcessEnv, url: string, pattern: string): Promise<CommandResult> =>
+    withNeutralGitHome(({ cwd, env: neutralEnv }) => remoteRun(env, cwd, ["ls-remote", "--", url, pattern], neutralEnv));
+
+  /** Objects only: no ref of the operator's clone moves, FETCH_HEAD included. */
+  async function fetchObjects(what: string): Promise<CommandResult | null> {
+    if (!remoteEnv || !remoteUrl) return null;
+    return remoteRun(remoteEnv, config.repoPath, [
+      "fetch",
+      "--no-tags",
+      "--no-write-fetch-head",
+      "--refmap=",
+      "--",
+      remoteUrl,
+      what,
+    ]);
+  }
+
+  const isCommit = async (sha: string): Promise<boolean> =>
+    (await ask(["rev-parse", "--verify", "--quiet", `${sha}^{commit}`])).stdout.trim() === sha;
+  const isAncestor = async (ancestor: string, of: string): Promise<boolean> =>
+    (await ask(["merge-base", "--is-ancestor", ancestor, of])).code === 0;
+
+  interface Start {
+    mergeBase: string;
+    pushJudgedFrom: string;
+  }
+
+  async function resolveStart(commit: string, baseHead: string, branch: string): Promise<Start> {
+    const refuse = (why: string) => new StartUnavailableError(commit, why);
+    if (!OBJECT_ID.test(commit)) throw refuse("what it was given is not the full id of a commit");
+
+    // Cut history answers the questions below as if it were whole
+    const shallow = await ask(["rev-parse", "--is-shallow-repository"]);
+    if (shallow.code !== 0 || shallow.stdout.trim() !== "false") {
+      throw refuse("this machine's clone is shallow, so what the commit was built on cannot be read. Run `git fetch --unshallow` in it");
+    }
+
+    if (!(await isCommit(commit))) {
+      const fetched = await fetchObjects(commit);
+      if (!(await isCommit(commit))) {
+        const said = fetched && fetched.code !== 0 ? ` (${(fetched.stderr || fetched.stdout).trim()})` : "";
+        throw refuse(`this machine does not have that commit and the remote did not give it${said}`);
+      }
+    }
+
+    const parents = await ask(["rev-list", "--parents", "--max-count=1", commit]);
+    if (parents.code !== 0) throw refuse(`its parents could not be read (${parents.stderr.trim()})`);
+    if (parents.stdout.trim().split(/\s+/).length > 2) {
+      throw refuse("it is a merge commit, and a run continues one line of work. Add a commit on top of it, or start over from the base branch");
+    }
+
+    const common = await ask(["merge-base", "--all", baseHead, commit]);
+    if (common.code !== 0 && common.code !== 1) {
+      throw refuse(`the history under it could not be read (${common.stderr.trim()})`);
+    }
+    const bases = common.stdout.split("\n").map((line) => line.trim()).filter(Boolean);
+    if (bases.length === 0) throw refuse(`it shares no history with ${config.baseBranch}`);
+    if (bases.length > 1) {
+      throw refuse(`it and ${config.baseBranch} have merged each other, so there is no one commit to judge the change from`);
+    }
+
+    const under = builtOn(record, branch, commit);
+    if (under !== commit) return { mergeBase: bases[0], pushJudgedFrom: under };
+    return { mergeBase: bases[0], pushJudgedFrom: (await isOnRemoteBranch(commit, branch)) ? commit : bases[0] };
+  }
+
+  async function isOnRemoteBranch(commit: string, branch: string): Promise<boolean> {
+    if (!remoteEnv || !remoteUrl) return false;
+    const ref = `refs/heads/${branch}`;
+    const listed = await lsRemoteRefs(remoteEnv, remoteUrl, ref);
+    const head = listed.code === 0 ? shaForExactRef(listed.stdout, ref) : "";
+    if (!head) return false;
+    if (!(await isCommit(head))) await fetchObjects(ref);
+    return isAncestor(commit, head);
+  }
+
+  /** The commits under `tip` and under none of `bases`, or null when git could not walk them. */
+  async function beyond(tip: string, bases: string[], ignoreMissing = false): Promise<string[] | null> {
+    const listed = await ask(
+      ["rev-list", ...(ignoreMissing ? ["--ignore-missing"] : []), "--stdin"],
+      [tip, ...bases.map((base) => `^${base}`)].map((line) => `${line}\n`).join("")
+    );
+    if (listed.code !== 0 || listed.timedOut) return null;
+    return listed.stdout.split("\n").map((line) => line.trim()).filter(Boolean);
+  }
+
+  async function remoteHeadShas(): Promise<string[]> {
+    if (!remoteEnv || !remoteUrl) return [];
+    const listed = await lsRemoteRefs(remoteEnv, remoteUrl, "refs/heads/*");
+    if (listed.code !== 0) return [];
+    return listed.stdout.split("\n").map((line) => line.trim().split(/\s+/)[0]).filter((sha) => OBJECT_ID.test(sha));
+  }
+
+  /** What is under `tip` that this worker did not make and the remote does not have. */
+  async function unpushedByOthers(tip: string, branch: string, known: string[]): Promise<Set<string>> {
+    const left = new Set((await beyond(tip, known)) ?? [tip]);
+    for (const { commit, base } of record.made(branch)) {
+      if (left.size === 0) break;
+      if (!OBJECT_ID.test(commit) || !OBJECT_ID.test(base)) continue;
+      for (const own of (await beyond(commit, [base])) ?? []) left.delete(own);
+    }
+    if (left.size === 0) return left;
+
+    const heads = await remoteHeadShas();
+    if (heads.length === 0) return left;
+    const dropPushed = async () => {
+      const unpushed = await beyond(tip, [...known, ...heads], true);
+      if (!unpushed) return;
+      const still = new Set(unpushed);
+      for (const sha of left) if (!still.has(sha)) left.delete(sha);
+    };
+    await dropPushed();
+    if (left.size > 0) {
+      await fetchObjects("refs/heads/*");
+      await dropPushed();
+    }
+    return left;
+  }
+
+  async function keepUnpushed(
+    taskKey: string,
+    branch: string,
+    known: string[],
+    onKept: CreateOptions["onKept"]
+  ): Promise<void> {
+    const ref = `refs/heads/${branch}`;
+    const tip = (await git(["for-each-ref", "--format=%(objectname)", ref])).trim();
+    if (!tip) return;
+    const unpushed = await unpushedByOthers(tip, branch, known);
+    if (unpushed.size === 0) return;
+    // Git will not move a branch somebody has checked out, so there is nothing to save it from
+    if ((await git(["worktree", "list", "--porcelain"])).split("\n").includes(`branch ${ref}`)) return;
+
+    const kept = `${taskKey.toLowerCase()}/kept-${tip.slice(0, SHORT)}`;
+    const made = await ask(["branch", "--no-track", "--", kept, tip]);
+    if (made.code !== 0 && !(await isAncestor(tip, `refs/heads/${kept}`))) {
+      throw new Error(
+        `\`${branch}\` in this machine's clone holds commits nobody has pushed, and they could not be put on another branch, so it was not moved (${made.stderr.trim()})`
+      );
+    }
+    await onKept?.({ from: branch, branch: kept, commits: unpushed.size });
+  }
+
+  async function dropKeptInBase(baseHead: string): Promise<void> {
+    const listed = await ask(["for-each-ref", `--merged=${baseHead}`, "--format=%(refname:short)", "refs/heads/*/kept-*"]);
+    const names = listed.stdout.split("\n").filter((name) => KEPT_BRANCH.test(name));
+    if (listed.code === 0 && names.length > 0) await ask(["branch", "-D", "--", ...names]);
+  }
+
   async function readRemoteHead(env: () => NodeJS.ProcessEnv, url: string): Promise<string> {
     const ref = `refs/heads/${config.baseBranch}`;
-    const lsRemote = await withNeutralGitHome(({ cwd, env: neutralEnv }) =>
-      remoteRun(env, cwd, ["ls-remote", "--", url, ref], neutralEnv)
-    );
+    const lsRemote = await lsRemoteRefs(env, url, ref);
     if (lsRemote.code !== 0) {
       throw new BaseUnavailableError(
         `could not read ${ref} from ${url} (${lsRemote.stderr || lsRemote.stdout || "ls-remote failed"})`
@@ -450,19 +654,22 @@ export function createWorkspace(
    * Every diff of the run reads where the links lead, without the credentials of the remote. In a
    * partial clone that may need a fetch, so it is made here, with them, before a model step is paid for.
    */
-  async function bringLinks(env: () => NodeJS.ProcessEnv, baseSha: string): Promise<void> {
-    const { links } = entriesOf(await git(["ls-tree", "-r", "-z", "--full-tree", baseSha]));
-    if (links.length === 0) return;
+  async function bringLinks(env: () => NodeJS.ProcessEnv, commits: string[], whose: string): Promise<void> {
+    const blobs = new Set<string>();
+    for (const commit of new Set(commits)) {
+      for (const { blob } of entriesOf(await git(["ls-tree", "-r", "-z", "--full-tree", commit])).links) blobs.add(blob);
+    }
+    if (blobs.size === 0) return;
     const read = await remoteRun(env, config.repoPath, ["cat-file", "--batch"], {}, {
-      stdin: links.map(({ blob }) => `${blob}\n`).join(""),
+      stdin: [...blobs].map((blob) => `${blob}\n`).join(""),
       stdoutEncoding: "latin1",
     });
     try {
       if (read.code !== 0 || read.timedOut) throw new Error(read.stderr || "git cat-file failed");
-      blobsFromBatch(read.stdout, links.length);
+      blobsFromBatch(read.stdout, blobs.size);
     } catch (error) {
       throw new BaseUnavailableError(
-        `could not read the symlinks of ${config.baseBranch}: run \`${FETCH_ALL_OBJECTS}\` in ${config.repoPath} (${error instanceof Error ? error.message : String(error)})`
+        `could not read the symlinks of ${whose}: run \`${FETCH_ALL_OBJECTS}\` in ${config.repoPath} (${error instanceof Error ? error.message : String(error)})`
       );
     }
   }
@@ -503,7 +710,7 @@ export function createWorkspace(
   }
 
   return {
-    async create(taskKey, slug) {
+    async create(taskKey, slug, { startFrom, onKept } = {}) {
       const path = `${pathFor(taskKey)}.${disk.nonce()}`;
       const branch = `${taskKey.toLowerCase()}/${slug}`;
 
@@ -545,7 +752,12 @@ export function createWorkspace(
         );
       }
 
+      const start = startFrom === undefined ? null : await resolveStart(startFrom, baseSha, branch);
+      const startSha = startFrom ?? baseSha;
+
       await clear(taskKey);
+      await dropKeptInBase(baseSha);
+      await keepUnpushed(taskKey, branch, [baseSha, startSha], onKept);
       // Again, immediately before the checkout. The scan above and this command are separate
       // processes with a fetch between them — two network round-trips, which is a window an
       // attacker with a watcher can win: measured, replanting 50ms after the first scan got the
@@ -553,16 +765,20 @@ export function createWorkspace(
       // sharing `.git` would; it shortens it from two round-trips to one spawn.
       await refuseIfPoisoned();
       // -B resets the branch instead of failing if a crashed previous attempt already created it
-      await git(["worktree", "add", "-B", branch, "--", path, baseSha]);
-      if (remoteEnv) await bringLinks(remoteEnv, baseSha);
+      await git(["worktree", "add", "-B", branch, "--", path, startSha]);
+      const judgedFrom = { baseSha: start?.mergeBase ?? baseSha, pushJudgedFrom: start?.pushJudgedFrom ?? baseSha };
+      const whose = startFrom === undefined ? config.baseBranch : `${config.baseBranch} and ${startFrom.slice(0, 10)}`;
+      if (remoteEnv) await bringLinks(remoteEnv, [judgedFrom.baseSha, judgedFrom.pushJudgedFrom, startSha], whose);
       const dir = recordDir(path, files.realpath, files.lstat);
       const gateHomePath = `${path}${GATE_HOME_SUFFIX}`;
       disk.makeDir(gateHomePath);
       const gateHome = recordDir(gateHomePath, files.realpath, files.lstat);
       const pin = await recordPin(runner, gitPath, config.repoPath, path, files);
+      const under = startFrom === undefined ? baseSha : builtOn(record, branch, startFrom);
       return {
         path,
-        baseSha,
+        ...judgedFrom,
+        continuedFrom: startFrom ?? null,
         commitIdentity: identity.identity,
         pin,
         dir,
@@ -576,6 +792,7 @@ export function createWorkspace(
           const replaced = dirReplaced(dir, files.lstat);
           return replaced ? `its directory ${replaced}` : pinTampering(runner, gitPath, pin, files);
         },
+        recordCommit: (commit) => record.making(branch, { commit, base: under }),
       };
     },
 
