@@ -654,7 +654,7 @@ export async function fetchChecks(
     isLasting: isLastingRefusal,
     since: askedAt,
     meanwhile: (given) => {
-      if (given.unread || !reduceRequired(required ?? NOTHING_REQUIRED, given.runs, statuses).ciPassed) onDoubt?.();
+      if (!reduceRequired(required ?? NOTHING_REQUIRED, given.runs, statuses).ciPassed) onDoubt?.();
     },
   });
   const reduced = reduceRequired(required ?? NOTHING_REQUIRED, standing.runs, statuses);

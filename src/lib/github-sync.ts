@@ -233,7 +233,7 @@ async function recentMerges(
   for (const link of tasks.flatMap((task) => task.linkedPRs ?? [])) {
     const pr = byUrl.get(link.url);
     if (!pr || (link.provider ?? "github") !== "github") continue;
-    if (isSettled(link, pr) && (link.state === "merged" || !movesOnCi)) settled.set(pr.url, link);
+    if (isSettled(link, pr) && !(movesOnCi && readTime(link) < pr.mergedAt!.getTime())) settled.set(pr.url, link);
     else if (link.ciDoubted) doubted.add(pr.url);
   }
   const existing = new Set(tasks.map((task) => task.taskNumber));

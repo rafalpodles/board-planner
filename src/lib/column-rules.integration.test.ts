@@ -1445,6 +1445,38 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
     }
   });
 
+  it.each([403, 502])("asks again about a merge it first read while GitHub did not say which run counts: %s (BP-1318)", async (status) => {
+    const { syncGithubPullRequests } = await import("./github-sync");
+    const project = (await db.Project.findById(projectId).lean())!;
+    github.required = ["gate"];
+    github.workflows = status;
+    github.pulls.set(5, { number: 5, merged: true, mergedAt: new Date(), title: `feat: it (${project.key}-1)`, runs: [[70, "unit", "success"], [70, "gate", "success"], [71, "unit", null]] });
+    const id = await task();
+    await syncGithubPullRequests(db, project as never, null);
+    expect((await stored(id)).linkedPRs).toMatchObject([{ state: "merged", ci: "unknown", ciPassed: false }]);
+    github.workflows = { 70: 1, 71: 2 };
+    await syncGithubPullRequests(db, project as never, adminId);
+    expect((await stored(id)).linkedPRs).toMatchObject([{ state: "merged", ci: "success", ciPassed: true, ciDoubted: false }]);
+  });
+
+  it("reads a pass from before the merge once more for a person's sync only (BP-1318)", async () => {
+    const { syncGithubPullRequests } = await import("./github-sync");
+    const columns = COLUMNS.map((column) => (column.id === "ready_to_test" ? { ...column, role: "done" } : column));
+    await board([{ ...CI, column: "ready_to_test" }], { columns });
+    const project = (await db.Project.findById(projectId).lean())!;
+    github.required = ["gate"];
+    const mergedAt = new Date();
+    const pull: Pull = { number: 5, merged: true, mergedAt, title: `feat: it (${project.key}-1)`, runs: [[80, "gate", "success"]] };
+    github.pulls.set(5, pull);
+    const before = link({ number: 5, url: `${REPO}/pull/5`, state: "open", headSha: "sha5", ciReadAt: new Date(mergedAt.getTime() - 60_000) });
+    await task({ linkedPRs: [before] });
+    for (const [actor, reads] of [[null, 0], [adminId, 1], [adminId, 0]] as const) {
+      github.calls.length = 0;
+      await syncGithubPullRequests(db, project as never, actor);
+      expect(github.calls.filter((path) => path.includes("/commits/sha5/check-runs"))).toHaveLength(reads);
+    }
+  });
+
   it("asks by itself about only the latest merge whose pass is doubted, and a person's sync about each (BP-1318)", async () => {
     const { syncGithubPullRequests } = await import("./github-sync");
     const project = (await db.Project.findById(projectId).lean())!;
