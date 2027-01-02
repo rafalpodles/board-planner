@@ -18,12 +18,14 @@ const changed = () => [...watching].forEach((tell) => tell());
 
 const signals = new Map<string, () => void>();
 let stream: typeof import("./board-stream");
+let openEventStreams: () => number;
 let inOrganisationWhenAsked: string | undefined;
 const stillAllowed = vi.fn(async () => true);
 
-const places = () => (globalThis as unknown as Record<symbol, { held: Map<string, number> }>)[Symbol.for("board-planner.board-stream")].held.size;
+const HELD = Symbol.for("board-planner.board-stream");
+const places = () => (globalThis as unknown as Record<symbol, Map<string, number>>)[HELD].size;
 const nothingLeft = () => ({
-  streams: stream.openBoardStreams(),
+  streams: openEventStreams(),
   watchers: watching.size,
   timers: vi.getTimerCount(),
   places: places(),
@@ -48,8 +50,9 @@ beforeEach(async () => {
     return process;
   });
   vi.resetModules();
-  delete (globalThis as Record<symbol, unknown>)[Symbol.for("board-planner.board-stream")];
+  for (const shared of [HELD, Symbol.for("board-planner.event-streams")]) delete (globalThis as Record<symbol, unknown>)[shared];
   stream = await import("./board-stream");
+  ({ openEventStreams } = await import("./event-stream"));
   const { loggingOrganisation } = await import("./organisation-log");
   inOrganisationWhenAsked = undefined;
   stillAllowed.mockReset().mockImplementation(async () => {
@@ -140,7 +143,7 @@ describe("boardStream (BP-1284)", () => {
   it("ends for a client that stopped reading, rather than keep what it will not take", async () => {
     await open();
     for (let said = 0; said < 90; said++) changed();
-    expect(stream.openBoardStreams()).toBe(1);
+    expect(openEventStreams()).toBe(1);
     for (let said = 0; said < 20; said++) changed();
     expect(nothingLeft()).toEqual(NOTHING);
   });
@@ -177,7 +180,7 @@ describe("how many boards may be followed at once (BP-1284)", () => {
     expect((await open({ _id: person })).response.status).toBe(429);
     expect((await open(browser(new Types.ObjectId(), person))).response.status).toBe(429);
     expect((await open()).response.status).toBe(200);
-    expect(stream.openBoardStreams()).toBe(stream.STREAMS_PER_PERSON + 1);
+    expect(openEventStreams()).toBe(stream.STREAMS_PER_PERSON + 1);
   });
 
   it("counts them where they begin too, so a burst let in together does not pass the limit", async () => {
@@ -185,7 +188,7 @@ describe("how many boards may be followed at once (BP-1284)", () => {
     const burst = Array.from({ length: stream.STREAMS_PER_BROWSER + 2 }, () => stream.boardStream(db, BOARD, viewer, stillAllowed));
     const firsts = await Promise.all(burst.map((response) => response.body!.getReader().read()));
     expect(firsts.filter(({ done }) => !done)).toHaveLength(stream.STREAMS_PER_BROWSER);
-    expect(stream.openBoardStreams()).toBe(stream.STREAMS_PER_BROWSER);
+    expect(openEventStreams()).toBe(stream.STREAMS_PER_BROWSER);
   });
 });
 

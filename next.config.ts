@@ -96,6 +96,10 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Cache-Control", value: "private, no-store, no-transform" }],
       },
       {
+        source: "/api/projects/:projectId/pm/chat",
+        headers: [{ key: "Cache-Control", value: "private, no-store, no-transform" }],
+      },
+      {
         // After the two above, so it wins: the relay's URL carries a provider's code
         source: "/api/auth/oidc/:provider/relay",
         headers: [{ key: "Referrer-Policy", value: "no-referrer" }],

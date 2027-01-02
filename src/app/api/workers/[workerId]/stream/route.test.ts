@@ -1,27 +1,27 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { openEventStreams } from "@/lib/event-stream";
+import { publishToWorker, unregisterWorkerStream } from "@/lib/worker-events";
 
 const verifyWorkerCredential = vi.fn();
-const registerWorkerStream = vi.fn();
-const unregisterWorkerStream = vi.fn();
 
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
+vi.mock("@/lib/worker-events", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/worker-events")>();
+  return { ...actual, unregisterWorkerStream: vi.fn(actual.unregisterWorkerStream) };
+});
 vi.mock("@/lib/worker-service", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/worker-service")>();
   return { ...actual, verifyWorkerCredential };
 });
-vi.mock("@/lib/worker-events", () => ({ registerWorkerStream, unregisterWorkerStream }));
 
 const { GET } = await import("./route");
 
 const WORKER_ID = "69a52e3b399b27d3cbb2c5a5";
+const OPEN = ": open\n\n";
+const PING = ": ping\n\n";
 
 function workerDoc(overrides: Record<string, unknown> = {}) {
-  return {
-    _id: WORKER_ID,
-    enabled: true,
-    credentialHash: "irrelevant-once-verified",
-    ...overrides,
-  };
+  return { _id: WORKER_ID, enabled: true, credentialHash: "irrelevant-once-verified", ...overrides };
 }
 
 function request() {
@@ -30,9 +30,17 @@ function request() {
   });
 }
 
-function ctx() {
-  return { params: Promise.resolve({ workerId: WORKER_ID }) };
+const ctx = () => ({ params: Promise.resolve({ workerId: WORKER_ID }) });
+
+async function open() {
+  const response = await GET(request(), ctx());
+  const reader = response.body!.getReader();
+  const read = async () => new TextDecoder().decode((await reader.read()).value);
+  return { response, read, leave: () => reader.cancel() };
 }
+
+const left = () => ({ streams: openEventStreams(), timers: vi.getTimerCount() });
+const NOTHING = { streams: 0, timers: 0 };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -48,66 +56,58 @@ describe("GET /api/workers/:workerId/stream", () => {
   it("403s a disabled worker without opening a stream", async () => {
     verifyWorkerCredential.mockResolvedValue(workerDoc({ enabled: false }));
 
-    const response = await GET(request(), ctx());
-
-    expect(response.status).toBe(403);
-    expect(registerWorkerStream).not.toHaveBeenCalled();
+    expect((await GET(request(), ctx())).status).toBe(403);
+    expect(left()).toEqual(NOTHING);
   });
 
   it("401s without a worker credential — the ownership check never runs", async () => {
     const response = await GET(new Request(`http://localhost/api/workers/${WORKER_ID}/stream`), ctx());
 
     expect(response.status).toBe(401);
-    expect(registerWorkerStream).not.toHaveBeenCalled();
+    expect(left()).toEqual(NOTHING);
   });
 
-  it("opens an SSE stream and registers it, keyed by the worker's own id", async () => {
-    const response = await GET(request(), ctx());
-
-    expect(response.status).toBe(200);
+  it("delivers a command to the worker it is for, and pings every 15 s", async () => {
+    const { response, read, leave } = await open();
     expect(response.headers.get("Content-Type")).toBe("text/event-stream");
-    expect(registerWorkerStream).toHaveBeenCalledTimes(1);
-    expect(registerWorkerStream.mock.calls[0][0]).toBe(WORKER_ID);
+    expect(await read()).toBe(OPEN);
 
-    await response.body!.cancel();
-  });
-
-  it("unregisters on cancel (the client disconnecting)", async () => {
-    const response = await GET(request(), ctx());
-    const controller = registerWorkerStream.mock.calls[0][1];
-
-    await response.body!.cancel();
-
-    expect(unregisterWorkerStream).toHaveBeenCalledWith(WORKER_ID, controller);
-  });
-
-  it("unregisters when a ping fails to enqueue, without waiting for cancel", async () => {
-    const response = await GET(request(), ctx());
-    const controller = registerWorkerStream.mock.calls[0][1] as { enqueue: () => void };
-    controller.enqueue = () => {
-      throw new Error("controller is closed");
-    };
+    publishToWorker("somebody-else", { command: "resume" });
+    publishToWorker(WORKER_ID, { command: "pause" });
+    expect(await read()).toBe('event: command\ndata: {"command":"pause"}\n\n');
 
     await vi.advanceTimersByTimeAsync(15_000);
-
-    expect(unregisterWorkerStream).toHaveBeenCalledWith(WORKER_ID, controller);
-
-    await response.body!.cancel();
+    expect(await read()).toBe(PING);
+    await leave();
   });
 
-  it("keeps the stream open and pings on the interval instead of failing", async () => {
-    const response = await GET(request(), ctx());
-    const controller = registerWorkerStream.mock.calls[0][1] as { enqueue: (chunk: unknown) => void };
-    // start() calls registerWorkerStream with the real controller; wrap enqueue to observe pings
-    // without breaking it, unlike the failure test above.
-    const enqueue = vi.fn(controller.enqueue.bind(controller));
-    controller.enqueue = enqueue;
+  it("closes the connection with the answer, so a stopping server does not wait for it to go idle (BP-1322)", async () => {
+    const { response, leave } = await open();
+    expect(response.headers.get("Connection")).toBe("close");
+    await leave();
+  });
 
-    await vi.advanceTimersByTimeAsync(15_000);
+  it("leaves no timer, stream or registration after hundreds of HEADs, early aborts and disconnects (BP-1322)", async () => {
+    for (let i = 0; i < 300; i++) {
+      await GET(request(), ctx());
+      await (await GET(request(), ctx())).body!.cancel();
+      const { read, leave } = await open();
+      await read();
+      await leave();
+    }
+    expect(left()).toEqual(NOTHING);
+    expect(unregisterWorkerStream).toHaveBeenCalledTimes(300);
+  });
 
-    expect(enqueue).toHaveBeenCalledTimes(1);
-    expect(unregisterWorkerStream).not.toHaveBeenCalled();
+  it("keeps the newer stream when the one it replaced ends", async () => {
+    const first = await open();
+    await first.read();
+    const second = await open();
+    await second.read();
+    await first.leave();
 
-    await response.body!.cancel();
+    publishToWorker(WORKER_ID, { command: "stop" });
+    expect(await second.read()).toContain('"command":"stop"');
+    await second.leave();
   });
 });
