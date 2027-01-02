@@ -28,6 +28,7 @@ const AFTER: Record<string, string> = {
   "README.md": "Another commit, for nobody's skill.",
   "skills/review/SKILL.md": md("review", `Read it once. ${HOSTILE}`),
   "skills/review/new.md": "New notes.",
+  "skills/review/collect.sh": "echo",
   "skills/notes/SKILL.md": BEFORE["skills/notes/SKILL.md"],
   "skills/notes/run.py": "print(1)",
 };
@@ -86,6 +87,7 @@ for (const width of [1280, 375]) {
     await expect(dialog.getByRole("group", { name: "Changes in SKILL.md" })).toContainText(`Read it once. ${HOSTILE}`);
     await expect(dialog.getByRole("group", { name: "Changes in new.md" })).toContainText("New notes.");
     await expect(dialog.getByRole("group", { name: "Changes in old.md" })).toContainText("Old notes.");
+    await expect(dialog.getByRole("listitem").filter({ hasText: "collect.sh" })).toHaveText("collect.sh Left out: script");
     await expect(page.locator('img[src="x"]')).toHaveCount(0);
     expect(await cutOffAtTheRight(page)).toEqual([]);
     expect(await textOf(page, "review")).toEqual({ "skills/review/SKILL.md": BEFORE["skills/review/SKILL.md"], "skills/review/old.md": "Old notes." });
@@ -101,8 +103,12 @@ for (const width of [1280, 375]) {
     await button(page, "review").click();
     await button(dialog, "Restore Previous Version").click();
     await expect(dialog.getByRole("group", { name: "Changes in old.md" })).toContainText("Old notes.");
+    await button(dialog, "Cancel").click();
+    await expect(button(dialog, "Restore Previous Version")).toBeFocused();
+    await button(dialog, "Restore Previous Version").click();
     await button(dialog, "Restore").click();
     await expect(dialog).toBeHidden();
+    await expect(status(page)).toHaveText("1 not checked");
     expect((await library(page)).map(({ name, source }) => [name, source.commit])).toEqual([["notes", OLD], ["review", OLD]]);
     await page.goto("/settings/audit");
     await expect(page.getByRole("row").filter({ hasText: "Previous version restored" })).toHaveCount(1);
@@ -142,7 +148,7 @@ test("what cannot be checked says so on the skill, and its text stays", async ({
   await control(page, OLD, { private: true });
   await says("Repository deleted or private.");
   await control(page, OLD, { limited: true });
-  await says("GitHub takes no more requests now. Try again in 20 minutes.");
+  await says("Not checked, try in 20 min.");
   expect(await textOf(page, "review")).toEqual(text);
   const bearers = await (await page.request.get(`${GITHUB_STUB_URL}/bearers`)).json();
   expect(bearers).toEqual([null]);
@@ -153,6 +159,8 @@ test("only an admin in the app checks, reads, takes and restores", async ({ page
   await install(page);
   const [{ _id, revision }] = await library(page);
   const before = (await asked(page)).length;
+  const given = async (headers: Record<string, string>) => "previous" in (await (await page.request.get(`${API}/${_id}`, { headers })).json());
+  expect([await given(SAME_ORIGIN), await given(ADMIN_AUTH)]).toEqual([true, false]);
   const allRefused = async (headers: Record<string, string>) => {
     for (const answer of [
       await page.request.post(`${API}/updates`, { headers, data: {} }),
