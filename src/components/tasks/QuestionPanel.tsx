@@ -30,7 +30,7 @@ interface QuestionPanelProps {
 }
 
 /** What stands between the reader and an answer, judged from the task on screen. */
-type Standing = "answerable" | "answered" | "new-run" | "archived" | "taken" | "moved" | "no-right" | "closed";
+type Standing = "answerable" | "answered" | "new-run" | "agent-gone" | "archived" | "taken" | "moved" | "no-right" | "closed";
 
 interface Refusal {
   question: string;
@@ -43,6 +43,10 @@ const isRunning = (task: ApiTask) => !!(task.execution?.phase || task.execution?
 function standingOf(task: QuestionPanelProps["task"], waitsIn: AnyColumn | undefined, mayMove: boolean): Standing {
   const { question } = task;
   if (question.state === "answered") return "answered";
+  if (question.askedBy.kind === "session") {
+    if (question.state === "closed") return "agent-gone";
+    return question.canAnswer ? "answerable" : "no-right";
+  }
   if (isRunning(task) || question.state === "closed") return "new-run";
   if (!waitsIn) return "closed";
   if (question.canAnswer) return "answerable";
@@ -66,6 +70,8 @@ function headlineFor(standing: Standing, { hold }: ApiTask): string {
       return "Not answered: the task is archived";
     case "new-run":
       return "Not answered: a new run started";
+    case "agent-gone":
+      return "Not answered: the agent stopped waiting";
     case "closed":
       return "Not answered: its column was removed";
   }
@@ -252,7 +258,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
             />
             <div>
               <Button ref={submit} type="submit" className={HELD_LOOK} aria-disabled={held || undefined} disabled={busy !== null || !written}>
-                {busy === "send" ? "Sending…" : "Answer and Continue"}
+                {busy === "send" ? "Sending…" : question.askedBy.kind === "session" ? "Answer" : "Answer and Continue"}
               </Button>
             </div>
           </form>
@@ -326,6 +332,8 @@ function whatToDo(standing: Standing, mayMove: boolean, unsent: boolean): string
       return standing === "archived" ? "Restore it to answer." : "";
     case "new-run":
       return unsent ? COMMENT_INSTEAD : "";
+    case "agent-gone":
+      return unsent ? "Post your answer as a comment." : "";
     case "closed":
       return COMMENT_INSTEAD;
     default:

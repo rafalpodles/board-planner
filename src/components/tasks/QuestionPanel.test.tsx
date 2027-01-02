@@ -504,3 +504,46 @@ describe("a question an answer would be refused for", () => {
     expect(status()).toBe("To answer, you need the right to edit and move tasks.");
   });
 });
+
+describe("a question an agent session asked about the task it holds (BP-1270)", () => {
+  const asked = (over: Partial<ApiTaskQuestion> = {}) => question({ askedBy: { kind: "session", stepName: "" }, askedIn: "doing", ...over });
+  const held = (over: object = {}) => task({ status: "doing", question: asked(), ...over });
+  const answer = () => screen.getByRole("button", { name: "Answer" });
+
+  it("is answered with Answer, since nothing starts from it", async () => {
+    post.mockResolvedValue({ _id: "t1" });
+    const { onAnswered } = open(held());
+    expect(headline()).toBe("An agent needs an answer");
+    write("Keep them");
+    fireEvent.click(answer());
+    await waitFor(() => expect(onAnswered).toHaveBeenCalled());
+    expect(post).toHaveBeenCalledWith("/api/projects/TP/tasks/t1/answer", { question: "q1", text: "Keep them" });
+    expect(screen.queryByRole("button", { name: "Answer and Continue" })).toBeNull();
+  });
+
+  it("is still answered in another active column, or once its column is gone", () => {
+    open(held({ status: "todo", question: asked({ askedIn: "removed" }) }));
+    expect(standing()).toBe("answerable");
+  });
+
+  it("offers no answer to somebody who may not move the task", () => {
+    open(held({ question: asked({ canAnswer: false }) }), { mayMove: false });
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(status()).toBe("To answer, you need the right to edit and move tasks.");
+  });
+
+  it("says in the title that the agent stopped waiting, and nothing more until words are left unsent", async () => {
+    const { afterReload } = open(held());
+    write("Keep them");
+    const gone = held({ status: "todo", question: asked({ state: "closed", canAnswer: false }) });
+    post.mockRejectedValue(refusal(409, "The agent stopped waiting for an answer."));
+    afterReload(gone);
+    fireEvent.click(answer());
+    await waitFor(() => expect(headline()).toBe("Not answered: the agent stopped waiting"));
+    expect(status()).toBe("Post your answer as a comment.");
+    expect(screen.getByTestId("question-unsent").textContent).toContain("Keep them");
+    cleanup();
+    open(gone);
+    expect(status()).toBe("");
+  });
+});

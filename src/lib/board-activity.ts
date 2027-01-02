@@ -5,6 +5,7 @@ import { ACCEPTING_SETTLES, handoverOf, refIdOf } from "@/lib/handover";
 import { PM_USERNAME, pmUserId } from "@/lib/pm/pm-user";
 import { columnWaits } from "@/lib/task-activity";
 import { waitsForAnAnswer } from "@/lib/task-decisions";
+import { whyUnanswerable } from "@/lib/task-question-record";
 import { MAX_EXECUTION_ATTEMPTS } from "@/lib/task-service";
 import { projectRunsWorkers } from "@/lib/worker-gate";
 
@@ -13,7 +14,7 @@ export interface BoardActivity {
   activeSince?: string;
 }
 
-type Row = Pick<ITask, "_id" | "status" | "assignee" | "assignedBy" | "pmAssignedFor" | "agent" | "execution" | "hold" | "decision" | "archivedAt">;
+type Row = Pick<ITask, "_id" | "status" | "assignee" | "assignedBy" | "pmAssignedFor" | "agent" | "execution" | "hold" | "question" | "decision" | "archivedAt">;
 type Columns = ReturnType<typeof getProjectColumns>;
 
 const idOf = (ref: unknown) => refIdOf(ref as Parameters<typeof refIdOf>[0] | undefined);
@@ -91,7 +92,10 @@ export async function boardActivity(db: ScopedDb, projectId: string, tasks: Row[
 
   const dated: Row[] = [];
   for (const task of open) {
-    // TODO(BP-1267): an agent's open question is asked about here, before the verdict
+    if (task.question && !whyUnanswerable(task, String(task.question._id))) {
+      activity.set(String(task._id), { waitingFor: { reason: "question", since: new Date(task.question.askedAt).toISOString() } });
+      continue;
+    }
     if (waitsForAnAnswer(task.decision)) {
       const since = verdictSince(task.decision);
       activity.set(String(task._id), { waitingFor: { reason: "verdict", ...(since && { since }) } });

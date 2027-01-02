@@ -180,6 +180,8 @@ describe("the agent session on a card and a row", () => {
     expect(document.querySelector(".task-running.run-quiet")).toBeTruthy();
     expect(screen.getByTestId("card-hold-quiet").textContent).toContain("Quiet ·Maya");
     cleanup();
+    render(<HoldLabel where="card" asks hold={hold({ quiet: true })} />);
+    expect(screen.getByTestId("card-hold-quiet").textContent).toBe("Agent session: Needs an answer ·Maya ·Claude Code· 4f2a");
     render(<HoldLabel where="row" hold={hold({ quiet: true })} />);
     expect(screen.getByTestId("row-hold-quiet").getAttribute("title")).toContain("gone quiet");
   });

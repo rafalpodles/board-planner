@@ -81,7 +81,7 @@ describe("who holds a task, in a row", () => {
 
   it("asks the database for all it needs to say so, and not for what it must not", () => {
     const asked = BOARD_TASK_SELECT.split(" ").filter((path) => path.startsWith("hold"));
-    expect(asked).toEqual(["hold.user", "hold.client", "hold.takenAt", "hold.renewedAt", "hold.sessionHash"]);
+    expect(asked).toEqual(["hold.user", "hold.client", "hold.takenAt", "hold.renewedAt", "hold.question", "hold.sessionHash"]);
   });
 
   it("calls a session quiet after half an hour, not after a run's five minutes", () => {

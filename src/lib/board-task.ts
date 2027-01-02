@@ -72,7 +72,8 @@ export const BOARD_TASK_SELECT = [
   "pmAssignedFor",
   "decision.state",
   "decision.createdAt",
-  ...["user", "client", "takenAt", "renewedAt", "sessionHash"].map((field) => `hold.${field}`),
+  ...["_id", "state", "askedBy", "askedIn", "askedAt"].map((field) => `question.${field}`),
+  ...["user", "client", "takenAt", "renewedAt", "question", "sessionHash"].map((field) => `hold.${field}`),
 ].join(" ");
 
 export const boardTaskPopulateFields = [
