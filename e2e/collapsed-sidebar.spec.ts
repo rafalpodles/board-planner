@@ -140,6 +140,8 @@ test.describe("choosing the state", () => {
     await expect.poll(() => width(page)).toBe(RAIL_WIDTH);
 
     await choose("Expand on Hover");
+    // Off the menu it was just picked in: a pointer left over the rail opens it after the reload, rightly
+    await page.mouse.move(DESKTOP.width - 40, DESKTOP.height / 2);
     await page.reload();
     await expect(sidebar(page).getByLabel("Pin sidebar open")).toHaveCount(0);
     await sidebar(page).getByRole("link", { name: "Sprints" }).hover();

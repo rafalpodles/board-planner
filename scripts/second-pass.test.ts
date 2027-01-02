@@ -9,9 +9,9 @@ const ROOT = join(import.meta.dirname, "..");
 const workflow = readFileSync(join(ROOT, ".github", "workflows", "ci.yml"), "utf8");
 
 /** The e2e job's own shell step */
-const STEP = (workflow.match(/^ {6}- name: Tests\n {8}env:\n {10}# This shard's files[\s\S]*?^ {8}run: \|\n((?: {10}.*\n)+)/m)?.[1] ?? "")
+const STEP = (workflow.match(/^ {6}- name: Tests\n {8}env:\n {10}PROJECTS: [\s\S]*?^ {8}run: \|\n((?: {10}.*\n)+)/m)?.[1] ?? "")
   .replace(/^ {10}/gm, "")
-  .replaceAll("${{ matrix.group }}", "board")
+  .replaceAll("${{ matrix.server }}", "dev")
   .replaceAll("${{ matrix.shard }}", "1");
 
 const scratch: string[] = [];
@@ -23,7 +23,7 @@ export default {
   outputDir: "./e2e/.artifacts",
   workers: 1,
   reporter: [["list"], ...(process.env.E2E_JSON_REPORT ? [["json", { outputFile: process.env.E2E_JSON_REPORT }]] : []), ...(process.env.STUB_CRASH ? [["./crash.ts"]] : [])],
-  projects: [{ name: "board" }],
+  projects: [{ name: "board" }, { name: "people", testMatch: "people.ts" }],
 };`;
 
 const PRELUDE = `
@@ -35,6 +35,7 @@ const second = process.env.E2E_SECOND_PASS === "1";
 
 /** Runs the step in a project of its own, with the real runner. No spec opens a browser. */
 async function runStep(specs: Record<string, string>, { env = {}, step = STEP }: { env?: Record<string, string>; step?: string } = {}) {
+  expect(step, "ci.yml has no such step").not.toBe("");
   const dir = mkdtempSync(join(tmpdir(), "second-pass-"));
   scratch.push(dir);
   mkdirSync(join(dir, "e2e"));
@@ -57,6 +58,7 @@ async function runStep(specs: Record<string, string>, { env = {}, step = STEP }:
           PATH,
           HOME,
           RAN: ran,
+          PROJECTS: "board people",
           SPECS: Object.keys(specs).map((name) => `e2e/${name}`).join(" "),
           FIRST_PASS: join(dir, "first-pass.json"),
           AGAIN: join(dir, "second-pass.txt"),

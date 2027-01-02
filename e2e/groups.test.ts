@@ -19,7 +19,7 @@ const workflow = readFileSync(join(__dirname, "..", ".github", "workflows", "ci.
 const e2eJob = workflow.match(/^  e2e:\n(?:(?: {4}.*)?\n)*/m)?.[0] ?? "";
 
 // ci.yml's matrix expression, which is JavaScript once its two contexts are given
-function matrixFor(plan: { result: string; outputs: { e2e?: string } }): { group: string; shard: number; specs?: string }[] {
+function matrixFor(plan: { result: string; outputs: { e2e?: string } }): { server: string; shard: number; groups: string; specs?: string }[] {
   const expression = e2eJob.match(/include: >-\s*\$\{\{([\s\S]*?)\}\}/)?.[1];
   expect(expression, "the e2e job has no matrix.include expression").toBeDefined();
   return new Function("needs", "fromJSON", `return ${expression}`)({ plan_e2e: plan }, JSON.parse);
@@ -27,7 +27,7 @@ function matrixFor(plan: { result: string; outputs: { e2e?: string } }): { group
 
 describe("the e2e jobs", () => {
   const planned = planShards(["board", "project"], TIMES);
-  const everyGroup = GROUP_NAMES.map((group) => ({ group, shard: 1 }));
+  const everyGroup = GROUP_NAMES.map((groups, i) => ({ server: "dev", shard: i + 1, groups }));
 
   it("are exactly the ones the plan chose", () => {
     expect(matrixFor({ result: "success", outputs: { e2e: JSON.stringify(planned) } })).toEqual(planned);
@@ -51,16 +51,32 @@ describe("the e2e jobs", () => {
 
   it("run their own spec files of the group they are named for, and the whole group without a plan", () => {
     expect(e2eJob).toContain("SPECS: ${{ matrix.specs }}\n");
-    expect(e2eJob).toContain('if ! E2E_JSON_REPORT="$FIRST_PASS" npx playwright test --project=${{ matrix.group }} $SPECS; then');
+    expect(e2eJob).toContain("PROJECTS: ${{ matrix.groups }}\n");
+    expect(e2eJob).toContain(`if ! E2E_JSON_REPORT="$FIRST_PASS" npx playwright test $(printf -- '--project=%s ' $PROJECTS) $SPECS; then`);
   });
 
   // upload-artifact refuses a second artifact of the same name, which would cost the traces of
   // every shard but the first to fail, and the route-files job a shard's request log
   it("keep each shard's artifacts apart", () => {
-    expect(workflow).toContain("name: playwright-artifacts-${{ matrix.group }}-${{ matrix.shard }}");
-    expect(workflow).toContain("name: request-log-${{ matrix.group }}-${{ matrix.shard }}");
-    const every = planShards(GROUP_NAMES, TIMES).map(({ group, shard }) => `${group}-${shard}`);
-    expect(new Set(every).size).toBe(every.length);
+    expect(workflow).toContain("name: playwright-artifacts-${{ matrix.server }}-${{ matrix.shard }}");
+    expect(workflow).toContain("name: request-log-${{ matrix.server }}-${{ matrix.shard }}");
+    for (const jobs of [planShards(GROUP_NAMES, TIMES), everyGroup]) {
+      const every = jobs.map(({ server, shard }) => `${server}-${shard}`);
+      expect(new Set(every).size).toBe(every.length);
+    }
+  });
+
+  // Without them every spec of `people` that needs one skips itself, and the job is green
+  it("start the extra servers for the specs of `people`, and for no other job", () => {
+    const expression = e2eJob.match(/E2E_ORGANISATIONS_SERVER: \$\{\{(.*)\}\}/)?.[1];
+    for (const server of ["PROXIED", "PASSWORDLESS", "ORGANISATIONS"]) {
+      expect(e2eJob).toContain(`E2E_${server}_SERVER: \${{${expression}}}\n`);
+    }
+    const starts = new Function("matrix", "contains", `return ${expression}`);
+    for (const job of [...planShards(GROUP_NAMES, TIMES), ...everyGroup]) {
+      const has = job.groups.split(" ").includes("people");
+      expect(starts(job, (text: string, part: string) => text.includes(part)), job.groups).toBe(has ? "1" : "");
+    }
   });
 
   // BP-1086: without it a test the first pass failed and this one passed is listed as nothing

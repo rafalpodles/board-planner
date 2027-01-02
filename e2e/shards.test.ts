@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GROUPS, GROUP_NAMES } from "./groups";
+import { GROUPS, GROUP_NAMES, type GroupName } from "./groups";
 import { IN_THE_PRODUCTION_JOB, serverOf } from "./servers";
 import { evenCuts, median, planShards, SHARD_SECONDS, type E2eJob } from "./shards";
 import TIMES from "./spec-times.json";
@@ -7,10 +7,14 @@ import TIMES from "./spec-times.json";
 const sizes = (seconds: number[], parts: number) =>
   evenCuts(seconds, parts).map(([start, end]) => seconds.slice(start, end).reduce((a, b) => a + b, 0));
 const filesOf = (jobs: E2eJob[]) => jobs.flatMap((job) => job.specs.split(" "));
-const sharded = (group: keyof typeof GROUPS) => [...GROUPS[group]].sort().filter((spec) => !IN_THE_PRODUCTION_JOB.includes(spec));
-const inOrder = (group: keyof typeof GROUPS) =>
+const inOrder = (groups: readonly GroupName[]) =>
   (["production", "dev"] as const).flatMap((server) =>
-    sharded(group).filter((spec) => serverOf(spec) === server).map((spec) => `e2e/${spec}`)
+    groups.flatMap((group) =>
+      [...GROUPS[group]]
+        .sort()
+        .filter((spec) => serverOf(spec) === server && !IN_THE_PRODUCTION_JOB.includes(spec))
+        .map((spec) => `e2e/${spec}`)
+    )
   );
 
 describe("evenCuts", () => {
@@ -35,15 +39,19 @@ describe("planShards", () => {
   ];
 
   it.each(settings)("runs every spec of every group once, in the order Playwright would, with %s", (_, times) => {
-    for (const group of GROUP_NAMES) {
-      const jobs = planShards([group], times);
-      expect(filesOf(jobs)).toEqual(inOrder(group));
-      expect(jobs.map((job) => job.shard)).toEqual(jobs.map((_, i) => i + 1));
+    for (const groups of [GROUP_NAMES, ...GROUP_NAMES.map((group) => [group])]) {
+      const jobs = planShards(groups, times);
+      expect(filesOf(jobs)).toEqual(inOrder(groups));
+      for (const server of ["production", "dev"]) {
+        const own = jobs.filter((job) => job.server === server);
+        expect(own.map((job) => job.shard)).toEqual(own.map((_, i) => i + 1));
+      }
     }
   });
 
   it("gives a job to no group that was not asked for", () => {
-    expect(new Set(planShards(["board", "a11y"], TIMES).map((job) => job.group))).toEqual(new Set(["board", "a11y"]));
+    const named = planShards(["board", "a11y"], TIMES).flatMap((job) => job.groups.split(" "));
+    expect(new Set(named)).toEqual(new Set(["board", "a11y"]));
     expect(planShards([], TIMES)).toEqual([]);
   });
 
@@ -54,6 +62,13 @@ describe("planShards", () => {
     const [job] = planShards(["task-fields"], rest);
     expect(job.specs).toBe(before.specs);
     expect(job.seconds).toBe(before.seconds - measured + median(Object.values(rest)));
+  });
+
+  it("names the groups of a job's specs, all of them: Playwright runs no other", () => {
+    for (const { groups, specs } of planShards(GROUP_NAMES, TIMES)) {
+      const owners = GROUP_NAMES.filter((group) => GROUPS[group].some((spec) => specs.split(" ").includes(`e2e/${spec}`)));
+      expect(groups.split(" ")).toEqual(owners);
+    }
   });
 
   it("cuts a group once its tests pass the limit, and no sooner", () => {
@@ -94,13 +109,10 @@ describe("e2e/spec-times.json", () => {
     for (const [spec, seconds] of Object.entries(TIMES)) expect(seconds, spec).toBeGreaterThan(0);
   });
 
-  it("cuts every group into shards that differ by less than a third on one server", () => {
-    for (const group of GROUP_NAMES) {
-      for (const server of ["production", "dev"]) {
-        const seconds = planShards([group], TIMES).filter((job) => job.server === server).map((job) => job.seconds);
-        if (seconds.length < 2) continue;
-        expect(Math.min(...seconds), `${group} on ${server}: ${seconds}`).toBeGreaterThan((Math.max(...seconds) * 2) / 3);
-      }
+  it("cuts a full run into shards that differ by less than a third on one server", () => {
+    for (const server of ["production", "dev"]) {
+      const seconds = planShards(GROUP_NAMES, TIMES).filter((job) => job.server === server).map((job) => job.seconds);
+      expect(Math.min(...seconds), `${server}: ${seconds}`).toBeGreaterThan((Math.max(...seconds) * 2) / 3);
     }
   });
 });

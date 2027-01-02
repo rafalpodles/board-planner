@@ -61,8 +61,8 @@ const jobs = planShards(plan.groups, TIMES);
 const output = `e2e=${JSON.stringify(jobs)}\nworker=${plan.worker}\n`;
 if (process.env.GITHUB_OUTPUT) {
   appendFileSync(process.env.GITHUB_OUTPUT, output);
-  for (const { group, server, shard, specs, seconds } of jobs) {
-    console.log(`${group} (shard ${shard}, ${server}): ${specs.split(" ").length} specs, about ${(seconds / 60).toFixed(1)} min of tests`);
+  for (const { server, shard, groups, specs, seconds } of jobs) {
+    console.log(`${server} ${shard} (${groups}): ${specs.split(" ").length} specs, about ${(seconds / 60).toFixed(1)} min of tests`);
   }
 } else {
   process.stdout.write(output);
