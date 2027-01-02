@@ -13,6 +13,11 @@ export async function namesOf(db: ScopedDb, userId: string): Promise<{ username:
   return { username: user.username, displayName: withAiMark(user.fullName?.trim() || user.username, user.username) };
 }
 
+/** A name as plain words, for a comment: no mention it could ping, no markdown it could draw. */
+export function plainName(name: string): string {
+  return name.replace(/[^\p{L}\p{M}\p{N} .'()-]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 100) || "somebody";
+}
+
 export async function displayNameOf(db: ScopedDb, userId: string): Promise<string> {
   return (await namesOf(db, userId)).displayName;
 }

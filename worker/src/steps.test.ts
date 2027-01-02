@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import type { MergeOutcome } from "./delivery.js";
 import { TamperedCheckoutError } from "./commit.js";
+import { StoppedByPerson } from "./run-stops.js";
 import { runStep, StepContext } from "./steps.js";
 import { ExecutionResult, JudgedCheck, SnapshotEntry } from "./types.js";
 
@@ -86,6 +87,22 @@ describe("runStep — a model step", () => {
 
     expect(outcome).toEqual({ kind: "ok" });
     expect(c.commit).toHaveBeenCalled();
+  });
+
+  // BP-1278
+  it("commits nothing of a step a person stopped, though the agent still ended with a result", async () => {
+    const stop = new AbortController();
+    const c = ctx({ signal: stop.signal });
+    c.executor.execute.mockImplementation(async () => {
+      stop.abort(new StoppedByPerson("Ann Lee"));
+      return { kind: "result", result: completed };
+    });
+
+    const outcome = await runStep(entry({ capability: "edit" }), c);
+
+    expect(outcome).toEqual({ kind: "error", message: "the run was stopped during this step" });
+    expect(c.commit).not.toHaveBeenCalled();
+    expect(c.state.uncommittedWork).toBe(false);
   });
 
   // BP-804: a read-only step is confined too, and a replaced worktree would be its writable path
@@ -468,7 +485,7 @@ describe("runStep — a worker action", () => {
     c.state.prUrl = "https://x/pull/7";
     await runStep(entry({ key: "merge", deterministic: true }), c);
 
-    expect(c.delivery.merge).toHaveBeenCalledWith("/wt", "https://x/pull/7", "start1");
+    expect(c.delivery.merge).toHaveBeenCalledWith("/wt", "https://x/pull/7", "start1", c.signal);
   });
 
   // BP-1127: a pull request waiting on required checks is not merged, and must not be reported so

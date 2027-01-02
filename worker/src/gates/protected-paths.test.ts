@@ -390,6 +390,94 @@ describe("protectedPathsGate", () => {
     expect(verdict.ok).toBe(false);
   });
 
+  it.each([
+    "jest.config.json",
+    "vitest.workspace.ts",
+    "vitest.workspace.js",
+    "vitest.workspace.json",
+    "vitest.projects.ts",
+    "vitest.projects.json",
+    ".mocharc.cjs",
+    ".mocharc.js",
+    ".mocharc.mjs",
+    ".mocharc.yaml",
+    ".mocharc.yml",
+    ".mocharc.jsonc",
+    ".mocharc.json",
+    "karma.conf.js",
+    "karma.conf.ts",
+    "karma.conf.coffee",
+    ".config/karma.conf.js",
+    "cypress.config.js",
+    "cypress.config.ts",
+    "cypress.config.mjs",
+    "cypress.config.cjs",
+    "cypress.config.mts",
+    "cypress.config.cts",
+    "cypress.json",
+    "packages/web/cypress.config.ts",
+    "playwright.smoke.config.ts",
+    "playwright-mobile.config.ts",
+    "playwright.config.smoke.ts",
+    "base.playwright.config.ts",
+    "vitest.e2e.config.ts",
+    "vitest.config.e2e.mts",
+    "vitest-e2e.config.js",
+    "vitest.workspace.unit.ts",
+    "jest.unit.config.js",
+    "jest.config.ci.json",
+    "cypress.config.ci.js",
+    "karma.conf.ci.js",
+    "karma-ci.conf.js",
+    ".mocharc.e2e.js",
+    "karma.conf.cjs",
+    "karma.conf.mjs",
+    "karma.conf.mts",
+    "karma.conf.ls",
+    "test/jest-e2e.json",
+    "jest_unit.json",
+    "jest_unit.config.js",
+    "unit_jest.config.js",
+    "playwright.config_ci.ts",
+    "karma_ci.conf.js",
+    "apps/shop/cypress.json",
+    "jest.json",
+    "test/jest.json",
+  ])("refuses %s, which decides what tests run (BP-1326)", async (file) => {
+    expect((await gate.run(context([file]))).ok).toBe(false);
+  });
+
+  it.each([
+    "docs/vitest.workspace.md",
+    "docs/jest.config.md",
+    "src/vitest-config.ts",
+    "src/playwright-helpers.ts",
+    "src/majest.config.ts",
+    "src/app.config.ts",
+    "src/jest/config.ts",
+    "vitest.d/app.config.ts",
+    "src/workspace.ts",
+    "src/projects.json",
+    "docs/mocharc.md",
+    "src/karma.ts",
+    "fixtures/my-cypress.json",
+    "cypress/fixtures/cypress.json.txt",
+    "cypress/e2e/login.cy.ts",
+    "cypress/support/commands.ts",
+    "vitest.setup.ts",
+    "jest.setup.js",
+    "src/majest_e2e.json",
+  ])("does not refuse %s (BP-1326)", async (file) => {
+    expect((await gate.run(context([file]))).ok).toBe(true);
+  });
+
+  it.each(["jest.config.d.ts", "karma.conf.d.cts", "data/cypress.json", "i18n/jest-e2e.json", "fixtures/jest.json"])(
+    "refuses %s too, on purpose (BP-1326)",
+    async (file) => {
+      expect((await gate.run(context([file]))).ok).toBe(false);
+    }
+  );
+
   // A package.json script pointing at scripts/build.js means editing that file is execution without
   // touching package.json, which is protected
   it.each(["scripts/build.js", "scripts/nested/deploy.sh", "tools/scripts/thing.ts"])(
@@ -526,6 +614,10 @@ describe("what the agent is told matches what the gate refuses", () => {
     ".gitmodules",
     ".github/actions/setup/action.yml",
   ];
+
+  it("names the test runners whose configuration the gate refuses (BP-1326)", () => {
+    expect(PROTECTED_PATHS_BRIEF).toMatch(/configs \([^)]*\bvitest\b[^)]*\bjest, mocha, karma, cypress\b[^)]*\)/);
+  });
 
   it("warns about every family the gate actually refuses", async () => {
     const brief = PROTECTED_PATHS_BRIEF.toLowerCase();

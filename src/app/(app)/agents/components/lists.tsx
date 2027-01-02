@@ -179,7 +179,7 @@ function CheckNote({ skill, check, onUpdate }: { skill: ApiSkillSummary; check?:
     );
   }
   if (!check?.problem) return null;
-  return <p className={`mt-1 text-dense wrap-anywhere ${check.reason === "failed" ? "text-danger" : "text-text-muted"}`}>{check.problem}</p>;
+  return <p className={`mt-1 text-dense wrap-anywhere ${check.reason === "failed" || check.reason === "refused" ? "text-danger" : "text-text-muted"}`}>{check.problem}</p>;
 }
 
 export function SkillList({

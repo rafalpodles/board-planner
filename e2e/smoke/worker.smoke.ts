@@ -459,7 +459,7 @@ test("the real worker claims, runs, delivers and reports a task, and releases th
   const released = await storedTask(STOPPED.id);
   expect(released?.execution?.runId).toBeUndefined();
   expect(released?.execution?.attempts).toBe(0);
-  expect(await commentsOn(STOPPED.id)).toContainEqual(expect.stringContaining("Returned to the queue: the run was stopped"));
+  expect(await commentsOn(STOPPED.id)).toContainEqual(expect.stringContaining("The worker stopped working on the task: the run was stopped"));
 });
 
 // BP-1077. Every run of a signed-out CLI fails in a second with the attempt refunded, so a worker that went
@@ -478,7 +478,7 @@ test("the real worker hands a task back unspent when claude signs out, shows why
   const signedOut = "claude is not signed in on this machine";
   await expect
     .poll(async () => commentsOn(DELIVERED.id), { message: "see worker.log", timeout: 2 * 60_000, intervals: [1_000] })
-    .toContainEqual(expect.stringContaining(`Returned to the queue: ${signedOut}`));
+    .toContainEqual(expect.stringContaining(`The worker stopped working on the task: ${signedOut}`));
   await expect
     .poll(() => readFileSync(WORKER_LOG, "utf8"), { timeout: 60_000 })
     .toContain(`not claiming any work: ${signedOut}`);

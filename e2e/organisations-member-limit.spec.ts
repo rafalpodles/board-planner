@@ -15,6 +15,7 @@ import {
   signInOn,
   type OrganisationFixture,
 } from "./organisations";
+import { e2eRoute } from "./dev-only";
 
 test.skip(!RUN_ORGANISATIONS_SERVER, "needs the ORGANISATION_DOMAIN server — set E2E_ORGANISATIONS_SERVER=1");
 
@@ -81,7 +82,7 @@ const invite = (page: Page, email: string) => send(page, "POST", "/api/invitatio
 
 test.beforeEach(async ({ request }) => {
   await seedTwoOrganisations();
-  await request.post(`${ORGANISATIONS_API}/api/e2e/licence`, { data: {} }).catch(() => {});
+  await request.post(e2eRoute("/api/e2e/licence", ORGANISATIONS_API), { data: {} }).catch(() => {});
 });
 
 test("a Free organisation with ten members is refused an eleventh invitation, naming the count and the limit", async ({ page }) => {

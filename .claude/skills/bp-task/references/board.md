@@ -12,13 +12,13 @@ Statuses are project-defined board columns mapped to semantic roles (`backlog`, 
 | `todo` | approved. Taken automatically. |
 | `in_progress` | being worked. `take_task` moves a task here. |
 | `in_review` | code and tests complete, reviews running. |
-| `needs_human_review` | a person has to decide. Comment why, then stop working on it. |
+| `needs_human_review` | a person has to look at the work. A question is asked with `ask_person` instead, and the task stays in `in_progress`. |
 | `ready_to_test` | reviews clean, screen checked, PR open. |
 | `done` | merged, documented, cleaned up. |
 
 A task held by a running worker (`execution.runId` set) refuses to leave its column with a 409 naming the worker; do not force it from a machine session.
 
-While an agent session holds a task (`hold` in `get_task`), no other session or machine can start, move, reassign, archive or delete it; comments and edits of its text pass, and a person in the app is never refused. The hold ends with a move out of `in_progress`, with `release_task`, when the task is given to somebody else, or after 2 hours without a call.
+While an agent session holds a task (`hold` in `get_task`), no other session or machine can start, move, reassign, archive or delete it; comments and edits of its text pass, and a person in the app is never refused. The hold ends with a move out of `in_progress`, with `release_task`, when the task is given to somebody else, or after 2 hours without a call. A question asked with `ask_person` keeps it until a person answers, and the 2 hours start again then.
 
 ## Fields
 

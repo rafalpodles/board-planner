@@ -2,6 +2,7 @@ import { capabilityHeaders } from "./capabilities.js";
 import { RepoInventory } from "./config.js";
 import { CommandHandlers, HaltReport, isWorkerCommand } from "./commands.js";
 import { PreflightCheck } from "./preflight.js";
+import { parseStops, RunStop } from "./run-stops.js";
 
 export const PROTOCOL_VERSION = 1;
 
@@ -46,6 +47,8 @@ export interface HeartbeatDeps {
   store: Store;
   // The command channel that survives SSE loss and a restart, so this is the durable one
   handlers: CommandHandlers;
+  // Runs of this machine that somebody stopped from their task, on every answer until they have ended
+  onStops?: (stops: RunStop[]) => void;
   // Called once a registration has stored a new identity
   onRegistered?: () => void;
   // Whether the loop is paused and who paused it. The board cannot see a pause made on the machine
@@ -284,7 +287,10 @@ export function startHeartbeat(deps: HeartbeatDeps): Heartbeat {
         const body = (await response.json().catch(() => null)) as {
           command?: unknown;
           commandIssuedAt?: unknown;
+          stops?: unknown;
         } | null;
+        const stops = parseStops(body?.stops);
+        if (stops.length > 0) deps.onStops?.(stops);
         if (body && isWorkerCommand(body.command)) {
           deps.handlers[body.command](
             typeof body.commandIssuedAt === "string" ? body.commandIssuedAt : undefined

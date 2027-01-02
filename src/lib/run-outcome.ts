@@ -11,6 +11,7 @@ const OUTCOME_LABELS: Record<AgentRunOutcome, string> = {
   requeued: "Back in the queue",
   released: "Released",
   machineFault: "Machine fault",
+  stopped: "Stopped by a person",
 };
 
 // `machineFault` is here and `released` is not, and that difference is the point of recording the

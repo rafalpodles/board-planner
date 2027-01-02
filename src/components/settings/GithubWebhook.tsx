@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useApi } from "@/hooks/use-api";
+import { useShownBriefly } from "@/hooks/use-shown-briefly";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { LoadFailed } from "@/components/ui/LoadFailed";
@@ -161,13 +162,12 @@ export function GithubWebhook({ projectId, hasToken, maySync }: { projectId: str
 
 function Copyable({ label, value, note }: { label: string; value: string; note?: string }) {
   const { toast } = useToast();
-  const [copied, setCopied] = useState(false);
+  const { shown: copied, show: showCopied } = useShownBriefly();
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(value);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      showCopied();
     } catch {
       toast("Copy failed; select the text and copy it manually", "error");
     }

@@ -14,6 +14,11 @@ const userCountDocuments = vi.fn();
 const userFindByIdAndDelete = vi.fn();
 const grantDeleteMany = vi.fn();
 
+const raiseBoardVersion = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/board-version", () => ({ raiseBoardVersion }));
+const taskDistinct = vi.fn();
+vi.mock("@/models/task", () => ({ Task: { distinct: taskDistinct } }));
+vi.mock("@/models/agent", () => ({ Agent: { distinct: async () => [] } }));
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/models/rateLimit", async () => {
   const { inMemoryRateLimitModel } = await import("@/lib/rate-limit-test-store");
@@ -80,6 +85,7 @@ beforeEach(async () => {
   userUpdateOne.mockResolvedValue({ modifiedCount: 1 });
   userCountDocuments.mockResolvedValue(2);
   boardsOnlyManagedBy.mockResolvedValue([]);
+  taskDistinct.mockResolvedValue([]);
   compare.mockResolvedValue(true);
   signedInRecently.mockResolvedValue(true);
 });
@@ -98,6 +104,28 @@ describe("DELETE /api/users/me — a person deletes their own account", () => {
     );
     const row = JSON.stringify(logInstanceAudit.mock.calls[0][1]);
     expect(row).not.toContain("jan");
+  });
+
+  it("tells the boards that showed them, asked for before the erasure and told after the delete (BP-1248)", async () => {
+    taskDistinct.mockResolvedValue(["p1", "p2"]);
+    await DELETE(request({ currentPassword: "correct horse" }), context);
+    expect(raiseBoardVersion).toHaveBeenCalledWith(expect.anything(), ["p1", "p2"]);
+    expect(taskDistinct.mock.invocationCallOrder[0]).toBeLessThan(eraseAccountTraces.mock.invocationCallOrder[0]);
+    expect(raiseBoardVersion.mock.invocationCallOrder[0]).toBeGreaterThan(userFindByIdAndDelete.mock.invocationCallOrder[0]);
+
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    taskDistinct.mockRejectedValue(new Error("no server"));
+    expect((await DELETE(request({ currentPassword: "correct horse" }), context)).status).toBe(200);
+  });
+
+  it.each([
+    ["the erasure", () => eraseAccountTraces.mockRejectedValueOnce(new Error("no server"))],
+    ["the delete", () => userFindByIdAndDelete.mockRejectedValueOnce(new Error("no server"))],
+  ])("tells them when %s failed too, since a retry would not find what is erased already (BP-1248)", async (_what, fail) => {
+    taskDistinct.mockResolvedValue(["p1"]);
+    fail();
+    await expect(DELETE(request({ currentPassword: "correct horse" }), context)).rejects.toThrow("no server");
+    expect(raiseBoardVersion.mock.calls).toEqual([[expect.anything(), ["p1"]]]);
   });
 
   it("refuses without the password, deleting nothing", async () => {

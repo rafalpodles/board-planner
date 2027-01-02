@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { PROJECT_KEY, seed } from "./seed";
 import { signIn } from "./session";
+import { cutBoardSignal } from "./board-poll";
 import { fetchWhole } from "./whole-answer";
 
 /**
@@ -14,6 +15,7 @@ import { fetchWhole } from "./whole-answer";
  */
 
 test.beforeEach(seed);
+test.beforeEach(({ page }) => cutBoardSignal(page));
 
 const BOARD = `/projects/${PROJECT_KEY}`;
 

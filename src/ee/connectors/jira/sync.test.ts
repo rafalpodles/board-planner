@@ -7,6 +7,8 @@ import { JiraRefusal } from "./client";
 
 const runRound = vi.hoisted(() => vi.fn());
 vi.mock("../tracker/round", () => ({ runRound }));
+const raiseBoardVersion = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/board-version", () => ({ raiseBoardVersion }));
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/encryption", () => ({ decryptSecret: (sealed: string) => sealed.replace("sealed:", "") }));
 
@@ -88,6 +90,15 @@ describe("what a round leaves behind", () => {
     expect(state[0].error).not.toContain("E11000");
   });
 
+  it("raises the board's version when it broke off, since the answer is no success and the first page may be written (BP-1248)", async () => {
+    await sync();
+    expect(raiseBoardVersion, "the project middleware raises for a success").not.toHaveBeenCalled();
+
+    runRound.mockRejectedValueOnce(new JiraRefusal("Jira answered 503.", 503));
+    expect(await sync()).not.toBe(200);
+    expect(raiseBoardVersion.mock.calls).toEqual([[db, String(PROJECT)]]);
+  });
+
   it("is nothing when another round had the board", async () => {
     runRound.mockRejectedValue(new ConnectorRefusal("already running", 409));
 
@@ -103,6 +114,19 @@ describe("a round in the background", () => {
   it("runs on a board that was synced with this Jira project before", async () => {
     expect(await tick()).toBe(true);
     expect(runRound).toHaveBeenCalledTimes(1);
+  });
+
+  it("raises the board's version once for a round that wrote, or broke off and may have (BP-1248)", async () => {
+    await tick();
+    expect(raiseBoardVersion.mock.calls).toEqual([[db, String(PROJECT)]]);
+
+    runRound.mockResolvedValueOnce({ ...RESULT, updated: 0 });
+    await tick();
+    expect(raiseBoardVersion).toHaveBeenCalledTimes(1);
+
+    runRound.mockRejectedValueOnce(new Error("half way"));
+    await expect(tick()).rejects.toThrow("half way");
+    expect(raiseBoardVersion).toHaveBeenCalledTimes(2);
   });
 
   it.each([

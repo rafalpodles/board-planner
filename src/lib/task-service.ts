@@ -1,5 +1,7 @@
 import { creationRights } from "@/lib/permissions";
 import { HydratedDocument, Types } from "mongoose";
+import { raiseBoardVersion } from "@/lib/board-version";
+import { QUIET_MS } from "@/lib/run-state";
 import { connectDB } from "@/lib/db";
 import { Task } from "@/models/task";
 import {
@@ -18,7 +20,7 @@ import { BoardCannotClaim, ROLES_A_RUN_NEEDS } from "@/lib/claim-refusal";
 import { escalationColumnId } from "@/lib/escalation";
 import { isRunnable, normaliseComposition } from "@/lib/agent-rules";
 import { taskKeyOf } from "@/lib/task-key";
-import { displayNameOf } from "@/lib/usernames";
+import { displayNameOf, plainName } from "@/lib/usernames";
 import { logActivities, logActivity } from "@/lib/activity";
 import { dispatchWebhooks } from "@/lib/webhooks";
 import { dispatchNotifications } from "@/lib/notifications";
@@ -103,7 +105,7 @@ const PHASE_FIELDS = ["execution.phase", "execution.phaseAt", "execution.phaseSe
 // A run's identity has to die with the run. recordTaskPhase matches on runId, so a runId left
 // behind on a released task lets that worker replay its own old run onto a task it no longer holds
 // — and the release unsets phaseSeq, so the $exists branch would accept any seq, stale ones too.
-const RUN_FIELDS = [...PHASE_FIELDS, "execution.runId"];
+const RUN_FIELDS = [...PHASE_FIELDS, "execution.runId", "execution.stop"];
 export const UNSET_RUN = Object.fromEntries(RUN_FIELDS.map((field) => [field, ""]));
 
 // A worker used to claim an unassigned task and assign it to itself, and that assignment has to die
@@ -157,6 +159,10 @@ export const CLEAR_WORKER_ASSIGNEE = {
 const STILL_HELD = { "execution.runId": { $nin: ["", null] } };
 export const CHANGED_MEANWHILE = "The task changed while this was being written. Read it again and retry.";
 export const NO_RUN = { "execution.runId": { $in: ["", null] } };
+
+// An older release cleared a run without its stop, so a mark may be an earlier run's: whose it is counts.
+// `false` equals no run id, present, null or missing, so a task with neither field is not stopped
+export const NOT_STOPPED = { $expr: { $ne: [{ $ifNull: ["$execution.stop.runId", false] }, "$execution.runId"] } };
 
 const ATTEMPT_REFUND = { "execution.attempts": { $add: ["$execution.attempts", -1] } };
 
@@ -992,9 +998,11 @@ export async function changeStatus(
   // The boolean form is the old signature; kept so a caller passing `true` still means force
   const asked: StatusChangeOptions = typeof options === "boolean" ? { force: options } : options;
   const answer = ruleAnswer(asked.rules ?? {}, asked.holdActor ?? UNATTENDED, actorId, asked.workerId);
-  return settled(asked.holdActor ?? UNATTENDED, async (echoed) =>
+  const result = await settled(asked.holdActor ?? UNATTENDED, async (echoed) =>
     echoed.includes("status") ? null : writeStatus(db, projectId, taskId, status, actorId, asked, answer)
   );
+  if (!result.ok && answer.stored) await raiseBoardVersion(db, projectId);
+  return result;
 }
 
 async function writeStatus(
@@ -1284,6 +1292,8 @@ interface StatusChangeAnnouncement {
   project: Parameters<typeof roleOf>[0];
   /** False where the move has a personal notification of its own */
   tellFollowers?: boolean;
+  // The move is what came of a person stopping the run, so it says that instead of naming a column
+  runStopped?: boolean;
 }
 
 function capitalise(value: string): string {
@@ -1311,7 +1321,7 @@ export async function announceStatusChange(db: ScopedDb, a: StatusChangeAnnounce
   const eventPayload = {
     project: { key: project?.key ?? "", name: project?.name ?? "" },
     task: { taskKey, title: a.task.title, status },
-    data: { oldStatus: a.oldTask.status, newStatus: status },
+    data: { oldStatus: a.oldTask.status, newStatus: status, ...(a.runStopped ? { runStoppedBy: actor } : {}) },
   };
   dispatchWebhooks(db, a.projectId, "status_changed", eventPayload);
   dispatchNotifications(db, a.projectId, "status_changed", eventPayload);
@@ -1326,12 +1336,12 @@ export async function announceStatusChange(db: ScopedDb, a: StatusChangeAnnounce
     taskId: a.taskId,
     projectId: a.projectId,
     actorId: a.actorId,
-    title: `${taskKey} moved to ${toLabel}`,
-    digestTitle: `moved to ${toLabel}`,
+    title: a.runStopped ? `${taskKey}: ${actor} stopped the run` : `${taskKey} moved to ${toLabel}`,
+    digestTitle: a.runStopped ? `${actor} stopped the run` : `moved to ${toLabel}`,
     body: a.task.title,
     recipientIds: collectRecipients(a.task),
     email: {
-      kicker: "Status changed",
+      kicker: a.runStopped ? "Run stopped" : "Status changed",
       taskKey,
       taskTitle: a.task.title,
       taskPills: [
@@ -1339,7 +1349,7 @@ export async function announceStatusChange(db: ScopedDb, a: StatusChangeAnnounce
         "arrow",
         { label: toLabel, tone: pillToneForRole(to?.role) },
       ],
-      taskMeta: [project?.name, `moved by ${actor}`].filter(Boolean).join(" · "),
+      taskMeta: [project?.name, `${a.runStopped ? "stopped" : "moved"} by ${actor}`].filter(Boolean).join(" · "),
       projectRef: project?.key,
       taskNumber: a.task.taskNumber,
       assigneeId: assigneeIdOf(a.task),
@@ -1381,13 +1391,15 @@ export async function updateTask(
   { whileAssignedTo = null, holdActor = UNATTENDED, rules = {} }: { whileAssignedTo?: string | null; holdActor?: HoldActor; rules?: RuleOptions } = {}
 ): Promise<TaskServiceResult> {
   const answer = ruleAnswer(rules, holdActor, actorId);
-  return settled(holdActor, async (left) => {
+  const result = await settled(holdActor, async (left) => {
     // A position belongs to a column, so it goes with the move
     const dropped = left.includes("status") ? [...left, "order"] : left;
     const fields = Object.fromEntries(Object.entries(body).filter(([name]) => !dropped.includes(name)));
     if (left.length > 0 && Object.keys(fields).length === 0) return null;
     return writeTask(db, projectId, taskId, fields, actorId, force, onWhoseInstruction, { whileAssignedTo, holdActor }, answer);
   });
+  if (!result.ok && answer.stored) await raiseBoardVersion(db, projectId);
+  return result;
 }
 
 const valueAt = (task: object, path: string): unknown =>
@@ -2262,6 +2274,7 @@ async function createNextRecurrence(
     order: 0,
     createdBy: userId,
   });
+  await raiseBoardVersion(db, projectId);
 
   await logActivity(
     db,
@@ -2323,7 +2336,7 @@ async function sweepExpiredTasks(db: ScopedDb, projectId: string, now: Date): Pr
   // two workers polling at once from recording the same expiry twice (BP-1045).
   // At most one batch per poll: after an outage hundreds can be expired together, and each is two
   // round trips on the request that is answering a worker. What is left goes on the next poll.
-  const candidates = await db.Task.find(expired, "_id", { limit: EXPIRY_BATCH }).lean();
+  const candidates = await db.Task.find(expired, "_id execution.runId execution.stop", { limit: EXPIRY_BATCH }).lean();
 
   const actors = new Map<string, string | null>();
   const actorOf = async (workerId: unknown): Promise<string | null> => {
@@ -2347,9 +2360,13 @@ async function sweepExpiredTasks(db: ScopedDb, projectId: string, now: Date): Pr
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const abandoned: any[] = [];
   try {
-    for (const { _id } of candidates) {
+    for (const { _id, execution } of candidates) {
+      if (execution?.stop && execution.stop.runId === execution.runId) {
+        if (await endOverdueStop(db, projectId, String(_id), execution.stop.runId)) moved++;
+        continue;
+      }
       const before = await Task.findOneAndUpdate(
-        { ...expired, _id, organisation: db.organisation },
+        { ...expired, ...NOT_STOPPED, _id, organisation: db.organisation },
         [
           {
             $set: {
@@ -2391,6 +2408,38 @@ async function sweepExpiredTasks(db: ScopedDb, projectId: string, now: Date): Pr
   }
 
   return moved;
+}
+
+/** Ends a stopped run that is past its lease without its machine. Only the call that ended it explains it. */
+export async function endOverdueStop(db: ScopedDb, projectId: string, taskId: string, runId: string): Promise<boolean> {
+  const ended = await settleStop(db, projectId, taskId, { runId });
+  if (!ended) return false;
+  await actingThrough({ source: "system" }, () => explainOverdueStop(db, projectId, taskId, ended));
+  return true;
+}
+
+async function explainOverdueStop(
+  db: ScopedDb,
+  projectId: string,
+  taskId: string,
+  { by, workerId }: { by: string; workerId: string }
+): Promise<void> {
+  try {
+    const username = workerUsername(workerId);
+    const machine = await db.User.findOne({ username }, "_id").lean();
+    if (!machine) return;
+    const who = plainName(await displayNameOf(db, by));
+    await addComment(
+      db,
+      projectId,
+      taskId,
+      `The run was stopped by ${who}. It was past its two-hour limit, so it was ended without waiting for its machine. ` +
+        "Work it had not pushed may be on that machine only.",
+      { id: String(machine._id), username }
+    );
+  } catch (error) {
+    console.error("Could not explain a stopped run:", error);
+  }
 }
 
 /**
@@ -2656,7 +2705,7 @@ export async function claimNextTask(
       },
       // A run counts its own phases from one, so a phaseSeq left by an earlier run would swallow
       // the first events of this one
-      { $unset: [...PHASE_FIELDS, "hold"] },
+      { $unset: [...PHASE_FIELDS, "execution.stop", "hold"] },
     ],
     { returnDocument: "after", sort: { order: 1, createdAt: 1 }, updatePipeline: true }
   );
@@ -2689,7 +2738,7 @@ export async function releaseTask(
     const exhausted = escalationColumnId(columns) ?? approved;
 
     const released = await Task.findOneAndUpdate(
-      { _id: taskId, organisation: db.organisation, project: projectId, status: { $in: active }, ...held },
+      { _id: taskId, organisation: db.organisation, project: projectId, status: { $in: active }, ...held, ...NOT_STOPPED },
       [
         {
           $set: {
@@ -2708,7 +2757,8 @@ export async function releaseTask(
       ],
       { returnDocument: "after", updatePipeline: true }
     );
-    if (released) await logRunMove(db, projectId, released, options.actorId);
+    if (!released) return settleStoppedRun(db, projectId, taskId, options);
+    await logRunMove(db, projectId, released, options.actorId);
     return released;
   }
 
@@ -2720,6 +2770,7 @@ export async function releaseTask(
       status: { $in: active },
       "execution.attempts": { $gt: 0 },
       ...held,
+      ...NOT_STOPPED,
     },
     [
       {
@@ -2734,8 +2785,74 @@ export async function releaseTask(
     ],
     { returnDocument: "after", updatePipeline: true }
   );
-  if (released) await logRunMove(db, projectId, released, options.actorId);
+  if (!released) return settleStoppedRun(db, projectId, taskId, options);
+  await logRunMove(db, projectId, released, options.actorId);
   return released;
+}
+
+/**
+ * How a run a person stopped ends, whoever reports it: the machine, a release, or the lease. Matched on
+ * the run and its mark in the one write, so a second report, or one about an earlier run, changes
+ * nothing. A board with no review column keeps the task where it is, which no claim takes from.
+ */
+export async function settleStoppedRun(
+  db: ScopedDb,
+  projectId: string,
+  taskId: string,
+  run: { workerId?: string; runId?: string } = {}
+): Promise<ITask | null> {
+  if (!(await settleStop(db, projectId, taskId, run))) return null;
+  return db.Task.findOne({ _id: taskId, project: projectId }).populate(taskPopulateFields) as unknown as Promise<ITask | null>;
+}
+
+async function settleStop(
+  db: ScopedDb,
+  projectId: string,
+  taskId: string,
+  { workerId, runId }: { workerId?: string; runId?: string }
+): Promise<{ by: string; workerId: string } | null> {
+  await connectDB();
+  const project = await db.Project.findById(projectId, "columns key name").lean();
+  const review = escalationColumnId(getProjectColumns(project));
+
+  const before = await Task.findOneAndUpdate(
+    {
+      _id: taskId,
+      organisation: db.organisation,
+      project: projectId,
+      "execution.stop.runId": runId ?? { $exists: true },
+      $expr: { $eq: ["$execution.runId", "$execution.stop.runId"] },
+      ...(workerId ? { "execution.workerId": workerId } : {}),
+    },
+    [
+      {
+        $set: {
+          ...(review ? { status: review } : {}),
+          "execution.statusBefore": "$status",
+          "execution.attempts": { $max: [0, { $add: ["$execution.attempts", -1] }] },
+          ...CLEAR_WORKER_ASSIGNEE,
+        },
+      },
+      { $unset: RUN_FIELDS },
+    ],
+    { returnDocument: "before", updatePipeline: true, lean: true }
+  );
+  if (!before?.execution?.stop) return null;
+
+  const by = String(before.execution.stop.by);
+  if (review && before.status !== review) {
+    await logActivity(db, projectId, taskId, by, "status_changed", "status", before.status, review);
+    await announceStatusChange(db, {
+      projectId,
+      taskId,
+      oldTask: before,
+      task: { ...before, status: review },
+      actorId: by,
+      project,
+      runStopped: true,
+    });
+  }
+  return { by, workerId: String(before.execution.workerId) };
 }
 
 export interface TaskPhaseUpdate {
@@ -2762,7 +2879,7 @@ export function phaseFrom(value: unknown): string | null {
 export async function recordTaskPhase(db: ScopedDb, event: TaskPhaseUpdate): Promise<boolean> {
   await connectDB();
 
-  const result = await db.Task.updateOne(
+  const before = await db.Task.findOneAndUpdate(
     {
       _id: event.taskId,
       "execution.workerId": event.workerId,
@@ -2780,10 +2897,16 @@ export async function recordTaskPhase(db: ScopedDb, event: TaskPhaseUpdate): Pro
         "execution.phaseAt": new Date(),
         "execution.phaseSeq": event.seq,
       },
-    }
-  );
+    },
+    { returnDocument: "before", projection: { project: 1, "execution.phase": 1, "execution.phaseAt": 1, "execution.startedAt": 1 } }
+  ).lean();
+  if (!before) return false;
 
-  return result.matchedCount > 0;
+  // A worker repeats its phase on every tool call. That only keeps a card from going quiet, which the board's poll shows; a card already quiet is told
+  const heardAt = before.execution?.phaseAt ?? before.execution?.startedAt;
+  const wasQuiet = !!heardAt && Date.now() - heardAt.getTime() > QUIET_MS;
+  if (before.execution?.phase !== event.phase || wasQuiet) await raiseBoardVersion(db, before.project);
+  return true;
 }
 
 // What a reader may see of a run. The subdocument carries more — runId is the authorization scope
@@ -2808,6 +2931,7 @@ export function toApiExecution(
     ...(execution.phase ? { phase: execution.phase } : {}),
     phaseAt: execution.phaseAt ? new Date(execution.phaseAt).toISOString() : null,
     startedAt: execution.startedAt ? new Date(execution.startedAt).toISOString() : null,
+    ...(execution.stop?.runId === execution.runId ? { stopAskedAt: new Date(execution.stop.at).toISOString() } : {}),
     // Both timestamps come from this clock, so a reader's clock must never be compared against
     // them: a browser five minutes fast would call a healthy run silent, and one running behind
     // would show a run dead for hours as alive. Ages are measured here and only advanced there.

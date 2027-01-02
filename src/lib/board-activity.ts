@@ -5,6 +5,7 @@ import { ACCEPTING_SETTLES, handoverOf, refIdOf } from "@/lib/handover";
 import { PM_USERNAME, pmUserId } from "@/lib/pm/pm-user";
 import { columnWaits } from "@/lib/task-activity";
 import { waitsForAnAnswer } from "@/lib/task-decisions";
+import { whyUnanswerable } from "@/lib/task-question-record";
 import { MAX_EXECUTION_ATTEMPTS } from "@/lib/task-service";
 import { projectRunsWorkers } from "@/lib/worker-gate";
 
@@ -13,7 +14,7 @@ export interface BoardActivity {
   activeSince?: string;
 }
 
-type Row = Pick<ITask, "_id" | "status" | "assignee" | "assignedBy" | "pmAssignedFor" | "agent" | "execution" | "hold" | "decision" | "archivedAt">;
+type Row = Pick<ITask, "_id" | "status" | "assignee" | "assignedBy" | "pmAssignedFor" | "agent" | "execution" | "hold" | "question" | "decision" | "archivedAt">;
 type Columns = ReturnType<typeof getProjectColumns>;
 
 const idOf = (ref: unknown) => refIdOf(ref as Parameters<typeof refIdOf>[0] | undefined);
@@ -66,6 +67,11 @@ export async function enteredColumnAt(db: ScopedDb, tasks: Pick<Row, "_id" | "st
   );
 }
 
+/** When a refused change was offered, while it still waits for its first answer */
+export function verdictSince(decision: Row["decision"]): string | undefined {
+  return decision?.state === "pending" && decision.createdAt ? new Date(decision.createdAt).toISOString() : undefined;
+}
+
 /**
  * What the board's rows say beside the run and the hold they already carry: what a task waits for a
  * person for, and since when a person has had it in an active column. Instants only, never an age,
@@ -86,10 +92,12 @@ export async function boardActivity(db: ScopedDb, projectId: string, tasks: Row[
 
   const dated: Row[] = [];
   for (const task of open) {
-    // TODO(BP-1267): an agent's open question is asked about here, before the verdict
+    if (task.question && !whyUnanswerable(task, String(task.question._id))) {
+      activity.set(String(task._id), { waitingFor: { reason: "question", since: new Date(task.question.askedAt).toISOString() } });
+      continue;
+    }
     if (waitsForAnAnswer(task.decision)) {
-      const offered = task.decision!.state === "pending" && task.decision!.createdAt;
-      const since = offered ? new Date(offered).toISOString() : undefined;
+      const since = verdictSince(task.decision);
       activity.set(String(task._id), { waitingFor: { reason: "verdict", ...(since && { since }) } });
       continue;
     }

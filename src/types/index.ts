@@ -1023,6 +1023,8 @@ export interface ITaskExecution {
   phase?: string;
   phaseAt?: Date | null;
   phaseSeq?: number;
+  // Who asked for the run named here to end, until it does (BP-1278)
+  stop?: { runId: string; by: Types.ObjectId | string; at: Date };
 }
 
 /**
@@ -1037,6 +1039,8 @@ export interface ITaskHold {
   credentialHash: string;
   takenAt: Date;
   renewedAt: Date;
+  // The open question its session waits on (BP-1270). Only this says it is open, so whatever ends the hold closes it
+  question?: Types.ObjectId | null;
   // What the task was before, which giving it back restores
   from: {
     status: string;
@@ -1071,7 +1075,8 @@ export interface ApiTaskHold {
   session?: string;
   since: string;
   renewedAt: string;
-  expiresAt: string;
+  /** Null while its session waits for an answer: until then it does not run out */
+  expiresAt: string | null;
   /** Nothing heard from the session for `SESSION_QUIET_MS` */
   quiet: boolean;
   /** Silent past its lease when this was answered, so another session may take the task */
@@ -1158,7 +1163,7 @@ export interface ITaskDecision {
 export const TASK_QUESTION_KINDS = ["question", "plan"] as const;
 export type TaskQuestionKind = (typeof TASK_QUESTION_KINDS)[number];
 
-/** `open` waits on a person. `closed` was never answered here: a run took the task up again first. */
+/** `open` waits on a person. `closed` was never answered here: a run took the task up again first, or the session that asked no longer holds it. */
 export const TASK_QUESTION_STATES = ["open", "answered", "closed"] as const;
 export type TaskQuestionState = (typeof TASK_QUESTION_STATES)[number];
 
@@ -1369,6 +1374,8 @@ export interface IProject {
   jiraStatuses: Record<string, string>;
   jiraToken: string;
   taskCounter: number;
+  /** Moves with every change to the board; read only by board-watch.ts */
+  boardVersion?: number;
   sortOrder: number;
   pm?: IPmConfig;
   createdBy: Types.ObjectId | IUser | null;
@@ -1984,13 +1991,48 @@ export type ApiBoardLinkedPR = Omit<
   "_id" | "updatedAt" | "headSha" | "ciUrl" | "ciPassed" | "ciReadAt" | "baseBranch" | "draft" | "headRepository"
 >;
 
-export type WaitingReason = "verdict" | "handover" | "blocked" | "escalated";
+export type WaitingReason = "question" | "verdict" | "handover" | "blocked" | "escalated";
 
 /** What a task waits for a person for. Worked out when the board is read, never stored */
 export interface ApiWaitingFor {
   reason: WaitingReason;
-  /** When a refused change was offered, else when the task entered its column; absent when that is not known */
+  /** When the question was asked or the refused change offered, else when the task entered its column; absent when that is not known */
   since?: string;
+}
+
+/** One task that waits for the reader, from `GET /api/tasks/review` */
+export interface ApiReviewRow {
+  _id: string;
+  /** The key of `boards` in the same answer */
+  project: string;
+  taskNumber: number;
+  title: string;
+  status: string;
+  waitsFor: "review" | "question" | "verdict";
+  /** Since when; absent when the history does not show it */
+  since?: string;
+  may: { edit: boolean; move: boolean; approve: boolean };
+  /** On a review: what the board has read and is not closed */
+  linkedPRs?: ApiLinkedPR[];
+  approvals?: ApiPullRequestApproval[];
+  /** With the few reports a row shows; the others are counted in `omitted` */
+  proof?: Omit<ApiTaskProof, "lastRunWithoutPullRequest">;
+  question?: ApiTaskQuestion;
+}
+
+export interface ApiReviewBoard {
+  _id: string;
+  name: string;
+  key: string;
+  columns: Omit<ApiProjectColumn, "_id">[];
+}
+
+export interface ApiReviewQueue {
+  /** Oldest first */
+  rows: ApiReviewRow[];
+  /** How many newer ones were left out */
+  omitted: number;
+  boards: Record<string, ApiReviewBoard>;
 }
 
 /** What `GET /tasks?view=board` answers: a task without what no card, row or filter reads */
@@ -2051,6 +2093,26 @@ export interface ApiTaskExecution {
   // the server's clock when this was serialised, so ages can be measured against it rather than
   // against the reader's, which may be minutes off in either direction
   asOf?: string;
+  stopAskedAt?: string;
+  // Only on the task's own page
+  stop?: ApiRunStop;
+}
+
+/** What a machine is told about a run of its own that somebody stopped */
+export interface WorkerRunStop {
+  runId: string;
+  projectId: string;
+  taskId: string;
+  by: string;
+}
+
+export interface ApiRunStop {
+  askedBy?: string;
+  allowed: boolean;
+  unavailable?: string;
+  machineSilent: boolean;
+  // Past the two hours a run may hold a task, so asking ends it without waiting for the machine
+  leaseOver: boolean;
 }
 
 export interface ApiReaction {
@@ -2157,6 +2219,7 @@ export type ActivityAction =
   | RuleAction
   | "question_answered"
   | ApprovalAction
+  | "stop_asked"
   // `field` holds the criterion's id, so an edit is folded per criterion rather than per list
   | CriterionAction;
 
@@ -2393,7 +2456,7 @@ export interface FoundSkill {
   path: string;
   name: string;
   description: string;
-  files: { path: string; bytes: number; sha: string }[];
+  files: { path: string; bytes: number; sha: string; isScript: boolean }[];
   /** More than a skill may hold, so counted and not listed; `bytes` has them too */
   filesMore: number;
   bytes: number;
@@ -2426,8 +2489,8 @@ export interface SkillCheck {
   revision: number;
   commit: string | null;
   problem: string | null;
-  /** What the problem is: a failure, a skill that follows nothing, or one the hour's requests did not reach */
-  reason: "failed" | "fixed" | "waiting" | null;
+  /** What the problem is: a failure, a newer version that breaks a rule, a skill that follows nothing, or one the hour's requests did not reach */
+  reason: "failed" | "refused" | "fixed" | "waiting" | null;
 }
 
 export interface SkillText {
@@ -2795,6 +2858,8 @@ export const AGENT_RUN_OUTCOMES = [
   // a value hand-written into queries, and nothing else maps onto it, so there is no second
   // concept for a second word to name (BP-609).
   "machineFault",
+  // A person ended it from the task, so it says nothing about the work or the machine (BP-1278)
+  "stopped",
 ] as const;
 export type AgentRunOutcome = (typeof AGENT_RUN_OUTCOMES)[number];
 
@@ -2906,6 +2971,8 @@ export interface ApiPullRequestProof {
   reports: ApiCheckReport[];
   /** Reports left out of the list, when there are too many */
   omitted?: number;
+  /** How many of those are refusals; absent when none is */
+  omittedRefused?: number;
 }
 
 export interface ApiTaskProof {

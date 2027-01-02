@@ -3,8 +3,8 @@ import { connectDB } from "@/lib/db";
 import { logInstanceAudit } from "@/lib/instanceAudit";
 import { machineRefusal } from "@/lib/machine-refusal";
 import { withAdmin, withAuth } from "@/lib/middleware";
-import { readAuthenticatedJsonBody } from "@/lib/request-body";
-import { parseSkillDraft } from "@/lib/skill-rules";
+import { readJsonBody } from "@/lib/request-body";
+import { parseSkillDraft, SKILL_BODY_MAX_BYTES } from "@/lib/skill-rules";
 import { deleteSkill, findSkill, skillSize, toApiSkill, updateSkill } from "@/lib/skills";
 
 const notFound = () => NextResponse.json({ error: "Skill not found" }, { status: 404 });
@@ -22,7 +22,7 @@ export const PUT = withAdmin(async (request, { params, user, db }) => {
   if (refused) return refused;
   await connectDB();
   const { skillId } = await params;
-  const read = await readAuthenticatedJsonBody(request);
+  const read = await readJsonBody<{ revision: number }>(request, SKILL_BODY_MAX_BYTES);
   if (!read.ok) return read.response;
   const { revision } = read.value;
   if (!Number.isInteger(revision)) return revisionRequired();
@@ -48,7 +48,7 @@ export const DELETE = withAdmin(async (request, { params, user, db }) => {
   if (refused) return refused;
   await connectDB();
   const { skillId } = await params;
-  const read = await readAuthenticatedJsonBody(request);
+  const read = await readJsonBody<{ revision: number }>(request);
   if (!read.ok) return read.response;
   const { revision } = read.value;
   if (!Number.isInteger(revision)) return revisionRequired();

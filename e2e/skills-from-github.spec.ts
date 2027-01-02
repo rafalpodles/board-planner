@@ -23,9 +23,11 @@ const FILES: Record<string, string> = {
   "skills/review/SKILL.md": md("review"),
   "skills/review/references/format.md": "One line each.\n",
   "skills/review/scripts/run.py": "print(1)",
+  "skills/review/CLAUDE.md": "Loaded by itself.",
+  "skills/review/logo.png": "x",
   "skills/review/link.md": "../notes/SKILL.md",
   "skills/notes/SKILL.md": md("release-notes"),
-  "skills/big/SKILL.md": md("big", "x".repeat(64 * 1024)),
+  "skills/big/SKILL.md": md("big", "x".repeat(256 * 1024)),
   "skills/taken/SKILL.md": md("taken"),
   "one/twin/SKILL.md": md("twin"),
   "two/twin/SKILL.md": md("twin"),
@@ -68,13 +70,17 @@ for (const width of [1280, 375]) {
     await expect(dialog.getByText("Same name as one/twin")).toBeVisible();
     await box("twin").first().uncheck();
     await expect(box("twin").nth(1)).toBeEnabled();
-    await expect(dialog.getByText("SKILL.md is too large: at most 64 KB")).toBeVisible();
+    await expect(dialog.getByText("SKILL.md is too large: at most 256 KB")).toBeVisible();
     await expect(dialog.getByText("Already in the library")).toBeVisible();
     await expect(dialog.getByText(`Does review ${HOSTILE}`)).toBeVisible();
     expect(await library(page)).toHaveLength(1);
 
     await dialog.getByRole("button", { name: /^Files of review:/ }).click();
-    await expect(dialog.getByText("scripts/run.py")).toContainText("Left out: script");
+    await expect(dialog.getByRole("listitem").filter({ has: button(dialog, "scripts/run.py") }).last()).toContainText("8 B Script");
+    await expect(dialog.getByText("CLAUDE.md")).toContainText("Left out: name not allowed");
+    await expect(dialog.getByText("logo.png")).toContainText("Left out: type not supported");
+    await button(dialog, "scripts/run.py").click();
+    await expect(dialog.locator("pre")).toHaveText("print(1)");
     await expect(dialog.getByText("link.md")).toContainText("Left out: link");
     await button(dialog, "SKILL.md").click();
     await expect(dialog.locator("pre")).toHaveText(FILES["skills/review/SKILL.md"]);
@@ -99,6 +105,7 @@ for (const width of [1280, 375]) {
     expect(review.files.map(({ path, text }: { path: string; text: string }) => [path, text])).toEqual([
       ["SKILL.md", FILES["skills/review/SKILL.md"]],
       ["references/format.md", FILES["skills/review/references/format.md"]],
+      ["scripts/run.py", "print(1)"],
     ]);
 
     await button(page, "review").click();

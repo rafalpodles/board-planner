@@ -1,8 +1,9 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import "@/models/all";
-import { SCOPED_MODELS } from "./db-scope";
+import { SCOPED_MODELS, type ScopedDb } from "./db-scope";
 import { scopedModelNames } from "./organisation-migration";
-import { NOT_EXPORTED } from "./organisation-life-cycle";
+import { Organisation } from "@/models/organisation";
+import { exportedRows, NOT_EXPORTED } from "./organisation-life-cycle";
 
 describe("an organisation's export and delete cover every model it has (BP-893)", () => {
   it("can reach every scoped model through the scoped db, so delete and export miss none", () => {
@@ -60,7 +61,31 @@ describe("what an export row keeps (BP-893)", () => {
   });
 });
 
+describe("how much an export holds at once", () => {
+  it.each([["Skill", [1, 1, 1, 1]], ["Task", [500]]])("is a page of %s", async (name, pages) => {
+    vi.spyOn(Organisation, "exists").mockResolvedValue({ _id: "o1" } as never);
+    const rows = [1, 2, 3].map((_id) => ({ _id }));
+    const asked: number[] = [];
+    const find = (filter: { $and?: [unknown, { _id: { $gt: number } }] }) => {
+      const after = filter.$and?.[1]._id.$gt ?? 0;
+      const limit = (most: number) => {
+        asked.push(most);
+        return { lean: async () => rows.filter(({ _id }) => _id > after).slice(0, most) };
+      };
+      return { select: () => ({ sort: () => ({ limit }) }) };
+    };
+    const sent: string[] = [];
+    for await (const row of exportedRows({ organisation: "o1", [name]: { find } } as unknown as ScopedDb, name)) sent.push(row);
+    expect([sent.length, asked]).toEqual([3, pages]);
+  });
+});
+
 describe("the fields an export reads although the schema hides them (BP-893)", () => {
+  it("leaves out a board's version, which only this server's own processes read (BP-1248)", async () => {
+    const { hiddenPaths } = await import("./organisation-life-cycle");
+    expect(hiddenPaths("Project")).not.toContain("+boardVersion");
+  });
+
   it("reaches into subdocuments, so a task's decision, its patch and its attempts are not lost", async () => {
     const { hiddenPaths } = await import("./organisation-life-cycle");
 

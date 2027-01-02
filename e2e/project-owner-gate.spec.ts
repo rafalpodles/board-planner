@@ -14,6 +14,7 @@ import {
   PROJECT_ID,
   PROJECT_KEY,
   SIBLING_TASK_ID,
+  WORKER_ID,
   seed,
   seedAgents,
   seedCustomFields,
@@ -430,6 +431,17 @@ async function savedViews() {
   });
 }
 
+const RUN_STARTED = new Date();
+
+const runOnSomebodyElsesMachine = () =>
+  inDb(async (db) => {
+    await db.collection("workers").updateOne({ _id: WORKER_ID }, { $set: { owner: ADMIN_ID, capabilities: ["stop-run"] } });
+    await db.collection("tasks").updateOne(
+      { _id: SIBLING_TASK_ID },
+      { $set: { assignee: null, execution: { runId: "gate-run", workerId: String(WORKER_ID), attempts: 1, startedAt: RUN_STARTED } } }
+    );
+  });
+
 const INLINE_RECIPES: Record<string, InlineRecipe> = {
   "GET /api/projects/[projectId]/views": {
     // Whether the reader may change a shared view somebody else made is what the grant decides
@@ -519,6 +531,20 @@ const INLINE_RECIPES: Record<string, InlineRecipe> = {
     send: withBody("patch", { options: [FIELDS.difficulty.options[0]] }),
     member: { status: 403, body: /Your role on this board does not let you remove an option a field already has/ },
     owner: { status: 200, body: new RegExp(`^\\[(?!.*"${FIELDS.difficulty.options[1].id}").*"${FIELDS.difficulty.options[0].id}"`) },
+  },
+  // BP-1278: on somebody else's machine and somebody else's task, only whoever manages the board's workers stops a run
+  "GET /api/projects/[projectId]/tasks/[taskId]": {
+    setup: runOnSomebodyElsesMachine,
+    send: get,
+    read: field((task: { execution?: { stop?: { allowed: boolean } } }) => task.execution?.stop?.allowed),
+    member: { status: 200, body: NO },
+    owner: { status: 200, body: YES },
+  },
+  "POST /api/projects/[projectId]/tasks/[taskId]/stop": {
+    setup: runOnSomebodyElsesMachine,
+    send: withBody("post", { startedAt: RUN_STARTED.toISOString() }),
+    member: { status: 403, body: /Only the assignee, the machine's owner/ },
+    owner: { status: 200, body: /"stopping":true/ },
   },
   "DELETE /api/projects/[projectId]/tasks/[taskId]": {
     // Deleting somebody else's task is the board owner's; a member archives instead

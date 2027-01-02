@@ -29,6 +29,7 @@ import {
   saved,
   setGlobalCell,
 } from "./notification-grid";
+import { e2eRoute } from "./dev-only";
 
 /**
  * BP-605. The morning digest is the one channel nothing had ever produced. BP-465 drove the digest
@@ -93,7 +94,7 @@ const signIn = (page: Page, username: string, password: string) =>
  * was in the message.
  */
 async function runTheDigest(request: APIRequestContext): Promise<number> {
-  const response = await request.post("/api/e2e/digest");
+  const response = await request.post(e2eRoute("/api/e2e/digest"));
   expect(
     response.status(),
     "the e2e digest trigger is not mounted: it needs E2E=1 and a non-production build"

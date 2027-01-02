@@ -16,6 +16,7 @@ import {
   setTaskRow,
 } from "./seed";
 import { signIn } from "./session";
+import { cutBoardSignal } from "./board-poll";
 
 /**
  * What a board costs to load (BP-1230) and what happens when that takes longer than the poll
@@ -23,6 +24,7 @@ import { signIn } from "./session";
  */
 
 test.beforeEach(seed);
+test.beforeEach(({ page }) => cutBoardSignal(page));
 
 const BOARD = `/projects/${PROJECT_KEY}`;
 const isBoardRead = (url: URL) => /\/api\/projects\/[^/]+\/tasks$/.test(url.pathname);

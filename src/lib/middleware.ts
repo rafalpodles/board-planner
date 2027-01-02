@@ -22,6 +22,7 @@ import { inOrganisation } from "./organisation-log";
 import { actingThrough, provenanceOfRequest } from "./activity-source";
 import { asPrincipal, machinePrincipal, requestLimitRefusal } from "./organisation-limits";
 import { ORGANISATION_SUSPENDED_HEADER } from "./organisation-limit-header";
+import { raiseBoardVersion } from "./board-version";
 
 type AuthenticatedHandler = (
   request: Request,
@@ -90,36 +91,40 @@ export async function refusedOnThisHost(
   return null;
 }
 
+// Who sends this request and whose data it may ask for, or the answer that refuses it
+async function callerOf(request: Request): Promise<{ user: IUser; db: ScopedDb } | NextResponse> {
+  let user: IUser | null;
+  try {
+    user = await getAuthUser(request);
+  } catch (e) {
+    if (e instanceof ProvenanceError) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    // isDatabaseUnreachable, not an instanceof: a database that dies while the app is
+    // connected fails from the query rather than from connectDB, and that error is the
+    // driver's own class (BP-362 review)
+    if (isDatabaseUnreachable(e)) return databaseUnavailable();
+    throw e;
+  }
+
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  return (await refusedOnThisHost(request, user)) ?? { user, db: scopedFor(user) };
+}
+
 export function withAuth(handler: AuthenticatedHandler) {
   return async (
     request: Request,
     context: { params: Promise<Record<string, string>> }
   ) => {
-    let user: IUser | null;
-    try {
-      user = await getAuthUser(request);
-    } catch (e) {
-      if (e instanceof ProvenanceError) {
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-      }
-      // isDatabaseUnreachable, not an instanceof: a database that dies while the app is
-      // connected fails from the query rather than from connectDB, and that error is the
-      // driver's own class (BP-362 review)
-      if (isDatabaseUnreachable(e)) return databaseUnavailable();
-      throw e;
-    }
-
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
     // The handler too, not only the credential: resolveProjectId, the grant check and every route
     // body reach the database after this point, and a 500 there withholds the Retry-After a machine
     // client needs — while the middleware's own comment promised a 503 (BP-362 review)
     try {
-      const refused = await refusedOnThisHost(request, user);
-      if (refused) return refused;
-      const db = scopedFor(user);
+      const caller = await callerOf(request);
+      if (caller instanceof NextResponse) return caller;
+      const { user, db } = caller;
       const overLimit = await requestLimitRefusal(db.organisation, asPrincipal(user));
       if (overLimit) return overLimit;
       await renewHolds(db, user);
@@ -286,6 +291,16 @@ function unresolvedProject(user: IUser) {
     : NextResponse.json({ error: "Forbidden" }, { status: 403 });
 }
 
+const READS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+// Every write, whether or not this one shows on a board: an extra reload is cheap, and a list of
+// exceptions would one day hold a route that matters (BP-1248)
+async function raisingBoardVersion(request: Request, db: ScopedDb, projectId: string, answer: Promise<Response>): Promise<Response> {
+  const response = await answer;
+  if (response.ok && !READS.has(request.method)) await raiseBoardVersion(db, projectId);
+  return response;
+}
+
 export function withProjectPermission(permission: Permission, handler: AuthenticatedHandler) {
   return withAuth(async (request, context) => {
     const { user } = context;
@@ -302,8 +317,23 @@ export function withProjectPermission(permission: Permission, handler: Authentic
 
     const resolved = await withResolvedIds(context, params, projectId);
     if (!resolved.ok) return resolved.response;
-    return handler(request, resolved.context);
+    return raisingBoardVersion(request, context.db, projectId, handler(request, resolved.context));
   });
+}
+
+/**
+ * Whether `withProjectPermission` would let this request in again now, for an answer that stays open
+ * long after it was let in. Spends nothing of the organisation's minute.
+ */
+export async function stillPermitted(request: Request, projectId: string, permission: Permission): Promise<boolean> {
+  try {
+    const caller = await callerOf(request);
+    if (caller instanceof NextResponse) return false;
+    return await check(caller.db, caller.user, projectId, permission);
+  } catch (e) {
+    if (isDatabaseUnreachable(e)) return false;
+    throw e;
+  }
 }
 
 export function withTaskPermission(action: TaskAction, handler: AuthenticatedHandler) {
@@ -501,7 +531,7 @@ export function withProjectAccessOrWorker(
     if (!resolved.ok) return resolved.response;
     return inOrganisation(resolved.context.db.organisation, () =>
       actingThrough({ source: "worker", detail: worker.name }, () =>
-        handler(request, { ...resolved.context, workerId: machine })
+        raisingBoardVersion(request, db, projectId, handler(request, { ...resolved.context, workerId: machine }))
       )
     );
   };

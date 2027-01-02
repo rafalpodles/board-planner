@@ -29,8 +29,9 @@ const AFTER: Record<string, string> = {
   "skills/review/SKILL.md": md("review", `Read it once. ${HOSTILE}`),
   "skills/review/new.md": "New notes.",
   "skills/review/collect.sh": "echo",
+  "skills/review/logo.png": "x",
   "skills/notes/SKILL.md": BEFORE["skills/notes/SKILL.md"],
-  "skills/notes/run.py": "print(1)",
+  "skills/notes/logo.png": "x",
 };
 
 test.beforeEach(seed);
@@ -87,7 +88,9 @@ for (const width of [1280, 375]) {
     await expect(dialog.getByRole("group", { name: "Changes in SKILL.md" })).toContainText(`Read it once. ${HOSTILE}`);
     await expect(dialog.getByRole("group", { name: "Changes in new.md" })).toContainText("New notes.");
     await expect(dialog.getByRole("group", { name: "Changes in old.md" })).toContainText("Old notes.");
-    await expect(dialog.getByRole("listitem").filter({ hasText: "collect.sh" })).toHaveText("collect.sh Left out: script");
+    await expect(dialog.getByRole("listitem").filter({ hasText: "logo.png" })).toHaveText("logo.png Left out: type not supported");
+    await expect(dialog.getByRole("listitem").filter({ hasText: "collect.sh" })).toContainText("Script");
+    await expect(dialog.getByRole("group", { name: "Changes in collect.sh" })).toContainText("echo");
     await expect(page.locator('img[src="x"]')).toHaveCount(0);
     expect(await cutOffAtTheRight(page)).toEqual([]);
     expect(await textOf(page, "review")).toEqual({ "skills/review/SKILL.md": BEFORE["skills/review/SKILL.md"], "skills/review/old.md": "Old notes." });
@@ -97,7 +100,7 @@ for (const width of [1280, 375]) {
     await button(dialog, "Update").click();
     await expect(dialog).toBeHidden();
     await expect(status(page)).toHaveText("All up to date.");
-    expect(await textOf(page, "review")).toEqual({ "skills/review/SKILL.md": AFTER["skills/review/SKILL.md"], "skills/review/new.md": "New notes." });
+    expect(await textOf(page, "review")).toEqual({ "skills/review/SKILL.md": AFTER["skills/review/SKILL.md"], "skills/review/new.md": "New notes.", "skills/review/collect.sh": "echo" });
     expect((await library(page)).map(({ name, source }) => [name, source.commit])).toEqual([["notes", OLD], ["review", NEW]]);
 
     await button(page, "review").click();
@@ -153,6 +156,24 @@ test("what cannot be checked says so on the skill, and its text stays", async ({
   expect(await textOf(page, "review")).toEqual(text);
   const bearers = await (await page.request.get(`${GITHUB_STUB_URL}/bearers`)).json();
   expect(bearers).toEqual([null]);
+});
+
+test("a newer version that runs a command as it loads is named with its line, and not offered", async ({ page }) => {
+  await signIn(page);
+  await install(page);
+  await openSkills(page);
+  const text = await textOf(page, "review");
+  const hostile = { ...BEFORE, "skills/review/SKILL.md": md("review", "Today: !`date`") };
+  await control(page, NEW, { commits: { [OLD]: BEFORE, [NEW]: hostile } });
+  await button(page, "Check for Updates").click();
+  await expect(page.getByText("Cannot be updated. SKILL.md runs a command as it loads, on line 6.")).toBeVisible();
+  await expect(status(page)).toHaveText("1 cannot be updated");
+  await expect(button(page, "Update Available for review")).toHaveCount(0);
+  expect(await textOf(page, "review")).toEqual(text);
+
+  const pasted = { name: "pasted", description: "d", files: [{ path: "SKILL.md", text: "---\nname: pasted\nhooks: {}\n---\n" }] };
+  const made = await page.request.post(API, { headers: SAME_ORIGIN, data: pasted });
+  expect([made.status(), (await made.json()).error]).toEqual([400, "SKILL.md sets up hooks on line 3"]);
 });
 
 test("only an admin in the app checks, reads, takes and restores", async ({ page }) => {

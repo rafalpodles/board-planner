@@ -1,3 +1,4 @@
+import { raiseBoardVersion } from "@/lib/board-version";
 import type { ScopedDb } from "@/lib/db-scope";
 import { permissionsIn, type IdentifiedSubject } from "@/lib/grants";
 import { PERMISSION_LABELS, type Permission } from "@/lib/permissions";
@@ -290,12 +291,15 @@ export async function decideProposal(
       const result = await PROPOSAL_OPERATIONS[op.kind].apply(db, projectId, person, op.args, held);
       if (!result.ok) {
         const error = failure(index, result.error);
+        // The answer is a refusal, which the project middleware raises nothing for, and this much is on the board
+        if (index > 0) await raiseBoardVersion(db, projectId);
         const after = await settle(db, messageId, "applying", { status: "failed", error });
         return refused(after?.proposal?.error ?? error, result.status === 404 ? 409 : result.status);
       }
       await db.PmMessage.updateOne({ _id: messageId }, { $set: { [`proposal.operations.${index}.applied`]: true } });
     }
   } catch (err) {
+    await raiseBoardVersion(db, projectId);
     await settle(db, messageId, "applying", { status: "failed", error: failure(index, "the server could not finish it") }).catch(() => null);
     throw err;
   }

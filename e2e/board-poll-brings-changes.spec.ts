@@ -12,6 +12,7 @@ import {
   seed,
 } from "./seed";
 import { signIn } from "./session";
+import { cutBoardSignal } from "./board-poll";
 
 /**
  * BP-1083. The rest of the suite silences the board's poll (`board-poll.ts`) so a refetch cannot
@@ -21,6 +22,7 @@ import { signIn } from "./session";
  */
 
 test.beforeEach(seed);
+test.beforeEach(({ page }) => cutBoardSignal(page));
 
 const BOARD = `/projects/${PROJECT_KEY}`;
 const REFUSED_POLL_MS = 60_000;

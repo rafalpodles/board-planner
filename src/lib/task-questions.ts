@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
 import { logActivities, logActivity } from "@/lib/activity";
+import { raiseBoardVersion } from "@/lib/board-version";
 import { columnIdsWithRole, getProjectColumns } from "@/lib/columns";
 import { escalationColumnId } from "@/lib/escalation";
 import { assigneeIdOf, collectRecipients, createNotifications } from "@/lib/in-app-notifications";
@@ -19,7 +20,7 @@ import {
   taskPopulateFields,
   UNSET_RUN,
 } from "@/lib/task-service";
-import { MOVED_SINCE, NO_WAY_BACK, whyUnanswerable } from "@/lib/task-question-record";
+import { MOVED_SINCE, NO_WAY_BACK, shelved, whyUnanswerable } from "@/lib/task-question-record";
 import type { ApiTaskHold, IProject, ITask, ITaskQuestion, TaskQuestionKind } from "@/types";
 
 /** Answered questions kept on a task once newer ones take their place. */
@@ -91,8 +92,8 @@ export async function askQuestion(
       $set: { status: askedIn, question },
       $unset: { ...UNSET_RUN, ...(hold.ends ? { hold: "" } : {}) },
       $inc: { "execution.questions": 1, ...(free ? { "execution.attempts": -1 } : {}) },
-      ...(task.question?.state === "answered"
-        ? { $push: { earlierQuestions: { $each: [task.question], $slice: -EARLIER_QUESTIONS_KEPT } } }
+      ...(task.question && (task.question.state === "answered" || task.question.askedBy.kind === "session")
+        ? { $push: { earlierQuestions: { $each: [shelved(task.question)], $slice: -EARLIER_QUESTIONS_KEPT } } }
         : {}),
     },
     { returnDocument: "after" }
@@ -101,6 +102,7 @@ export async function askQuestion(
   if (!moved) return { ok: false, error: "The task changed while its run was asking.", status: 409 };
 
   await logActivity(db, projectId, taskId, actorId, "status_changed", "status", task.status, askedIn);
+  await raiseBoardVersion(db, projectId);
   await announceStatusChange(db, { projectId, taskId, oldTask: task, task: moved, actorId, project, tellFollowers: false });
   announceQuestion(db, { task: moved as ITask, question, actorId, project });
   return { ok: true };
@@ -114,9 +116,9 @@ async function refuseAnswer(db: ScopedDb, task: ITask, why: string, taskKey: str
 
 const EXCERPT_CHARS = 300;
 
-function announceQuestion(
+export function announceQuestion(
   db: ScopedDb,
-  { task, question, actorId, project }: { task: ITask; question: ITaskQuestion; actorId: string; project: IProject | null }
+  { task, question, actorId, project }: { task: ITask; question: ITaskQuestion; actorId?: string; project: IProject | null }
 ) {
   const taskKey = taskKeyOf(project?.key, task.taskNumber);
   const column = getProjectColumns(project).find((c) => c.id === question.askedIn);
@@ -168,8 +170,9 @@ export async function answerQuestion(
     return { ok: false, error: "That is not one of the question's options.", status: 400 };
   }
 
+  const bySession = question.askedBy.kind === "session";
   const approved = columnIdsWithRole(project, "approved");
-  const returnTo = approved.includes(question.returnTo) ? question.returnTo : approved[0];
+  const returnTo = bySession ? task.status : approved.includes(question.returnTo) ? question.returnTo : approved[0];
   if (!returnTo) return { ok: false, error: NO_WAY_BACK, status: 409 };
 
   const hold = judgeHold(task, { status: returnTo }, holdActor, project);
@@ -182,17 +185,23 @@ export async function answerQuestion(
       _id: taskId,
       project: projectId,
       ...hold.filter,
-      status: question.askedIn,
+      status: task.status,
       archivedAt: null,
       "question._id": question._id,
       "question.state": "open",
       ...NO_RUN,
-      ...(question.askedBy.kind === "worker" ? { "execution.lastRunId": question.askedBy.runId } : {}),
+      ...(bySession ? { "hold.question": question._id } : { "execution.lastRunId": question.askedBy.runId }),
       ...(whileAssignedTo ? { assignee: whileAssignedTo } : {}),
     },
     {
-      $set: { status: returnTo, ...assignment, "question.state": "answered", "question.answer": given, "execution.attempts": 0 },
-      ...(hold.ends ? { $unset: { hold: "" } } : {}),
+      $set: {
+        status: returnTo,
+        ...assignment,
+        "question.state": "answered",
+        "question.answer": given,
+        ...(bySession ? { "hold.renewedAt": given.at } : { "execution.attempts": 0 }),
+      },
+      ...(bySession ? { $unset: { "hold.question": "" } } : hold.ends ? { $unset: { hold: "" } } : {}),
     },
     { returnDocument: "after" }
   ).populate(taskPopulateFields);
@@ -209,9 +218,9 @@ export async function answerQuestion(
   const row = { projectId, taskId, userId: actorId };
   await logActivities(db, [
     { ...row, action: "question_answered" },
-    { ...row, action: "status_changed", field: "status", oldValue: task.status, newValue: returnTo },
+    ...(bySession ? [] : [{ ...row, action: "status_changed" as const, field: "status", oldValue: task.status, newValue: returnTo }]),
   ]);
   if (assignment) await logAssigneeMove(db, projectId, taskId, actorId, task.assignee, assignment.assignee);
-  await announceStatusChange(db, { projectId, taskId, oldTask: task, task: answered, actorId, project });
+  if (!bySession) await announceStatusChange(db, { projectId, taskId, oldTask: task, task: answered, actorId, project });
   return { ok: true, task: answered as ITask, question: { ...question, state: "answered", answer: given } };
 }

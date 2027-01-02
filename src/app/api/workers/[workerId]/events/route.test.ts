@@ -1,14 +1,19 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const verifyWorkerCredential = vi.fn();
-const updateOne = vi.fn();
+const findOneAndUpdate = vi.fn();
 
+const raiseBoardVersion = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/board-version", () => ({ raiseBoardVersion }));
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
-vi.mock("@/models/task", () => ({ Task: { updateOne } }));
+vi.mock("@/models/task", () => ({ Task: { findOneAndUpdate } }));
 vi.mock("@/lib/worker-service", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/worker-service")>();
   return { ...actual, verifyWorkerCredential };
 });
+
+const stopsFor = vi.fn(async (): Promise<unknown[]> => []);
+vi.mock("@/lib/run-stop", () => ({ stopsFor }));
 
 const { POST } = await import("./route");
 
@@ -43,10 +48,21 @@ function workerDoc(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   verifyWorkerCredential.mockResolvedValue(workerDoc());
-  updateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
+  findOneAndUpdate.mockReturnValue({ lean: async () => ({ _id: TASK_ID, project: "p1", execution: {} }) });
 });
 
 describe("POST /api/workers/:workerId/events", () => {
+  // BP-1278
+  it("answers a phase report with the runs somebody stopped, and with nothing more when there are none", async () => {
+    const stop = { runId: "run-1", projectId: "69a52e3b399b27d3cbb2c5c9", taskId: TASK_ID, by: "Ann" };
+    stopsFor.mockResolvedValueOnce([stop]);
+
+    const first = request(authed, event);
+    expect(await (await POST(first.req, first.ctx)).json()).toEqual({ applied: true, stops: [stop] });
+    const second = request(authed, event);
+    expect(await (await POST(second.req, second.ctx)).json()).toEqual({ applied: true });
+  });
+
   // An abort is asynchronous, so a killed worker keeps running for a while. Without this the board
   // would show that run advancing normally, right when the operator needs the badge to be true
   it("refuses a worker that is disabled, without touching a task", async () => {
@@ -56,7 +72,7 @@ describe("POST /api/workers/:workerId/events", () => {
     const response = await POST(req, ctx);
 
     expect(response.status).toBe(403);
-    expect(updateOne).not.toHaveBeenCalled();
+    expect(findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   // Unauthenticated, this endpoint would let anyone write execution.phase on any task in the
@@ -67,7 +83,7 @@ describe("POST /api/workers/:workerId/events", () => {
     const response = await POST(req, ctx);
 
     expect(response.status).toBe(401);
-    expect(updateOne).not.toHaveBeenCalled();
+    expect(findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   it("refuses a credential that names a different worker than the path", async () => {
@@ -78,7 +94,7 @@ describe("POST /api/workers/:workerId/events", () => {
     });
 
     expect(response.status).toBe(403);
-    expect(updateOne).not.toHaveBeenCalled();
+    expect(findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   it("records the phase against the run that holds the task", async () => {
@@ -88,7 +104,7 @@ describe("POST /api/workers/:workerId/events", () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ applied: true });
-    const [filter, update] = updateOne.mock.calls[0];
+    const [filter, update] = findOneAndUpdate.mock.calls[0];
     expect(filter._id).toBe(TASK_ID);
     expect(filter["execution.workerId"]).toBe(WORKER_ID);
     expect(filter["execution.runId"]).toBe("run-1");
@@ -104,11 +120,11 @@ describe("POST /api/workers/:workerId/events", () => {
 
     await POST(req, ctx);
 
-    expect(updateOne.mock.calls[0][0]["execution.workerId"]).toBe(WORKER_ID);
+    expect(findOneAndUpdate.mock.calls[0][0]["execution.workerId"]).toBe(WORKER_ID);
   });
 
   it("reports that nothing was written when the run no longer holds the task", async () => {
-    updateOne.mockResolvedValue({ matchedCount: 0, modifiedCount: 0 });
+    findOneAndUpdate.mockReturnValue({ lean: async () => null });
     const { req, ctx } = request(authed, event);
 
     const response = await POST(req, ctx);
@@ -139,7 +155,7 @@ describe("POST /api/workers/:workerId/events", () => {
       expect(response.status, name).toBe(400);
     }
 
-    expect(updateOne).not.toHaveBeenCalled();
+    expect(findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   it("survives a body that is not an object at all", async () => {
@@ -148,6 +164,6 @@ describe("POST /api/workers/:workerId/events", () => {
     const response = await POST(req, ctx);
 
     expect(response.status).toBe(400);
-    expect(updateOne).not.toHaveBeenCalled();
+    expect(findOneAndUpdate).not.toHaveBeenCalled();
   });
 });

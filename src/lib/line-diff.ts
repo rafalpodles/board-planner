@@ -55,14 +55,28 @@ export function lineDiff(...texts: [before: string, after: string]): DiffLine[] 
   ];
 }
 
-/** Whether a line both texts have ends in another way, which no line of the difference shows */
-export function lineEndsChanged(before: string, after: string, lines: readonly DiffLine[]): boolean {
+/** The lines of the new text that both have and that end in another way, which no line of the difference shows */
+export function lineEndsChanged(before: string, after: string, lines: readonly DiffLine[]): number[] {
   const [old, now] = [before, after].map((text) => text.match(LINE_END) ?? []);
   let [i, j] = [0, 0];
-  return lines.some(({ kind }) => {
+  return lines.flatMap(({ kind }) => {
     const [from, to] = [kind === "added" ? undefined : old[i++], kind === "removed" ? undefined : now[j++]];
-    return from !== undefined && to !== undefined && from !== to;
+    return from !== undefined && to !== undefined && from !== to ? [j] : [];
   });
+}
+
+const RANGES_NAMED = 10;
+
+/** `1-4, 7` for rising numbers, the first ten of its parts */
+export function asRanges(numbers: readonly number[]): string {
+  const ranges: [from: number, to: number][] = [];
+  for (const number of numbers) {
+    const last = ranges.at(-1);
+    if (last?.[1] === number - 1) last[1] = number;
+    else ranges.push([number, number]);
+  }
+  const named = ranges.slice(0, RANGES_NAMED).map(([from, to]) => (from === to ? `${from}` : `${from}-${to}`));
+  return [...named, ...(ranges.length > RANGES_NAMED ? ["and more"] : [])].join(", ");
 }
 
 export type DiffPart = DiffLine | { kind: "gap"; lines: number };

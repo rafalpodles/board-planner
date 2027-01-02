@@ -68,7 +68,7 @@ export function withoutOldActivity<T extends Worked>(before: Worked, after: T): 
 
 /** Whether a move or a new assignee made here leaves the row with an old reason, or with no time. A hand-over it begins may wait for the next poll */
 export function activityNeedsReading(columns: AnyColumn[] | null | undefined, before: ApiBoardTask, after: ApiBoardTask): boolean {
-  if (before.status !== after.status ? before.waitingFor || before.activeSince : before.waitingFor?.reason === "handover") return true;
+  if (before.status !== after.status ? before.waitingFor || before.activeSince : ["handover", "question"].includes(before.waitingFor?.reason ?? "")) return true;
   const row = withoutOldActivity(before, after);
   const now = activityReader(columns)(row);
   if (!now || (!now.waitingFor && (row.hold || runStateOf(row.execution)))) return false;

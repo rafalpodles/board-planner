@@ -15,8 +15,8 @@ shows what every agent is doing without anyone asking:
   criteria as they are met.
 - **File** anything separate found along the way as a new backlog task, after looking for a
   duplicate.
-- **Escalate** a decision only a person can make: a comment with the question and a
-  recommendation, the task in the review column, and stop.
+- **Ask** a decision only a person can make: a question on the task, with options and a
+  recommendation, and the answer read back from it. The task stays held meanwhile.
 - **Close** the task after its pull request merges, with the links.
 
 ## Install

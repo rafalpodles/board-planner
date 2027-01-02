@@ -50,6 +50,15 @@ describe("useApi request error extraction", () => {
   });
 });
 
+describe("useApi and a 429", () => {
+  it("passes on how long the server asks to be left alone (BP-1284)", async () => {
+    vi.mocked(fetch).mockResolvedValue(response(429, "Too Many Requests", { error: "Too many" }, { "Retry-After": "35" }));
+    const { result } = renderHook(() => useApi());
+
+    await expect(result.current.get("/api/x")).rejects.toMatchObject({ status: 429, retryAfter: 35 });
+  });
+});
+
 describe("useApi dead session", () => {
   it("reports a 401 to the auth context so the guard can redirect", async () => {
     vi.mocked(fetch).mockResolvedValue(response(401, "Unauthorized", { error: "Unauthorized" }));

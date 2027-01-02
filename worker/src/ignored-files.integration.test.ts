@@ -88,6 +88,7 @@ describe("an ignored file a step wrote, before a gate runs it", () => {
       settingsFault: vi.fn<Reporter["settingsFault"]>(async () => {}),
       redOnBase: vi.fn<Reporter["redOnBase"]>(async () => {}),
       startUnavailable: vi.fn<Reporter["startUnavailable"]>(async () => {}),
+      stopped: vi.fn<Reporter["stopped"]>(async () => {}),
       noted: vi.fn<Reporter["noted"]>(async () => {}),
     };
     const delivery = {
@@ -95,6 +96,7 @@ describe("an ignored file a step wrote, before a gate runs it", () => {
       takenBy: vi.fn<Delivery["takenBy"]>(async () => null),
       pushAside: vi.fn<Delivery["pushAside"]>(async () => ""),
       onRemote: vi.fn<Delivery["onRemote"]>(async () => false),
+      holdsUnpublished: vi.fn(async () => false),
       continuing: () => {
         throw new Error("this run started from base");
       },

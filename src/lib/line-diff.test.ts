@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aroundChanges, lineDiff, lineEndsChanged } from "./line-diff";
+import { aroundChanges, asRanges, lineDiff, lineEndsChanged } from "./line-diff";
 
 const SIGN = { same: " ", added: "+", removed: "-" };
 const drawn = (before: string, after: string) => lineDiff(before, after).map(({ kind, text }) => SIGN[kind] + text);
@@ -60,16 +60,22 @@ describe("aroundChanges", () => {
 
 describe("line ends", () => {
   it.each([
-    ["every end", "a\nb\n", "a\r\nb\r\n", true],
-    ["one end beside another change", "a\nb\nc\n", "a\r\nx\nc\n", true],
-    ["a lone carriage return", "a\rb", "a\nb", true],
-    ["none", "a\r\nb\r\n", "a\r\nc\r\n", false],
-    ["none, after a line that is new", "a\r\nb\n", "x\na\r\nb\n", false],
-    ["an end where there was none", "a", "a\n", false],
+    ["every end", "a\nb\n", "a\r\nb\r\n", [1, 2]],
+    ["one end beside another change", "a\nb\nc\n", "a\r\nx\nc\n", [1]],
+    ["a lone carriage return", "a\rb", "a\nb", [1]],
+    ["none", "a\r\nb\r\n", "a\r\nc\r\n", []],
+    ["none, after a line that is new", "a\r\nb\n", "x\na\r\nb\n", []],
+    ["an end after a line that is new", "a\nb\n", "x\na\nb\r\n", [3]],
+    ["an end where there was none", "a", "a\n", []],
   ])("tells %s", (_what, before, after, changed) => {
     const lines = lineDiff(before, after);
-    expect(lineEndsChanged(before, after, lines)).toBe(changed);
+    expect(lineEndsChanged(before, after, lines)).toEqual(changed);
     expect(lines.some(({ text }) => text.includes("\r"))).toBe(false);
+  });
+
+  it("are named in ranges, and ten at most", () => {
+    expect([[3], [1, 2, 3, 7, 9, 10]].map(asRanges)).toEqual(["3", "1-3, 7, 9-10"]);
+    expect(asRanges(Array.from({ length: 11 }, (_, i) => 2 * i))).toBe("0, 2, 4, 6, 8, 10, 12, 14, 16, 18, and more");
   });
 
   it("are no changed lines", () => {
