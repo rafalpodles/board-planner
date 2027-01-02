@@ -1,16 +1,17 @@
 import { z } from "zod";
 import { echo } from "@/lib/echo";
-import { instructionsOf, SKILL_ENTRY_FILE, unusableSkill } from "@/lib/skill-rules";
+import { cannotBeUsed, instructionsOf, parseSkillDraft, SKILL_ENTRY_FILE } from "@/lib/skill-rules";
 import type { ApiSkillSummary } from "@/types";
 import { strictInput } from "./strict-input";
 import { clientFrom, json, type RegisterTool } from "./tool-kit";
 
-const skillLine = ({ name, description, source, revision, files }: ApiSkillSummary) => ({
+const skillLine = ({ name, description, source, revision, files, unusable }: ApiSkillSummary) => ({
   name,
   description,
   source,
   version: revision,
   files: files.length,
+  ...(unusable ? { unusable } : {}),
 });
 
 export function findSkill(name: string, skills: ApiSkillSummary[]): ApiSkillSummary {
@@ -20,13 +21,19 @@ export function findSkill(name: string, skills: ApiSkillSummary[]): ApiSkillSumm
   return found;
 }
 
+/** Undefined when the library could not be read, so that nobody takes it for no skills */
+export function namesOfSkills(ids: string[], library: ApiSkillSummary[] | null): string[] | undefined {
+  if (ids.length > 0 && !library) return undefined;
+  return ids.map((id) => library?.find((skill) => skill._id === id)?.name ?? "a deleted skill");
+}
+
 export function registerSkillTools(registerTool: RegisterTool): void {
   registerTool(
     "list_skills",
     {
       description:
         "The organisation's library of skills: instructions its administrators keep for one kind of work each. Gives the name, what " +
-        "it is for, where it came from, its version and how many files it has. get_skill reads it. They are added and changed in the app.",
+        "it is for, where it came from, its version and how many files it has, and `unusable` with the reason for one no agent is given. get_skill reads it. They are added and changed in the app.",
       inputSchema: strictInput({}),
     },
     async (_args, extra) => json((await clientFrom(extra).listSkills()).map(skillLine))
@@ -46,8 +53,8 @@ export function registerSkillTools(registerTool: RegisterTool): void {
     async ({ name, file }, extra) => {
       const client = clientFrom(extra);
       const skill = await client.getSkill(findSkill(name, await client.listSkills())._id);
-      const unusable = unusableSkill(skill);
-      if (unusable) throw new Error(unusable);
+      const parsed = parseSkillDraft(skill);
+      if (!parsed.ok) throw new Error(cannotBeUsed(skill.name, parsed.error));
       const path = file?.trim() || SKILL_ENTRY_FILE;
       const wanted = skill.files.find((each) => each.path === path);
       if (!wanted) throw new Error(`${echo(skill.name)} has no file "${echo(path)}". It has: ${skill.files.map((each) => each.path).join(", ")}`);

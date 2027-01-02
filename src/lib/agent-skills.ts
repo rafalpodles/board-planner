@@ -1,9 +1,9 @@
 import { isValidObjectId, Types } from "mongoose";
 import type { ScopedDb } from "./db-scope";
 import { agentLabel, type NamedAgent } from "./agent-label";
-import { AGENT_SKILLS_MAX_BYTES, instructionsOf, SKILL_ENTRY_FILE, unusableSkill } from "./skill-rules";
+import { AGENT_SKILLS_MAX_BYTES, cannotBeUsed, instructionsOf, parseSkillDraft, SKILL_ENTRY_FILE } from "./skill-rules";
 import { formatFileSize } from "./storage-size";
-import type { ClaimedSkill, ISkill } from "@/types";
+import type { ClaimedSkill, ISkill, Withheld } from "@/types";
 
 const LIMIT = formatFileSize(AGENT_SKILLS_MAX_BYTES);
 
@@ -20,27 +20,45 @@ export async function chosenSkills(db: ScopedDb, raw: unknown): Promise<{ ids: T
   if (known.length !== ids.length) return { error: "A chosen skill is no longer in the library. Remove it." };
   const bytes = known.reduce((total, skill) => total + skill.bytes, 0);
   if (bytes > AGENT_SKILLS_MAX_BYTES) return { error: `An agent's skills may take at most ${LIMIT}. These take ${formatFileSize(bytes)}.` };
-  const unusable = (await db.Skill.find({ _id: { $in: chosen } }, "name description files").lean<ISkill[]>()).map(unusableSkill).find(Boolean);
-  return unusable ? { error: unusable } : { ids: chosen };
+  for (const skill of await db.Skill.find({ _id: { $in: chosen } }, "name description files").lean<ISkill[]>()) {
+    const parsed = parseSkillDraft(skill);
+    if (!parsed.ok) return { error: cannotBeUsed(skill.name, parsed.error) };
+  }
+  return { ids: chosen };
 }
 
-/** As they are now, in the order they were chosen, without one that breaks a rule made after it was chosen */
-export async function claimedSkills(db: ScopedDb, ids: readonly Types.ObjectId[]): Promise<ClaimedSkill[]> {
-  if (ids.length === 0) return [];
-  const rows = await db.Skill.find({ _id: { $in: ids } }, "name description source revision files").lean<ISkill[]>();
+/** As they are now, in the order they were chosen, and the names of those that break a rule made after they were */
+export async function claimedSkills(db: ScopedDb, ids: readonly Types.ObjectId[]): Promise<{ skills: ClaimedSkill[]; skillsLeftOut: string[] }> {
+  const rows = ids.length > 0 ? await db.Skill.find({ _id: { $in: ids } }, "name description source revision files").lean<ISkill[]>() : [];
   const byId = new Map(rows.map((row) => [String(row._id), row]));
-  return ids.flatMap((id) => {
-    const skill = byId.get(String(id));
-    if (!skill) return [];
-    const unusable = unusableSkill(skill);
-    if (unusable) {
-      console.warn(`A skill was left out of a claim: ${unusable}`);
-      return [];
+  const skills: ClaimedSkill[] = [];
+  const skillsLeftOut: string[] = [];
+  for (const id of ids) {
+    const row = byId.get(String(id));
+    if (!row) continue;
+    const parsed = parseSkillDraft(row);
+    if (!parsed.ok) {
+      skillsLeftOut.push(row.name);
+      continue;
     }
-    const { name, description, source, revision, files } = skill;
+    const { name, description, files } = parsed.draft;
     const given = files.map(({ path, text }) => ({ path, text: path === SKILL_ENTRY_FILE ? instructionsOf(text) : text }));
-    return [{ id: String(id), name, description, source, revision, files: given }];
-  });
+    skills.push({ id: String(id), name, description, source: row.source, revision: row.revision, files: given });
+  }
+  return { skills, skillsLeftOut };
+}
+
+// Its last few runs: a record can arrive after the task was claimed again
+const WITHHELD_KEPT = 5;
+
+/** What a run was not given, kept at its claim: when its record arrives, the agent may have other skills */
+export async function keepWithheld(db: ScopedDb, taskId: string, runId: string, { skillsUnsupported, skillsLeftOut }: Withheld): Promise<void> {
+  if (!skillsUnsupported && !skillsLeftOut?.length) return;
+  await db.Task.updateOne(
+    { _id: taskId, "execution.runId": runId },
+    { $push: { "execution.withheld": { $each: [{ runId, skillsUnsupported, skillsLeftOut }], $slice: -WITHHELD_KEPT } } },
+    { timestamps: false }
+  );
 }
 
 export const agentCount = (db: ScopedDb, skillId: string): Promise<number> => db.Agent.countDocuments({ skills: skillId });

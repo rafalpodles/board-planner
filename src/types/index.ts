@@ -1025,6 +1025,15 @@ export interface ITaskExecution {
   phaseSeq?: number;
   // Who asked for the run named here to end, until it does (BP-1278)
   stop?: { runId: string; by: Types.ObjectId | string; at: Date };
+  withheld?: (Withheld & { runId: string })[];
+}
+
+/** What a claim did not give its run, by the run's own record once it ends */
+export interface Withheld {
+  /** The agent had skills, and the worker was too old to use any */
+  skillsUnsupported?: boolean;
+  /** By name: skills saved before a rule they break */
+  skillsLeftOut?: string[];
 }
 
 /**
@@ -2530,9 +2539,13 @@ export interface ISkill extends ISkillVersion {
 /**
  * A skill as a claim hands it over (`agent.skills`), with its text as it is at that moment. Every
  * writing step of the run gets it; the worker's own rules stand above it, and the reviewer gets none.
- * `SKILL.md` comes without its header: the worker writes one with the name and the description, which is a
- * JSON string with every `-` as `\u002d`, since Claude Code ends a header at the first `---`. It writes no
- * other field, sets `disableSkillShellExecution`, and makes no file executable.
+ * The worker treats it as it does a skill of the repository: it writes the files as they are, none of them
+ * executable, writes no header into `SKILL.md`, which comes without one, and tells the agent in the prompt the
+ * name, the description and where the file is. So no tool's own skill loader reads any of it. The name is
+ * lower-case letters, digits and hyphens, and the description one line with no hidden character.
+ *
+ * `agent.skillsLeftOut` names the chosen skills that are not among these because they break a rule made after
+ * they were saved. The board puts them on the run's record by itself; the worker may say so in its log.
  */
 export interface ClaimedSkill extends SkillText {
   id: string;
@@ -2564,6 +2577,8 @@ export interface ApiSkillSummary {
   editedAt: string;
   files: { path: string; bytes: number }[];
   bytes: number;
+  /** Why no agent is given it: saved before a rule it breaks */
+  unusable?: string;
 }
 
 export interface ApiSkill extends Omit<ApiSkillSummary, "files"> {
@@ -3047,8 +3062,8 @@ export interface IAgentRun {
   pictures?: number;
   /** What the run was given. Absent when the worker did not say */
   skills?: RunSkill[];
-  /** The agent had skills, and the worker was too old to use any */
-  skillsUnsupported?: boolean;
+  skillsUnsupported?: Withheld["skillsUnsupported"];
+  skillsLeftOut?: Withheld["skillsLeftOut"];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -3079,6 +3094,7 @@ export interface ApiAgentRun {
   costComplete?: boolean;
   skills?: RunSkill[];
   skillsUnsupported?: boolean;
+  skillsLeftOut?: string[];
   finishedAt: string;
 }
 

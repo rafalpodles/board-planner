@@ -29,6 +29,12 @@ describe("list_skills and get_skill", () => {
     expect((await run("list_skills"))[1]).toEqual(LINE);
   });
 
+  it("mark one that get_skill refuses, with the reason", async () => {
+    const unusable = "SKILL.md sets up hooks on line 2";
+    spy("listSkills").mockResolvedValue([{ ...skill("s2", "review"), unusable }]);
+    expect(await run("list_skills")).toEqual([{ ...LINE, unusable }]);
+  });
+
   it("read the instructions by the skill's name, in any case, or another of its files", async () => {
     expect(await run("get_skill", { name: " Review " })).toEqual({ ...LINE, files: ["SKILL.md", "more.md"], file: "SKILL.md", text: "Look at it." });
     expect(PlannerClient.prototype.getSkill).toHaveBeenCalledWith("s2");
@@ -59,6 +65,11 @@ describe("take_task", () => {
     const answer = await run("take_task", { taskKey: "BP-7" });
     expect(answer.skills).toEqual(["notes", "review"]);
     expect(answer.next).toContain("get_skill");
+  });
+
+  it("does not name one that get_skill refuses", async () => {
+    spy("listSkills").mockResolvedValue([skill("s1", "notes"), { ...skill("s2", "review"), unusable: "SKILL.md sets up hooks on line 2" }]);
+    expect((await run("take_task", { taskKey: "BP-7" })).skills).toEqual(["notes"]);
   });
 
   it.each([
@@ -109,14 +120,34 @@ describe("create_agent and update_agent", () => {
   });
 });
 
+describe("list_agents", () => {
+  beforeEach(() => {
+    spy("getProjectByKey").mockResolvedValue({ _id: "p1", key: "BP" });
+    spy("listAgents").mockResolvedValue([{ name: "Ship it", scope: "global", composition: { delivery: [{ key: "push" }] }, skills: ["s2", "gone"] }]);
+  });
+
+  it("names the skills of each, which update_agent replaces as a whole", async () => {
+    expect(await run("list_agents", { project: "BP" })).toEqual([
+      { name: "Ship it", scope: "global", description: "", steps: 1, composition: { delivery: [{ key: "push" }] }, skills: ["review", "a deleted skill"] },
+    ]);
+  });
+
+  it("does not say an agent has none when the library could not be read", async () => {
+    spy("listSkills").mockRejectedValue(new Error("down"));
+    expect((await run("list_agents", { project: "BP" }))[0]).not.toHaveProperty("skills");
+  });
+});
+
 describe("list_runs", () => {
   it("says what a run was given, and when its worker was too old for it", async () => {
     spy("getProjectByKey").mockResolvedValue({ _id: "p1", key: "BP", permissions: ["worker.manage"] });
     const ran = { taskKey: "BP-1", outcome: "delivered" };
-    spy("listRuns").mockResolvedValue([{ ...ran, skills: [{ name: "review", source: SOURCE, revision: 7 }] }, { ...ran, skillsUnsupported: true }, ran]);
-    const [given, old, silent] = await run("list_runs", { project: "BP" });
+    spy("listRuns").mockResolvedValue([{ ...ran, skills: [{ name: "review", source: SOURCE, revision: 7 }] }, { ...ran, skillsUnsupported: true }, { ...ran, skillsLeftOut: ["beta"] }, ran]);
+    const [given, old, without, silent] = await run("list_runs", { project: "BP" });
     expect(given.skills).toEqual([{ name: "review", source: SOURCE, version: 7 }]);
     expect(old.skillsUnsupported).toBe(true);
+    expect(without.skillsLeftOut).toEqual(["beta"]);
     expect(silent).not.toHaveProperty("skillsUnsupported");
+    expect(silent).not.toHaveProperty("skillsLeftOut");
   });
 });

@@ -109,6 +109,14 @@ describe("an agent's skills in the editor", () => {
     expect(bucket().getByText("Drag a skill here.")).toBeTruthy();
   });
 
+  it("say which one cannot be used and why, before anything is saved", async () => {
+    library = async () => [{ ...skill("s1", "notes"), unusable: "SKILL.md sets up hooks on line 2" }, skill("s2", "review")];
+    await open();
+    const marked = "notesCannot be used: SKILL.md sets up hooks on line 2";
+    expect(has()).toEqual([marked]);
+    expect(screen.getAllByText("Cannot be used: SKILL.md sets up hooks on line 2")).toHaveLength(2);
+  });
+
   it("say that the library is empty, and offer none", async () => {
     agent.skills = [];
     library = async () => [];

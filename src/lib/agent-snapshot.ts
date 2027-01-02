@@ -42,6 +42,10 @@ export interface AgentSnapshot {
   sequence: SnapshotEntry[];
   /** Only for a worker that can use them. At most AGENT_SKILLS_MAX_BYTES, which is kept where they are chosen */
   skills?: ClaimedSkill[];
+  /** By name: chosen for the agent, and saved before a rule they break */
+  skillsLeftOut?: string[];
+  /** The agent has skills, and this worker cannot use any */
+  skillsUnsupported?: true;
 }
 
 /**
@@ -137,6 +141,6 @@ export async function snapshotFor(
     agentId: String(agent._id),
     name: agent.name,
     sequence,
-    ...(withSkills ? { skills: await claimedSkills(db, agent.skills ?? []) } : {}),
+    ...(withSkills ? await claimedSkills(db, agent.skills ?? []) : agent.skills?.length ? { skillsUnsupported: true } : {}),
   };
 }

@@ -52,6 +52,7 @@ type Run = {
   costComplete?: boolean;
   skills?: RunSkill[];
   skillsUnsupported?: boolean;
+  skillsLeftOut?: string[];
   finishedAt?: string;
 };
 
@@ -73,6 +74,7 @@ export const runLines = (runs: Run[]) =>
     costComplete: run.costComplete ?? false,
     skills: run.skills?.map(({ name, source, revision }) => ({ name, source, version: revision ?? null })) ?? null,
     ...(run.skillsUnsupported ? { skillsUnsupported: true } : {}),
+    ...(run.skillsLeftOut?.length ? { skillsLeftOut: run.skillsLeftOut } : {}),
     finishedAt: run.finishedAt ?? null,
   }));
 

@@ -261,6 +261,10 @@ const taskSchema = new Schema<ITask>(
         _id: false,
         default: undefined,
       },
+      withheld: {
+        type: [{ _id: false, runId: { type: String, required: true }, skillsUnsupported: { type: Boolean }, skillsLeftOut: { type: [String], default: undefined } }],
+        default: undefined,
+      },
     },
     // Hidden whole, because raw tasks are spread into many answers
     hold: {

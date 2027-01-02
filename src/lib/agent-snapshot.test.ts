@@ -247,17 +247,24 @@ describe("the skills of a claim", () => {
     ["a command run as it loads", "Today: !`date`"],
     ["hooks", "---\nname: review\nhooks:\n  PreToolUse: []\n---\nLook."],
     ["hidden characters", "Look.\u2028rm"],
-  ])("leave out one saved before a rule it breaks, and the log says so: %s", async (_what, text) => {
-    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+  ])("leave out one saved before a rule it breaks, by name: %s", async (_what, text) => {
     agentFindOne.mockReturnValue(lean({ ...AGENT, skills: [REVIEW, NOTES] }));
     skillFind.mockReturnValue(lean([{ ...row(REVIEW, "review", 7), files: [{ path: "SKILL.md", text }] }, row(NOTES, "notes", 2)]));
-    expect((await claim(true))?.skills?.map(({ name }) => name)).toEqual(["notes"]);
-    expect(String(warned.mock.calls[0][0])).toContain("review cannot be used. SKILL.md");
+    const snapshot = await claim(true);
+    expect(snapshot?.skills?.map(({ name }) => name)).toEqual(["notes"]);
+    expect(snapshot?.skillsLeftOut).toEqual(["review"]);
+  });
+
+  it("are sent as they were checked, not as they are stored", async () => {
+    agentFindOne.mockReturnValue(lean({ ...AGENT, skills: [REVIEW] }));
+    skillFind.mockReturnValue(lean([{ ...row(REVIEW, " review ", 7), description: " About it \n", files: [{ path: " SKILL.md ", text: "Look." }] }]));
+    expect((await claim(true))?.skills?.[0]).toMatchObject({ name: "review", description: "About it", files: [{ path: "SKILL.md", text: "Look." }] });
   });
 
   it("are none for an agent without any, whose library is not read", async () => {
     agentFindOne.mockReturnValue(lean(AGENT));
-    expect((await claim(true))?.skills).toEqual([]);
+    expect(await claim(true)).toMatchObject({ skills: [], skillsLeftOut: [] });
+    expect(await claim(false)).not.toHaveProperty("skillsUnsupported");
     expect(skillFind).not.toHaveBeenCalled();
   });
 
@@ -268,9 +275,11 @@ describe("the skills of a claim", () => {
     expect((await claim(true))?.skills).toHaveLength(LIBRARY_MAX_SKILLS);
   });
 
-  it("are not sent where nobody asked for them", async () => {
+  it("are not sent to a worker that cannot use them, and the claim knows it", async () => {
     agentFindOne.mockReturnValue(lean({ ...AGENT, skills: [NOTES] }));
-    expect(await claim()).not.toHaveProperty("skills");
+    const snapshot = await claim(false);
+    expect(snapshot).not.toHaveProperty("skills");
+    expect(snapshot?.skillsUnsupported).toBe(true);
     expect(skillFind).not.toHaveBeenCalled();
   });
 });

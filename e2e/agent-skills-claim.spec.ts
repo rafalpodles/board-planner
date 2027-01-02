@@ -74,19 +74,19 @@ async function ok<T>(response: Awaited<ReturnType<APIRequestContext["get"]>>): P
   return response.json();
 }
 
-type Claim = { _id: string; execution: { runId: string }; agent: { skills?: { name: string; revision: number; files: { text: string }[] }[] } };
+type Claim = { _id: string; execution: { runId: string }; agent: { skills?: { name: string; revision: number; files: { text: string }[] }[]; skillsLeftOut?: string[] } };
 const claim = async (request: APIRequestContext, headers: Record<string, string>) => {
   const taskId = await addTask();
   const claimed = await ok<Claim>(await request.post(`/api/projects/${PROJECT_ID}/tasks/claim`, { headers, data: { runId: randomUUID() } }));
   expect(claimed._id).toBe(taskId);
   return claimed;
 };
-const record = (request: APIRequestContext, headers: Record<string, string>, taskId: string, skills?: unknown) =>
+const record = (request: APIRequestContext, headers: Record<string, string>, { _id: taskId, execution: { runId } }: Claim, skills?: unknown) =>
   request.post(`/api/projects/${PROJECT_ID}/runs`, {
     headers,
-    data: { runId: randomUUID(), taskId, taskKey: `E2E-${nextNumber}`, agentId: String(AGENT), agentName: "With skills", outcome: "delivered", ...(skills ? { skills } : {}) },
+    data: { runId, taskId, taskKey: `E2E-${nextNumber}`, agentId: String(AGENT), agentName: "With skills", outcome: "delivered", ...(skills ? { skills } : {}) },
   });
-type Run = { skills?: unknown; skillsUnsupported?: boolean };
+type Run = { skills?: unknown; skillsUnsupported?: boolean; skillsLeftOut?: string[] };
 const lastRun = async (request: APIRequestContext) => (await ok<Run[]>(await request.get(`/api/projects/${PROJECT_ID}/runs`, { headers: ADMIN_AUTH })))[0];
 
 test("a claim carries the agent's skills as they are then, and the run's record outlives the skill", async ({ request }) => {
@@ -105,7 +105,7 @@ test("a claim carries the agent's skills as they are then, and the run's record 
   const second = await claim(request, NEW);
   expect(given(second)).toEqual([["release-notes", 2, "Second."]]);
 
-  await ok(await record(request, NEW, first._id, first.agent.skills));
+  await ok(await record(request, NEW, first, first.agent.skills));
   const kept = [{ name: "release-notes", source: MANUAL, revision: 1 }];
   expect((await lastRun(request)).skills).toEqual(kept);
 
@@ -128,6 +128,26 @@ test("a worker too old for skills still takes the task, and the record says it h
 
   const taken = await claim(request, OLD);
   expect(taken.agent).not.toHaveProperty("skills");
-  await ok(await record(request, OLD, taken._id));
+  // What the agent has when the run ends says nothing about what the run was given
+  await ok(await request.put(`/api/agents/${AGENT}`, { headers: SAME_ORIGIN, data: { skills: [] } }));
+  await ok(await record(request, OLD, taken));
   expect(await lastRun(request)).toMatchObject({ skillsUnsupported: true });
+});
+
+test("a skill saved before a rule it breaks is left out of the claim by name, and the record says so", async ({ request }) => {
+  await signInApi(request, ADMIN_USERNAME, ADMIN_PASSWORD);
+  const { _id } = await ok<{ _id: string }>(
+    await request.post("/api/skills", { headers: SAME_ORIGIN, data: { name: "beta", description: "Old", files: [{ path: "SKILL.md", text: "Look." }] } })
+  );
+  await ok(await request.put(`/api/agents/${AGENT}`, { headers: SAME_ORIGIN, data: { skills: [_id] } }));
+  await (await db())
+    .collection("skills")
+    .updateOne({ _id: new mongoose.Types.ObjectId(_id) }, { $set: { "files.0.text": "---\nhooks: {}\n---\nLook.", revision: 2 } });
+
+  const taken = await claim(request, NEW);
+  expect(taken.agent).toMatchObject({ skills: [], skillsLeftOut: ["beta"] });
+  await ok(await record(request, NEW, taken, []));
+  expect(await lastRun(request)).toMatchObject({ skills: [], skillsLeftOut: ["beta"] });
+  const [listed] = await ok<{ unusable?: string }[]>(await request.get("/api/skills"));
+  expect(listed.unusable).toBe("SKILL.md sets up hooks on line 2");
 });

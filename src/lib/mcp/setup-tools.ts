@@ -22,7 +22,7 @@ import {
 import type { McpProject, PlannerClient } from "./planner-client";
 import { clientFrom, json, type RegisterTool } from "./tool-kit";
 import { strictInput, NOTHING_TO_CHANGE } from "./strict-input";
-import { findSkill } from "./skill-tools";
+import { findSkill, namesOfSkills } from "./skill-tools";
 import { COLOUR_PARAM, columnSummary, fieldSummary, findColumn, findField, requireOwner } from "./board-config";
 import {
   columnsInOrder,
@@ -95,10 +95,7 @@ const SKILLS_PARAM = z
 
 // The agent is saved by now, so a library that cannot be read only leaves the names out
 async function skillNames(client: PlannerClient, ids: string[] = []): Promise<string[] | undefined> {
-  if (ids.length === 0) return [];
-  const library = await client.listSkills().catch(() => null);
-  if (!library) return undefined;
-  return ids.map((id) => library.find((skill) => skill._id === id)?.name ?? "a deleted skill");
+  return namesOfSkills(ids, ids.length > 0 ? await client.listSkills().catch(() => null) : []);
 }
 
 const skillIds = async (client: PlannerClient, names: string[]) => {

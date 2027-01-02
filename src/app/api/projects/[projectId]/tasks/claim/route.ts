@@ -7,6 +7,7 @@ import { BoardCannotClaim } from "@/lib/claim-refusal";
 import { ownerReachableProjectIds, verdictFor } from "@/lib/worker-service";
 import { capabilitiesOf, SKILLS } from "@/lib/worker-capabilities";
 import { snapshotFor } from "@/lib/agent-snapshot";
+import { keepWithheld } from "@/lib/agent-skills";
 import { agentsBeyond, lackedBy } from "@/lib/agent-providers";
 import { agentsWithGates, commandGatesFrom, gateAmong, GATES_STEPPED_OVER_HEADER } from "@/lib/command-gates";
 import { AGENTS_HELD_HEADER, agentsStillHeld, heldAgentsFrom } from "@/lib/held-agents";
@@ -197,6 +198,10 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
     console.error(`Claim released: ${projectId}/${String(task._id)} needs ${lacking}, which this machine cannot run here`);
     return answer(new NextResponse(null, { status: 204 }));
   }
+
+  await keepWithheld(db, String(task._id), runId, agent).catch((error) => {
+    console.error(`Could not keep what ${projectId}/${String(task._id)} was claimed without`, error);
+  });
 
   // toJSON, not a spread: claimNextTask returns a hydrated document, and spreading one yields
   // `$__`, `$isNew` and `_doc` — every real field one level down, where the worker never looks. It

@@ -28,14 +28,18 @@ export type Lookup = (key: string) => ApiAgentBlock | undefined;
 
 const DOTS = { step: "bg-primary", gate: "bg-text-muted", skill: "border border-text-muted" };
 
-function Body({ kind, name, description }: { kind: keyof typeof DOTS; name: string; description: string }) {
+function Body({ kind, name, description, problem }: { kind: keyof typeof DOTS; name: string; description: string; problem?: string }) {
   return (
     <div className="min-w-0">
       <div className="flex items-center gap-2">
         <span aria-hidden className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${DOTS[kind]}`} />
         <span className="truncate text-dense font-medium">{name}</span>
       </div>
-      <p className="mt-0.5 truncate text-meta text-text-muted">{description}</p>
+      {problem ? (
+        <p className="mt-0.5 text-meta text-danger wrap-anywhere">{problem}</p>
+      ) : (
+        <p className="mt-0.5 truncate text-meta text-text-muted">{description}</p>
+      )}
     </div>
   );
 }
@@ -44,8 +48,8 @@ export function BlockBody({ block }: { block: ApiAgentBlock }) {
   return <Body kind={block.kind} name={block.name} description={block.description} />;
 }
 
-export function SkillBody({ skill }: { skill: Pick<ApiSkillSummary, "name" | "description"> }) {
-  return <Body kind="skill" name={skill.name} description={skill.description} />;
+export function SkillBody({ skill }: { skill: Pick<ApiSkillSummary, "name" | "description" | "unusable"> }) {
+  return <Body kind="skill" name={skill.name} description={skill.description} problem={skill.unusable && `Cannot be used: ${skill.unusable}`} />;
 }
 
 export function PaletteItem({
@@ -311,7 +315,7 @@ export function Bucket({
   );
 }
 
-function ChosenSkill({ skill, onRemove }: { skill: Pick<ApiSkillSummary, "name" | "description">; onRemove?: () => void }) {
+function ChosenSkill({ skill, onRemove }: { skill: Pick<ApiSkillSummary, "name" | "description" | "unusable">; onRemove?: () => void }) {
   return (
     <li className="flex items-center gap-2 rounded-lg border border-border bg-bg-card px-3 py-2">
       <span className="min-w-0 flex-1">

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { Types } from "mongoose";
-import { chosenSkills } from "./agent-skills";
+import { agentCount, chosenSkills, keepWithheld } from "./agent-skills";
 import type { ScopedDb } from "./db-scope";
 import { AGENT_SKILLS_MAX_BYTES } from "./skill-rules";
 
@@ -48,4 +48,22 @@ describe("choosing an agent's skills", () => {
   ])("refuses %s", async (_what, raw, error) => {
     expect(await choose(raw)).toEqual({ error });
   });
+});
+
+it("counts the agents that have the skill, not every agent", async () => {
+  const agents = [{ skills: [ONE] }, { skills: [ONE, TWO] }, { skills: [] }];
+  const countDocuments = vi.fn(async (filter: { skills?: string }) => agents.filter(({ skills }) => !filter.skills || skills.includes(filter.skills)).length);
+  const db = { Agent: { countDocuments } } as unknown as ScopedDb;
+  expect([await agentCount(db, ONE), await agentCount(db, TWO)]).toEqual([2, 1]);
+});
+
+it("writes nothing for a run that goes without nothing", async () => {
+  const updateOne = vi.fn();
+  const db = { Task: { updateOne } } as unknown as ScopedDb;
+  await keepWithheld(db, ONE, "run", {});
+  await keepWithheld(db, ONE, "run", { skillsLeftOut: [] });
+  expect(updateOne).not.toHaveBeenCalled();
+  await keepWithheld(db, ONE, "run", { skillsUnsupported: true });
+  await keepWithheld(db, ONE, "run", { skillsLeftOut: ["beta"] });
+  expect(updateOne).toHaveBeenCalledTimes(2);
 });

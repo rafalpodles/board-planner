@@ -130,4 +130,10 @@ describe("the skills of a run", () => {
     expect(skillsLabel({ skillsUnsupported: true })).toBe("Without the agent's skills: this machine is too old for them.");
     expect([skillsLabel({}), skillsLabel({ skills: [] })]).toEqual(["", ""]);
   });
+
+  it("name what was left out, also when nothing else is left", () => {
+    expect(skillsLabel({ skills: [], skillsLeftOut: ["beta"] })).toBe("Left out: beta");
+    const notes = { name: "notes", source: { kind: "manual", address: "", commit: "" }, revision: 2 } as const;
+    expect(skillsLabel({ skills: [notes], skillsLeftOut: ["beta", "gamma"] })).toBe("Skills: notes v2. Left out: beta, gamma");
+  });
 });

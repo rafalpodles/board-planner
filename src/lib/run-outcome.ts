@@ -1,4 +1,4 @@
-import { AgentRunOutcome, RunSkill } from "@/types";
+import { AgentRunOutcome, RunSkill, Withheld } from "@/types";
 
 // One definition for every view that reads a finished run: the project's recent runs and the
 // fleet's run history.
@@ -45,11 +45,12 @@ export function costLabel({ costUsd, costComplete }: { costUsd: number | null; c
 
 const SKILL_ORIGINS: Record<RunSkill["source"]["kind"], string> = { manual: "", github: "from GitHub", repository: "from the repository" };
 
-/** The skills a run was given, each with its version and where it came from; empty when there is nothing to say */
-export function skillsLabel({ skills = [], skillsUnsupported }: { skills?: RunSkill[]; skillsUnsupported?: boolean }): string {
+/** The skills a run was given, each with its version and where it came from, and what it went without; empty when there is nothing to say */
+export function skillsLabel({ skills = [], skillsUnsupported, skillsLeftOut = [] }: { skills?: RunSkill[] } & Withheld): string {
   const named = skills.map(({ name, source, revision }) => [name, revision ? `v${revision}` : "", SKILL_ORIGINS[source.kind]].filter(Boolean).join(" "));
   const missing = skillsUnsupported ? "Without the agent's skills: this machine is too old for them." : "";
-  return [named.length > 0 ? `Skills: ${named.join(", ")}` : "", missing].filter(Boolean).join(". ");
+  const leftOut = skillsLeftOut.length > 0 ? `Left out: ${skillsLeftOut.join(", ")}` : "";
+  return [named.length > 0 ? `Skills: ${named.join(", ")}` : "", leftOut, missing].filter(Boolean).join(". ");
 }
 
 /**

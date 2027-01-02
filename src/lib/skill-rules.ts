@@ -245,7 +245,4 @@ export function frontmatterOf(text: string): { name: string; description: string
 export const instructionsOf = (text: string) => text.replace(HEADER, "").replace(/^\uFEFF/, "").trimStart();
 
 /** Why a skill of the library may not reach an agent: it was saved before a rule it breaks */
-export function unusableSkill(skill: SkillDraft): string | null {
-  const parsed = parseSkillDraft(skill);
-  return parsed.ok ? null : `${skill.name} cannot be used. ${parsed.error}.`;
-}
+export const cannotBeUsed = (name: string, problem: string) => `${name} cannot be used. ${problem}.`;

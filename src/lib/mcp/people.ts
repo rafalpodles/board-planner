@@ -44,14 +44,16 @@ export type AgentRow = {
   projectId?: string | null;
   builtIn?: boolean;
   composition?: Record<string, unknown[]>;
+  skills?: string[];
 };
 
 /**
  * The agents update_task can choose on this board — the project's own, and the ones that belong to no
  * project (the caller's personal ones and the global ones) — with how many steps each runs. An agent
- * with no steps is refused as a hand-over, so the count is what says it is usable.
+ * with no steps is refused as a hand-over, so the count is what says it is usable. What it runs and its
+ * skills are here whole, because update_agent replaces each whole.
  */
-export function agentLines(agents: AgentRow[], projectId: string) {
+export function agentLines(agents: AgentRow[], projectId: string, skillNames: (ids: string[]) => string[] | undefined) {
   return agents
     .filter((agent) => agent.scope !== "project" || agent.projectId === projectId)
     .map((agent) => ({
@@ -59,5 +61,7 @@ export function agentLines(agents: AgentRow[], projectId: string) {
       scope: agent.scope,
       description: agent.description ?? "",
       steps: Object.values(agent.composition ?? {}).reduce((n, entries) => n + entries.length, 0),
+      composition: agent.composition,
+      skills: skillNames(agent.skills ?? []),
     }));
 }

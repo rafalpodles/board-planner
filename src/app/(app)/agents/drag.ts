@@ -3,10 +3,15 @@ import {
   ClientRect,
   Collision,
   CollisionDetection,
+  KeyboardCode,
+  KeyboardCoordinateGetter,
   closestCenter,
+  closestCorners,
+  getFirstCollision,
   pointerWithin,
   rectIntersection,
 } from "@dnd-kit/core";
+import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { BUCKET_PREFIX, SKILL_PREFIX, SKILLS_BUCKET } from "./components/blocks";
 
 // No horizontal scrolling, and a 5% band instead of dnd-kit's 20%, which covered Delivery's cards (BP-745)
@@ -54,4 +59,70 @@ export const collisionDetection: CollisionDetection = (all) => {
   const rect = args.droppableRects.get(nearest.id);
   const after = !!rect && pointer.y > rect.top + rect.height / 2;
   return [{ ...nearest, data: { ...nearest.data, after } }];
+};
+
+const ARROWS: string[] = [
+  KeyboardCode.Down,
+  KeyboardCode.Up,
+  KeyboardCode.Left,
+  KeyboardCode.Right,
+];
+
+/**
+ * Where an arrow key moves the drag.
+ *
+ * `sortableKeyboardCoordinates` computes the next position from the items of a `SortableContext`.
+ * A bucket entry is a `useSortable` and lives in one; a palette block is a plain `useDraggable`
+ * and belongs to none, so the getter had nothing to compute from and returned nothing — dnd-kit
+ * announced "Picked up draggable item new:implement" and then every arrow key did nothing at all,
+ * for ever (BP-455). Composing an agent was the one thing that screen could not be made to do
+ * without a mouse.
+ *
+ * A sortable active is handed straight back to the sortable getter, so every gesture that worked
+ * before this change still runs the code that made it work. Everything else searches the droppable
+ * rectangles in the direction pressed, which is what dnd-kit does for its own multiple-container
+ * example.
+ */
+export const keyboardCoordinates: KeyboardCoordinateGetter = (event, args) => {
+  const { active, collisionRect, droppableRects, droppableContainers } = args.context;
+  if (active?.data.current?.sortable) {
+    const getEnabled = () => accepting(active.id, droppableContainers.getEnabled());
+    const places = Object.assign(new Map(droppableContainers), { getEnabled }) as typeof droppableContainers;
+    return sortableKeyboardCoordinates(event, { ...args, context: { ...args.context, droppableContainers: places } });
+  }
+  if (!ARROWS.includes(event.code)) return;
+  event.preventDefault();
+  if (!active || !collisionRect) return;
+
+  const ahead = accepting(active.id, droppableContainers.getEnabled()).filter((container) => {
+    const rect = droppableRects.get(container.id);
+    if (!rect) return false;
+    switch (event.code) {
+      case KeyboardCode.Down:
+        return collisionRect.top < rect.top;
+      case KeyboardCode.Up:
+        return collisionRect.top > rect.top;
+      case KeyboardCode.Right:
+        return collisionRect.left < rect.left;
+      case KeyboardCode.Left:
+        return collisionRect.left > rect.left;
+      default:
+        return false;
+    }
+  });
+
+  const id = getFirstCollision(
+    closestCorners({
+      active,
+      collisionRect,
+      droppableRects,
+      droppableContainers: ahead,
+      pointerCoordinates: null,
+    }),
+    "id"
+  );
+  if (id == null) return;
+
+  const rect = droppableRects.get(id);
+  return rect && { x: rect.left, y: rect.top };
 };

@@ -3,7 +3,8 @@ import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
 
 const create = vi.fn();
 const findOne = vi.fn();
-const taskExists = vi.fn();
+const taskRead = vi.fn();
+const taskFilter = vi.fn();
 const find = vi.fn();
 const check = vi.fn();
 const project = vi.fn();
@@ -12,7 +13,7 @@ const declaredReach: unknown[] = [];
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/models/agentRun", () => ({ AgentRun: { create, findOne, find } }));
 vi.mock("@/models/project", () => ({ Project: { findOne: () => ({ lean: project }) } }));
-vi.mock("@/models/task", () => ({ Task: { exists: taskExists } }));
+vi.mock("@/models/task", () => ({ Task: { findOne: (filter: unknown) => (taskFilter(filter), { lean: taskRead }) } }));
 const agent = vi.fn();
 vi.mock("@/models/agent", () => ({ Agent: { findOne: () => ({ lean: agent }) } }));
 vi.mock("@/lib/grants", () => ({ check }));
@@ -73,7 +74,7 @@ const stored = () => create.mock.calls[0][0];
 beforeEach(() => {
   vi.clearAllMocks();
   callingWorker = WORKER_ID;
-  taskExists.mockResolvedValue(true);
+  taskRead.mockResolvedValue({});
   project.mockResolvedValue(null);
   agent.mockResolvedValue(null);
   create.mockImplementation(async (doc: object) => ({ toObject: () => ({ _id: "r1", ...doc }) }));
@@ -565,7 +566,6 @@ describe("the skills a run was given", () => {
     { name: "review", source: GITHUB, revision: 7 },
   ];
   const REPOSITORY = { name: "review", source: { kind: "repository", address: "acme/app", path: ".claude/skills/review", commit: COMMIT } };
-  const withSkills = () => agent.mockResolvedValue({ scope: "global", skills: ["s1"] });
 
   it("are kept by name, source and version, never their text, a repository's beside a library's of the same name", async () => {
     const response = await post({ agentId: AGENT_ID, skills: [...CLAIMED, REPOSITORY] }, { "x-cp-capabilities": "skills" });
@@ -594,21 +594,29 @@ describe("the skills a run was given", () => {
     expect(create.mock.calls.map(([doc]) => doc.skills)).toEqual([[], undefined]);
   });
 
-  it("are missed by a worker too old for them, and the record says so", async () => {
-    withSkills();
-    const response = await post({ agentId: AGENT_ID }, { "x-cp-capabilities": "gate-commands" });
-    expect(response.status).toBe(201);
-    expect(await response.json()).toMatchObject({ skillsUnsupported: true });
-    expect(stored().skills).toBeUndefined();
+  const RUN_ID = "3f1f6a52-8f0e-4b1c-9a59-0d3f3f4c8a11";
+  const claimedWithout = (...withheld: object[]) => taskRead.mockResolvedValue({ execution: { withheld } });
+
+  it("are said to have been missed by what was kept at the claim, whatever the agent has and the worker says by now", async () => {
+    agent.mockResolvedValue({ scope: "global" });
+    claimedWithout({ runId: "another", skillsLeftOut: ["alpha"] }, { runId: RUN_ID, skillsUnsupported: true });
+    const old = await post({ agentId: AGENT_ID, runId: RUN_ID }, { "x-cp-capabilities": "skills" });
+    expect(await old.json()).toMatchObject({ skillsUnsupported: true });
+    expect(stored()).toMatchObject({ skillsUnsupported: true, skillsLeftOut: undefined });
+    create.mockClear();
+    claimedWithout({ runId: RUN_ID, skillsLeftOut: ["beta"] });
+    expect(await (await post({ agentId: AGENT_ID, runId: RUN_ID, skills: [] })).json()).toMatchObject({ skills: [], skillsLeftOut: ["beta"] });
+    expect(stored()).toMatchObject({ skillsLeftOut: ["beta"], skillsUnsupported: undefined });
   });
 
   it.each([
-    ["the worker can use them", () => withSkills(), { "x-cp-capabilities": "skills" }],
-    ["the agent has none", () => agent.mockResolvedValue({ scope: "global" }), undefined],
-    ["a person posted the record", () => (withSkills(), (callingWorker = undefined)), undefined],
-  ] as [string, () => unknown, Record<string, string> | undefined][])("are not said to be missed when %s", async (_why, arrange, headers) => {
+    ["the agent got its first skill during the run", () => agent.mockResolvedValue({ scope: "global", skills: ["s1"] })],
+    ["only another run of the task missed them", () => claimedWithout({ runId: "another", skillsUnsupported: true, skillsLeftOut: ["beta"] })],
+    ["a person posted the record", () => (claimedWithout({ runId: RUN_ID, skillsUnsupported: true, skillsLeftOut: ["beta"] }), (callingWorker = undefined))],
+    ["the sender says so", () => undefined],
+  ] as [string, () => unknown][])("are not said to be missed when %s", async (_why, arrange) => {
     arrange();
-    await post({ agentId: AGENT_ID }, headers);
-    expect(stored().skillsUnsupported).toBeFalsy();
+    await post({ agentId: AGENT_ID, runId: RUN_ID, skillsUnsupported: true, skillsLeftOut: ["beta"] });
+    expect([stored().skillsUnsupported, stored().skillsLeftOut]).toEqual([undefined, undefined]);
   });
 });

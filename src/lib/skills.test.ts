@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Types } from "mongoose";
 import type { ScopedDb } from "./db-scope";
 import type { ISkill } from "@/types";
@@ -29,6 +29,7 @@ async function meet() {
   });
 }
 
+const read = vi.fn();
 const fits = (row: ISkill, filter: Filter) =>
   (filter._id === undefined || String(row._id) === String(filter._id)) &&
   (filter.revision === undefined || row.revision === filter.revision);
@@ -53,7 +54,7 @@ const db = {
         sort: () => ({ lean: async () => store.filter((row) => row.source.kind === kind).map((row) => (fields === "-previous" ? { ...row, previous: undefined } : row)) }),
       }),
     }),
-    findOne: (filter: Filter) => lean(store.find((row) => fits(row, filter))),
+    findOne: (filter: Filter, fields?: string) => (fields && read(String(filter._id)), lean(store.find((row) => fits(row, filter)))),
     findOneAndUpdate(filter: Filter, { $set }: { $set: Partial<ISkill> }) {
       const row = store.find((candidate) => fits(candidate, filter));
       if (row) Object.assign(row, $set);
@@ -305,6 +306,20 @@ describe("reading and removing", () => {
     const list = await listSkills(db);
     expect(list.map((skill) => [skill.name, skill.bytes, skill.editedBy?.username])).toEqual([["one", 10, "anna"], ["two", 20, "anna"]]);
     expect(JSON.stringify(list)).not.toContain("xxx");
+  });
+
+  it("marks one that breaks a rule made after it was saved, and reads each saved version for it once", async () => {
+    read.mockClear();
+    await create("one");
+    await create("two");
+    store[1].files[0].text = "---\nhooks: {}\n---\nLook.";
+    const marks = async () => (await listSkills(db)).map(({ name, unusable }) => [name, unusable]);
+    expect(await marks()).toEqual([["one", undefined], ["two", "SKILL.md sets up hooks on line 2"]]);
+    expect(await marks()).toEqual([["one", undefined], ["two", "SKILL.md sets up hooks on line 2"]]);
+    expect(read).toHaveBeenCalledTimes(2);
+    await updateSkill(db, String(store[1]._id), ANNA, 1, draft("two"));
+    expect(await marks()).toEqual([["one", undefined], ["two", undefined]]);
+    expect(read).toHaveBeenCalledTimes(3);
   });
 
   it("reads the skills to check for updates without the version before each", async () => {

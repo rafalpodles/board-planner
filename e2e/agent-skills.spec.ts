@@ -105,6 +105,23 @@ test("a skill is dragged among the agent's skills, and not among its steps", asy
   await expect(chosen(page)).toHaveCount(1);
 });
 
+test("a step moves past the skills to the next phase with the arrow keys", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`/agents/${AGENT}`);
+  const step = page.getByTestId("bucket-implementation").locator("li [aria-roledescription]");
+  await step.focus();
+  await page.keyboard.press("Space");
+  for (let press = 0; press < 3; press++) {
+    // dnd-kit measures again on an animation frame
+    await page.waitForTimeout(250);
+    await page.keyboard.press("ArrowDown");
+  }
+  await page.waitForTimeout(250);
+  await page.keyboard.press("Space");
+  await expect(page.getByTestId("bucket-delivery").getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByTestId("bucket-implementation").getByRole("listitem")).toHaveCount(0);
+});
+
 test("a member sees a global agent's skills and cannot change them", async ({ page, browser }) => {
   const admin = await browser.newPage();
   await signIn(admin);

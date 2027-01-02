@@ -5,7 +5,6 @@ import { withProjectAccessOrWorker } from "@/lib/middleware";
 import { check } from "@/lib/grants";
 import { toApiRun } from "@/lib/agent-service";
 import { projectRepositories } from "@/lib/repositories";
-import { capabilitiesOf, SKILLS } from "@/lib/worker-capabilities";
 import { Types } from "mongoose";
 import { AGENT_RUN_OUTCOMES, AgentRunOutcome, DeliveredPullRequest, IAgentRun, PushedCommit, RUN_CHECK_RESULTS, RUN_SKILL_SOURCES, RunCheck, RunSkill, SentTaskContext } from "@/types";
 
@@ -151,19 +150,16 @@ export const POST = withProjectAccessOrWorker("run.manage", async (request, { pa
   if (!Types.ObjectId.isValid(body.taskId)) {
     return NextResponse.json({ error: "taskId is not an id" }, { status: 400 });
   }
-  if (!(await db.Task.exists({ _id: body.taskId, project: projectId }))) {
+  const task = await db.Task.findOne({ _id: body.taskId, project: projectId }, "execution.withheld").lean();
+  if (!task) {
     return NextResponse.json({ error: "That task is not on this project" }, { status: 400 });
   }
 
   let agentId: string | null = null;
-  let hasSkills = false;
   if (typeof body.agentId === "string" && Types.ObjectId.isValid(body.agentId)) {
-    const agent = await db.Agent.findById(body.agentId, "scope project skills").lean();
+    const agent = await db.Agent.findById(body.agentId, "scope project").lean();
     const usable = agent && (agent.scope !== "project" || String(agent.project) === String(projectId));
-    if (usable) {
-      agentId = body.agentId;
-      hasSkills = Boolean(agent.skills?.length);
-    }
+    if (usable) agentId = body.agentId;
   }
 
   // Never later than now: the newest record is the one the next claim reads its rejection reason
@@ -202,6 +198,8 @@ export const POST = withProjectAccessOrWorker("run.manage", async (request, { pa
     for (const { id, url } of projectRepositories(project ?? {})) addressOf.set(id, url);
   }
 
+  const withheld = runId ? task.execution?.withheld?.find((each) => each.runId === runId) : undefined;
+
   const record = {
     project: projectId,
     task: body.taskId,
@@ -224,7 +222,8 @@ export const POST = withProjectAccessOrWorker("run.manage", async (request, { pa
     taskContext: taskContextIn(body.taskContext),
     pictures: isCount(body.pictures) ? body.pictures : undefined,
     skills: skillsIn(body.skills),
-    ...(workerId && hasSkills && !capabilitiesOf(request).includes(SKILLS) ? { skillsUnsupported: true } : {}),
+    skillsUnsupported: withheld?.skillsUnsupported,
+    skillsLeftOut: withheld?.skillsLeftOut,
   };
 
   try {

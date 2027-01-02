@@ -43,6 +43,9 @@ vi.mock("@/lib/task-pictures", () => ({ filesNamedBy }));
 // branch where it resolves to none, which no test reached while this always succeeded.
 const snapshotFor = vi.fn(async () => ({ agentId: "a1", name: "Default", sequence: [] as unknown[] }));
 vi.mock("@/lib/agent-snapshot", () => ({ snapshotFor }));
+// What of it is kept is agent-skills.test.ts's subject
+const keepWithheld = vi.fn(async (..._args: unknown[]) => {});
+vi.mock("@/lib/agent-skills", () => ({ keepWithheld }));
 // Which agents a machine cannot run is agent-providers.test.ts's subject; here it is what the claim is told
 const agentsBeyond = vi.fn(async (..._args: unknown[]): Promise<string[]> => []);
 vi.mock("@/lib/agent-providers", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/agent-providers")>()), agentsBeyond }));
@@ -854,5 +857,19 @@ describe("the skills of the task's agent", () => {
     const skills = [{ id: "s1", name: "review", description: "d", source: { kind: "manual", address: "", commit: "" }, revision: 2, files: [{ path: "SKILL.md", text: "x" }] }];
     snapshotFor.mockResolvedValueOnce({ agentId: "a1", name: "Default", sequence: [], skills } as never);
     expect((await (await claim("skills")).json()).agent.skills).toEqual(skills);
+  });
+
+  it("that the run goes without are kept with its claim, and a claim stands when they could not be", async () => {
+    const snapshot = { agentId: "a1", name: "Default", sequence: [], skills: [], skillsLeftOut: ["beta"] };
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    keepWithheld.mockRejectedValueOnce(new Error("down"));
+    snapshotFor.mockResolvedValueOnce(snapshot as never);
+    const response = await claim("skills");
+    expect(response.status).toBe(200);
+    const task = await response.json();
+    expect(task.agent.skillsLeftOut).toEqual(["beta"]);
+    expect(keepWithheld).toHaveBeenLastCalledWith(scopedToDefaultOrganisation(), String(task._id), "run-1", snapshot);
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
   });
 });
