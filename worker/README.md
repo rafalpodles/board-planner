@@ -1119,21 +1119,25 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   the review and a held decision judge the change from, the earlier commits included. The **start** is
   what the history check counts this run's own commits from. The worktree is a new one, so nothing an
   earlier run left uncommitted, ignored or in its git config is in it.
-  What no agent may push, such as a workflow edit, is judged from the start when somebody else put it on
-  the task's remote branch. When the start is an earlier run's own commit it is judged over that run's
-  work too, which may never have been pushed.
+  What no agent may push, such as a workflow edit, is judged from the newest commit under the start that
+  this machine did not make, and only when that commit is on the task's remote branch already. Otherwise
+  the whole change is judged, because what was never pushed has not met that rule yet.
   A continued run never pushes with force. If the branch no longer leads to the start, the work goes to
   `<branch>-2`, this machine's own earlier pushes included. What it pushes is recorded as built on the
   newest commit under it that this machine did not make, so a later run from base does not replace
   somebody's commits along with it.
-  A start the worker cannot use ends the run with the reason, and the base branch never takes its place:
+  A start the worker cannot use ends the run before any step, and the base branch never takes its place:
   one that neither the clone nor the remote has, a merge commit, a commit with no history in common with
-  the base branch or more than one merge base, and any start in a shallow clone.
+  the base branch or more than one merge base, and any start in a shallow clone. The task goes to review
+  with the reason and its attempt back, and the caller gets `start-unavailable`. A remote that cannot be
+  asked about the start is this machine's fault, as with the base branch: the task is released.
 - **A local task branch is not moved off commits nobody pushed (BP-1300).** The worker reuses the branch
-  name in its clone for every run. Before it does, commits on the branch that it did not make itself and
-  that no branch on the remote has are put on `<task key>/kept-<commit>` in the same clone, and a comment
-  on the task names that branch. The record in `pushed-commits.json` is what tells its own commits apart,
-  so one made before the worker kept that record and never pushed is kept too. A kept branch is removed
+  name in its clone for every run. Before it does, commits on the branch that it has no record of making
+  and finds on no branch of the remote are put on `<task key>/kept-<commit>` in the same clone, and a
+  comment on the task names that branch once. The record in `pushed-commits.json` is what tells its own
+  commits apart, so one made before the worker kept that record and never pushed is kept too. So are a
+  commit somebody made in the worktree during a run and what the run put on top of it, and everything in
+  question when the remote does not answer. A kept branch is removed
   once the base branch has everything on it. If the commits cannot be kept, the branch is not moved.
 - **The base a run is judged against comes off the wire, every run.** Before the agent starts, the
   worker asks the project's own remote for `refs/heads/<baseBranch>`, keeps the sha that answer
