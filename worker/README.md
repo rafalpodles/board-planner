@@ -1200,6 +1200,17 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   only what it names — for a 409 that one task, for a project that no longer has this machine,
   that project — and anything else, a network failure or a redeploy, stops the flush, so an outage
   costs one attempt rather than one per task.
+- **A person can stop one run from its task** (**BP-1278**), with **Stop This Run**: the task's assignee,
+  the machine's owner or whoever manages the board's workers, signed in to the app; a token is refused.
+  The stop names the run, never the task, so one that arrives late cannot touch the next run. It comes on
+  the worker's open stream, and again with each phase report and heartbeat, so it takes a minute at most
+  to arrive when the stream is down. The worker ends the process groups the run started, commits nothing
+  of the step under way, pushes what earlier steps committed by the same rules as any other push, and
+  moves the task to review with the branch named and the attempt given back. Where the push fails or is
+  refused, the worktree is kept and the comment says where. A push, a pull request or a merge already
+  under way is finished first, and a run that merged is recorded as merged. A worker that restarted since
+  the run began settles the stop too, and one that never comes back leaves it to the two-hour lease. The
+  server offers the button only for a worker that says it can do this.
 - **A task abandoned by a dead worker comes back.** The claim endpoint frees anything whose lease
   has outlived it, without refunding the attempt, so a task that repeatedly outlives its worker
   runs out of attempts and reaches a human.

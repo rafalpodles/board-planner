@@ -12,6 +12,7 @@ import { WorkerConfig } from "./config.js";
 import { ignoredFiles } from "./hidden-files.js";
 import {
   askOfBase,
+  AtStop,
   EMPTY_RESULT,
   fitDetail,
   gateCapFor,
@@ -19,11 +20,14 @@ import {
   hitUsageLimit,
   keptNote,
   keptWorktree,
+  mergeFaultOf,
   MIN_ENTRY_MS,
+  noCommitAtStop,
   passOver,
   phaseFor,
   pushJudgedFrom,
   PipelineDeps,
+  pullRequestAtStop,
   quietly,
   refuseWorktree,
   releaseIfAborted,
@@ -38,8 +42,9 @@ import { filesAfterAQuestion, questionText, stoppedForAPerson } from "./question
 import { besideRefusal, redOnBaseDetail } from "./red-on-base.js";
 import { createRunCost } from "./run-cost.js";
 import { describedOnPushedCommit, onTheRemote, recordFor, toldOfTheRemote } from "./run-record.js";
+import { StoppedByPerson } from "./run-stops.js";
 import { scrub } from "./scrub.js";
-import { changedNothing, earlierWork, failedToMerge, newestCommit, RunState } from "./steps.js";
+import { changedNothing, earlierWork, failedToMerge, newestCommit, RunState, STOPPED_IN_STEP } from "./steps.js";
 import { StreamEvent } from "./stream.js";
 import { PictureInChangeError } from "./picture-leak.js";
 import { GivenPicture } from "./pictures.js";
@@ -90,6 +95,8 @@ interface Leg {
   worktree: Worktree;
   delivery: Delivery;
   state: RunState;
+  /** The branch this run's work is on where the usual one was taken. */
+  savedTo: string;
   ignoredBeforeSteps: Awaited<ReturnType<typeof ignoredFiles>>;
 }
 
@@ -205,6 +212,11 @@ export async function runTaskInRepositories(
   }
   const reporter = deps.createReporter(deps.api, statusIds);
 
+  const reportStop = async (by: string, work: string): Promise<void> => {
+    settle("stopped", `stopped by ${by}`);
+    await reporter.stopped(task, by, work);
+  };
+
   // Every worktree, or none. A failure part of the way destroys what was made and is refused exactly
   // as the single-repository run refuses it, quarantining the checkout that failed.
   const made: { repo: RepositoryRunDeps; worktree: Worktree }[] = [];
@@ -223,6 +235,10 @@ export async function runTaskInRepositories(
       });
     }
   } catch (error) {
+    if (deps.signal?.aborted) {
+      await destroyAll();
+      if (await releaseIfAborted(deps, reporter, task, "", { onStop: (by) => reportStop(by, noCommitAtStop(deps.repositories.some((repo) => repo.startFrom !== undefined))) })) return;
+    }
     const failing = made.length;
     return refuseWorktree(error, {
       task,
@@ -255,6 +271,7 @@ export async function runTaskInRepositories(
       checks: [],
       lastResult: EMPTY_RESULT,
     },
+    savedTo: "",
     ignoredBeforeSteps: { kind: "listed", files: new Map<string, string>() },
   }));
 
@@ -265,7 +282,7 @@ export async function runTaskInRepositories(
   let keepWorktrees = false;
   const where = (): string =>
     legs.map((leg) => `${leg.label}: \`${leg.worktree.path}\``).join("; ");
-  const kept = (): string => `\n\nThe worktrees are kept on the worker host, with what this run wrote: ${where()}`;
+  const kept = (): string => `\n\nThe worktrees are kept on the worker host, with what this run wrote, until the next attempt on this task rebuilds them: ${where()}`;
   const landed = (): string =>
     legs
       .map((leg) => whatLanded(leg.state, branch).replace(/^: /, ""))
@@ -278,12 +295,58 @@ export async function runTaskInRepositories(
     return stuck.length ? `What the run committed in ${stuck.map((leg) => leg.label).join(", ")} is not pushed` : "";
   };
   const unpushed = (): string => (notPushed() ? `\n\n${notPushed()}${kept()}` : "");
-  const settleStop = () => (legs.some((leg) => leg.state.pushedCommit !== "") ? settle : undefined);
+  const atStop = (): AtStop => ({ settle: legs.some((leg) => leg.state.pushedCommit !== "") ? settle : undefined, onStop });
   const end = async (ending: Ending): Promise<RunDisposition> => {
     if (ending.keep) keepWorktrees = true;
     settle(ending.outcome, ending.detail, ending.reason);
     await ending.report();
     return ending.disposition;
+  };
+
+  // All of them or none, as the Push step: half of one change on the usual branches helps nobody
+  let mergeFault = "";
+  const onStop = async (by: string): Promise<void> => {
+    const active = legs.filter((leg) => leg.state.committed);
+    if (active.length === 0) {
+      keepWorktrees = legs.some((leg) => leg.state.uncommittedWork);
+      await reportStop(by, keepWorktrees ? `Nothing had been committed.${kept()}` : noCommitAtStop(legs.some((leg) => leg.worktree.continuedFrom !== null)));
+      return;
+    }
+    const open = active.filter((leg) => leg.state.prUrl).map((leg) => leg.state.prUrl);
+    const standing = pullRequestAtStop(open, mergeFault);
+    let refusal: string | null;
+    let tampered: string | null = null;
+    try {
+      tampered = await tamperingAnywhere();
+      refusal = tampered ? `refusing to push: the checkout now has ${tampered}` : await pushAll(active);
+    } catch (error) {
+      refusal = String(error);
+    }
+    if (refusal === null) {
+      keepWorktrees = false;
+      await reportStop(
+        by,
+        `What it had committed is on the branch \`${branch}\` in ${active.map((leg) => leg.label).join(", ")}.${standing} Anything the step under way had not committed is gone.`,
+      );
+      return;
+    }
+    keepWorktrees = tampered !== null || !active.every((leg) => leg.savedTo);
+    const aside = active.filter((leg) => leg.savedTo);
+    const named = aside.length > 0 && aside.every((leg) => refusal.includes(`${leg.label} \`${leg.savedTo}\``));
+    const each = named ? "" : `\n\n${active.map((leg) => `- ${leg.label}: ${whereAtStop(leg)}`).join("\n")}`;
+    await reportStop(
+      by,
+      `What it had committed was not all pushed to the usual branches: ${refusal.replace(/\.?$/, ".")}${standing}${each}${keepWorktrees ? kept() : ""}`,
+    );
+  };
+  const whereAtStop = (leg: Leg): string => {
+    if (leg.savedTo) return `on the branch \`${leg.savedTo}\``;
+    const { pushedCommit } = leg.state;
+    if (pushedCommit === null) return `the worker could not confirm the push, so \`${branch}\` may or may not have it`;
+    if (!pushedCommit) return "not pushed";
+    return pushedCommit === lastCommitOf(leg)
+      ? `on the branch \`${branch}\``
+      : `an earlier commit is on the branch \`${branch}\`, the last one is not pushed`;
   };
 
   // Whatever the agent could write in any worktree, in any of them: asked of all, every time
@@ -313,7 +376,7 @@ export async function runTaskInRepositories(
     }
 
     for (const [position, entry] of task.agent.sequence.entries()) {
-      if (await releaseIfAborted(deps, reporter, task, landed(), settleStop())) return;
+      if (await releaseIfAborted(deps, reporter, task, landed(), atStop())) return;
 
       if (budget.exhausted() || budget.remaining() < MIN_ENTRY_MS) {
         settle("requeued", "the run hit its ceiling");
@@ -332,10 +395,11 @@ export async function runTaskInRepositories(
           : await modelStep(entry, position);
         stoppedAtMerge = failedToMerge(entry, outcome) && legs.some((leg) => leg.state.prUrl);
 
+        mergeFault = mergeFaultOf(entry, outcome);
         if (outcome.kind !== "ok" && legs.some((leg) => leg.state.committed || leg.state.uncommittedWork)) {
           keepWorktrees = true;
         }
-        if (!anyMerged() && (await releaseIfAborted(deps, reporter, task, landed(), settleStop()))) return;
+        if (!anyMerged() && (await releaseIfAborted(deps, reporter, task, landed(), atStop()))) return;
 
         const ended = await settleStep(outcome, entry);
         if (ended !== undefined) return ended.disposition;
@@ -366,7 +430,7 @@ export async function runTaskInRepositories(
       }
     }
 
-    if (!anyMerged() && (await releaseIfAborted(deps, reporter, task, landed(), settleStop()))) return;
+    if (!anyMerged() && (await releaseIfAborted(deps, reporter, task, landed(), atStop()))) return;
 
     const delivered = legs.filter((leg) => leg.state.prUrl);
     const urls = delivered.map((leg) => leg.state.prUrl).join(", ");
@@ -380,6 +444,13 @@ export async function runTaskInRepositories(
       await reporter.delivered(task, urls, summary, queued);
     }
   } catch (error) {
+    if (
+      !legs.some((leg) => leg.state.merged || leg.state.mergeQueued) &&
+      deps.signal?.reason instanceof StoppedByPerson &&
+      (await releaseIfAborted(deps, reporter, task, "", atStop()))
+    ) {
+      return;
+    }
     const keeping = legs.some((leg) => leg.state.committed || leg.state.uncommittedWork);
     if (keeping) keepWorktrees = true;
     settle("requeued", "the worker hit an unexpected error");
@@ -439,6 +510,7 @@ export async function runTaskInRepositories(
     if (outcome.kind === "error") return { kind: "error", message: outcome.message };
     const stopped = stoppedForAPerson(outcome.result, entry, position);
     if (stopped) return stopped;
+    if (deps.signal?.reason instanceof StoppedByPerson) return STOPPED_IN_STEP;
 
     for (const leg of legs) {
       leg.state.summary = outcome.result.summary || leg.state.summary;
@@ -506,40 +578,8 @@ export async function runTaskInRepositories(
       switch (entry.key) {
         case "push": {
           if (active.length === 0) return { kind: "error", message: "refusing to push: the agent changed no repository" };
-          const refusals: string[] = [];
-          for (const leg of active) {
-            const wrong = await unexpectedHistory(runner, deps.gitPath, leg.worktree.path, startOf(leg.worktree), leg.state.commits, leg.worktree.continuedFrom !== null);
-            if (wrong) refusals.push(`${leg.label}: ${wrong}`);
-            const refused = wrong ? null : refusedAtPush(await deps.collectDiff(runner, leg.worktree.path, await pushJudgedFrom(leg.delivery, leg.worktree, branch)));
-            if (refused) refusals.push(`${leg.label}: ${refused}`);
-          }
-          if (refusals.length > 0) {
-            return { kind: "error", message: `refusing to push anything: ${refusals.join("; ")}` };
-          }
-          const unchanged = await nothingToAdd(active);
-          if (unchanged) return { kind: "error", message: unchanged };
-          const taken: string[] = [];
-          for (const leg of active) {
-            try {
-              const why = await leg.delivery.takenBy(leg.worktree.path, branch, lastCommitOf(leg), leg.worktree.baseSha);
-              if (why) taken.push(`${leg.label}: ${why}`);
-            } catch (error) {
-              return { kind: "error", message: `refusing to push anything: ${leg.label}: ${String(error)}` };
-            }
-          }
-          if (taken.length > 0) return { kind: "error", message: `${await saveAside(active)} ${taken.join("; ")}.` };
-          for (const leg of active) {
-            const commit = lastCommitOf(leg);
-            try {
-              await leg.delivery.push(leg.worktree.path, branch, commit, leg.worktree.baseSha);
-            } catch (error) {
-              if (error instanceof UnansweredPushError) leg.state.pushedCommit = null;
-              return { kind: "error", message: `${leg.label}: ${pushFault(error)}` };
-            }
-            leg.state.pushed = true;
-            leg.state.pushedCommit = commit;
-          }
-          return { kind: "ok" };
+          const refusal = await pushAll(active);
+          return refusal === null ? { kind: "ok" } : { kind: "error", message: refusal };
         }
 
         case "pull-request": {
@@ -580,8 +620,10 @@ export async function runTaskInRepositories(
             return { kind: "error", message: "the merge step ran with no pull request to merge" };
           }
           for (const leg of open) {
+            // Once one is merged the rest follow: a stop there would leave half of one change on the base
+            const landing = open.some((each) => each.state.merged || each.state.mergeQueued);
             try {
-              if ((await leg.delivery.merge(leg.worktree.path, leg.state.prUrl, lastCommitOf(leg))) === "queued") {
+              if ((await leg.delivery.merge(leg.worktree.path, leg.state.prUrl, lastCommitOf(leg), landing ? undefined : deps.signal)) === "queued") {
                 leg.state.mergeQueued = true;
                 continue;
               }
@@ -620,13 +662,52 @@ export async function runTaskInRepositories(
     return reasons.join("; ");
   }
 
+  /** Why the changes were not all pushed to the usual branches, or null once they are. */
+  async function pushAll(active: Leg[]): Promise<string | null> {
+    const refusals: string[] = [];
+    for (const leg of active) {
+      const wrong = await unexpectedHistory(runner, deps.gitPath, leg.worktree.path, startOf(leg.worktree), leg.state.commits, leg.worktree.continuedFrom !== null);
+      if (wrong) refusals.push(`${leg.label}: ${wrong}`);
+      const refused = wrong ? null : refusedAtPush(await deps.collectDiff(runner, leg.worktree.path, await pushJudgedFrom(leg.delivery, leg.worktree, branch)));
+      if (refused) refusals.push(`${leg.label}: ${refused}`);
+    }
+    if (refusals.length > 0) return `refusing to push anything: ${refusals.join("; ")}`;
+    const unchanged = await nothingToAdd(active);
+    if (unchanged) return unchanged;
+
+    const taken: string[] = [];
+    for (const leg of active) {
+      try {
+        const why = await leg.delivery.takenBy(leg.worktree.path, branch, lastCommitOf(leg), leg.worktree.baseSha);
+        if (why) taken.push(`${leg.label}: ${why}`);
+      } catch (error) {
+        return `refusing to push anything: ${leg.label}: ${String(error)}`;
+      }
+    }
+    if (taken.length > 0) return `${await saveAside(active)} ${taken.join("; ")}.`;
+
+    for (const leg of active) {
+      const commit = lastCommitOf(leg);
+      try {
+        await leg.delivery.push(leg.worktree.path, branch, commit, leg.worktree.baseSha);
+      } catch (error) {
+        if (error instanceof UnansweredPushError) leg.state.pushedCommit = null;
+        return `${leg.label}: ${pushFault(error)}`;
+      }
+      leg.state.pushed = true;
+      leg.state.pushedCommit = commit;
+    }
+    return null;
+  }
+
   // All of them aside, or the run would leave half of one change on the usual branches
   async function saveAside(active: Leg[]): Promise<string> {
     const saved: string[] = [];
     const lost: string[] = [];
     for (const leg of active) {
       try {
-        saved.push(`${leg.label} \`${await leg.delivery.pushAside(leg.worktree.path, branch, lastCommitOf(leg), leg.worktree.baseSha)}\``);
+        leg.savedTo = await leg.delivery.pushAside(leg.worktree.path, branch, lastCommitOf(leg), leg.worktree.baseSha);
+        saved.push(`${leg.label} \`${leg.savedTo}\``);
       } catch (error) {
         lost.push(`${leg.label} (${String(error).slice(0, 200)})`);
       }
@@ -848,7 +929,7 @@ export async function runTaskInRepositories(
         commands: verdict.commands ?? [],
         durationMs: Math.max(0, now() - startedGate),
       });
-      if (await releaseIfAborted(deps, reporter, task, "", settleStop())) return { outcome: "released", report: async () => {}, disposition: undefined };
+      if (await releaseIfAborted(deps, reporter, task, "", atStop())) return { outcome: "released", report: async () => {}, disposition: undefined };
       if (verdict.ok) {
         leg.ignoredBeforeSteps = await ignoredFiles(runner, deps.gitPath, leg.worktree.path);
         leg.state.checks.push(judged(pass));
@@ -889,7 +970,7 @@ export async function runTaskInRepositories(
         fallbacks: gateOptions,
         budget,
       });
-      if (onBase && (await releaseIfAborted(deps, reporter, task, "", settleStop()))) return { outcome: "released", report: async () => {}, disposition: undefined };
+      if (onBase && (await releaseIfAborted(deps, reporter, task, "", atStop()))) return { outcome: "released", report: async () => {}, disposition: undefined };
       if (onBase?.kind === "red-on-base") {
         return done({
           outcome: "machineFault",
@@ -925,7 +1006,7 @@ export async function runTaskInRepositories(
             "",
             diff.patch,
             // Not in the reason, whose end is cut off where a suite printed much
-            [`${pushedSoFar()} The work is in the worktrees on the worker host: ${where()}`, besideRefusal(onBase)].filter(Boolean).join("\n\n"),
+            [`${pushedSoFar()} The work is in the worktrees on the worker host, until the next attempt on this task rebuilds them: ${where()}`, besideRefusal(onBase)].filter(Boolean).join("\n\n"),
           ),
       });
     }

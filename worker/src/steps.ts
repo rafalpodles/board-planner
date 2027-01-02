@@ -1,5 +1,6 @@
 import { TamperedCheckoutError } from "./commit.js";
-import { Delivery, pushFault, UnansweredPushError } from "./delivery.js";
+import { StoppedByPerson } from "./run-stops.js";
+import { Delivery, pushFault, STOPPED_BEFORE_MERGE, UnansweredPushError } from "./delivery.js";
 import { Executor } from "./executor.js";
 import { Runner } from "./exec.js";
 import { unexpectedHistory } from "./provenance.js";
@@ -184,7 +185,7 @@ async function deliver(
         };
       }
       const pushed = newestCommit(ctx.state.commits, ctx);
-      if ((await ctx.delivery.merge(ctx.worktreePath, ctx.state.prUrl, pushed)) === "queued") {
+      if ((await ctx.delivery.merge(ctx.worktreePath, ctx.state.prUrl, pushed, ctx.signal)) === "queued") {
         ctx.state.mergeQueued = true;
       } else {
         ctx.state.merged = true;
@@ -200,7 +201,7 @@ async function deliver(
 }
 
 export function failedToMerge(entry: SnapshotEntry, outcome: StepOutcome): boolean {
-  return Boolean(entry.deterministic) && entry.key === "merge" && outcome.kind === "error";
+  return Boolean(entry.deterministic) && entry.key === "merge" && outcome.kind === "error" && !outcome.message.includes(STOPPED_BEFORE_MERGE);
 }
 
 function laterGateKinds(ctx: StepContext, entry: SnapshotEntry): string[] {
@@ -218,6 +219,8 @@ function laterGateKinds(ctx: StepContext, entry: SnapshotEntry): string[] {
 function refusedOver(entry: SnapshotEntry, finding: string): StepOutcome {
   return { kind: "tampered", finding, message: `refusing to run ${entry.name}: the checkout now has ${finding}` };
 }
+
+export const STOPPED_IN_STEP: StepOutcome = { kind: "error", message: "the run was stopped during this step" };
 
 /** One position in the sequence: a call to the model, or something the worker does itself. */
 export async function runStep(
@@ -262,6 +265,9 @@ export async function runStep(
     return { kind: "error", message: outcome.message };
   const stopped = stoppedForAPerson(outcome.result, entry, ctx.position);
   if (stopped) return stopped;
+
+  // An agent told to end can still exit 0 with a result, and what it wrote is half of a step
+  if (ctx.signal?.reason instanceof StoppedByPerson) return STOPPED_IN_STEP;
 
   ctx.state.summary = outcome.result.summary || ctx.state.summary;
   ctx.state.lastResult = outcome.result;

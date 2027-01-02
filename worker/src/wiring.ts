@@ -15,7 +15,7 @@ import {
 } from "fs";
 import { hostname } from "os";
 import { basename, dirname, isAbsolute, join } from "path";
-import { ApiClient, COMMAND_GATES, createApiClient } from "./api.js";
+import { ApiClient, ClaimRefused, COMMAND_GATES, createApiClient } from "./api.js";
 import { createCommandHandlers, createRunGuard, SHUTDOWN_SIGNAL } from "./commands.js";
 import {
   applyPolicy,
@@ -62,6 +62,7 @@ import { firstOnPath, GateNode } from "./node-engines.js";
 import { createExecutor } from "./executor.js";
 import { LocalServer, LocalServerDeps, startLocalServer } from "./local-server.js";
 import { createLoop } from "./loop.js";
+import { createRunStops, RunStop } from "./run-stops.js";
 import { createOutbox, Store } from "./outbox.js";
 import { createPushedCommits } from "./pushed-commits.js";
 import { anyMergeDue, createQueuedMerges, watchQueuedMerges } from "./queued-merges.js";
@@ -903,6 +904,21 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
 
   const runs = createRunGuard();
   let shuttingDown = false;
+  const stops = createRunStops({ runs, settleLost: settleLostRun, log: deps.logError });
+
+  // Nothing here can say where its work is. Waits for what is left in the outbox about the task, which
+  // may be this very run's own ending
+  async function settleLostRun(stop: RunStop, unanswered: boolean): Promise<void> {
+    if (outbox.pending(stop.taskId) > 0) return;
+    await api.release(stop.projectId, stop.taskId, { stoppedRun: stop.runId });
+    const why = unanswered
+      ? "The answer that gave this worker the run never reached it, so it had done nothing."
+      : "This worker had restarted since the run began, so the run had already ended; what it had not pushed is lost.";
+    const body = `The run was stopped by ${stop.by}. ${why}`;
+    await api.comment(stop.projectId, stop.taskId, body).catch(() =>
+      outbox.add({ kind: "comment", projectId: stop.projectId, taskId: stop.taskId, body })
+    );
+  }
 
   // One bus, two sinks, and this is the only place either is attached. The socket subscribes to the
   // whole bounded Progress; the server gets the phase alone, since PhaseEvent has nowhere to put
@@ -928,11 +944,12 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     const run = currentRun;
     if (!run || !isPhase(update)) return;
 
-    const { applied } = await api.postEvent({
+    const { applied, stops: asked } = await api.postEvent({
       taskId: run.taskId,
       runId: run.runId,
       phase: update.phase,
     });
+    for (const stop of asked ?? []) stops.ask(stop);
     if (applied) return;
 
     // applied:false is the server having written nothing, and recordTaskPhase writes nothing for
@@ -1051,12 +1068,12 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
       if (several.length > 1) {
         // One run, one worktree in each repository of the project (BP-1072). Each keeps its own
         // checkout's config, worktree root and workspace; the policy is the project's.
-        const repositories = several.map((repository, index) => {
+        const repositoriesUnder = (signal: AbortSignal) => several.map((repository, index) => {
           const repositoryConfig = configFor(task.projectId, index);
           if (!repositoryConfig) throw new Error(`no checkout is bound for repository ${index} of project ${task.projectId}`);
           const workspace = createWorkspace(
             repositoryConfig,
-            deps.runner,
+            stoppableFetch(deps.runner, signal),
             gitPath,
             remoteFetchEnv(githubToken, ghPath),
             repository.remote,
@@ -1077,12 +1094,13 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
           };
         });
         return await runs.under((signal) => {
+          stops.started(task.runId);
           const pipeline: SeveralRepositoriesDeps = {
             config: taskConfig,
             api,
             boardColumns: (projectId) => api.boardColumns(projectId),
             createReporter: reporterFor,
-            repositories,
+            repositories: repositoriesUnder(signal),
             baseTests,
             executor,
             collectDiff: (runner, worktreePath, baseSha) => collectDiff(runner, gitPath, worktreePath, baseSha),
@@ -1099,18 +1117,19 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
           return runTaskInRepositories(pipeline, task);
         });
       }
-      const workspace = createWorkspace(
-        taskConfig,
-        deps.runner,
-        gitPath,
-        remoteFetchEnv(githubToken, ghPath),
-        remoteUrl,
-        commitIdentity,
-        undefined,
-        undefined,
-        pushedCommitsOf(remoteUrl)
-      );
       return await runs.under((signal) => {
+        stops.started(task.runId);
+        const workspace = createWorkspace(
+          taskConfig,
+          stoppableFetch(deps.runner, signal),
+          gitPath,
+          remoteFetchEnv(githubToken, ghPath),
+          remoteUrl,
+          commitIdentity,
+          undefined,
+          undefined,
+          pushedCommitsOf(remoteUrl)
+        );
         const pipeline: PipelineDeps = {
           config: taskConfig,
           api,
@@ -1242,7 +1261,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     settingsHolds.release(task);
     settingsFaultReason = "";
     redBase = null;
-    const disposition = await execute(task);
+    const disposition = await execute(task).finally(() => stops.ended(task.runId));
     holdForRedBase(task, settings);
     if (disposition === "settings-fault" && settings) settingsHolds.hold(task, settings, settingsFaultReason);
     if (disposition === "session-fault") await holdClaimsForSession();
@@ -1385,7 +1404,15 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
               },
             }
           : undefined;
-        const task = await api.claim(projectId, runId, heldAgents, (agentIds) => settingsHolds.keepOnly(projectId, agentIds), unrunnable);
+        stops.claiming(runId);
+        const task = await api
+          .claim(projectId, runId, heldAgents, (agentIds) => settingsHolds.keepOnly(projectId, agentIds), unrunnable)
+          .catch((error) => {
+            if (error instanceof ClaimRefused) stops.notClaimed(runId);
+            else stops.claimFailed(runId);
+            throw error;
+          });
+        if (!task) stops.notClaimed(runId);
         const runsCommands = task?.agent.sequence.some((entry) => entry.kind === "gate" && COMMAND_GATES.includes(entry.gateKind ?? ""));
         if (!task || !runsCommands || !boardsIgnoringGates.has(projectId) || !unusable.has(projectId)) return task;
         // Refunded: nothing ran, and while the checkout still fails the project is not claimed from
@@ -1393,6 +1420,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
         await api.release(projectId, task.taskId, { refund: true }).catch((error) =>
           deps.logError(`could not hand ${task.taskKey} back: ${String(error)}; it is held until its lease runs out`)
         );
+        stops.ended(runId);
         return null;
       },
     },
@@ -1448,6 +1476,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     handlers: channels.remote,
     halt: channels.halt,
     onRegistered: () => channels.registered(),
+    onStops: (asked) => asked.forEach((stop) => stops.ask(stop)),
     fetchImpl: deps.fetchImpl,
     log: deps.logError,
   };
@@ -1459,6 +1488,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     apiBaseUrl: bootstrap.apiBaseUrl,
     identitySource: identityStore,
     handlers: channels.remote,
+    onStop: (stop) => stops.ask(stop),
     fetchImpl: deps.fetchImpl,
     log: deps.logError,
   });
@@ -1575,6 +1605,15 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
       loop.stop();
       runs.abort(SHUTDOWN_SIGNAL);
     },
+  };
+}
+
+// Making a worktree begins with a fetch that can take its whole time limit. Only that command: what
+// clears a worktree away after a stop runs through the same runner
+function stoppableFetch(runner: Runner, signal: AbortSignal): Runner {
+  return {
+    ...runner,
+    run: (command, args, options) => runner.run(command, args, args.includes("fetch") ? { ...options, signal } : options),
   };
 }
 

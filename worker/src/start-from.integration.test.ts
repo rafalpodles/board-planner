@@ -14,6 +14,7 @@ import { runTaskInRepositories } from "./pipeline-several.js";
 import { markOf } from "./picture-leak.js";
 import { createPushedCommits } from "./pushed-commits.js";
 import { Reporter } from "./reporter.js";
+import { StoppedByPerson } from "./run-stops.js";
 import { ClaimedTask, DiffStats, SnapshotEntry } from "./types.js";
 import { BaseAccess, createWorkspace, Workspace } from "./workspace.js";
 import { workerConfig } from "./__fixtures__/config.js";
@@ -121,7 +122,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     )(`acme/${name}`);
 
   async function run(
-    over: { startFrom?: string; writes?: Record<string, string>; sequence?: SnapshotEntry[]; gateSays?: string; onStep?: (path: string) => void; into?: number; openDecision?: PipelineDeps["openDecision"]; picture?: string; asksAtStep?: number } = {},
+    over: { startFrom?: string; writes?: Record<string, string>; sequence?: SnapshotEntry[]; gateSays?: string; onStep?: (path: string) => void; into?: number; openDecision?: PipelineDeps["openDecision"]; picture?: string; asksAtStep?: number; signal?: AbortSignal; onTests?: (run: number) => void } = {},
   ) {
     const reporter = {
       blocked: vi.fn<Reporter["blocked"]>(async () => {}),
@@ -135,6 +136,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
       settingsFault: vi.fn<Reporter["settingsFault"]>(async () => {}),
       startUnavailable: vi.fn<Reporter["startUnavailable"]>(async () => {}),
       redOnBase: vi.fn<Reporter["redOnBase"]>(async () => {}),
+      stopped: vi.fn<Reporter["stopped"]>(async () => {}),
       noted: vi.fn<Reporter["noted"]>(async () => {}),
     };
     const pushes: string[][] = [];
@@ -183,6 +185,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
           judged.push(diff);
           if (entry.gateKind === "test-run") {
             tested.push(readdirSync(worktreePath).filter((file) => file !== ".git"));
+            over.onTests?.(tested.length);
             return { ok: false, reason: "a test failed", suite: { code: 1, tests: ["a test"], lines: new Map(), fingerprint: "", lastLines: [] } };
           }
           return { ok: over.gateSays === undefined, reason: over.gateSays ?? "" };
@@ -192,6 +195,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
       gitPath,
       recordRun,
       baseTests: createBaseTests(),
+      signal: over.signal,
     };
     const base = claimedTask({ projectId: "p1", taskKey: "BP-1", taskNumber: 1 });
     const task: ClaimedTask = { ...base, agent: { ...base.agent, sequence: over.sequence ?? [IMPLEMENT, SIZE, PUSH, PR] } };
@@ -472,6 +476,102 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
       const kept = `bp-1/kept-${theirs.slice(0, 10)}`;
       expect(git(clone(), "rev-parse", kept)).toBe(theirs);
       expect(next.notes).toEqual([expect.stringContaining(`\`${kept}\``)]);
+    });
+  });
+
+  // BP-1278
+  describe("when a person stops it from the task", () => {
+    async function stopped(over: Omit<Parameters<typeof run>[0] & object, "signal"> & { atStep?: number; atTests?: number }) {
+      const controller = new AbortController();
+      const stop = () => controller.abort(new StoppedByPerson("Ann"));
+      let steps = 0;
+      const done = await run({
+        ...over,
+        onStep: (path) => {
+          over.onStep?.(path);
+          if (++steps === over.atStep) stop();
+        },
+        onTests: (each) => { if (each === over.atTests) stop(); },
+        signal: controller.signal,
+      });
+      const { stopped: told, ...others } = done.reporter;
+      expect(told).toHaveBeenCalledOnce();
+      for (const ending of Object.values(others)) expect(ending).not.toHaveBeenCalled();
+      expect(done.record).toMatchObject({ outcome: "stopped", detail: "stopped by Ann" });
+      return { ...done, said: told.mock.calls[0][2] };
+    }
+    const worktrees = () => names.map((name) => git(clone(name), "worktree", "list").split("\n").length - 1);
+    const repository = pipeline === "one repository" ? {} : { repositoryId: "api" };
+
+    it("adds what it had committed on top of a person's commit, without force, and records the push", async () => {
+      const start = personPushes("theirs.txt", "theirs\n");
+
+      const done = await stopped({ startFrom: start, sequence: [IMPLEMENT, POLISH, PUSH, PR], atStep: 2 });
+
+      expect(git(origin(), "rev-parse", `${BRANCH}~1`)).toBe(start);
+      expect(forces(done.pushes)).toEqual([]);
+      expect(done.said).toContain(`is on the branch \`${BRANCH}\``);
+      expect(done.record?.pushedCommits).toEqual([{ ...repository, commit: remoteHead(), checks: [] }]);
+      expect(worktrees()).toEqual(names.map(() => 0));
+    });
+
+    it("leaves the person's commit where it is when it had committed nothing of its own", async () => {
+      const start = personPushes("theirs.txt", "theirs\n");
+
+      const done = await stopped({ startFrom: start, atStep: 1 });
+
+      expect(remoteHead()).toBe(start);
+      expect(done.pushes).toEqual([]);
+      expect(done.said).toBe("Nothing had been committed. Anything the step under way had written is gone. The commits it continued from are untouched.");
+      expect(done.record?.pushedCommits).toEqual([]);
+    });
+
+    it("keeps an earlier commit that was never pushed, though it adds none", async () => {
+      await run({ gateSays: "too big" });
+      const made = git(clone(), "rev-parse", BRANCH);
+      if (remoteHead()) git(origin(), "update-ref", "-d", `refs/heads/${BRANCH}`);
+
+      await stopped({ startFrom: made, atStep: 1 });
+
+      expect(git(clone(), "rev-parse", BRANCH)).toBe(made);
+    });
+
+    it("goes to another branch when a person rewrote the branch meanwhile", async () => {
+      const start = personPushes("theirs.txt", "theirs\n");
+      git(person(), "commit", "--quiet", "--amend", "-m", "reworded");
+      git(person(), "push", "--quiet", "--force", "origin", BRANCH);
+      const reworded = remoteHead();
+
+      const done = await stopped({ startFrom: start, sequence: [IMPLEMENT, POLISH, PUSH], atStep: 2 });
+
+      expect(remoteHead()).toBe(reworded);
+      expect(git(origin(), "rev-parse", `${BRANCH}-2~1`)).toBe(start);
+      expect(done.said).toContain(`${BRANCH}-2`);
+      expect(done.record?.pushedCommits).toEqual([]);
+    });
+
+    it("does not hold a person's own workflow edit against what it pushes", async () => {
+      const start = personPushes(".github/workflows/ci.yml", "on: push\n");
+
+      await stopped({ startFrom: start, sequence: [IMPLEMENT, POLISH, PUSH], atStep: 2 });
+
+      expect(git(origin(), "rev-parse", `${BRANCH}~1`)).toBe(start);
+    });
+
+    it("asks nothing when the stop lands in the step that ends with a question", async () => {
+      const done = await stopped({ asksAtStep: 2, sequence: [IMPLEMENT, POLISH, PUSH], atStep: 2 });
+
+      expect(subjects(`main..${BRANCH}`)).toHaveLength(1);
+      expect(done.said).toContain(`is on the branch \`${BRANCH}\``);
+    });
+
+    it("says nothing of base when the stop lands while its tests run there, and pushes the change", async () => {
+      const done = await stopped({ sequence: [IMPLEMENT, TESTS, PUSH], atTests: 2 });
+
+      expect(done.tested).toHaveLength(2);
+      expect(subjects(`main..${BRANCH}`)).toHaveLength(1);
+      expect(done.record?.pushedCommits).toEqual([{ ...repository, commit: remoteHead(), checks: [{ name: TESTS.name, result: "refused" }] }]);
+      expect(worktrees()).toEqual(names.map(() => 0));
     });
   });
 

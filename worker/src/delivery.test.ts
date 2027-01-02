@@ -617,6 +617,35 @@ describe("merge", () => {
     expect(merges).toBe(2);
   });
 
+  // BP-1278: the last moment a stopped run can still be kept off the base branch
+  it("starts no merge once the run was stopped, and no second one after the first was refused", async () => {
+    const before = new AbortController();
+    before.abort();
+    const early = fakeCli({});
+    await expect(
+      createDelivery(early.runner, gitPath, ghPath).merge("/wt", "https://github.com/x/y/pull/7", COMMIT, before.signal),
+    ).rejects.toThrow(/stopped before the merge/);
+    expect(() => mergeArgs(early.run)).toThrow(/never called/);
+
+    const during = new AbortController();
+    let merges = 0;
+    const run = vi.fn(async (_command: string, args: string[]): Promise<CommandResult> => {
+      const line = withoutConfigFlags(args).join(" ");
+      if (line.startsWith("api graphql")) return { ...ok, stdout: mergeSettings(["squash"], true) };
+      if (line.startsWith("pr merge")) {
+        merges += 1;
+        during.abort();
+        return { ...ok, code: 1, stderr: "not armed" };
+      }
+      if (line.startsWith("pr view")) return { ...ok, stdout: '{"state":"OPEN"}' };
+      return ok;
+    });
+    await expect(
+      createDelivery({ run }, gitPath, ghPath).merge("/wt", "https://github.com/x/y/pull/7", COMMIT, during.signal),
+    ).rejects.toThrow(/stopped before the merge/);
+    expect(merges).toBe(1);
+  });
+
   it("surfaces the refusal when the merge without --auto is refused too", async () => {
     const { runner } = fakeCli({
       "gh api graphql": { stdout: mergeSettings(["squash"], true) },

@@ -31,8 +31,8 @@ vi.mock("@/components/tasks/detail/MobileCommentBar", () => ({
 
 // The self-fetching panels are stubbed; this spec is about the assembly
 vi.mock("./TaskActivityPanel", () => ({
-  TaskActivityPanel: ({ historyRefreshKey, canComment, questions }: { historyRefreshKey?: number; canComment?: boolean; questions?: { id: string }[] }) => (
-    <div data-testid="activity-panel" data-history-key={historyRefreshKey} data-can-comment={String(canComment)} data-questions={questions?.map((q) => q.id).join()} />
+  TaskActivityPanel: ({ commentRefreshKey, historyRefreshKey, canComment, questions }: { commentRefreshKey?: number; historyRefreshKey?: number; canComment?: boolean; questions?: { id: string }[] }) => (
+    <div data-testid="activity-panel" data-comment-key={commentRefreshKey} data-history-key={historyRefreshKey} data-can-comment={String(canComment)} data-questions={questions?.map((q) => q.id).join()} />
   ),
 }));
 vi.mock("./TaskLinks", () => ({
@@ -1075,6 +1075,30 @@ describe("TaskDetail, a question an agent asked (BP-1285)", () => {
     now = { status: "checking", question: asked() };
     await act(async () => screen.getByRole("button", { name: "Restore" }).click());
     await waitFor(() => expect(screen.getByTestId("question-panel").dataset.standing).toBe("answerable"));
+  });
+});
+
+// BP-1278
+describe("TaskDetail, stopping the run of a task", () => {
+  it("reads the comments and the history again with the task, where the run says what it left", async () => {
+    const startedAt = "2027-01-02T10:00:00.000Z";
+    const execution = { workerId: "w1", workerName: "ann-mac", phase: "agent", startedAt, asOf: startedAt, stop: { allowed: true, machineSilent: false, leaseOver: false } };
+    const answer = api.get.getMockImplementation()!;
+    api.get.mockImplementation((url: string) => (url.includes("/tasks/") ? Promise.resolve({ ...task, execution }) : answer(url)));
+    api.post.mockResolvedValue({ stopping: true });
+    renderDetail();
+    await loaded();
+    const keys = () => {
+      const { commentKey, historyKey } = screen.getByTestId("activity-panel").dataset;
+      return [Number(commentKey), Number(historyKey)];
+    };
+    const [comments, history] = keys();
+
+    fireEvent.click(screen.getByRole("button", { name: "Stop This Run" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Stop This Run" }));
+
+    await waitFor(() => expect(keys()).toEqual([comments + 1, history + 1]));
+    expect(api.post).toHaveBeenCalledWith("/api/projects/TP/tasks/t1/stop", { startedAt });
   });
 });
 

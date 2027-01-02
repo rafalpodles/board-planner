@@ -7,6 +7,7 @@ import { WorkerHalt, WorkerPreflight, WorkerPreflightCheck } from "@/types";
 import { capabilitiesOf } from "@/lib/worker-capabilities";
 import { assignmentsFor, ownerReachableProjectIds, overriddenWorkerPolicy, touchWorker, usableRepos } from "@/lib/worker-service";
 import { PROJECT_RUNS_WORKERS_QUERY } from "@/lib/worker-gate";
+import { stopsFor } from "@/lib/run-stop";
 
 /**
  * Every other worker's claim and heartbeat read this inventory back, so one machine inflating its
@@ -191,11 +192,12 @@ export const POST = withWorker(async (request, { worker, db }) => {
     others as never
   );
 
-  const [projects, reachable] = await Promise.all([
+  const [projects, reachable, stops] = await Promise.all([
     db.Project.find(PROJECT_RUNS_WORKERS_QUERY)
       .select("_id key name repositoryUrl repositories githubRepo gitlabRepo gitlabHost worker")
       .lean(),
     ownerReachableProjectIds(db, worker),
+    stopsFor(db, String(worker._id)),
   ]);
 
   return NextResponse.json({
@@ -205,5 +207,6 @@ export const POST = withWorker(async (request, { worker, db }) => {
     // raising a default reaches every machine that never pinned it
     policy: overriddenWorkerPolicy(worker),
     assignments: assignmentsFor(inventory, projects as never, reachable, capabilities),
+    stops,
   });
 });

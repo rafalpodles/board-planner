@@ -45,6 +45,8 @@ export class BranchTakenError extends Error {
 /** The push got no answer and reading the remote did not settle it, so the commit may be there. */
 export class UnansweredPushError extends Error {}
 
+export const STOPPED_BEFORE_MERGE = "the run was stopped before the merge";
+
 export function pushFault(error: unknown): string {
   return error instanceof BranchTakenError ? error.message : String(error);
 }
@@ -79,7 +81,7 @@ export interface Delivery {
     checks?: DescribedCheck[],
   ): Promise<string>;
   /** `headSha` is the commit the run pushed: GitHub merges that commit or nothing. */
-  merge(worktreePath: string, prUrl: string, headSha: string): Promise<MergeOutcome>;
+  merge(worktreePath: string, prUrl: string, headSha: string, signal?: AbortSignal): Promise<MergeOutcome>;
   /**
    * Whether the repository the server names by `remote` is private, asked before any pull request
    * exists. The remote is the server's word for the repository, never the checkout's own config,
@@ -894,7 +896,7 @@ export function createDelivery(
 
     pullRequestState,
 
-    async merge(worktreePath, prUrl, headSha) {
+    async merge(worktreePath, prUrl, headSha, signal) {
       // --repo keeps gh out of the local checkout: --delete-branch otherwise switches the worktree
       // to the base branch first, which git refuses while the main clone has it checked out — and
       // which checks the base out through whatever the worktree's path now is (BP-804)
@@ -905,8 +907,10 @@ export function createDelivery(
       if (!headSha || headSha.startsWith("-")) throw new Error(`refusing to merge ${prUrl}: no pushed commit was named`);
       const settings = await mergeSettings(worktreePath, prUrl);
       // --match-head-commit: whatever moved the branch since the push, it is not what gets merged
-      const attempt = (auto: boolean) =>
-        run(
+      const attempt = (auto: boolean) => {
+        // The last moment a stop can still keep the change off the base branch
+        if (signal?.aborted) throw new Error(STOPPED_BEFORE_MERGE);
+        return run(
           requireToolPath("gh", ghPath),
           [
             "pr",
@@ -921,6 +925,7 @@ export function createDelivery(
           ],
           worktreePath,
         );
+      };
 
       // With --auto, gh merges at once a pull request it reads as ready and otherwise leaves GitHub
       // to merge it once the base branch's required checks and reviews pass

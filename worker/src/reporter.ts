@@ -37,6 +37,8 @@ export interface Reporter {
   redOnBase(task: ClaimedTask, red: RedOnBase, baseBranch: string, where: string): Promise<void>;
   /** The commit to continue from cannot be used. Nothing ran, so no attempt is spent. */
   startUnavailable(task: ClaimedTask, reason: string): Promise<void>;
+  /** A person ended the run from its task: the board moves it to review and gives the attempt back. */
+  stopped(task: ClaimedTask, by: string, work: string): Promise<void>;
   noted(task: ClaimedTask, note: string): Promise<void>;
 }
 
@@ -119,7 +121,7 @@ export function createReporter(
     }
   }
 
-  async function release(task: ClaimedTask, options?: { refund?: boolean }): Promise<void> {
+  async function release(task: ClaimedTask, options?: { refund?: boolean; stoppedRun?: string }): Promise<void> {
     try {
       await (options
         ? api.release(task.projectId, task.taskId, options)
@@ -132,6 +134,7 @@ export function createReporter(
           projectId: task.projectId,
           taskId: task.taskId,
           refund: options?.refund !== false,
+          ...(options?.stoppedRun ? { stoppedRun: options.stoppedRun } : {}),
         },
         "return the task to the queue",
         error
@@ -261,6 +264,12 @@ export function createReporter(
         `The execution worker stopped before any step, and this run did not spend an attempt.\n\n${safeText(reason)}`,
         { refundAttempt: true }
       );
+    },
+
+    async stopped(task, by, work) {
+      lastRelease.delete(task.taskId);
+      await comment(task, `The run was stopped by ${by}.\n\n${safeText(work)}`);
+      await release(task, { stoppedRun: task.runId });
     },
 
     async noted(task, note) {

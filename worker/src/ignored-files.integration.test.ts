@@ -88,6 +88,7 @@ describe("an ignored file a step wrote, before a gate runs it", () => {
       settingsFault: vi.fn<Reporter["settingsFault"]>(async () => {}),
       redOnBase: vi.fn<Reporter["redOnBase"]>(async () => {}),
       startUnavailable: vi.fn<Reporter["startUnavailable"]>(async () => {}),
+      stopped: vi.fn<Reporter["stopped"]>(async () => {}),
       noted: vi.fn<Reporter["noted"]>(async () => {}),
     };
     const delivery = {

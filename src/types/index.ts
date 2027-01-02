@@ -1023,6 +1023,8 @@ export interface ITaskExecution {
   phase?: string;
   phaseAt?: Date | null;
   phaseSeq?: number;
+  // Who asked for the run named here to end, until it does (BP-1278)
+  stop?: { runId: string; by: Types.ObjectId | string; at: Date };
 }
 
 /**
@@ -2051,6 +2053,26 @@ export interface ApiTaskExecution {
   // the server's clock when this was serialised, so ages can be measured against it rather than
   // against the reader's, which may be minutes off in either direction
   asOf?: string;
+  stopAskedAt?: string;
+  // Only on the task's own page
+  stop?: ApiRunStop;
+}
+
+/** What a machine is told about a run of its own that somebody stopped */
+export interface WorkerRunStop {
+  runId: string;
+  projectId: string;
+  taskId: string;
+  by: string;
+}
+
+export interface ApiRunStop {
+  askedBy?: string;
+  allowed: boolean;
+  unavailable?: string;
+  machineSilent: boolean;
+  // Past the two hours a run may hold a task, so asking ends it without waiting for the machine
+  leaseOver: boolean;
 }
 
 export interface ApiReaction {
@@ -2157,6 +2179,7 @@ export type ActivityAction =
   | RuleAction
   | "question_answered"
   | ApprovalAction
+  | "stop_asked"
   // `field` holds the criterion's id, so an edit is folded per criterion rather than per list
   | CriterionAction;
 
@@ -2725,6 +2748,8 @@ export const AGENT_RUN_OUTCOMES = [
   // a value hand-written into queries, and nothing else maps onto it, so there is no second
   // concept for a second word to name (BP-609).
   "machineFault",
+  // A person ended it from the task, so it says nothing about the work or the machine (BP-1278)
+  "stopped",
 ] as const;
 export type AgentRunOutcome = (typeof AGENT_RUN_OUTCOMES)[number];
 
