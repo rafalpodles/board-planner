@@ -16,6 +16,7 @@ import {
   signInOn,
   type OrganisationFixture,
 } from "./organisations";
+import { e2eRoute } from "./dev-only";
 
 test.skip(!RUN_ORGANISATIONS_SERVER, "needs the ORGANISATION_DOMAIN server — set E2E_ORGANISATIONS_SERVER=1");
 
@@ -61,7 +62,7 @@ async function openLicence(page: Page, who: OrganisationFixture) {
 }
 
 const clearEnvironmentKey = (request: APIRequestContext) =>
-  request.post(`${ORGANISATIONS_API}/api/e2e/licence`, { headers: asOrganisation(ACME), data: {} });
+  request.post(e2eRoute("/api/e2e/licence", ORGANISATIONS_API), { headers: asOrganisation(ACME), data: {} });
 
 test.beforeEach(async ({ request }) => {
   await seedTwoOrganisations();
@@ -97,7 +98,7 @@ test.describe("BP-891: each organisation carries its own licence", () => {
   });
 
   test("a LICENCE_KEY on the instance changes nobody's plan", async ({ request }) => {
-    const response = await request.post(`${ORGANISATIONS_API}/api/e2e/licence`, {
+    const response = await request.post(e2eRoute("/api/e2e/licence", ORGANISATIONS_API), {
       headers: asOrganisation(ACME),
       data: { key: e2eLicence({ customer: "Everybody Ltd" }) },
     });
