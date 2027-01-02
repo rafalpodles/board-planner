@@ -1,10 +1,10 @@
 import type { ScopedDb } from "@/lib/db-scope";
 import type { ILinkedPR, RuleShortfall } from "@/types";
-import { isOwnPullRequest, missingText, PULL_REQUEST_RULES, ruleConflictOf, type RuleBoard, type Unread } from "@/lib/column-rules";
+import { asUnread, isOwnPullRequest, missingText, PULL_REQUEST_RULES, ruleConflictOf, type RuleBoard, type Unread } from "@/lib/column-rules";
 import { logActivity } from "@/lib/activity";
 import { decryptSecret } from "@/lib/encryption";
 import { fetchPullRequests, GitHubRateLimited, GitHubRefused, matchPRsToTasks, parseRepoString } from "@/lib/github";
-import { rereadPullRequest, type SyncableProject } from "@/lib/github-sync";
+import { rereadPullRequest, type RereadPullRequest, type SyncableProject } from "@/lib/github-sync";
 import { recordLinkChanges } from "@/lib/pr-links";
 import { countInWindow } from "@/lib/rate-limit";
 import { repositoriesOfProvider } from "@/lib/repo-match";
@@ -13,7 +13,9 @@ import { projectRepositoryUrl, repositoryProvider } from "@/lib/repository";
 /** How long somebody waits for GitHub before a refusal; each of its requests may take 15 s, one after another */
 export const REREAD_DEADLINE_MS = 10_000;
 const MOST_READ = 3;
-const READS_PER_WINDOW = 60;
+/** Rereads for one board, and for one person or token on it, so that none of them spends the board's */
+export const BOARD_READS = 60;
+export const OWN_READS = 20;
 const READ_WINDOW_MS = 10 * 60_000;
 
 /**
@@ -33,6 +35,25 @@ function why(err: unknown): string {
 }
 
 const nothingRead = (reason: string): Unread => ({ why: reason, rules: PULL_REQUEST_RULES });
+
+async function spent(projectId: string, asker: string): Promise<string | null> {
+  const over = async (key: string, limit: number) => (await countInWindow(`rule-reread:${projectId}${key}`, READ_WINDOW_MS)).count > limit;
+  // One's own first: what that refuses is not counted against the board
+  if (await over(`:${asker}`, OWN_READS)) return "this account or token has had GitHub asked too often in the last ten minutes";
+  return (await over("", BOARD_READS)) ? "this board has asked GitHub too often in the last ten minutes" : null;
+}
+
+const ACCESS = { checks: "check runs", statuses: "commit statuses" };
+
+function ciUnread(pulls: (RereadPullRequest | null)[]): Unread | null {
+  const unknown = pulls.filter((pull) => pull?.ci === "unknown");
+  if (unknown.length === 0) return null;
+  const lacking = [...new Set(unknown.flatMap((pull) => pull?.missingAccess ?? []))].map((access) => ACCESS[access]);
+  return {
+    why: lacking.length > 0 ? `the board's GitHub token may not read ${lacking.join(" or ")}` : "GitHub did not say what CI has found",
+    rules: ["ci"],
+  };
+}
 
 const withinDeadline = (work: Promise<Unread | null>): Promise<Unread | null> => {
   let timer: ReturnType<typeof setTimeout>;
@@ -75,12 +96,25 @@ async function linkWhatIsMissing(db: ScopedDb, project: SyncableProject, task: T
   return links;
 }
 
+export interface Reread {
+  /** Why they could not be read; null when they were, or when there is nothing to ask GitHub about */
+  unread: Unread | null;
+  /** The links GitHub has just answered for from the board's own repository, under whatever name */
+  confirmed: string[];
+}
+
 /**
- * Asks GitHub about a task's pull requests before a rule refuses it, and stores the answers. Null when
- * they were read, or when there is nothing to ask GitHub about; otherwise why they could not be.
- * What was asked goes on past the deadline and is stored, so the next try may find it there.
+ * Asks GitHub about a task's pull requests before a rule refuses it, and stores the answers. What was
+ * asked goes on past the deadline and is stored, so the next try may find it there. `asker` is whose
+ * share of the rereads it takes, null for a worker: its report comes once and nobody is there to try again.
  */
-export async function rereadForRules(db: ScopedDb, projectId: string, task: Task, depth: RereadDepth): Promise<Unread | null> {
+export async function rereadForRules(db: ScopedDb, projectId: string, task: Task, depth: RereadDepth, asker: string | null): Promise<Reread> {
+  const confirmed: string[] = [];
+  const unread = await readAgain(db, projectId, task, depth, asker, confirmed);
+  return { unread, confirmed: [...confirmed] };
+}
+
+async function readAgain(db: ScopedDb, projectId: string, task: Task, depth: RereadDepth, asker: string | null, confirmed: string[]): Promise<Unread | null> {
   if (depth === "none") return null;
   const project = await db.Project.findById(projectId, PROJECT_PATHS).lean<SyncableProject & RuleBoard>();
   const repositories = project ? githubRepositories(project) : [];
@@ -93,23 +127,33 @@ export async function rereadForRules(db: ScopedDb, projectId: string, task: Task
   if (!project.githubToken) return nothingRead("the board has no GitHub token");
 
   const linked = (task.linkedPRs ?? [])
-    .filter((link) => isOwnPullRequest(project, link.url))
-    .sort((one, other) => Number(one.state === "closed") - Number(other.state === "closed") || new Date(other.updatedAt).getTime() - new Date(one.updatedAt).getTime())
+    .filter((link) => (link.provider ?? "github") === "github")
+    .sort(
+      (one, other) =>
+        Number(isOwnPullRequest(project, other.url)) - Number(isOwnPullRequest(project, one.url)) ||
+        Number(one.state === "closed") - Number(other.state === "closed") ||
+        new Date(other.updatedAt).getTime() - new Date(one.updatedAt).getTime()
+    )
     .slice(0, MOST_READ);
   if (linked.length === 0 && depth !== "full") return null;
-  if ((await countInWindow(`rule-reread:${projectId}`, READ_WINDOW_MS)).count > READS_PER_WINDOW) {
-    return nothingRead("this board has asked GitHub too often in the last ten minutes");
-  }
+  const tooOften = asker === null ? null : await spent(projectId, asker);
+  if (tooOften) return nothingRead(tooOften);
 
   const read = async (): Promise<Unread | null> => {
-    const reread = (links: ILinkedPR[]) => Promise.all(links.map((link) => rereadPullRequest(db, project, link)));
+    const reread = (links: ILinkedPR[]) =>
+      Promise.all(
+        links.map(async (link) => {
+          const pull = await rereadPullRequest(db, project, link);
+          if (pull) confirmed.push(link.url);
+          return pull;
+        })
+      );
     // Beside what is linked too: a second pull request may have merged seconds ago, after the first was closed
     const missing = depth === "full" ? linkWhatIsMissing(db, project, task, repositories).then(reread) : Promise.resolve([]);
     const answers = await Promise.allSettled([...linked.map(async (link) => reread([link])), missing]);
     const refused = answers.find((answer) => answer.status === "rejected");
     if (refused) return nothingRead(why(refused.reason));
-    const noCi = answers.some((answer) => answer.status === "fulfilled" && answer.value.some((pull) => pull?.ci === "unknown"));
-    return noCi ? { why: "GitHub did not say what CI has found", rules: ["ci"] } : null;
+    return ciUnread(answers.flatMap((answer) => (answer.status === "fulfilled" ? answer.value : [])));
   };
   return withinDeadline(
     read().catch((err) => {
@@ -126,9 +170,10 @@ export interface RuleRefusal {
   ruleConflict: ReturnType<typeof ruleConflictOf>;
 }
 
-export function ruleRefusal(board: RuleBoard | null | undefined, column: string, missing: RuleShortfall[], subject: string): RuleRefusal {
-  const ruleConflict = ruleConflictOf(board, column, missing);
-  return { ok: false, error: `${subject} ${ruleConflict.column.label}: ${missingText(missing)}.`, status: 409, ruleConflict };
+export function ruleRefusal(board: RuleBoard | null | undefined, column: string, found: RuleShortfall[], subject: string, unread: Unread | null = null): RuleRefusal {
+  const { missing, why } = asUnread(found, unread);
+  const ruleConflict = { ...ruleConflictOf(board, column, missing), ...(why ? { unread: why } : {}) };
+  return { ok: false, error: `${subject} ${ruleConflict.column.label}: ${missingText(missing, why)}.`, status: 409, ruleConflict };
 }
 
 const kindsOf = (missing: RuleShortfall[]) => missing.map(({ rule }) => rule).join(",");
@@ -142,14 +187,15 @@ interface OnTask {
 
 /**
  * Kept in the task's history: it is where somebody asks why the task did not move, and `project, action,
- * createdAt` is indexed, so a board's refusals are counted from the same rows. `repeated` is a retry by
- * the clock of a move already refused, which is said again only when what is missing has changed.
+ * createdAt` is indexed, so a board's refusals are counted from the same rows. `repeated` is a move
+ * that may have been refused before, tried again by the clock or reported twice: it is stored again only
+ * when what is missing has changed.
  */
 export async function recordRuleRefusal(
   db: ScopedDb,
-  { projectId, taskId, actorId, missing, column, repeated = false }: OnTask & { column: string; repeated?: boolean }
+  { projectId, taskId, actorId, missing, column, unread = null, repeated = false }: OnTask & { column: string; unread?: Unread | null; repeated?: boolean }
 ): Promise<void> {
-  const text = missingText(missing);
+  const text = missingText(missing, asUnread(missing, unread).why);
   if (repeated) {
     const last = await db.ActivityLog.findOne({ task: taskId, action: "rule_refused" }, "oldValue newValue").sort({ createdAt: -1 }).lean();
     if (last?.oldValue === column && last.newValue === text) return;

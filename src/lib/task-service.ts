@@ -77,7 +77,7 @@ import {
   type HoldActor,
   type HoldVerdict,
 } from "@/lib/task-hold";
-import { asUnread, judgeRules, leavesRules, needsPullRequest, RULE_PATHS, type RuleBoard, type Unread } from "@/lib/column-rules";
+import { judgeRules, leavesRules, needsPullRequest, RULE_PATHS, type RuleBoard, type Unread } from "@/lib/column-rules";
 import { recordRuleOverride, recordRuleRefusal, rereadForRules, ruleRefusal, type RereadDepth, type RuleRefusal } from "@/lib/rule-evidence";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { withAiMark } from "@/lib/pm/username";
@@ -868,10 +868,13 @@ export interface RuleOverride {
 interface RuleAnswer {
   override: RuleOverride | null;
   reread: RereadDepth;
-  /** A retry by the clock of a move already refused */
+  /** Tried again by the clock, or reported twice: refused before, maybe in the same words */
   repeated: boolean;
+  /** Whose share of the rereads this takes, null for a worker's report */
+  asker: string | null;
   asked: boolean;
   unread: Unread | null;
+  confirmed: string[];
 }
 
 export interface RuleOptions {
@@ -881,12 +884,14 @@ export interface RuleOptions {
 }
 
 // Only a person's override counts, whoever passed one
-const ruleAnswer = ({ override = null, reread = "full", repeated = false }: RuleOptions, actor: HoldActor): RuleAnswer => ({
+const ruleAnswer = ({ override = null, reread = "full", repeated = false }: RuleOptions, actor: HoldActor, actorId: string, workerId?: string): RuleAnswer => ({
   override: actor.kind === "person" ? override : null,
   reread,
   repeated,
+  asker: workerId ? null : actor.kind === "connection" ? actor.credential : `${actor.kind}:${actorId}`,
   asked: false,
   unread: null,
+  confirmed: [],
 });
 
 /**
@@ -907,12 +912,12 @@ async function meetRules(
   if (verdict.missing.length === 0 || answer.override) return null;
   if (!answer.asked && needsPullRequest(verdict.missing)) {
     answer.asked = true;
-    answer.unread = await rereadForRules(db, projectId, task, answer.reread);
+    Object.assign(answer, await rereadForRules(db, projectId, task, answer.reread, answer.asker));
     return "again";
   }
-  const missing = answer.unread ? asUnread(verdict.missing, answer.unread) : verdict.missing;
-  await recordRuleRefusal(db, { projectId, taskId: String(task._id), actorId, missing, column, repeated: answer.repeated });
-  return ruleRefusal(board, column, missing, `${key} was not moved to`);
+  const { unread, repeated } = answer;
+  await recordRuleRefusal(db, { projectId, taskId: String(task._id), actorId, missing: verdict.missing, column, unread, repeated });
+  return ruleRefusal(board, column, verdict.missing, `${key} was not moved to`, unread);
 }
 
 export interface StatusChangeOptions {
@@ -966,7 +971,7 @@ export async function changeStatus(
 ): Promise<TaskServiceResult> {
   // The boolean form is the old signature; kept so a caller passing `true` still means force
   const asked: StatusChangeOptions = typeof options === "boolean" ? { force: options } : options;
-  const answer = ruleAnswer(asked.rules ?? {}, asked.holdActor ?? UNATTENDED);
+  const answer = ruleAnswer(asked.rules ?? {}, asked.holdActor ?? UNATTENDED, actorId, asked.workerId);
   return settled(asked.holdActor ?? UNATTENDED, async (echoed) =>
     echoed.includes("status") ? null : writeStatus(db, projectId, taskId, status, actorId, asked, answer)
   );
@@ -1021,7 +1026,7 @@ async function writeStatus(
   // force — is still refused (BP-335).
   const byItsHolder = !!conflict && !!callerWorkerId && conflict.workerId === callerWorkerId;
 
-  const hold = judgeHold(oldTask, { status }, holdActor, projectColumns);
+  const hold = judgeHold({ ...oldTask, confirmed: answer.confirmed }, { status }, holdActor, projectColumns);
   const key = taskKeyOf(projectColumns?.key, oldTask.taskNumber);
 
   if (!force && (leavesColumn || hold.takes) && conflict && !byItsHolder) {
@@ -1029,6 +1034,8 @@ async function writeStatus(
   }
   if (hold.conflict) return refuseHold(db, hold.conflict, key, holdActor, "moved");
 
+  // The run ends with the first delivery of a report, so one from a worker with no run may be the second
+  if (callerWorkerId && !byItsHolder) answer.repeated = true;
   const ruled = await meetRules(db, projectId, oldTask, projectColumns, status, hold.rules, answer, actorId, key);
   if (ruled === "again") return writeStatus(db, projectId, taskId, status, actorId, options, answer);
   if (ruled) {
@@ -1344,7 +1351,7 @@ export async function updateTask(
   onWhoseInstruction: string | null = null,
   { whileAssignedTo = null, holdActor = UNATTENDED, rules = {} }: { whileAssignedTo?: string | null; holdActor?: HoldActor; rules?: RuleOptions } = {}
 ): Promise<TaskServiceResult> {
-  const answer = ruleAnswer(rules, holdActor);
+  const answer = ruleAnswer(rules, holdActor, actorId);
   return settled(holdActor, async (left) => {
     // A position belongs to a column, so it goes with the move
     const dropped = left.includes("status") ? [...left, "order"] : left;
@@ -1632,7 +1639,7 @@ async function writeTask(
     ...(updates.category !== undefined ? { category: String(updates.category) } : {}),
     ...(updates.checklist !== undefined ? { checklist: asStored(updates.checklist as ChecklistInput[]) } : {}),
   };
-  const hold = judgeHold(oldTask, write, holdActor, keyAndColumns);
+  const hold = judgeHold({ ...oldTask, confirmed: answer.confirmed }, write, holdActor, keyAndColumns);
   const undone = leavesColumn || !(handsOver || renamesAgent) ? "moved" : "reassigned";
   if (hold.conflict) return refuseHold(db, hold.conflict, taskKey, holdActor, undone);
   const ruled = await meetRules(db, projectId, oldTask, keyAndColumns, String(updates.status), hold.rules, answer, actorId, taskKey);

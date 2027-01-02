@@ -246,6 +246,7 @@ function rulesEntering(task: HoldableTask, write: { status?: string } & Pick<Rul
     category: write.category ?? task.category,
     checklist: write.checklist ?? task.checklist,
     linkedPRs: task.linkedPRs,
+    confirmed: task.confirmed,
   });
   // What the write itself sets is not there yet to be matched. A rule that was not met leaves nothing to pin:
   // the write goes ahead only past the rules

@@ -28,6 +28,8 @@ export interface RuledTask {
   category?: string;
   linkedPRs?: Link[] | null;
   checklist?: { done?: boolean }[] | null;
+  /** Links GitHub has just answered for from the board's own repository, which was renamed since one of them was written */
+  confirmed?: readonly string[];
 }
 
 export interface RuleVerdict {
@@ -66,7 +68,7 @@ function mergedShortfall(pr: Link, base: string): Omit<RuleShortfall, "rule"> | 
   const named = `its pull request #${pr.number}`;
   if (pr.state === "closed") return { reason: "closed", text: `${named} was closed without being merged` };
   if (!pr.baseBranch) return { reason: "unread", text: `which branch ${named} goes into is not known` };
-  if (pr.baseBranch !== base) return { reason: "other_branch", text: `${named} goes into ${echo(pr.baseBranch)}, not ${base}` };
+  if (pr.baseBranch !== base) return { reason: "other_branch", text: `${named} goes into ${echo(pr.baseBranch)}, not ${base} (the base branch in Settings, Workers)` };
   return pr.state === "merged" ? null : { reason: "not_merged", text: `${named} is not merged into ${base} yet` };
 }
 
@@ -95,9 +97,14 @@ const SHORTFALL_OF = { merged: mergedShortfall, ci: ciShortfall };
 const newestFirst = (one: Link, other: Link) => new Date(other.updatedAt ?? 0).getTime() - new Date(one.updatedAt ?? 0).getTime();
 
 /** One pull request has to meet every rule about one: a merged one beside a green one proves neither */
-function judgePullRequests(board: RuleBoard, links: Link[], rules: ("merged" | "ci")[]): RuleVerdict["missing"] | { met: string[] } {
+function judgePullRequests(
+  board: RuleBoard,
+  { linkedPRs, confirmed = [] }: RuledTask,
+  rules: ("merged" | "ci")[]
+): RuleVerdict["missing"] | { met: string[] } {
   const base = baseBranchOf(board);
-  const own = links.filter((link) => isOwnPullRequest(board, link.url));
+  const links = linkedPRs ?? [];
+  const own = links.filter((link) => confirmed.includes(link.url) || isOwnPullRequest(board, link.url));
   if (own.length === 0) {
     const shortfall = links.length > 0
       ? { reason: "other_repository" as const, text: "its pull request is not in this board's repository" }
@@ -133,7 +140,7 @@ export function judgeRules(board: RuleBoard | null | undefined, column: string, 
 
   const aboutPullRequests = (["merged", "ci"] as const).filter((rule) => wanted.has(rule));
   if (aboutPullRequests.length > 0) {
-    const verdict = judgePullRequests(board, task.linkedPRs ?? [], aboutPullRequests);
+    const verdict = judgePullRequests(board, task, aboutPullRequests);
     if ("met" in verdict) {
       filter.linkedPRs = {
         $elemMatch: {
@@ -165,17 +172,19 @@ export interface Unread {
   rules: readonly ColumnRuleKind[];
 }
 
-export function asUnread(missing: RuleShortfall[], { why, rules }: Unread): RuleShortfall[] {
-  return missing.map((shortfall) =>
-    rules.includes(shortfall.rule)
-      ? { ...shortfall, reason: "unread", text: `${shortfall.text} as far as this board knows, and it could not be read again now: ${why}` }
-      : shortfall
-  );
+/** `why` only when something missing is among what could not be read */
+export function asUnread(missing: RuleShortfall[], unread: Unread | null): { missing: RuleShortfall[]; why?: string } {
+  if (!unread || !missing.some(({ rule }) => unread.rules.includes(rule))) return { missing };
+  return {
+    missing: missing.map((shortfall) => (unread.rules.includes(shortfall.rule) ? { ...shortfall, reason: "unread" } : shortfall)),
+    why: unread.why,
+  };
 }
 
-export const missingText = (missing: RuleShortfall[]): string => {
+export const missingText = (missing: RuleShortfall[], unread?: string): string => {
   const said = [...new Set(missing.map(({ text }) => text))];
-  return said.length > 1 ? `${said.slice(0, -1).join(", ")}, and ${said.at(-1)}` : (said[0] ?? "");
+  const all = said.length > 1 ? `${said.slice(0, -1).join(", ")}, and ${said.at(-1)}` : (said[0] ?? "");
+  return unread ? `${all}. This is what the board knew before, and it could not be read again now: ${unread}` : all;
 };
 
 export const ruleConflictOf = (board: RuleBoard | null | undefined, column: string, missing: RuleShortfall[]): RuleConflict => ({

@@ -25,6 +25,9 @@ const github = vi.hoisted(() => ({
   calls: [] as string[],
   answer: "ok" as "ok" | "down" | "hangs" | 401,
   reading: null as null | (() => Promise<void>),
+  /** What each repository address answers as today */
+  repositories: { "acme/app": "acme/app" } as Record<string, string>,
+  ci: 200,
 }));
 
 vi.mock("@/lib/safe-fetch", async (importOriginal) => ({
@@ -36,10 +39,13 @@ vi.mock("@/lib/safe-fetch", async (importOriginal) => ({
     if (github.answer === "hangs") return new Promise(() => {});
     if (github.answer === 401) return new Response("{}", { status: 401 });
     await github.reading?.();
+    const repository = github.repositories[pathname.split("/").slice(2, 4).join("/")];
+    if (!repository) return new Response("{}", { status: 404 });
+    if (pathname.includes("/commits/") && github.ci !== 200) return new Response("{}", { status: github.ci });
     const shape = (pull: Pull) => ({
       number: pull.number,
       title: pull.title ?? "A change",
-      html_url: `https://github.com/acme/app/pull/${pull.number}`,
+      html_url: `https://github.com/${repository}/pull/${pull.number}`,
       state: pull.merged ? "closed" : (pull.state ?? "open"),
       merged_at: pull.merged ? "2027-01-01T10:00:00Z" : null,
       draft: false,
@@ -150,6 +156,8 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
     github.calls.length = 0;
     github.answer = "ok";
     github.reading = null;
+    github.repositories = { "acme/app": "acme/app" };
+    github.ci = 200;
     await board([MERGED, CI]);
   });
 
@@ -252,6 +260,65 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
     });
 
     it.each([
+      ["the board", REPO, "https://github.com/acme/renamed"],
+      ["the link", "https://github.com/acme/renamed", REPO],
+    ])("knows a repository renamed on GitHub when %s still has the old name", async (_who, repositoryUrl, linked) => {
+      await board([MERGED, CI], { repositoryUrl });
+      github.repositories = { "acme/app": "acme/renamed", "acme/renamed": "acme/renamed" };
+      github.pulls.set(7, { number: 7, merged: true });
+      const url = `${linked}/pull/7`;
+      expect((await move(await task({ linkedPRs: [link({ url })] }), "adminToken")).status).toBe(200);
+      expect((await save(await task({ linkedPRs: [link({ url })] }), "admin", { status: "done" })).status).toBe(200);
+      github.pulls.set(7, { number: 7 });
+      refusedFor(await move(await task({ linkedPRs: [link({ url, state: "open" })] }), "adminToken"), "merged:not_merged");
+    });
+
+    it("does not take another repository's pull request of the same number for the board's", async () => {
+      github.repositories["me/own"] = "me/own";
+      github.pulls.set(7, { number: 7, merged: true });
+      refusedFor(await move(await task({ linkedPRs: [link({ url: "https://github.com/me/own/pull/7" })] }), "adminToken"), "merged:other_repository", "ci:other_repository");
+    });
+
+    it("says that a board has no token to read GitHub with", async () => {
+      await board([MERGED], { githubToken: "" });
+      const answer = await move(await task({ linkedPRs: [link({ state: "open" })] }), "admin");
+      refusedFor(answer, "merged:unread");
+      expect(answer.body.ruleConflict?.unread).toBe("the board has no GitHub token");
+      expect(github.calls).toEqual([]);
+    });
+
+    it.each([
+      [500, "GitHub did not say what CI has found"],
+      [403, "the board's GitHub token may not read check runs or commit statuses"],
+    ])("refuses when what CI says is answered with %s, and says why", async (status, why) => {
+      github.pulls.set(7, { number: 7, merged: true });
+      github.ci = status;
+      const answer = await move(await task({ linkedPRs: [link({ ci: "running", ciPassed: false })] }), "admin");
+      refusedFor(answer, "ci:unread");
+      expect(answer.body.ruleConflict?.unread).toBe(why);
+      expect(answer.body.error).toContain(why);
+    });
+
+    it("lets nobody spend the board's rereads alone, and a worker's report needs none", async () => {
+      const { BOARD_READS, OWN_READS } = await import("./rule-evidence");
+      const { RateLimit } = await import("@/models/rateLimit");
+      const id = await task({ linkedPRs: [link({ state: "open" })] });
+      github.pulls.set(7, { number: 7 });
+      for (let i = 0; i < OWN_READS; i++) refusedFor(await move(id, "adminToken"), "merged:not_merged");
+      github.calls.length = 0;
+      const refused = await move(id, "adminToken");
+      refusedFor(refused, "merged:unread");
+      expect(refused.body.ruleConflict?.unread).toBe("this account or token has had GitHub asked too often in the last ten minutes");
+      expect(github.calls).toEqual([]);
+      for (const who of ["admin", "memberToken"] as Who[]) refusedFor(await move(id, who), "merged:not_merged");
+
+      await RateLimit.updateOne({ _id: `rule-reread:${projectId}` }, { $set: { count: BOARD_READS } });
+      expect((await move(id, "member")).body.ruleConflict?.unread).toBe("this board has asked GitHub too often in the last ten minutes");
+      github.pulls.set(7, { number: 7, merged: true });
+      expect(await move(id, "worker")).toMatchObject({ status: 200, body: { status: "done" } });
+    });
+
+    it.each([
       ["down", "GitHub did not answer"],
       [401, "GitHub refused this board's token"],
     ] as const)("refuses when GitHub is %s, and says it could not be read", async (state, said) => {
@@ -327,6 +394,18 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       expect(answer).toMatchObject({ status: 200, body: { status: "done" } });
     });
 
+    it("leaves a task where somebody else has put it meanwhile, as on a board without rules", async () => {
+      for (const rules of [[MERGED, CI], []]) {
+        await board(rules);
+        const id = await task({ linkedPRs: [link()] });
+        const restore = await meanwhile(() => db.Task.updateOne({ _id: id }, { $set: { status: "todo" } }));
+        const answer = await move(id, "adminToken");
+        restore();
+        expect(answer).toMatchObject({ status: 200, body: { status: "todo" } });
+        expect((await stored(id)).status).toBe("todo");
+      }
+    });
+
     it("answers a second loss with a refusal, for everybody", async () => {
       for (const who of ["admin", "adminToken"] as Who[]) {
         const id = await task({ linkedPRs: [link()], category: "docs" });
@@ -362,6 +441,16 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       await releaseExpiredTasks(db, projectId, new Date(Date.now() + 24 * 60 * 60 * 1000));
       expect(await claimNextTask(db, projectId, workerId, adminId as never).catch(() => null)).toBeNull();
       expect((await stored(id)).status).toBe("in_review");
+    });
+
+    it("stores one refusal for a report delivered twice, and another for the next run's", async () => {
+      const id = await task({ status: "doing", execution: run(), linkedPRs: [link({ state: "open" })] });
+      github.pulls.set(7, { number: 7 });
+      for (let i = 0; i < 2; i++) expect(await move(id, "worker")).toMatchObject({ status: 200, body: { status: "in_review" } });
+      expect(await rows(id)).toHaveLength(1);
+      await db.Task.updateOne({ _id: id }, { $set: { status: "doing", execution: run() } });
+      expect((await move(id, "worker")).status).toBe(200);
+      expect(await rows(id)).toHaveLength(2);
     });
 
     it("keeps a queued merge in review where it waited, and still answers 200", async () => {
@@ -466,6 +555,12 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       expect(github.calls).toEqual([]);
       expect((await create(who, { status: "todo" })).status).toBe(201);
       expect((await create(who, { status: "done", category: "docs" })).status).toBe(201);
+    });
+
+    it("counts a criterion as ticked only when it will be stored so", async () => {
+      await board([CHECKLIST]);
+      refusedFor(await create("admin", { status: "done", checklist: [{ text: "One", done: "false" }] }), "checklist:unticked");
+      expect((await create("admin", { status: "done", checklist: [{ text: "One", done: "true" }] })).status).toBe(201);
     });
   });
 

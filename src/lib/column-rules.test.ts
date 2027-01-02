@@ -141,8 +141,22 @@ describe("what a refusal says", () => {
   it("says what could not be read again, and leaves the rest as it was", () => {
     const { missing } = judgeRules(board(ALL), "shipped", task({ linkedPRs: [pr({ state: "open" })], checklist: [{}] }));
     const said = asUnread(missing, { why: "GitHub did not answer", rules: ["merged", "ci"] });
-    expect(said.map(({ reason }) => reason)).toEqual(["unread", "unticked"]);
-    expect(said[0].text).toBe("its pull request #7 is not merged into main yet as far as this board knows, and it could not be read again now: GitHub did not answer");
+    expect(said.missing.map(({ reason }) => reason)).toEqual(["unread", "unticked"]);
+    expect(missingText(said.missing, said.why)).toBe(
+      "its pull request #7 is not merged into main yet, and its one acceptance criterion is not ticked. This is what the board knew before, and it could not be read again now: GitHub did not answer"
+    );
+  });
+
+  it("says why once, however many rules it is about, and not at all when they are not among what is missing", () => {
+    const { missing } = judgeRules(board(ALL), "shipped", task({ linkedPRs: [pr({ state: "open", ci: "running", ciPassed: false })] }));
+    const { why } = asUnread(missing, { why: "GitHub did not answer", rules: ["merged", "ci"] });
+    expect(missingText(missing, why).match(/GitHub did not answer/g)).toHaveLength(1);
+    expect(asUnread(missing.slice(0, 1), { why: "GitHub did not say", rules: ["ci"] })).toEqual({ missing: missing.slice(0, 1) });
+  });
+
+  it("names the setting that says which branch a pull request must go into, and where it is", () => {
+    const { missing } = judgeRules(board([rule("merged")]), "shipped", task({ linkedPRs: [pr({ baseBranch: "develop" })] }));
+    expect(missingText(missing)).toBe("its pull request #7 goes into develop, not main (the base branch in Settings, Workers)");
   });
 
   it("carries a reason code of its own beside the sentence", () => {

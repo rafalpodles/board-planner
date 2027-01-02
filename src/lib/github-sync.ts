@@ -36,7 +36,7 @@ import {
   unseenLinks,
   writeProviderLinks,
 } from "@/lib/pr-links";
-import { projectRepositoryUrl, repositoryProvider, storedRepositories } from "@/lib/repository";
+import { hostOf, projectRepositoryUrl, repositoryProvider, storedRepositories } from "@/lib/repository";
 import { repositoriesOfProvider, sameRepo } from "@/lib/repo-match";
 import type { RepositoryFields } from "@/lib/repository";
 import type { CiState, IColumnRule, ILinkedPR, IProjectColumn } from "@/types";
@@ -797,7 +797,7 @@ async function storeRound(
   };
 }
 
-export type RereadPullRequest = Omit<CheckedPR, "matchedTaskNumbers" | "missingAccess" | "requirementsUnread">;
+export type RereadPullRequest = Omit<CheckedPR, "matchedTaskNumbers" | "requirementsUnread">;
 
 /**
  * Asks GitHub about one linked pull request now, stores the answer on every task of the project that
@@ -808,6 +808,10 @@ export type RereadPullRequest = Omit<CheckedPR, "matchedTaskNumbers" | "missingA
  * `ci` is `unknown` when the checks could not be read; what was stored for the same commit is then
  * kept. Null when the pull request is not one of this project's repositories'. A refusal by GitHub
  * throws, as it does in a sync.
+ *
+ * A repository renamed on GitHub answers under its old address too, so the link and the project may
+ * spell it differently, either way round: they are the same one when GitHub answers both with the
+ * same pull request.
  */
 export async function rereadPullRequest(
   db: ScopedDb,
@@ -823,15 +827,26 @@ export async function rereadPullRequest(
   const listed = repositoriesOfProvider(project, "github");
   const repositories = listed.length > 0 ? listed : [projectRepositoryUrl(project)];
   const named = repositories.find((url) => sameRepo(url, linkRepository));
-  for (const url of named ? [named] : repositories) {
-    const parsed = repositoryProvider({ ...project, repositoryUrl: url }) === "github" && parseRepoString(url);
-    if (!parsed) continue;
-    const pull = await fetchPullRequest(parsed.owner, parsed.repo, number, token);
-    // A project still spelled by a repository's old name: GitHub answers it under the new one, which
-    // is the address the sync stored
-    if (!named && pull.url !== link.url) continue;
+  const read = async (repository: string) => {
+    const at = parseRepoString(repository);
+    return at && { at, pull: await fetchPullRequest(at.owner, at.repo, number, token) };
+  };
+  const readIfThere = (repository: string) =>
+    read(repository).catch((err) => {
+      if (err instanceof GitHubRefused && err.status === 404) return null;
+      throw err;
+    });
+  let linkNow: Promise<string | undefined> | undefined;
+  const addressNow = () => (linkNow ??= readIfThere(linkRepository).then((found) => found?.pull.url));
 
-    const { missingAccess: _missingAccess, requirementsUnread, ...checks }: CommitChecks = pull.headSha
+  for (const url of named ? [named] : repositories) {
+    if (repositoryProvider({ ...project, repositoryUrl: url }) !== "github") continue;
+    const found = await (named ? read(url) : readIfThere(url));
+    if (!found) continue;
+    const { at: parsed, pull } = found;
+    if (!named && pull.url !== link.url && !(hostOf(pull.url) === hostOf(link.url) && pull.url === (await addressNow()))) continue;
+
+    const { missingAccess, requirementsUnread, ...checks }: CommitChecks = pull.headSha
       ? await fetchChecks(
           parsed.owner,
           parsed.repo,
@@ -839,7 +854,7 @@ export async function rereadPullRequest(
           token,
           await requiredBy(parsed.owner, parsed.repo, token, pull.state === "merged" ? undefined : requirements)(pull.baseBranch)
         )
-      : { ci: "unknown" as const, ciLabel: null, ciPassed: false, ciReadAt: null };
+      : { ci: "unknown", ciLabel: null, ciPassed: false, ciReadAt: null };
     const fresh = { ...pull, ...checks };
     const stored = { ...fresh, ...carryForward({ ...fresh, requirementsUnread, url: link.url }, [link]), url: link.url };
     await db.Task.updateMany(
@@ -848,7 +863,7 @@ export async function rereadPullRequest(
       // For the reason `writeProviderLinks` gives: a badge refreshed is not a task edited
       { arrayFilters: [{ "link.url": link.url, "link.provider": { $in: ["github", null] } }], timestamps: false }
     );
-    return fresh;
+    return { ...fresh, missingAccess };
   }
   return null;
 }

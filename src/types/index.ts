@@ -196,6 +196,8 @@ export interface RuleShortfall {
 export interface RuleConflict {
   column: { id: string; label: string };
   missing: RuleShortfall[];
+  /** Why what is missing could not be read again before the refusal; absent when it was */
+  unread?: string;
 }
 
 export interface ApiProjectColumn {
