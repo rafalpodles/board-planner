@@ -2411,7 +2411,8 @@ export interface DeliveredPullRequest {
   commit: string;
   /**
    * What the run's gates said of `commit` and of no other. A gate that is not in the list has no result
-   * for it, which is not a pass. Absent when nobody reported them.
+   * for it, which is not a pass. Absent when nobody reported them. A gate that passed started on
+   * the commit's files; what it changed while it ran, and files git ignores, are not checked.
    */
   checks?: RunCheck[];
 }
