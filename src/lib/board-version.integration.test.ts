@@ -50,6 +50,7 @@ describe.skipIf(!uri)("the board's version, on a real database (BP-1248)", () =>
     routes["/api/projects/:projectId/tasks"] = (await import("@/app/api/projects/[projectId]/tasks/route")) as never;
     routes["/api/projects/:projectId/tasks/:taskId"] = (await import("@/app/api/projects/[projectId]/tasks/[taskId]/route")) as never;
     routes["/api/projects/:projectId/tasks/:taskId/status"] = (await import("@/app/api/projects/[projectId]/tasks/[taskId]/status/route")) as never;
+    routes["/api/projects/:projectId/tasks/:taskId/hold"] = (await import("@/app/api/projects/[projectId]/tasks/[taskId]/hold/route")) as never;
     routes["/api/projects/:projectId/import"] = (await import("@/app/api/projects/[projectId]/import/route")) as never;
 
     const name = `bv-${crypto.randomBytes(4).toString("hex")}`;
@@ -150,6 +151,24 @@ describe.skipIf(!uri)("the board's version, on a real database (BP-1248)", () =>
     expect(await report(21, "agent", "r0")).toBe(false);
     expect(await version()).toBe(2);
     expect((await db.Task.findById(taskId).lean())!.execution).toMatchObject({ phase: "gates:build", phaseSeq: 20 });
+  });
+
+  it("moves when an agent session takes a task and gives it back, and when one gone quiet is heard again by a read", async () => {
+    const session = { authorization: `Bearer ${token}`, "x-bp-agent-session": "a".repeat(64) };
+    const hold = `/api/projects/${projectId}/tasks/${taskId}/hold`;
+    expect((await call("POST", hold, {}, session)).status).toBe(200);
+    expect(await version()).toBe(1);
+
+    const silentFor = (minutes: number) => db.Task.updateOne({ _id: taskId }, { $set: { "hold.renewedAt": new Date(Date.now() - minutes * 60_000) } });
+    await silentFor(20);
+    expect((await call("GET", `/api/projects/${projectId}/tasks`, undefined, session)).status).toBe(200);
+    expect(await version()).toBe(1);
+    await silentFor(40);
+    expect((await call("GET", `/api/projects/${projectId}/tasks`, undefined, session)).status).toBe(200);
+    expect(await version()).toBe(2);
+
+    expect((await call("DELETE", hold, undefined, session)).status).toBe(200);
+    expect(await version()).toBe(3);
   });
 
   it("moves for every board an erased person was on, and for no other", async () => {

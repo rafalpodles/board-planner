@@ -82,6 +82,7 @@ const plain = (value: unknown): unknown => {
 const find = (filter: Doc) => store.tasks.find((t) => sift(plain(filter) as never)(plain(t) as never));
 
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
+vi.mock("@/lib/board-version", () => ({ raiseBoardVersion: vi.fn() }));
 vi.mock("@/models/task", async () => ({
   Task: {
     schema: (await vi.importActual<typeof import("@/models/task")>("@/models/task")).Task.schema,
@@ -99,7 +100,7 @@ vi.mock("@/models/task", async () => ({
     updateOne: vi.fn(async (filter: Doc, update: unknown, _options?: unknown) => {
       const t = find(filter);
       if (t) applied(t, update);
-      return { modifiedCount: t ? 1 : 0 };
+      return { matchedCount: t ? 1 : 0, modifiedCount: t ? 1 : 0 };
     }),
     updateMany: vi.fn(async (filter: Doc, update: unknown) => {
       for (const t of store.tasks.filter((t) => sift(plain(filter) as never)(plain(t) as never))) applied(t, update);
@@ -145,6 +146,7 @@ const { dispatchWebhooks } = await import("@/lib/webhooks");
 const { createNotifications } = await import("@/lib/in-app-notifications");
 const { logActivities } = await import("@/lib/activity");
 const { holdOnPage, releaseHold, takeTask } = await import("./task-hold-service");
+const { raiseBoardVersion } = await import("./board-version");
 const { HOLD_LEASE_MS, OR_ANOTHER, PERSON, UNATTENDED, renewHolds } = await import("./task-hold");
 const { changeStatus, updateTask } = await import("./task-service");
 const { archiveTask } = await import("./task-archive-service");
@@ -402,6 +404,19 @@ describe("the two hours", () => {
     expect(await asked("session-1")).toBe(true);
     const { Task } = await import("@/models/task");
     expect(vi.mocked(Task.updateOne).mock.lastCall![2]).toEqual({ timestamps: false });
+  });
+
+  it("tells an open board when a session gone quiet is heard again, and not at every renewal (BP-1248)", async () => {
+    await take();
+    vi.mocked(raiseBoardVersion).mockClear();
+    const heard = () => renewHolds(db, { agentSession: "session-1" } as never);
+    age(29 * 60 * 1000);
+    await heard();
+    expect(raiseBoardVersion).not.toHaveBeenCalled();
+    age(31 * 60 * 1000);
+    await Promise.all([heard(), heard()]);
+    await heard();
+    expect(vi.mocked(raiseBoardVersion).mock.calls).toEqual([[db, P]]);
   });
 });
 

@@ -9,6 +9,7 @@
     "src/lib/pm/agent.ts",
     "src/lib/pm/proposals.ts",
     "src/lib/task-decisions.ts",
+    "src/lib/task-hold.ts",
     "src/lib/task-service.ts"
   ],
   "raisedElsewhere": {
@@ -29,11 +30,13 @@
     "src/lib/gitlab-sync.ts": "the project middleware: only the Sync button runs it, there is no background GitLab sync",
     "src/lib/import/engine.ts": "the project middleware for a file, jira/sync.ts for a background round: once for the whole import",
     "src/lib/import/links.ts": "as import/engine.ts, which calls it",
+    "src/lib/middleware.ts": "renewHolds in task-hold.ts, when a session gone quiet is heard again; the raise in this file is the project routes' own",
     "src/lib/pm/tools.ts": "pm/agent.ts, after each tool that wrote",
     "src/lib/pm/triggers.ts": "pm/agent.ts, after each tool that wrote",
     "src/lib/pr-links.ts": "its callers: the github tick, github-reread.ts, or the project middleware",
     "src/lib/task-archive-service.ts": "the project middleware: only project routes call it",
     "src/lib/task-comment-route.ts": "the project middleware: its methods are wrapped in the project's guards",
+    "src/lib/task-hold-service.ts": "the project middleware: take and release are called by the task's hold route only",
     "src/lib/task-links.ts": "the project middleware: only project routes call it"
   },
   "notRaised": {
@@ -48,6 +51,7 @@
     "src/app/api/workers/[workerId]/route.ts": "calls only a reader of task-decisions.ts",
     "src/app/api/workers/enrolment/device/[userCode]/approve/route.ts": "whether workers may run the project, nothing on a board",
     "src/instrumentation-node.ts": "seeds default columns on a project without any, at boot",
+    "src/lib/board-task.ts": "imports only a reader or a constant",
     "src/lib/fleet.ts": "imports only a reader or a constant",
     "src/lib/github-deployments.ts": "how far deployments were read, shown in Insights only",
     "src/lib/github-webhook.ts": "what the last delivery was, shown in Settings only",
@@ -59,6 +63,7 @@
     "src/lib/project-import/import.ts": "fills a new project, which nobody has open",
     "src/lib/repository-connection.ts": "the state of the repository token, shown in Settings only",
     "src/lib/role-admin.ts": "which role a sign-in group gets",
+    "src/lib/task-context.ts": "imports only a reader or a constant",
     "src/lib/task-execution-view.ts": "imports only a reader or a constant",
     "src/lib/token-expiry.ts": "that the owners were told about a token",
     "src/lib/webhooks.ts": "how the last delivery went, shown in Settings only",
