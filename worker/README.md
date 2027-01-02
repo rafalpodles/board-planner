@@ -143,6 +143,8 @@ no record, and neither does the push of a refused change a person accepted.
 When the base branch has moved since the run began and changed a file the pull request changes too,
 the worker says so in the description, with the two commits and the files (BP-1295). It is asked once,
 right after the pull request is opened; a later attempt replaces or removes what an earlier one wrote.
+The same goes for the pull request of a refused change a person accepted, where the time between the two is
+the longest; if it cannot be found out there, the worker's log says so and the change stays delivered (BP-1307).
 
 ### Tests that were already failing
 

@@ -24,6 +24,7 @@ import { UnreadableLinksError } from "./diff.js";
 import { claimedTask } from "./__fixtures__/task.js";
 import { gateCommandsOf } from "./gates/gate-commands.js";
 import { DiffStats } from "./types.js";
+import { BaseAccess } from "./workspace.js";
 import { recordDir } from "./sandbox.js";
 
 function memoryFs(): MarkerFs & { files: Map<string, string>; modes: string[] } {
@@ -403,7 +404,7 @@ describe("acting on a verdict", () => {
     const context: DecisionContext = {
       worktreeRoot: "/wt",
       destroyWorktree,
-      delivery: { push, openPr, continuing: vi.fn() },
+      delivery: { push, openPr, continuing: vi.fn(), noteBaseMoved: vi.fn() },
       runner: { run } as never,
       gitPath,
       collectDiff,
@@ -478,6 +479,64 @@ describe("acting on a verdict", () => {
     expect(continued.push).toHaveBeenCalledWith("/wt/CP-158", "cp-158/worker", "a".repeat(40), "base1");
     expect(continued.openPr).toHaveBeenCalledOnce();
     expect(h.push).not.toHaveBeenCalled();
+  });
+
+  describe("when the base branch may have moved while a person read the change (BP-1307)", () => {
+    const PR = "https://github.com/o/r/pull/7";
+    const HEAD = "d".repeat(40);
+
+    function moving(changedOnBase: BaseAccess["changedOnBase"]) {
+      const order: string[] = [];
+      const noteBaseMoved = vi.fn(async () => void order.push("note"));
+      const h = harness({ base: { branch: "main", changedOnBase } as BaseAccess });
+      h.destroyWorktree.mockImplementation(async () => void order.push("worktree removed"));
+      const delivered = async () => {
+        (await h.deps.contextFor()).delivery.noteBaseMoved = noteBaseMoved;
+        await settleDecisions(h.deps, [decision()], LATER);
+      };
+      return { ...h, noteBaseMoved, order, delivered };
+    }
+
+    it("names the files both changed since the run began, while the worktree is still there", async () => {
+      const asked = vi.fn(async () => ({ head: HEAD, files: ["README.md", ...diff().changedFiles] }));
+      const h = moving(asked);
+      await h.delivered();
+
+      expect(asked).toHaveBeenCalledWith("base1");
+      expect(h.noteBaseMoved).toHaveBeenCalledWith("/wt/CP-158", PR, { branch: "main", from: "base1", to: HEAD, files: diff().changedFiles });
+      expect(h.order).toEqual(["note", "worktree removed"]);
+    });
+
+    it.each([
+      ["did not move", { head: "base1", files: [] }],
+      ["changed other files", { head: HEAD, files: ["README.md"] }],
+    ])("has no file to name when it %s", async (_when, answer) => {
+      const h = moving(async () => answer);
+      await h.delivered();
+
+      expect(h.noteBaseMoved).toHaveBeenCalledWith("/wt/CP-158", PR, expect.objectContaining({ files: [] }));
+    });
+
+    it("leaves the change delivered when the base branch cannot be read", async () => {
+      const h = moving(async () => {
+        throw new Error("could not read https://x:ghp_0123456789abcdefghijklmnopqrstuvwxyz@github.com/o/r");
+      });
+      await h.delivered();
+
+      expect(h.settled).toEqual([{ taskId: "t1", state: "delivered", prUrl: PR }]);
+      expect(h.markers.list()).toEqual([]);
+      const said = (h.deps.log as Mock).mock.calls.flat().join("\n");
+      expect(said).toContain(`CP-158: Could not say in ${PR} whether \`main\` changed the same files meanwhile`);
+      expect(said).not.toContain("ghp_");
+    });
+
+    it("waits for the board to hold the pull request", async () => {
+      const h = moving(async () => ({ head: HEAD, files: diff().changedFiles }));
+      h.settleFails();
+      await h.delivered();
+
+      expect(h.noteBaseMoved).not.toHaveBeenCalled();
+    });
   });
 
   /**
@@ -750,6 +809,7 @@ describe("acting on a verdict", () => {
         push: vi.fn().mockResolvedValue(undefined),
         openPr: vi.fn().mockResolvedValue("https://x-access-token:ghp_0123456789abcdefghijklmnopqrstuvwxyz@github.com/o/r/pull/7"),
         continuing: vi.fn(),
+        noteBaseMoved: vi.fn(),
       },
     } as Partial<DecisionContext>);
     h.settleFails();
@@ -1073,7 +1133,7 @@ describe("how the retries are spaced", () => {
         contextFor: async () => ({
           worktreeRoot: "/wt",
           destroyWorktree: vi.fn().mockResolvedValue(undefined),
-          delivery: { push, openPr: vi.fn().mockResolvedValue("https://x/pull/1"), continuing: vi.fn() },
+          delivery: { push, openPr: vi.fn().mockResolvedValue("https://x/pull/1"), continuing: vi.fn(), noteBaseMoved: vi.fn() },
           runner: {
             run: vi.fn().mockResolvedValue({
               code: 0,
@@ -1191,7 +1251,7 @@ describe("telling one verdict from a retry of it", () => {
       contextFor: async () => ({
         worktreeRoot: "/wt",
         destroyWorktree: vi.fn().mockResolvedValue(undefined),
-        delivery: { push: vi.fn().mockResolvedValue(undefined), openPr: vi.fn().mockResolvedValue("https://x/pull/1"), continuing: vi.fn() },
+        delivery: { push: vi.fn().mockResolvedValue(undefined), openPr: vi.fn().mockResolvedValue("https://x/pull/1"), continuing: vi.fn(), noteBaseMoved: vi.fn() },
         runner: {
           run: vi.fn().mockResolvedValue({
             code: 0,

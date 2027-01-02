@@ -1277,7 +1277,8 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     if (!taskConfig) return null;
     const githubToken = await githubIdentityToken();
     const gitPath = resolvedGitPath();
-    const workspace = createWorkspace(taskConfig, deps.runner, gitPath);
+    const remote = bound.get(projectId)?.remote;
+    const workspace = createWorkspace(taskConfig, deps.runner, gitPath, remoteFetchEnv(githubToken, resolvedToolPath("gh")), remote);
     const pins = markers.list().flatMap((marker) => (marker.pin ? [marker.pin] : []));
     const runner = pinGit(deps.runner, () => pins);
     return {
@@ -1289,8 +1290,9 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
         resolvedToolPath("gh"),
         taskConfig.baseBranch,
         githubToken,
-        pushedCommitsOf(bound.get(projectId)?.remote)
+        pushedCommitsOf(remote)
       ),
+      base: workspace,
       runner,
       gitPath,
       collectDiff: (runner, worktreePath, baseSha) => collectDiff(runner, gitPath, worktreePath, baseSha),

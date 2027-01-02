@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { ApiClient, DecisionSettlement } from "./api.js";
+import { noteMovedBase } from "./base-moved.js";
 import { BranchTakenError, Delivery } from "./delivery.js";
 import { UnreadableLinksError } from "./diff.js";
 import { Runner } from "./exec.js";
@@ -18,6 +19,7 @@ import { linkFault, named, protectedHits, workflowHits } from "./gates/protected
 import { ClaimedTask, DiffStats } from "./types.js";
 import { GitPin, pinTampering } from "./worktree-pin.js";
 import { dirReplaced, RecordedDir } from "./sandbox.js";
+import { BaseAccess } from "./workspace.js";
 import { scrub } from "./scrub.js";
 
 /**
@@ -358,7 +360,8 @@ export interface ServerDecision {
 export interface DecisionContext {
   worktreeRoot: string;
   destroyWorktree: (taskKey: string) => Promise<void>;
-  delivery: Pick<Delivery, "push" | "openPr" | "continuing">;
+  delivery: Pick<Delivery, "push" | "openPr" | "continuing" | "noteBaseMoved">;
+  base?: BaseAccess;
   runner: Runner;
   gitPath: string;
   collectDiff: (runner: Runner, worktreePath: string, baseSha: string) => Promise<DiffStats>;
@@ -720,6 +723,16 @@ export async function settleDecisions(
         writeMarker(deps, { ...marker, openedPr: prUrl });
         continue;
       }
+      await noteMovedBase({
+        base: context.base,
+        baseBranch: context.base?.branch ?? "",
+        baseSha: marker.baseSha,
+        changedFiles: async () => (await context.collectDiff(context.runner, marker.worktreePath, marker.baseSha)).changedFiles,
+        delivery: context.delivery,
+        worktreePath: marker.worktreePath,
+        prUrl,
+        failed: async (message) => deps.log(`${decision.taskKey}: ${scrub(message)}`),
+      });
       await context.destroyWorktree(decision.taskKey).catch((error) => {
         // Left for the sweep: the decision has left the live list, so the next pass takes it.
         deps.log(`${decision.taskKey}: could not remove the delivered worktree: ${String(error)}`);
