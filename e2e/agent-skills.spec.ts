@@ -30,6 +30,15 @@ test.beforeEach(async () => {
   });
 });
 
+/** An agent that writes and pushes nothing is not saved */
+async function givePush() {
+  const handle = await db();
+  await handle.collection("agentblocks").insertOne({
+    key: "push", kind: "step", name: "Push", description: "", builtIn: true, gateKind: "", params: {}, prompt: "", capability: "read-only", deterministic: true, createdAt: new Date(), updatedAt: new Date(),
+  });
+  await handle.collection("agents").updateOne({ _id: AGENT }, { $set: { "composition.delivery": [{ key: "push" }] } });
+}
+
 test.afterEach(async () => {
   if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
 });
@@ -55,6 +64,7 @@ for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 800 });
     await signIn(page);
     await addSkills(page.request, "release-notes", "review");
+    await givePush();
     await page.goto(`/agents/${AGENT}`);
     await expect(page.getByText("Drag a skill here.")).toBeVisible();
 
@@ -109,6 +119,7 @@ test("an agent with skills says that the workers are too old to use them", async
   const workers = (await db()).collection("workers");
   const says = page.getByTestId("bucket-skills").getByRole("status");
   await workers.updateOne({ _id: WORKER_ID }, { $set: { owner: ADMIN_ID } });
+  await givePush();
   await signIn(page);
   await addSkills(page.request, "review");
   await page.goto(`/agents/${AGENT}`);
