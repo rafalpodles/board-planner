@@ -430,6 +430,19 @@ describe("protectedPathsGate", () => {
     "karma.conf.ci.js",
     "karma-ci.conf.js",
     ".mocharc.e2e.js",
+    "karma.conf.cjs",
+    "karma.conf.mjs",
+    "karma.conf.mts",
+    "karma.conf.ls",
+    "test/jest-e2e.json",
+    "jest_unit.json",
+    "jest_unit.config.js",
+    "unit_jest.config.js",
+    "playwright.config_ci.ts",
+    "karma_ci.conf.js",
+    "apps/shop/cypress.json",
+    "jest.json",
+    "test/jest.json",
   ])("refuses %s, which decides what tests run (BP-1326)", async (file) => {
     expect((await gate.run(context([file]))).ok).toBe(false);
   });
@@ -453,9 +466,17 @@ describe("protectedPathsGate", () => {
     "cypress/support/commands.ts",
     "vitest.setup.ts",
     "jest.setup.js",
+    "src/majest_e2e.json",
   ])("does not refuse %s (BP-1326)", async (file) => {
     expect((await gate.run(context([file]))).ok).toBe(true);
   });
+
+  it.each(["jest.config.d.ts", "karma.conf.d.cts", "data/cypress.json", "i18n/jest-e2e.json", "fixtures/jest.json"])(
+    "refuses %s too, on purpose (BP-1326)",
+    async (file) => {
+      expect((await gate.run(context([file]))).ok).toBe(false);
+    }
+  );
 
   // A package.json script pointing at scripts/build.js means editing that file is execution without
   // touching package.json, which is protected

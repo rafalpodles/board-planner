@@ -1146,7 +1146,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
           gitPath,
           recordRun: (project, record) => outbox.add({ kind: "run", projectId: project, record }),
           logError: deps.logError,
-          openDecision: (input) => openDecision({ markers, api, scrub: scrubPatch }, input),
+          openDecision: (input) => openDecision({ markers, api, scrub: scrubPatch }, { ...input, baseBranch: taskConfig.baseBranch }),
           quarantineProject,
           runner: deps.runner,
           signal,

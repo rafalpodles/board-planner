@@ -97,7 +97,7 @@ export interface PipelineDeps {
    * machine. Supplied only where a decision can actually be answered; a pipeline without it
    * behaves exactly as it did before there was anything to answer.
    */
-  openDecision?: (input: OpenDecisionInput) => Promise<void>;
+  openDecision?: (input: Omit<OpenDecisionInput, "baseBranch">) => Promise<void>;
   /**
    * Stop offering this project until an operator has been. Called when the checkout itself is the
    * problem, so that refusing a run does not simply hand the same clone to the next one (BP-504).

@@ -119,6 +119,7 @@ function marker(over: Partial<DecisionMarker> = {}): DecisionMarker {
     taskId: "t1",
     commit: "c0ffee",
     baseSha: "base1",
+    baseBranch: "main",
     createdAt: new Date(1000).toISOString(),
     ...over,
   };
@@ -217,6 +218,7 @@ describe("opening a decision", () => {
       worktreePath: "/wt/CP-158",
       worktreeRoot: "/wt",
       baseSha: "base1",
+      baseBranch: "main",
       continuedFrom: null,
       pin: PIN,
       dir: { path: "/wt/CP-158", dev: 1, ino: 2 },
@@ -288,7 +290,7 @@ describe("opening a decision", () => {
   it("remembers what a continued run continued from, and says nothing of it for a run from base", async () => {
     const d = deps();
     await openDecision(d, { ...input(), continuedFrom: "c".repeat(40) });
-    expect(d.markers.read("CP-158")).toMatchObject({ baseSha: "base1", continuedFrom: "c".repeat(40) });
+    expect(d.markers.read("CP-158")).toMatchObject({ baseSha: "base1", baseBranch: "main", continuedFrom: "c".repeat(40) });
 
     await openDecision(d, input());
     expect(d.markers.read("CP-158")).not.toHaveProperty("continuedFrom");
@@ -515,6 +517,33 @@ describe("acting on a verdict", () => {
       await h.delivered();
 
       expect(h.noteBaseMoved).toHaveBeenCalledWith("/wt/CP-158", PR, expect.objectContaining({ files: [] }));
+    });
+
+    it.each([
+      ["the project's base branch was changed since", "develop"],
+      ["the marker is from before it named the branch", undefined],
+    ])("says nothing of the base when %s", async (_when, baseBranch) => {
+      const asked = vi.fn(async () => ({ head: HEAD, files: diff().changedFiles }));
+      const h = moving(asked);
+      h.markers.write({ ...h.markers.read("CP-158")!, baseBranch });
+      await h.delivered();
+
+      expect(asked).not.toHaveBeenCalled();
+      expect(h.noteBaseMoved).not.toHaveBeenCalled();
+      expect(h.settled).toEqual([{ taskId: "t1", state: "delivered", prUrl: PR }]);
+    });
+
+    it("leaves a line in the log when the worker stops between the board's answer and the note", async () => {
+      const h = moving(() => new Promise(() => {}));
+      void h.delivered();
+      await vi.waitFor(() => expect(h.settled).toHaveLength(1));
+
+      await settleDecisions(h.deps, [], LATER + 1);
+
+      const said = (h.deps.log as Mock).mock.calls.flat().join("\n");
+      expect(said).toContain(`CP-158: ${PR} was opened for a decision that ended before this machine was done with it`);
+      expect(said).toContain("may lack the note on what the base branch changed meanwhile");
+      expect(h.destroyWorktree).toHaveBeenCalledWith("CP-158");
     });
 
     it("leaves the change delivered when the base branch cannot be read", async () => {
@@ -840,7 +869,7 @@ describe("acting on a verdict", () => {
 
     await settleDecisions({ ...h.deps, contextFor: async () => null, log }, [], LATER);
 
-    expect(log).toHaveBeenCalledWith(expect.stringContaining("https://github.com/o/r/pull/7"));
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("https://github.com/o/r/pull/7 was opened for it, and the board may not name it"));
     expect(h.markers.read("CP-158")).toBeNull();
   });
 

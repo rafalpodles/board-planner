@@ -236,6 +236,7 @@ describe("reviewGate", () => {
     });
 
     it.each<[string, Partial<ClaimedTask>]>([
+      ["the title", { title: `Make it look like ${ADDRESS}` }],
       ["the description", { description: `As in ![screen](${ADDRESS})` }],
       ["an acceptance criterion", { acceptanceCriteria: ["handles zero", `looks like ${ADDRESS}`] }],
     ])("is said with nobody having answered when %s names one", async (_where, over) => {
