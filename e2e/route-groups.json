@@ -480,6 +480,7 @@
     "board",
     "project",
     "people",
+    "automation",
     "a11y"
   ],
   "src/app/api/projects/setup/route.ts": [
