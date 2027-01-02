@@ -295,7 +295,7 @@ export async function taskProofs(db: ScopedDb, projectId: string, tasks: TaskWit
   );
   const shown = all.filter(hasSomethingToShow);
   if (shown.length === 0) return new Map();
-  const board = db.Project.findById(projectId).select(PROOF_BOARD_PATHS).lean<ProofBoard | null>().exec();
+  const board = Promise.resolve(db.Project.findById(projectId).select(PROOF_BOARD_PATHS).lean<ProofBoard | null>());
   return proofsFrom(db, shown, () => board);
 }
 
