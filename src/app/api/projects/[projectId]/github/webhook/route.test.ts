@@ -82,8 +82,8 @@ describe("POST /api/projects/[projectId]/github/webhook (BP-1256)", () => {
     expect(answer).toEqual({ status: 202, body: { result: "reading" } });
 
     const subject = { repository: "https://github.com/o/r", sha: SHA, pulls: [], mentioned: [] };
-    const id = updateOne.mock.calls[0][1].$set["githubWebhook.lastDelivery"].id;
-    expect(askForReread).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ organisation: ORGANISATION }), BOARD, subject, id);
+    expect(updateOne.mock.calls[0][1].$set["githubWebhook.lastDelivery"]).toMatchObject({ result: "reading", repository: "https://github.com/o/r", sha: SHA });
+    expect(askForReread).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ organisation: ORGANISATION }), BOARD, subject);
     expect(rereadWhenQuiet).not.toHaveBeenCalled();
     await after.mock.calls[0][0]();
     expect(rereadWhenQuiet).toHaveBeenCalledExactlyOnceWith(expect.anything(), BOARD, subject);
@@ -149,6 +149,9 @@ describe("POST /api/projects/[projectId]/github/webhook (BP-1256)", () => {
     expect((await deliver()).status).toBe(429);
     expect(requestLimitRefusal.mock.calls[0]).toEqual([ORGANISATION, { id: `github-webhook:${BOARD}`, interactiveAdmin: false }]);
     expect(updateOne).not.toHaveBeenCalled();
+
+    await deliver({ board: BOARD.toUpperCase() });
+    expect(requestLimitRefusal.mock.calls[1]).toEqual(requestLimitRefusal.mock.calls[0]);
   });
 
   it("says what it did with a delivery it has nothing to ask about", async () => {

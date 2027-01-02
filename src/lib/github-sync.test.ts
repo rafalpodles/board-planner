@@ -1535,6 +1535,16 @@ describe("what CI said, after the merge (BP-1289)", () => {
       await round({ ...merged, updated_at: new Date(Date.parse(open.updated_at) + 1_000).toISOString() });
       expect(stored()).toMatchObject({ state: "merged", mergedAt: expect.any(Date) });
     });
+
+    it("knows it by the address the board still gives the repository, too", async () => {
+      const renamed = { repositoryUrl: "https://github.com/o/old" };
+      const url = "https://github.com/o/old/pull/1";
+      rows = [row(5, [{ url, provider: "github", number: 1, title: "t", state: "open", ci: "running", headSha: HEAD }])];
+      during = () => Object.assign(rows[0].linkedPRs[0], { state: "merged", updatedAt: new Date(Date.parse(open.updated_at) + 1_000) });
+      fetchPullRequests.mockResolvedValue([open]);
+      await sync(renamed);
+      expect(rows[0].linkedPRs).toMatchObject([{ url, state: "merged" }]);
+    });
   });
 
   describe("a round about one pull request (BP-1256)", () => {
@@ -1583,6 +1593,24 @@ describe("what CI said, after the merge (BP-1289)", () => {
       await syncGithubPullRequest(db, project(), "https://github.com/o/r", 1);
       expect(rows[0].linkedPRs).toEqual([]);
       expect(rows[1].linkedPRs.map((l) => l.number)).toEqual([2, 1]);
+    });
+
+    it("says whether CI was read, and whether it found something newer on the board", async () => {
+      const ask = () => syncGithubPullRequest(db, project(), "https://github.com/o/r", 1);
+      answering(open);
+      github[HEAD] = 502;
+      expect(await ask()).toMatchObject({ prsLinked: 1, ciUnread: true, prsOvertaken: 0 });
+      github[HEAD] = runs("success");
+      expect(await ask()).toMatchObject({ ciUnread: false });
+
+      rows[0].linkedPRs[0].updatedAt = new Date(Date.parse(open.updated_at) + 1_000);
+      expect(await ask()).toMatchObject({ prsLinked: 0, prsOvertaken: 1 });
+    });
+
+    it("keeps both to itself in the answer a person's sync gives", async () => {
+      const answer = await round(open);
+      expect(answer).not.toHaveProperty("ciUnread");
+      expect(answer).not.toHaveProperty("prsOvertaken");
     });
   });
 

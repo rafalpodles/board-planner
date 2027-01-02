@@ -32,7 +32,7 @@ export function presentedSignature(request: Request): Buffer | null {
 
 /**
  * The sealed secret the body was signed with, or null. An unknown project, one without a secret and a
- * wrong signature all do the same work and give the same answer.
+ * wrong signature all get the same comparison and the same answer.
  */
 export async function secretThatSigned(
   db: ScopedDb,
@@ -44,16 +44,22 @@ export async function secretThatSigned(
     ? await db.Project.findById(new Types.ObjectId(projectId), "githubWebhook.secret").lean()
     : null;
   const sealed = project?.githubWebhook?.secret || null;
-  const secret = (sealed && readable(db, projectId, sealed)) || null;
+  const secret = (sealed && readableSecret(db, projectId, sealed)) || null;
   const expected = crypto.createHmac("sha256", secret ?? crypto.randomBytes(32)).update(body).digest();
   const signed = crypto.timingSafeEqual(expected, signature);
   return secret && signed ? sealed : null;
 }
 
-function readable(db: ScopedDb, projectId: string, sealed: string): string | null {
+// Anybody can make the route try it again, so one secret is reported once by each process
+const reportedUnreadable = new Set<string>();
+
+export function readableSecret(db: ScopedDb, projectId: string, sealed: string): string | null {
   try {
     return decryptSecret(sealed, db.organisation);
   } catch {
+    const row = `${projectId}:${sealed}`;
+    if (reportedUnreadable.has(row)) return null;
+    reportedUnreadable.add(row);
     console.error(`The GitHub webhook secret of project ${projectId} could not be decrypted`);
     return null;
   }
@@ -85,7 +91,7 @@ export function readDelivery(event: string, payload: Record<string, unknown>): D
 
 function subjectOf(event: string, payload: Record<string, unknown>): Omit<DeliverySubject, "repository"> | null {
   if (event === "pull_request") {
-    if (!PULL_REQUEST_ACTIONS.has(String(payload.action))) return null;
+    if (!PULL_REQUEST_ACTIONS.has(text(payload.action))) return null;
     const pull = record(payload.pull_request);
     const pulls = numbersOf([pull]);
     return pulls.length === 1 ? { sha: text(record(pull?.head)?.sha), pulls, mentioned: [] } : null;
@@ -99,15 +105,18 @@ function subjectOf(event: string, payload: Record<string, unknown>): Omit<Delive
 }
 
 function repositoryOf(payload: Record<string, unknown>): string | null {
-  const url = text(record(payload.repository)?.html_url).replace(/\/+$/, "").toLowerCase();
-  if (!url || url.length > MAX_REPOSITORY_LENGTH || !/^https?:\/\//.test(url)) return null;
+  const sent = text(record(payload.repository)?.html_url);
+  // Before any pattern runs on it: trimming a long run of slashes is quadratic
+  if (!sent || sent.length > MAX_REPOSITORY_LENGTH) return null;
+  const url = sent.replace(/\/+$/, "").toLowerCase();
+  if (!/^https?:\/\//.test(url)) return null;
   return /^[^/]+\/[^/]+$/.test(parseRemote(url).repo) ? url : null;
 }
 
 function numbersOf(pulls: unknown): number[] {
   if (!Array.isArray(pulls)) return [];
-  const numbers = pulls.map((pull) => record(pull)?.number).filter((n): n is number => Number.isSafeInteger(n) && (n as number) > 0);
-  return [...new Set(numbers)].slice(0, MAX_NUMBERS);
+  const numbers = pulls.slice(0, MAX_NUMBERS).map((pull) => record(pull)?.number);
+  return [...new Set(numbers.filter((n): n is number => Number.isSafeInteger(n) && (n as number) > 0))];
 }
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
@@ -120,26 +129,29 @@ export async function recordDelivery(
   db: ScopedDb,
   projectId: string,
   sealed: string,
-  delivery: { id: string; event: string; result: GithubDeliveryResult }
+  { event, result, repository = "", sha = "" }: { event: string; result: GithubDeliveryResult } & Partial<Pick<DeliverySubject, "repository" | "sha">>
 ): Promise<boolean> {
   const { matchedCount } = await db.Project.updateOne(
     { _id: projectId, "githubWebhook.secret": sealed },
-    { $set: { "githubWebhook.lastDelivery": { ...delivery, event: delivery.event.slice(0, 50), at: new Date(), detail: "" } } },
+    { $set: { "githubWebhook.lastDelivery": { event: event.slice(0, 50), result, at: new Date(), detail: "", repository, sha } } },
     { timestamps: false }
   );
   return matchedCount === 1;
 }
 
-/** Only onto the delivery it answers: a later one has a result of its own. */
+/**
+ * Onto the last delivery while it is about this commit, whichever of the commit's deliveries that is:
+ * two processes can record theirs in either order. Rereads of a commit never overlap, so the latest wins.
+ */
 export async function recordDeliveryResult(
   db: ScopedDb,
   projectId: Types.ObjectId,
-  deliveryId: string,
+  { repository, sha }: Pick<DeliverySubject, "repository" | "sha">,
   result: GithubDeliveryResult,
   detail = ""
 ): Promise<void> {
   await db.Project.updateOne(
-    { _id: projectId, "githubWebhook.lastDelivery.id": deliveryId },
+    { _id: projectId, "githubWebhook.lastDelivery.repository": repository, "githubWebhook.lastDelivery.sha": sha },
     { $set: { "githubWebhook.lastDelivery.result": result, "githubWebhook.lastDelivery.detail": detail.slice(0, 200) } },
     { timestamps: false }
   );

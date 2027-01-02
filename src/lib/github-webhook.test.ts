@@ -53,6 +53,14 @@ describe("who signed a delivery (BP-1256)", () => {
     compare.mockRestore();
   });
 
+  it("reports a secret it cannot read once, however often a stranger asks", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    logged.mockClear();
+    projects.set("0000000000000000000000c7", { githubWebhook: { secret: "garbled too" } });
+    for (let i = 0; i < 3; i++) await secretThatSigned(db, "0000000000000000000000c7", sign("", body), bytes(body));
+    expect(logged).toHaveBeenCalledTimes(1);
+  });
+
   it("reads only a whole sha256 signature from the header", () => {
     const hex = "0f".repeat(32);
     const header = (value?: string) => presentedSignature(new Request("https://x", { headers: value === undefined ? {} : { "x-hub-signature-256": value } }));
@@ -100,6 +108,13 @@ describe("what a delivery is about (BP-1256)", () => {
     expect(readDelivery("pull_request", { action: "opened", repository, pull_request: null })).toBe("ignored_event");
   });
 
+  it("is found in moments however long a string the repository's address is", () => {
+    const html_url = `https://github.com/o/r${"/".repeat(900_000)}x`;
+    const started = performance.now();
+    expect(readDelivery("status", { sha: SHA, repository: { html_url } })).toBe("ignored_event");
+    expect(performance.now() - started).toBeLessThan(5_000);
+  });
+
   it("is read from JSON, or from the form GitHub sends by default", () => {
     const json = JSON.stringify({ a: "b&c" });
     expect(parseDelivery(bytes(json), "application/json")).toEqual({ a: "b&c" });
@@ -112,19 +127,21 @@ describe("what a delivery is about (BP-1256)", () => {
 describe("the last delivery (BP-1256)", () => {
   it("is kept only while the secret that signed it is the project's, and edits no project", async () => {
     updateOne.mockResolvedValueOnce({ matchedCount: 0 });
-    expect(await recordDelivery(db, BOARD, "sealed:old", { id: "d1", event: "ping", result: "ping" })).toBe(false);
-    expect(await recordDelivery(db, BOARD, "sealed:right", { id: "d2", event: "e".repeat(90), result: "reading" })).toBe(true);
+    expect(await recordDelivery(db, BOARD, "sealed:old", { event: "ping", result: "ping" })).toBe(false);
+    expect(await recordDelivery(db, BOARD, "sealed:right", { event: "e".repeat(90), result: "reading", repository: "https://github.com/o/r", sha: SHA })).toBe(true);
 
     const [filter, update, options] = updateOne.mock.calls[1] as unknown as [object, { $set: Record<string, { event: string }> }, object];
     expect(filter).toEqual({ _id: BOARD, "githubWebhook.secret": "sealed:right" });
-    expect(update.$set["githubWebhook.lastDelivery"]).toMatchObject({ id: "d2", result: "reading", at: expect.any(Date), event: "e".repeat(50) });
+    expect(update.$set["githubWebhook.lastDelivery"]).toEqual({
+      result: "reading", at: expect.any(Date), event: "e".repeat(50), detail: "", repository: "https://github.com/o/r", sha: SHA,
+    });
     expect(options).toEqual({ timestamps: false });
   });
 
-  it("gets a result only while it is still the last", async () => {
-    await recordDeliveryResult(db, new Types.ObjectId(BOARD), "d2", "failed", "x".repeat(500));
+  it("gets a result only while it is about the commit that was read", async () => {
+    await recordDeliveryResult(db, new Types.ObjectId(BOARD), { repository: "https://github.com/o/r", sha: SHA }, "failed", "x".repeat(500));
     expect(updateOne).toHaveBeenCalledExactlyOnceWith(
-      { _id: new Types.ObjectId(BOARD), "githubWebhook.lastDelivery.id": "d2" },
+      { _id: new Types.ObjectId(BOARD), "githubWebhook.lastDelivery.repository": "https://github.com/o/r", "githubWebhook.lastDelivery.sha": SHA },
       { $set: { "githubWebhook.lastDelivery.result": "failed", "githubWebhook.lastDelivery.detail": "x".repeat(200) } },
       { timestamps: false }
     );

@@ -1084,6 +1084,8 @@ export interface RepositoryConnection {
   expiryNotifiedFor: Date | null;
   /** What GitHub refused this token when CI results were asked for; absent before BP-1289 */
   missingAccess?: ("checks" | "statuses")[];
+  /** GitHub's rate limit refused a reread a delivery asked for, and this is when it lifts */
+  pausedUntil?: Date | null;
 }
 
 export type GithubDeliveryResult =
@@ -1103,15 +1105,25 @@ export type GithubDeliveryResult =
 export interface GithubWebhook {
   secret: string;
   createdAt: Date | null;
-  lastDelivery?: { id: string; at: Date; event: string; result: GithubDeliveryResult; detail: string } | null;
-  /** GitHub's rate limit refused a reread, and this is when it lifts */
-  pausedUntil?: Date | null;
+  lastDelivery?: {
+    at: Date;
+    event: string;
+    result: GithubDeliveryResult;
+    detail: string;
+    /** What it was about, empty when there was nothing to ask GitHub */
+    repository: string;
+    sha: string;
+  } | null;
 }
 
 export interface ApiGithubWebhook {
   /** Where GitHub sends deliveries; null on an instance that does not know its own address */
   address: string | null;
   configured: boolean;
+  /** The stored secret no longer opens, so every delivery is refused until it is replaced */
+  unreadable: boolean;
+  /** Whether this instance also syncs in the background, which is what makes up for a lost delivery */
+  syncs: boolean;
   createdAt: string | null;
   lastDelivery: { at: string; event: string; result: GithubDeliveryResult; detail: string } | null;
 }

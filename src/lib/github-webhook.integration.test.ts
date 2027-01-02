@@ -25,6 +25,7 @@ describe.skipIf(!uri)("a delivery from GitHub, on a real database (BP-1256)", ()
   let pullState: Record<string, unknown>;
   let asked: string[];
   let slow: number;
+  let ciStatus: number;
 
   const pull = () => ({
     number: 1, title: "fix: it", state: "open", html_url: `${REPOSITORY}/pull/1`, merged_at: null, draft: false,
@@ -88,6 +89,7 @@ describe.skipIf(!uri)("a delivery from GitHub, on a real database (BP-1256)", ()
     pullState = {};
     asked = [];
     slow = 0;
+    ciStatus = 200;
     const createdBy = new Types.ObjectId();
     const project = await db.Project.create({
       name: "Webhooks", key: `W${Date.now().toString(36).slice(-6).toUpperCase()}`, formerKeys: ["WH"], createdBy, repositoryUrl: REPOSITORY,
@@ -105,7 +107,7 @@ describe.skipIf(!uri)("a delivery from GitHub, on a real database (BP-1256)", ()
         const answer = pathname.endsWith("/check-runs")
           ? { total_count: 1, check_runs: [{ name: "e2e", status: conclusion ? "completed" : "in_progress", conclusion }] }
           : pathname.endsWith("/status") ? { state: "pending", statuses: [] } : pull();
-        return new Response(JSON.stringify(answer), { status: 200 });
+        return new Response(JSON.stringify(answer), { status: /\/(check-runs|status)$/.test(pathname) ? ciStatus : 200 });
       })
     );
   });
@@ -130,6 +132,65 @@ describe.skipIf(!uri)("a delivery from GitHub, on a real database (BP-1256)", ()
     await deliver("pull_request", { action: "closed", repository: { html_url: REPOSITORY }, pull_request: pull() });
     await followedUp();
     expect(await task()).toMatchObject({ status: "todo", linkedPRs: [{ state: "merged", ci: "success" }] });
+  }, 40_000);
+
+  it("stores CI that ends after the merge", async () => {
+    conclusion = null;
+    await deliver("pull_request", { action: "opened", repository: { html_url: REPOSITORY }, pull_request: pull() });
+    await followedUp();
+    pullState = { state: "closed", merged_at: "2027-01-02T11:00:00Z", updated_at: "2027-01-02T11:00:00Z" };
+    await deliver("pull_request", { action: "closed", repository: { html_url: REPOSITORY }, pull_request: pull() });
+    await followedUp();
+    expect((await task()).linkedPRs).toMatchObject([{ state: "merged", ci: "running" }]);
+
+    conclusion = "failure";
+    await deliver("check_run", checkRun());
+    await followedUp();
+    expect((await task()).linkedPRs).toMatchObject([{ state: "merged", ci: "failure" }]);
+    expect(await webhook()).toMatchObject({ lastDelivery: { event: "check_run", result: "stored" } });
+  }, 40_000);
+
+  it("stores it too when the merge and the check are answered by one reread", async () => {
+    conclusion = null;
+    await deliver("pull_request", { action: "opened", repository: { html_url: REPOSITORY }, pull_request: pull() });
+    await followedUp();
+    pullState = { state: "closed", merged_at: "2027-01-02T11:00:00Z", updated_at: "2027-01-02T11:00:00Z" };
+    conclusion = "failure";
+    await deliver("pull_request", { action: "closed", repository: { html_url: REPOSITORY }, pull_request: pull() });
+    await deliver("check_run", checkRun());
+    await followedUp();
+    expect((await task()).linkedPRs).toMatchObject([{ state: "merged", ci: "failure" }]);
+  }, 40_000);
+
+  it("says that CI was not read when GitHub did not answer about it", async () => {
+    ciStatus = 502;
+    await deliver("pull_request", { action: "opened", repository: { html_url: REPOSITORY }, pull_request: pull() });
+    await followedUp();
+    expect((await task()).linkedPRs).toMatchObject([{ state: "open", ci: "unknown" }]);
+    expect(await webhook()).toMatchObject({ lastDelivery: { result: "ci_unread" } });
+  }, 40_000);
+
+  it("finishes the last delivery in whichever order two of them were recorded", async () => {
+    const { recordDelivery } = await import("./github-webhook");
+    const { askForReread, rereadWhenQuiet } = await import("./github-reread");
+    const sealed = (await webhook()).secret;
+    const subject = { repository: REPOSITORY, sha: SHA, pulls: [1], mentioned: [] };
+    for (const event of ["pull_request", "check_run"]) await recordDelivery(db, String(projectId), sealed, { event, result: "reading", repository: REPOSITORY, sha: SHA });
+    await askForReread(db, String(projectId), subject);
+    await askForReread(db, String(projectId), { ...subject, pulls: [] });
+    await rereadWhenQuiet(db, String(projectId), subject);
+    expect(await webhook()).toMatchObject({ lastDelivery: { event: "check_run", result: "stored" } });
+  }, 40_000);
+
+  it("says the board changed when a retitled pull request left its task", async () => {
+    await deliver("pull_request", { action: "opened", repository: { html_url: REPOSITORY }, pull_request: pull() });
+    await followedUp();
+    expect((await task()).linkedPRs).toHaveLength(1);
+    pullState = { head: { ref: "other", sha: SHA, repo: { full_name: "o/r" } }, updated_at: "2027-01-02T12:00:00Z" };
+    await deliver("pull_request", { action: "edited", repository: { html_url: REPOSITORY }, pull_request: pull() });
+    await followedUp();
+    expect((await task()).linkedPRs).toEqual([]);
+    expect(await webhook()).toMatchObject({ lastDelivery: { result: "stored" } });
   }, 40_000);
 
   it("stores what GitHub says now when an old delivery is sent again", async () => {
@@ -160,7 +221,7 @@ describe.skipIf(!uri)("a delivery from GitHub, on a real database (BP-1256)", ()
     await deliver("check_run", checkRun());
     await followedUp();
     expect(pullReads()).toBe(2);
-    expect(await db.GithubReread.find({ project: projectId }).lean()).toMatchObject([{ asked: 0, leaseUntil: null, organisation: db.organisation }]);
+    expect(await db.GithubReread.find({ project: projectId }).lean()).toMatchObject([{ asked: 0, pulls: [], mentioned: [], leaseUntil: null, organisation: db.organisation }]);
   }, 60_000);
 
   it("keeps nothing of a delivery signed with another secret", async () => {

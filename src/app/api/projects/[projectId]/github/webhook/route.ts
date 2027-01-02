@@ -1,4 +1,3 @@
-import crypto from "crypto";
 import { after, NextResponse } from "next/server";
 import { connectDB, isDatabaseUnreachable } from "@/lib/db";
 import { scoped, type ScopedDb } from "@/lib/db-scope";
@@ -37,7 +36,8 @@ export async function POST(request: Request, context: { params: Promise<{ projec
     if (!read.ok) return read.response;
 
     await connectDB();
-    const { projectId } = await context.params;
+    // An id reads the same in either case, and the request limit is counted by it
+    const projectId = (await context.params).projectId.toLowerCase();
     const db = scoped(host.organisation);
     return await inOrganisation(host.organisation, async () => {
       const sealed = await secretThatSigned(db, projectId, signature, read.value);
@@ -56,14 +56,17 @@ async function receive(db: ScopedDb, projectId: string, sealed: string, headers:
   if (!payload) return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
 
   const event = headers.get("x-github-event") ?? "";
-  const subject = readDelivery(event, payload);
-  const id = crypto.randomUUID();
-  const ignored = typeof subject === "string" ? subject : (await concernsBoard(db, projectId, subject)) ? null : "other_repository";
+  const read = readDelivery(event, payload);
+  const subject = typeof read === "string" || (await concernsBoard(db, projectId, read)) ? read : "other_repository";
 
-  if (!(await recordDelivery(db, projectId, sealed, { id, event, result: ignored ?? "reading" }))) return refused();
-  if (ignored || typeof subject === "string") return NextResponse.json({ result: ignored });
+  if (typeof subject === "string") {
+    const kept = await recordDelivery(db, projectId, sealed, { event, result: subject });
+    return kept ? NextResponse.json({ result: subject }) : refused();
+  }
+  const { repository, sha } = subject;
+  if (!(await recordDelivery(db, projectId, sealed, { event, result: "reading", repository, sha }))) return refused();
 
-  await askForReread(db, projectId, subject, id);
+  await askForReread(db, projectId, subject);
   after(() =>
     inOrganisation(db.organisation, () => rereadWhenQuiet(db, projectId, subject)).catch((error) => {
       console.error(`GitHub delivery for project ${projectId} was not followed up:`, error);

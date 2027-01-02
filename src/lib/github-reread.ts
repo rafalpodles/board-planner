@@ -9,7 +9,7 @@ import { countInWindow } from "./rate-limit";
 import { recordTokenRejected } from "./repository-connection";
 import { repositoriesOfProvider, sameRepo } from "./repo-match";
 import { projectRepositoryUrl, repositoryProvider } from "./repository";
-import type { GithubDeliveryResult, GithubWebhook, ILinkedPR } from "@/types";
+import type { GithubDeliveryResult, ILinkedPR } from "@/types";
 import type { IGithubReread } from "@/models/githubReread";
 
 /** How long deliveries for one commit are collected before GitHub is asked once for all of them. */
@@ -22,14 +22,18 @@ export const REREADS_PER_HOUR = 300;
 const HOUR_MS = 60 * 60 * 1000;
 const KEPT_MS = 24 * HOUR_MS;
 const MAX_PULLS = 10;
+/** Numbers a row keeps, repeated ones included, so that a busy commit cannot grow it */
+const KEPT_NUMBERS = 50;
 const DUPLICATE_KEY = 11000;
 
 const PROJECT_FIELDS =
-  "key formerKeys githubRepo repositoryUrl repositories gitlabRepo gitlabHost githubToken githubConnection githubWebhook columns";
+  "key formerKeys githubRepo repositoryUrl repositories gitlabRepo gitlabHost githubToken githubConnection columns";
 
-type RereadProject = SyncableProject & { _id: Types.ObjectId; githubWebhook?: GithubWebhook | null; githubConnection?: { rejectedAt?: Date | null } | null };
+type RereadProject = SyncableProject & { _id: Types.ObjectId; githubConnection?: { rejectedAt?: Date | null; pausedUntil?: Date | null } | null };
 type Outcome = { result: GithubDeliveryResult; detail?: string };
 type Subject = Pick<DeliverySubject, "repository" | "sha" | "mentioned">;
+
+const newest = (numbers: number[]) => [...new Set([...numbers].reverse())].slice(0, MAX_PULLS);
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -70,14 +74,17 @@ export async function concernsBoard(db: ScopedDb, projectId: string, subject: De
 }
 
 /** Kept in the database rather than in this process, so that another one answers for it too. */
-export async function askForReread(db: ScopedDb, projectId: string, subject: DeliverySubject, delivery: string): Promise<void> {
+export async function askForReread(db: ScopedDb, projectId: string, subject: DeliverySubject): Promise<void> {
   const ask = () =>
     db.GithubReread.updateOne(
       { project: projectId, repository: subject.repository, sha: subject.sha },
       {
         $inc: { asked: 1 },
-        $addToSet: { pulls: { $each: subject.pulls }, mentioned: { $each: subject.mentioned } },
-        $set: { delivery, expiresAt: new Date(Date.now() + KEPT_MS) },
+        $push: {
+          pulls: { $each: subject.pulls, $slice: -KEPT_NUMBERS },
+          mentioned: { $each: subject.mentioned, $slice: -KEPT_NUMBERS },
+        },
+        $set: { expiresAt: new Date(Date.now() + KEPT_MS) },
       },
       { upsert: true }
     );
@@ -110,10 +117,17 @@ export async function rereadWhenQuiet(db: ScopedDb, projectId: string, { reposit
     if (!row) return;
 
     const { result, detail } = await reread(db, row);
-    await recordDeliveryResult(db, row.project, row.delivery, result, detail);
+    await recordDeliveryResult(db, row.project, key, result, detail);
+    const released = { leaseId: "", leaseUntil: null };
+    // Nothing came meanwhile, so the numbers are answered too; otherwise they stay for the next round
+    const answered = await db.GithubReread.updateOne(
+      { ...key, leaseId, asked: row.asked },
+      { $set: { ...released, asked: 0, pulls: [], mentioned: [] } }
+    );
+    if (answered.matchedCount === 1) return;
     const left = await db.GithubReread.findOneAndUpdate(
       { ...key, leaseId },
-      { $inc: { asked: -row.asked }, $set: { leaseId: "", leaseUntil: null } },
+      { $inc: { asked: -row.asked }, $set: released },
       { returnDocument: "after" }
     ).lean();
     more = !!left && left.asked > 0;
@@ -127,7 +141,7 @@ async function reread(db: ScopedDb, row: IGithubReread): Promise<Outcome> {
     if (!project) return { result: "failed" };
     if (!project.githubToken) return { result: "no_token" };
     if (project.githubConnection?.rejectedAt) return { result: "token_rejected" };
-    if ((project.githubWebhook?.pausedUntil?.getTime() ?? 0) > Date.now()) return { result: "paused" };
+    if ((project.githubConnection?.pausedUntil?.getTime() ?? 0) > Date.now()) return { result: "paused" };
     return await askGitHub(db, project, row);
   } catch (err) {
     console.error(`GitHub reread of ${row.sha} failed for project ${row.project}:`, err);
@@ -137,9 +151,9 @@ async function reread(db: ScopedDb, row: IGithubReread): Promise<Outcome> {
 
 async function askGitHub(db: ScopedDb, project: RereadProject, row: IGithubReread): Promise<Outcome> {
   const listed = listedRepository(project, row.repository);
-  const pulls = row.pulls.slice(-MAX_PULLS);
+  const pulls = newest(row.pulls);
   let held = 0;
-  let ciUnread = false;
+  const ciUnread = new Set<number>();
   const failures: string[] = [];
 
   const ask = async (work: () => Promise<boolean>): Promise<Outcome | null> => {
@@ -149,7 +163,7 @@ async function askGitHub(db: ScopedDb, project: RereadProject, row: IGithubRerea
       return null;
     } catch (err) {
       if (err instanceof GitHubRateLimited) {
-        await db.Project.updateOne({ _id: project._id }, { $set: { "githubWebhook.pausedUntil": err.until } }, { timestamps: false });
+        await db.Project.updateOne({ _id: project._id }, { $set: { "githubConnection.pausedUntil": err.until } }, { timestamps: false });
         return { result: "paused" };
       }
       if (!(err instanceof GitHubRefused)) throw err;
@@ -165,19 +179,26 @@ async function askGitHub(db: ScopedDb, project: RereadProject, row: IGithubRerea
   for (const number of listed ? pulls : []) {
     const stop = await ask(async () => {
       const round = await syncGithubPullRequest(db, project, listed!, number);
-      if (!round.ok) failures.push(round.error);
-      else if (round.missingAccess?.length) ciUnread = true;
-      return round.ok && round.prsLinked > 0;
+      if (!round.ok) {
+        failures.push(round.error);
+        return false;
+      }
+      if (round.ciUnread) ciUnread.add(number);
+      return round.prsLinked + round.prsUnlinked + round.prsOvertaken > 0;
     });
     if (stop) return stop;
   }
 
-  const links = await linksAbout(db, project._id, row, [...row.mentioned, ...(listed ? [] : pulls)]);
-  const unread = links.filter((link) => link.state !== "closed" && !(listed && pulls.includes(link.number)));
+  const links = await linksAbout(db, project._id, row, [...newest(row.mentioned), ...(listed ? [] : pulls)]);
+  // The round above leaves CI of a merged one as it was before the merge; here it may have ended since
+  const unread = links.filter(
+    (link) => link.state === "merged" || (link.state !== "closed" && !(listed && pulls.includes(link.number)))
+  );
   for (const link of unread.slice(0, MAX_PULLS)) {
     const stop = await ask(async () => {
       const fresh = await rereadPullRequest(db, project, link);
-      if (fresh?.ci === "unknown") ciUnread = true;
+      if (fresh?.ci === "unknown") ciUnread.add(link.number);
+      else if (fresh) ciUnread.delete(link.number);
       return fresh !== null;
     });
     if (stop) return stop;
@@ -185,5 +206,5 @@ async function askGitHub(db: ScopedDb, project: RereadProject, row: IGithubRerea
 
   if (failures.length > 0) return { result: "failed", detail: failures[0] };
   if (held === 0) return { result: "no_task" };
-  return { result: ciUnread ? "ci_unread" : "stored" };
+  return { result: ciUnread.size > 0 ? "ci_unread" : "stored" };
 }

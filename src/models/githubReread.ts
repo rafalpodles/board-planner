@@ -7,14 +7,12 @@ export interface IGithubReread {
   /** As the delivery spelled it, lower case: a renamed repository speaks under its new name */
   repository: string;
   sha: string;
-  /** Pull requests a delivery was about: read whether or not a task holds them yet */
+  /** Pull requests a delivery was about: read whether or not a task holds them yet. */
   pulls: number[];
   /** Pull requests a check named beside its commit: read only when a task holds them */
   mentioned: number[];
   /** Deliveries no reread has answered yet */
   asked: number;
-  /** The newest delivery, which is the one that gets the result */
-  delivery: string;
   leaseId: string;
   leaseUntil: Date | null;
   expiresAt: Date;
@@ -27,7 +25,6 @@ const githubRereadSchema = new Schema<IGithubReread>({
   pulls: { type: [Number], default: [] },
   mentioned: { type: [Number], default: [] },
   asked: { type: Number, default: 0 },
-  delivery: { type: String, default: "" },
   leaseId: { type: String, default: "" },
   leaseUntil: { type: Date, default: null },
   expiresAt: { type: Date, required: true },

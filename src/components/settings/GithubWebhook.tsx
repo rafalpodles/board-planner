@@ -19,10 +19,17 @@ const RESULTS: Record<GithubDeliveryResult, string> = {
   other_repository: "It was about a repository this board does not list.",
   no_token: "This board has no GitHub token, so nothing could be read.",
   token_rejected: "GitHub rejected this board's token, so nothing could be read.",
-  paused: "GitHub's rate limit is reached. The regular sync will catch up.",
-  capped: "This board had too many deliveries this hour. The regular sync will catch up.",
-  failed: "GitHub could not be read. The regular sync will catch up.",
+  paused: "GitHub's rate limit is reached.",
+  capped: "This board had too many deliveries this hour.",
+  failed: "GitHub could not be read.",
 };
+
+const MISSED = new Set<GithubDeliveryResult>(["paused", "capped", "failed"]);
+
+function resultOf({ result, detail }: NonNullable<ApiGithubWebhook["lastDelivery"]>, syncs: boolean): string {
+  const catchUp = syncs ? "The regular sync will catch up." : "Press Sync Pull Requests Now to catch up.";
+  return [RESULTS[result], detail && `${detail}.`, MISSED.has(result) && catchUp].filter(Boolean).join(" ");
+}
 
 export function GithubWebhook({ projectId, hasToken }: { projectId: string; hasToken: boolean }) {
   const api = useApi();
@@ -75,14 +82,23 @@ export function GithubWebhook({ projectId, hasToken }: { projectId: string; hasT
       <div>
         <h4 className="text-sm font-medium">Webhook</h4>
         <p className="text-sm text-text-muted">
-          Optional. GitHub tells this board about pull requests and CI within seconds. Without it, or when a delivery
-          is lost, the board still updates on its regular sync.
+          Optional. GitHub tells this board about pull requests and CI within seconds.{" "}
+          {webhook.syncs
+            ? "Without it, or when a delivery is lost, the board still updates on its regular sync."
+            : "The background sync is off on this instance, so without it the board updates only when somebody syncs."}
         </p>
       </div>
 
       {!webhook.address && (
         <p role="status" className="text-sm text-warning">
           This instance does not know its own address. Its operator sets PUBLIC_ORIGIN first.
+        </p>
+      )}
+
+      {webhook.unreadable && (
+        <p role="alert" className="text-sm text-danger">
+          The stored secret can no longer be read, so every delivery is refused. Replace it and paste the new one into
+          GitHub.
         </p>
       )}
 
@@ -93,14 +109,13 @@ export function GithubWebhook({ projectId, hasToken }: { projectId: string; hasT
           {secret && (
             <p className="text-sm text-text-muted">
               On GitHub, open the repository&apos;s Settings, then Webhooks, then Add webhook. Paste both values, choose
-              application/json, then Let me select individual events: Pull requests, Check runs, Check suites and
-              Statuses. Repeat it for every repository on this board.
+              application/json, then Let me select individual events: tick Pull requests, Check runs, Check suites and
+              Statuses, and untick Pushes. Repeat it for every repository on this board.
             </p>
           )}
           <p role="status" className="text-sm">
             <span className="font-medium">Last delivery: </span>
-            {last ? `${formatMoment(new Date(last.at))} (${last.event}). ${RESULTS[last.result]}` : "never"}
-            {last?.detail && ` ${last.detail}.`}
+            {last ? `${formatMoment(new Date(last.at))} (${last.event}). ${resultOf(last, webhook.syncs)}` : "never"}
           </p>
           <p className="text-xs text-text-muted">
             A delivery with the wrong secret is refused and not shown here. GitHub lists it under Recent Deliveries.
@@ -111,9 +126,11 @@ export function GithubWebhook({ projectId, hasToken }: { projectId: string; hasT
       <div className="flex flex-wrap gap-3">
         {webhook.configured ? (
           <>
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => setConfirming("replace")}>
-              Replace Secret
-            </Button>
+            {webhook.address && (
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => setConfirming("replace")}>
+                Replace Secret
+              </Button>
+            )}
             <Button size="sm" variant="dangerSecondary" disabled={busy} onClick={() => setConfirming("remove")}>
               Remove Webhook
             </Button>
@@ -142,7 +159,7 @@ export function GithubWebhook({ projectId, hasToken }: { projectId: string; hasT
         onClose={() => setConfirming(null)}
         onConfirm={() => change(() => api.del(url), "Webhook removed")}
         title="Remove Webhook"
-        message="This board stops taking deliveries and keeps its regular sync. Delete the webhook on GitHub too."
+        message="This board stops taking deliveries from GitHub. Delete the webhook on GitHub too."
         confirmLabel="Remove"
         loadingLabel="Removing…"
         loading={busy}
@@ -176,6 +193,9 @@ function Copyable({ label, value, note }: { label: string; value: string; note?:
           {copied ? "Copied!" : "Copy"}
         </Button>
       </div>
+      <span aria-live="polite" className="sr-only">
+        {copied ? `${label} copied` : ""}
+      </span>
       {note && <p className="text-xs text-text-muted">{note}</p>}
     </div>
   );

@@ -3,12 +3,16 @@ import type { Types } from "mongoose";
 import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
 import { encryptSecret, isEncryptionConfigured } from "@/lib/encryption";
-import { newWebhookSecret } from "@/lib/github-webhook";
+import { syncTickMs } from "@/lib/github-sync";
+import { newWebhookSecret, readableSecret } from "@/lib/github-webhook";
 import { machineRefusal } from "@/lib/machine-refusal";
 import { withProjectPermission } from "@/lib/middleware";
 import { originFor } from "@/lib/organisation-host";
 import { logProjectAudit } from "@/lib/projectAudit";
 import type { ApiGithubWebhook, GithubWebhook } from "@/types";
+
+// A reread is long over by then: the process that was to make it has died
+const UNANSWERED_MS = 5 * 60 * 1000;
 
 const notFound = () => NextResponse.json({ error: "Project not found" }, { status: 404 });
 const answer = (body: object) => NextResponse.json(body, { headers: { "Cache-Control": "no-store" } });
@@ -16,11 +20,14 @@ const answer = (body: object) => NextResponse.json(body, { headers: { "Cache-Con
 async function shown(db: ScopedDb, projectId: Types.ObjectId, webhook: GithubWebhook | null | undefined): Promise<ApiGithubWebhook> {
   const origin = await originFor(db);
   const last = webhook?.lastDelivery;
+  const unanswered = last?.result === "reading" && Date.now() - last.at.getTime() > UNANSWERED_MS;
   return {
     address: origin && `${origin}/api/projects/${projectId}/github/webhook`,
     configured: !!webhook?.secret,
+    unreadable: !!webhook?.secret && readableSecret(db, String(projectId), webhook.secret) === null,
+    syncs: syncTickMs() > 0,
     createdAt: webhook?.createdAt?.toISOString() ?? null,
-    lastDelivery: last ? { at: last.at.toISOString(), event: last.event, result: last.result, detail: last.detail } : null,
+    lastDelivery: last ? { at: last.at.toISOString(), event: last.event, result: unanswered ? "failed" : last.result, detail: last.detail } : null,
   };
 }
 
@@ -45,7 +52,6 @@ export const POST = withProjectPermission("integration.manage", async (_request,
     secret: encryptSecret(secret, db.organisation),
     createdAt: new Date(),
     lastDelivery: null,
-    pausedUntil: null,
   };
   const before = await db.Project.findOneAndUpdate(
     { _id: projectId },

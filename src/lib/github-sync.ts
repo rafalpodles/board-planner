@@ -385,11 +385,18 @@ export type SyncResult =
 
 // What one repository's round also says, for the wrapper that adds the rounds up and then drops it: a
 // task a run changed in two repositories is one task, not two
-type RoundResult = SyncResult & { taskNumbers?: number[] };
+type RoundResult = SyncResult & { taskNumbers?: number[] } & Partial<RoundDetail>;
+
+type RoundDetail = {
+  /** GitHub was asked what CI says and did not answer, for at least one pull request */
+  ciUnread: boolean;
+  /** Left alone because the board learned something newer about them while the round was asking */
+  prsOvertaken: number;
+};
 
 function withoutTasks(result: RoundResult): SyncResult {
   if (!result.ok) return result;
-  const { taskNumbers: _taskNumbers, ...answer } = result;
+  const { taskNumbers: _taskNumbers, ciUnread: _ciUnread, prsOvertaken: _prsOvertaken, ...answer } = result;
   return answer;
 }
 
@@ -528,11 +535,14 @@ export async function syncGithubPullRequest(
   project: SyncableProject,
   repositoryUrl: string,
   number: number
-): Promise<SyncResult> {
+): Promise<(Extract<SyncResult, { ok: true }> & RoundDetail) | Extract<SyncResult, { ok: false }>> {
   const source = githubSource(db, project, repositoryUrl);
   if (!source.ok) return source;
   const pull = await fetchPull(source.owner, source.repo, number, source.token);
-  return withoutTasks(await storeRound(db, project, repositoryUrl, source, [pull], null));
+  const round = await storeRound(db, project, repositoryUrl, source, [pull], null);
+  if (!round.ok) return round;
+  const { ciUnread = false, prsOvertaken = 0, taskNumbers: _taskNumbers, ...result } = round;
+  return { ...result, ciUnread, prsOvertaken };
 }
 
 type GithubSource = { ok: true; owner: string; repo: string; token: string } | { ok: false; status: number; error: string };
@@ -741,6 +751,8 @@ async function storeRound(
     prsUnlinked: unlinked,
     tasksUnlinked: unlinkedTasks,
     autoTransitioned,
+    ciUnread: checkedPRs.some((pr) => pr.ci === "unknown"),
+    prsOvertaken: overtaken.size,
     ...(missingAccess ? { missingAccess } : {}),
   };
 }

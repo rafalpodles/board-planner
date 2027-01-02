@@ -13,7 +13,7 @@ vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ toast, dismiss: vi.
 const ROUTE = "/api/projects/TEST/github/webhook-secret";
 const ADDRESS = "https://acme.example/api/projects/p1/github/webhook";
 const SECRET = "ab".repeat(32);
-const NONE = { address: ADDRESS, configured: false, createdAt: null, lastDelivery: null };
+const NONE = { address: ADDRESS, configured: false, unreadable: false, syncs: true, createdAt: null, lastDelivery: null };
 const SET = { ...NONE, configured: true, createdAt: "2027-01-02T10:00:00Z" };
 const delivered = (result: string, over = {}) => ({ ...SET, lastDelivery: { at: "2027-01-02T10:00:00Z", event: "check_run", result, detail: "", ...over } });
 
@@ -55,7 +55,7 @@ describe("Settings → GitHub → Webhook (BP-1256)", () => {
 
     api.get.mockResolvedValue(delivered("failed", { detail: "GitHub answered 404" }));
     fireEvent.focus(window);
-    await waitFor(async () => expect(await lastDelivery()).toContain("GitHub could not be read. The regular sync will catch up. GitHub answered 404."));
+    await waitFor(async () => expect(await lastDelivery()).toContain("GitHub could not be read. GitHub answered 404. The regular sync will catch up."));
   });
 
   it("keeps the secret on screen while the delivery is read again", async () => {
@@ -101,6 +101,33 @@ describe("Settings → GitHub → Webhook (BP-1256)", () => {
     show({ ...NONE, address: null });
     expect(await screen.findByText(/PUBLIC_ORIGIN/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Set Up Webhook" })).toBeNull();
+  });
+
+  it("offers no new secret on such an instance either, since the screen could not show it", async () => {
+    show({ ...SET, address: null });
+    expect(await screen.findByRole("button", { name: "Remove Webhook" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Replace Secret" })).toBeNull();
+  });
+
+  it("promises no regular sync where the background one is off", async () => {
+    show({ ...delivered("paused"), syncs: false });
+    expect(await lastDelivery()).toMatch(/GitHub's rate limit is reached\. Press Sync Pull Requests Now to catch up\.$/);
+    expect(screen.getByText(/The background sync is off on this instance/)).toBeTruthy();
+    expect(screen.queryByText(/regular sync/)).toBeNull();
+  });
+
+  it("says that a stored secret can no longer be read", async () => {
+    show({ ...SET, unreadable: true });
+    expect((await screen.findByRole("alert")).textContent).toContain("every delivery is refused");
+  });
+
+  it("tells a screen reader what was copied", async () => {
+    vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn(async () => {}) } });
+    show(SET);
+    const group = await screen.findByRole("group", { name: "Payload URL" });
+    fireEvent.click(within(group).getByRole("button", { name: "Copy Payload URL" }));
+    await waitFor(() => expect(group.querySelector("[aria-live=polite]")!.textContent).toBe("Payload URL copied"));
+    vi.unstubAllGlobals();
   });
 
   it("offers the read again when it failed, and says why a secret could not be made", async () => {

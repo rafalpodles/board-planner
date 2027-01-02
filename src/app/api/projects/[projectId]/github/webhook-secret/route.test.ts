@@ -28,7 +28,7 @@ vi.mock("@/lib/middleware", () => ({
 }));
 
 const { GET, POST, DELETE } = await import("./route");
-const { decryptSecret } = await import("@/lib/encryption");
+const { decryptSecret, encryptSecret } = await import("@/lib/encryption");
 
 const ADDRESS = `https://acme.example/api/projects/${BOARD}/github/webhook`;
 const call = async (handler: unknown) => {
@@ -69,15 +69,36 @@ describe("the project's GitHub webhook secret (BP-1256)", () => {
 
   it("is never answered again", async () => {
     const at = new Date("2027-01-02T10:00:00Z");
-    holding({ secret: "enc:v3:sealed", createdAt: at, lastDelivery: { id: "d1", at, event: "ping", result: "ping", detail: "" } });
+    holding({ secret: encryptSecret("right", ORGANISATION), createdAt: at, lastDelivery: { at, event: "ping", result: "ping", detail: "" } });
     const { body } = await call(GET);
     expect(body).toEqual({
-      address: ADDRESS, configured: true, createdAt: at.toISOString(), lastDelivery: { at: at.toISOString(), event: "ping", result: "ping", detail: "" },
+      address: ADDRESS, configured: true, unreadable: false, syncs: true, createdAt: at.toISOString(),
+      lastDelivery: { at: at.toISOString(), event: "ping", result: "ping", detail: "" },
     });
   });
 
+  it("is said to be unreadable when it no longer opens", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    holding({ secret: "enc:v3:sealed", createdAt: new Date(), lastDelivery: null });
+    expect((await call(GET)).body).toMatchObject({ configured: true, unreadable: true });
+  });
+
+  it("says whether this instance syncs in the background", async () => {
+    vi.stubEnv("GITHUB_SYNC_TICK_MS", "0");
+    expect((await call(GET)).body.syncs).toBe(false);
+  });
+
+  it("calls a reread nobody finished a failed one, after it can no longer be running", async () => {
+    const reading = (age: number) =>
+      holding({ secret: "enc:v3:sealed", createdAt: new Date(), lastDelivery: { at: new Date(Date.now() - age), event: "status", result: "reading", detail: "" } });
+    reading(60_000);
+    expect((await call(GET)).body.lastDelivery.result).toBe("reading");
+    reading(6 * 60_000);
+    expect((await call(GET)).body.lastDelivery.result).toBe("failed");
+  });
+
   it("is replaced by another one, which starts with no delivery", async () => {
-    holding({ secret: "enc:v3:old", createdAt: new Date(), lastDelivery: { id: "d1", at: new Date(), event: "ping", result: "ping", detail: "" } });
+    holding({ secret: "enc:v3:old", createdAt: new Date(), lastDelivery: { at: new Date(), event: "ping", result: "ping", detail: "" } });
     const first = await call(POST);
     const second = await call(POST);
     expect(first.body.secret).not.toBe(second.body.secret);

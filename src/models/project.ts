@@ -78,6 +78,7 @@ const connectionSchema = new Schema(
     lastSyncTasks: { type: Number, default: 0 },
     expiryNotifiedFor: { type: Date, default: null },
     missingAccess: { type: [{ type: String, enum: ["checks", "statuses"] }], default: [] },
+    pausedUntil: { type: Date, default: null },
   },
   { _id: false }
 );
@@ -86,15 +87,15 @@ const githubWebhookSchema = new Schema(
   {
     secret: { type: String, default: "" },
     createdAt: { type: Date, default: null },
-    pausedUntil: { type: Date, default: null },
     lastDelivery: {
       type: new Schema(
         {
-          id: { type: String, required: true },
           at: { type: Date, required: true },
           event: { type: String, default: "" },
           result: { type: String, required: true },
           detail: { type: String, default: "" },
+          repository: { type: String, default: "" },
+          sha: { type: String, default: "" },
         },
         { _id: false }
       ),
