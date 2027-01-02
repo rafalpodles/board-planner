@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.json",
+  "exclude": ["node_modules", "worker", "e2e", "**/*.test.ts", "**/*.test.tsx", "vitest*.ts", "playwright*.ts"]
+}
