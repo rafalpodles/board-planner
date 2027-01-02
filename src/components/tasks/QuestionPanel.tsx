@@ -187,12 +187,12 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
       <div
         className={`flex flex-col gap-4 ${inRow ? "" : `rounded-lg border bg-bg-card p-4 ${standing === "answerable" ? "border-primary" : "border-border"}`}`}
       >
-        <div className="flex flex-col gap-1">
+        <div className={inRow && standing === "answerable" ? "sr-only" : "flex flex-col gap-1"}>
           <h2
             ref={headline}
             id={`${group}-headline`}
             tabIndex={-1}
-            className={inRow && standing === "answerable" ? "sr-only" : "focus-ring rounded-tag text-title-xs text-text"}
+            className="focus-ring rounded-tag text-title-xs text-text"
             data-testid="question-headline"
           >
             {headlineFor(standing, task)}
