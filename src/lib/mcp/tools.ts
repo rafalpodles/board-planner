@@ -920,7 +920,7 @@ export function registerPlannerTools(server: McpServer): void {
   registerTool(
     "change_task_status",
     {
-      description: "Change the status of a task. Statuses are the project's column ids (defaults: planned, todo, in_progress, in_review, needs_human_review, ready_to_test, done; see get_project for the actual list with roles)",
+      description: "Change the status of a task. Statuses are the project's column ids (defaults: planned, todo, in_progress, in_review, needs_human_review, ready_to_test, done; see get_project for the actual list with roles). To start work use take_task, which also assigns the task to you; a move into an active column takes the task for this session too, and any move is refused while another session holds it",
       inputSchema: strictInput({
         taskKey: z.string().describe("Task key (e.g. 'CP-1')"),
         status: z.string().describe("New status"),

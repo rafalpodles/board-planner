@@ -234,7 +234,7 @@ describe("taking a task", () => {
   });
 
   it.each([
-    ["a worker claims it", () => { task().execution = { runId: "r1", workerId: "w1" }; task().status = "doing"; }],
+    ["a worker claims it", () => { task().execution = { runId: "r1", workerId: "w1" }; }],
     ["somebody gives it an agent", () => { task().agent = new Types.ObjectId(); }],
     ["somebody archives it", () => { task().archivedAt = new Date(); }],
   ])("loses to %s between the read and the write", async (_name, happens) => {
@@ -403,6 +403,16 @@ describe("the other writers", () => {
     expect(task().status).toBe("todo");
     expect(String(task().assignee)).toBe(String(OLA));
     expect(store.logs).toContainEqual(expect.objectContaining({ field: "assignee", oldValue: "maya", newValue: "ola" }));
+  });
+
+  it.each([
+    ["changeStatus", () => changeStatus(db, P, T, "review", String(MAYA), { holdActor: first })],
+    ["updateTask", () => updateTask(db, P, T, { assignee: "ola" }, String(MAYA), false, null, { holdActor: first })],
+  ])("the write itself is refused when another session takes the task over after the read (%s)", async (_how, write) => {
+    store.beforeWrite = () => Object.assign(hold()!, { sessionHash: "session-ola", credentialHash: "ola-credential", user: OLA, client: "Codex" });
+    expect(await write()).toMatchObject({ ok: false, status: 409, holdConflict: { client: "Codex" } });
+    expect(task().status).toBe("doing");
+    expect(String(task().assignee)).toBe(String(MAYA));
   });
 
   it("the hold stays when the task moves between two active columns", async () => {
