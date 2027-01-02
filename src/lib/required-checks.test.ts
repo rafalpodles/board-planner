@@ -176,8 +176,18 @@ describe("a commit onto a branch that requires checks", () => {
     commit.runs = [run("CI passed", "skipped"), run("unit", "success")];
     expect(await judged()).toEqual({ ci: "success", ciLabel: "unit", ciPassed: false });
 
-    commit.runs = [run("CI passed", "skipped"), run("macOS", "cancelled")];
-    expect(await judged()).toEqual({ ci: "success", ciLabel: "macOS", ciPassed: false });
+    const skipped = run("CI passed", "skipped");
+    for (const [runs, status] of [
+      [[skipped, run("macOS", "cancelled")], posted()],
+      [[skipped, run("e2e", null)], posted()],
+      [[skipped], posted(["coverage", "failure"])],
+    ] as const) {
+      commit = { runs: [...runs], status };
+      expect(await judged()).toEqual({ ci: "success", ciLabel: "CI passed", ciPassed: false });
+    }
+    commit = { runs: [skipped, run("macOS", "cancelled")], status: posted(["coverage", "failure"], ["licence", "success"]) };
+    expect(await judged()).toEqual({ ci: "success", ciLabel: "licence", ciPassed: false });
+    commit.status = posted();
 
     commit.runs = [run("CI passed", "skipped"), run("unit", "skipped")];
     expect(await judged()).toEqual({ ci: "success", ciLabel: null, ciPassed: false });

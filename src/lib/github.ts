@@ -544,7 +544,7 @@ export function reduceRequired(required: RequiredChecks, runs: CheckRun[], statu
   // A commit status does not say which app posted it
   const byStatusOnly = found.some((check) => check.appId !== null && check.runs.length === 0);
   if (partial || byStatusOnly) return { ...every, ciPassed: every.ciPassed && known.ciPassed };
-  return { ...known, ciLabel: known.ciLabel ?? whatRan(runs, status) };
+  return { ...known, ciLabel: known.ciLabel ?? whatPassed(required.checks[0].name, runs, status) };
 }
 
 type FoundCheck = { name: string; runs: CheckRun[]; statuses: CommitStatus["statuses"] };
@@ -568,11 +568,15 @@ function reduceFound(found: FoundCheck[]): PullRequestChecks {
   return { ...reduceChecks([], null), ci: "running", ciLabel: waitingFor, ciNotReported: true };
 }
 
-/** A name for a commit whose required checks were all skipped. Null only when everything else was, too. */
-function whatRan(runs: CheckRun[], status: CommitStatus | null): string | null {
-  const ran = runs.filter((run) => run.conclusion === null || !NEUTRAL.has(run.conclusion));
-  const passed = ran.find((run) => run.conclusion === "success")?.name ?? status?.statuses.find((s) => s.state === "success")?.context;
-  return passed ?? ran[0]?.name ?? status?.statuses[0]?.context ?? null;
+/**
+ * A name for a commit whose required checks were all skipped. The badge says it passed, so it is another
+ * check only when that one did. Null, which reads as "nothing ran", only when everything was skipped.
+ */
+function whatPassed(skipped: string, runs: CheckRun[], status: CommitStatus | null): string | null {
+  const statuses = status?.statuses ?? [];
+  const passed = runs.find((run) => run.conclusion === "success")?.name ?? statuses.find((s) => s.state === "success")?.context;
+  const anythingRan = statuses.length > 0 || runs.some((run) => run.conclusion === null || !NEUTRAL.has(run.conclusion));
+  return passed ?? (anythingRan ? skipped : null);
 }
 
 /**
