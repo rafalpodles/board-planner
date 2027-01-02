@@ -432,6 +432,9 @@
     "project",
     "automation"
   ],
+  "src/app/api/projects/[projectId]/tasks/[taskId]/pictures/[fileId]/route.ts": [
+    "automation"
+  ],
   "src/app/api/projects/[projectId]/tasks/[taskId]/release/route.ts": [
     "automation"
   ],
@@ -575,10 +578,12 @@
   ],
   "src/app/api/uploads/[fileId]/route.ts": [
     "tasks",
-    "people"
+    "people",
+    "automation"
   ],
   "src/app/api/uploads/route.ts": [
-    "people"
+    "people",
+    "automation"
   ],
   "src/app/api/users/[userId]/route.ts": [
     "people"

@@ -17,6 +17,8 @@ const GUARDED_BY_HAND: Record<string, RegExp> = {
   "src/app/api/projects/[projectId]/github/webhook/route.ts POST": /await secretThatSigned\(db, projectId, signature, read\.value\);\n\s*if \(!sealed\) return refused\(\);/,
   "src/app/api/projects/[projectId]/pm/chat/route.ts POST": /await check\(db, user, projectId, "pm\.chat"\)/,
   "src/app/api/projects/[projectId]/tasks/claim/route.ts POST": /^export const POST = withWorker\(/m,
+  "src/app/api/projects/[projectId]/tasks/[taskId]/pictures/[fileId]/route.ts GET":
+    /^export const GET = withWorker\([\s\S]*"execution\.runId": runId[\s\S]*await check\(db, owner, projectId, "project\.read"\)/m,
 };
 
 type Method = { key: string; permission: string | null; source: string; body: string };

@@ -12,6 +12,7 @@ import { AGENTS_HELD_HEADER, agentsStillHeld, heldAgentsFrom } from "@/lib/held-
 import { releaseTask } from "@/lib/task-service";
 import { lastQuestionOf } from "@/lib/last-question";
 import { taskContextOf } from "@/lib/task-context";
+import { filesNamedBy } from "@/lib/task-pictures";
 import { claimingMachineIds, HELD_BY_PLAN_ON_THE_MACHINE, isHeldByPlan } from "@/lib/machine-limit";
 
 // The ref, never a populated document: `IWorker["owner"]` admits both since the fleet route
@@ -129,7 +130,7 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
   // The owner goes with it: a personal agent is a composition nobody vetted, and this is the last
   // point before it runs at which anyone can ask whether the machine about to run it is that
   // person's own.
-  const [agent, lastQuestion, taskContext] = await Promise.all([
+  const [agent, lastQuestion, taskContext, namedFiles] = await Promise.all([
     snapshotFor(db, projectId, task.agent, machineOwnerId),
     // The task is held by now, so a failure here would strand it for the lease over something extra
     lastQuestionOf(db, projectId, String(task._id)).catch((error) => {
@@ -138,6 +139,10 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
     }),
     taskContextOf(db, { projectId, taskId: String(task._id), readerId: machineOwnerId }).catch((error) => {
       console.error(`Could not read what surrounds ${projectId}/${String(task._id)}; claimed without it`, error);
+      return null;
+    }),
+    filesNamedBy(db, { projectId, taskId: String(task._id) }).catch((error) => {
+      console.error(`Could not read which files ${projectId}/${String(task._id)} names; claimed without them`, error);
       return null;
     }),
   ]);
@@ -193,5 +198,5 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
   // read taskNumber as undefined, refused the key "BP-undefined", and left the task held for the
   // full lease. This route used to hand the document straight to NextResponse.json, which called
   // toJSON itself; adding a field alongside it is what removed that.
-  return answer(NextResponse.json({ ...task.toJSON(), agent, previousRejectionReason, lastQuestion, taskContext }));
+  return answer(NextResponse.json({ ...task.toJSON(), agent, previousRejectionReason, lastQuestion, taskContext, namedFiles }));
 });

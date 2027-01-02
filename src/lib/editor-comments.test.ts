@@ -105,6 +105,19 @@ describe("the comments a person wrote since a moment, by somebody who may edit t
     });
   });
 
+  it("answers only those that name an uploaded file when asked for them, and counts only those towards the limit", async () => {
+    const anna = person("anna", "member");
+    comment(anna, "![a](/api/uploads/6A9D0F0B5D781BDED2CB9901)", { createdAt: at(1) });
+    comment(person("vera", "viewer"), "![b](/api/uploads/6a9d0f0b5d781bded2cb9902)");
+    comment(anna, "![c](/api/uploads/6a9d0f0b5d781bded2cb9903)", { source: "mcp" });
+    for (let n = 0; n <= EDITOR_COMMENTS_LIMIT; n++) comment(anna, `talk of /api/uploads/ ${n}`, { createdAt: at(10 + n) });
+
+    const found = await editorCommentsSince(db, { projectId: PROJECT, taskId: TASK, since: new Date(0), namingFiles: true });
+
+    expect(found.comments.map((c) => c.body)).toEqual(["![a](/api/uploads/6A9D0F0B5D781BDED2CB9901)"]);
+    expect(found.olderLeftOut).toBe(false);
+  });
+
   it("names somebody without a full name by their username", async () => {
     comment(person("anna", "member", { fullName: " " }), "yes");
 

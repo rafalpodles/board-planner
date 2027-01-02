@@ -34,6 +34,9 @@ vi.mock("@/lib/last-question", () => ({ lastQuestionOf }));
 // Who may read what of it is task-context.test.ts's subject
 const taskContextOf = vi.fn();
 vi.mock("@/lib/task-context", () => ({ taskContextOf }));
+// Which files a task names is task-pictures.test.ts's subject
+const filesNamedBy = vi.fn();
+vi.mock("@/lib/task-pictures", () => ({ filesNamedBy }));
 // Which agent a project resolves to is agent-snapshot.test.ts's subject. What matters here is the
 // branch where it resolves to none, which no test reached while this always succeeded.
 const snapshotFor = vi.fn(async () => ({ agentId: "a1", name: "Default", sequence: [] as unknown[] }));
@@ -122,6 +125,7 @@ beforeEach(() => {
   releaseTask.mockResolvedValue(undefined);
   lastQuestionOf.mockResolvedValue(null);
   taskContextOf.mockResolvedValue(null);
+  filesNamedBy.mockResolvedValue({ files: [], more: false });
   claimingMachineIds.mockResolvedValue(null);
   agentsBeyond.mockResolvedValue([]);
   agentsWithGates.mockResolvedValue([]);
@@ -329,6 +333,33 @@ describe("POST /tasks/claim", () => {
       expect(await response.json()).toMatchObject({ taskContext: null, agent: { agentId: "a1" } });
       expect(releaseTask).not.toHaveBeenCalled();
       expect(logged).toHaveBeenCalledWith(expect.stringContaining("Could not read what surrounds"), expect.any(Error));
+      logged.mockRestore();
+    });
+  });
+
+  // BP-1287
+  describe("the files the task names", () => {
+    const NAMED = { files: [{ fileId: "6a9d0f0b5d781bded2cb9901", from: "description" }], more: false };
+    const claimed = () => POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
+
+    it("travel with the claim", async () => {
+      claimNextTask.mockResolvedValue(hydrated({ _id: "t-specific", taskNumber: 1 }));
+      filesNamedBy.mockResolvedValue(NAMED);
+
+      expect((await (await claimed()).json()).namedFiles).toEqual(NAMED);
+      expect(filesNamedBy).toHaveBeenCalledWith(scopedToDefaultOrganisation(), { projectId: OID, taskId: "t-specific" });
+    });
+
+    it("do not hold the task back when they cannot be read", async () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      filesNamedBy.mockRejectedValue(new Error("mongo went away"));
+
+      const response = await claimed();
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ namedFiles: null, agent: { agentId: "a1" } });
+      expect(releaseTask).not.toHaveBeenCalled();
+      expect(logged).toHaveBeenCalledWith(expect.stringContaining("Could not read which files"), expect.any(Error));
       logged.mockRestore();
     });
   });
