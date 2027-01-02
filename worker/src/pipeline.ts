@@ -1,6 +1,6 @@
 import { dirname } from "path";
 import { CLAUDE_SIGNED_OUT } from "./agents/claude.js";
-import { ApiClient, BoardColumnRole, StatusIds } from "./api.js";
+import { ApiClient, BoardColumnRole, COMMAND_GATES, StatusIds } from "./api.js";
 import { createBudget } from "./budget.js";
 import { commitAll, MissingIdentityError, TamperedCheckoutError } from "./commit.js";
 import { WorkerConfig } from "./config.js";
@@ -289,13 +289,8 @@ export function keptWorktree(path: string): string {
   return `\n\nThe worktree is kept at \`${path}\` on the worker host, with what this run wrote, until the next attempt on this task rebuilds it.`;
 }
 
-export async function unfinishedWork(
-  runner: Runner,
-  gitPath: string,
-  worktreePath: string,
-  baseSha: string,
-  ignoredByGates?: IgnoredFiles,
-): Promise<string | null> {
+/** What the tree holds that its commit does not, or why git could not say. Null when they match. */
+async function differsFromCommit(runner: Runner, gitPath: string, worktreePath: string): Promise<string | null> {
   const result = await runner.run(requireGitPath(gitPath), gitArgs(PORCELAIN_STATUS), {
     cwd: worktreePath,
     timeoutMs: GIT_TIMEOUT_MS,
@@ -305,8 +300,36 @@ export async function unfinishedWork(
     return `\`git status\` timed out after ${GIT_TIMEOUT_MS}ms`;
   if (result.code !== 0)
     return `\`git status\` failed: ${result.stderr || result.stdout}`;
+  return result.stdout.trim() || null;
+}
+
+/**
+ * What a pass of this gate is worth to the commit. Build and test-run execute the files in the tree,
+ * which an earlier gate may have rewritten; every other gate reads the commit itself.
+ */
+export async function passOver(
+  runner: Runner,
+  gitPath: string,
+  entry: SnapshotEntry,
+  worktreePath: string,
+  log: (message: string) => void,
+): Promise<"passed" | "files-changed"> {
+  if (!COMMAND_GATES.includes(entry.gateKind ?? "")) return "passed";
+  const changed = await differsFromCommit(runner, gitPath, worktreePath);
+  if (!changed) return "passed";
+  log(`the ${entry.name} gate runs on files that are not the commit's, so a pass is not recorded for it: ${changed.slice(0, 500)}`);
+  return "files-changed";
+}
+
+export async function unfinishedWork(
+  runner: Runner,
+  gitPath: string,
+  worktreePath: string,
+  baseSha: string,
+  ignoredByGates?: IgnoredFiles,
+): Promise<string | null> {
   return (
-    result.stdout.trim() ||
+    (await differsFromCommit(runner, gitPath, worktreePath)) ||
     (await hiddenFromGit(runner, gitPath, worktreePath, baseSha, undefined, ignoredByGates))?.detail ||
     null
   );
@@ -916,6 +939,9 @@ export async function runTask(
           worktree.path,
           worktree.baseSha,
         );
+        const pass = await passOver(runner, deps.gitPath, entry, worktree.path, (message) =>
+          deps.logError?.(`${task.taskKey}: ${message}`),
+        );
         const gateStartedAt = now();
         const verdict = await gate.run({
           worktreePath: worktree.path,
@@ -938,7 +964,7 @@ export async function runTask(
         if (await releaseIfAborted(deps, reporter, task)) return;
         if (verdict.ok) {
           ignoredBeforeSteps = await ignoredFiles(runner, deps.gitPath, worktree.path);
-          state.checks.push(judged("passed"));
+          state.checks.push(judged(pass));
         }
 
         if (!verdict.ok) {

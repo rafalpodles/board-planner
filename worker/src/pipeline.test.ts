@@ -3216,6 +3216,75 @@ describe("the checks a pull request lists", () => {
     ]);
   });
 
+  it("keeps the delivered commit's checks when the refused one is withheld on purpose", async () => {
+    const run = committing("implement", "build", "push", "pull-request", "polish", "protected-paths");
+    const h = harness({ ...run.over, gateFor: gateForOnly("protected-paths", rejectingGate("protected-paths", "no")) });
+
+    await runTask(h.deps, run.task);
+
+    expect(run.shas).toHaveLength(2);
+    expect(h.delivery.push).toHaveBeenCalledTimes(1);
+    expect(recorded(h)).toMatchObject({
+      outcome: "refused",
+      pullRequests: [{ commit: "sha-edit-1", checks: [{ name: "build", result: "passed" }] }],
+    });
+  });
+
+  // Which gate changed the tree does not matter, and a status git could not give is no proof of a clean one
+  const changing = (key: string, status: CommandResult, refuses?: string) => {
+    const run = committing("implement", "build", "diff-size", "test-run", "push", "pull-request");
+    let changed = false;
+    const clean = run.over.runner.run.getMockImplementation()!;
+    run.over.runner.run.mockImplementation(async (command, args, options) =>
+      changed && args.includes("status") ? status : clean(command, args, options),
+    );
+    const logError = vi.fn();
+    const h = harness({
+      ...run.over,
+      logError,
+      gateFor: (entry) => ({
+        name: entry.key,
+        run: async () => {
+          if (entry.key === key) changed = true;
+          return entry.key === refuses ? { ok: false, reason: "no" } : { ok: true, reason: "" };
+        },
+      }),
+    });
+    return { h, run, logError };
+  };
+
+  it.each([
+    ["holds a changed file", shell(" M package-lock.json\n")],
+    ["holds a new file", shell("?? src/generated.ts\n")],
+    ["cannot be compared", { ...shell(), code: 128, stderr: "fatal: index file corrupt" }],
+  ])("lists no pass of a gate that ran over a tree that %s, and delivers as before", async (_what, status) => {
+    const { h, run, logError } = changing("build", status);
+
+    await runTask(h.deps, run.task);
+
+    expect(recorded(h)).toMatchObject({ outcome: "delivered" });
+    expect(recorded(h).pullRequests?.[0].checks).toEqual([
+      { name: "build", result: "passed" },
+      { name: "diff-size", result: "passed" },
+    ]);
+    expect(vi.mocked(h.delivery.openPr).mock.calls[0][4]?.map(({ name, result }) => [name, result])).toEqual([
+      ["build", "passed"],
+      ["diff-size", "passed"],
+      ["test-run", "files-changed"],
+    ]);
+    expect(logError.mock.calls.flat().filter((line) => line.includes(`the ${running("test-run").agent.sequence[0].name} gate runs on files`))).toHaveLength(1);
+  });
+
+  it("still records a refusal of a gate that ran over changed files", async () => {
+    const { h, run } = changing("build", shell(" M package-lock.json\n"), "test-run");
+    const sequence = run.task.agent.sequence;
+    const early = [sequence[0], ...sequence.slice(-2), ...sequence.slice(1, -2)];
+
+    await runTask(h.deps, { ...run.task, agent: agentOf(early) });
+
+    expect(recorded(h).pullRequests?.[0].checks.at(-1)).toEqual({ name: "test-run", result: "refused" });
+  });
+
   it.each([
     ["the machine could not run", { ok: false, reason: "no sandbox", machineFault: true }],
     ["the usage limit stopped", { ok: false, reason: "the review could not be completed: usage limit reached" }],

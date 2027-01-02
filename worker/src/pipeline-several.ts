@@ -17,6 +17,7 @@ import {
   hitUsageLimit,
   keptWorktree,
   MIN_ENTRY_MS,
+  passOver,
   phaseFor,
   PipelineDeps,
   quietly,
@@ -30,7 +31,7 @@ import {
 } from "./pipeline.js";
 import { unexpectedHistory } from "./provenance.js";
 import { createRunCost } from "./run-cost.js";
-import { DeliveredPullRequest, passedOnPushedCommit, pullRequestsOf, recordFor } from "./run-record.js";
+import { DeliveredPullRequest, describedOnPushedCommit, pullRequestsOf, recordFor } from "./run-record.js";
 import { scrub } from "./scrub.js";
 import { failedToMerge, RunState } from "./steps.js";
 import { StreamEvent } from "./stream.js";
@@ -508,7 +509,7 @@ export async function runTaskInRepositories(
             const mayCarryProse = privacy.get(leg) === true || legs.every((other) => other === leg || privacy.get(other) === false);
             const summary = mayCarryProse ? leg.state.summary : GENERIC_SUMMARY;
             try {
-              leg.state.prUrl = await leg.delivery.openPr(leg.worktree.path, branch, task, summary, passedOnPushedCommit(leg.state));
+              leg.state.prUrl = await leg.delivery.openPr(leg.worktree.path, branch, task, summary, describedOnPushedCommit(leg.state));
             } catch (error) {
               return { kind: "error", message: `${leg.label}: ${String(error)}` };
             }
@@ -753,6 +754,9 @@ export async function runTaskInRepositories(
       }
       const legGate = index === 0 ? gate : (deps.gateFor(entry, runner, budget.forEntry(gateCapFor(config)), gateOptions) ?? gate);
       const diff = await deps.collectDiff(runner, leg.worktree.path, leg.worktree.baseSha);
+      const pass = await passOver(runner, deps.gitPath, entry, leg.worktree.path, (message) =>
+        deps.logError?.(`${task.taskKey}, ${leg.label}: ${message}`),
+      );
       const startedGate = now();
       const verdict = await legGate.run({
         worktreePath: leg.worktree.path,
@@ -775,7 +779,7 @@ export async function runTaskInRepositories(
       if (await releaseIfAborted(deps, reporter, task)) return { outcome: "released", report: async () => {}, disposition: undefined };
       if (verdict.ok) {
         leg.ignoredBeforeSteps = await ignoredFiles(runner, deps.gitPath, leg.worktree.path);
-        leg.state.checks.push(judged("passed"));
+        leg.state.checks.push(judged(pass));
         continue;
       }
 

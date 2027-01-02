@@ -56,11 +56,14 @@ export interface RunRecord {
 export interface DeliveredPullRequest {
   url: string;
   commit: string;
-  /** The gates that judged `commit`, and no other. A gate that did not run on it is absent. */
+  /** What the gates said of `commit`, and of no other. A gate with no result for it is absent. */
   checks: RunCheck[];
 }
 
-export type RunCheck = Pick<JudgedCheck, "name" | "result">;
+export interface RunCheck {
+  name: string;
+  result: "passed" | "refused";
+}
 
 type Pushed = Pick<RunState, "pushedCommit" | "checks">;
 
@@ -68,8 +71,9 @@ function onPushedCommit({ pushedCommit, checks }: Pushed): JudgedCheck[] {
   return checks.filter((check) => check.commit === pushedCommit);
 }
 
-export function passedOnPushedCommit(state: Pushed): JudgedCheck[] {
-  return onPushedCommit(state).filter((check) => check.result === "passed");
+/** For the pull request's description, which says of a `files-changed` one why it is no pass. */
+export function describedOnPushedCommit(state: Pushed): JudgedCheck[] {
+  return onPushedCommit(state).filter((check) => check.result !== "refused");
 }
 
 export function pullRequestsOf(states: (Pushed & Pick<RunState, "prUrl">)[]): DeliveredPullRequest[] {
@@ -78,7 +82,7 @@ export function pullRequestsOf(states: (Pushed & Pick<RunState, "prUrl">)[]): De
     .map((state) => ({
       url: scrub(state.prUrl),
       commit: state.pushedCommit,
-      checks: onPushedCommit(state).map(({ name, result }) => ({ name, result })),
+      checks: onPushedCommit(state).flatMap(({ name, result }) => (result === "files-changed" ? [] : [{ name, result }])),
     }));
 }
 

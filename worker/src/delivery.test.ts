@@ -879,6 +879,18 @@ describe("the checks listed on a pull request", () => {
     );
   });
 
+  it("says why a gate that ran over changed files has no result, and never what it ran", () => {
+    const body = prBody("done", [
+      { name: "build", commands: ["npm run build"], durationMs: 1000, result: "passed" },
+      { name: "test-run", commands: ["npm test"], durationMs: 1000, result: "files-changed" },
+    ]);
+
+    expect(body.split("\n").slice(-2)).toEqual([
+      "- **build**: `npm run build` (1 s)",
+      "- **test-run**: no result for this commit, because files had changed since it was made",
+    ]);
+  });
+
   it("leaves the body as the summary alone when no gate ran", async () => {
     const run = vi.fn().mockResolvedValue({ ...ok, stdout: "https://github.com/x/y/pull/7" });
 

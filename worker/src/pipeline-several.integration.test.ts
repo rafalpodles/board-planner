@@ -1,7 +1,7 @@
 import { CLAUDE_SIGNED_OUT } from "./agents/claude.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ApiClient } from "./api.js";
@@ -736,6 +736,38 @@ describe("a run across several repositories", () => {
     const listed = (name: Name) => vi.mocked(run.deliveries[name].openPr).mock.calls[0][4]?.map((check) => check.name);
     expect(listed("api")).toEqual(["Tests", "Size"]);
     expect(listed("web")).toEqual(["Size"]);
+  });
+
+  it("records no pass of tests that ran over a file an earlier gate rewrote", async () => {
+    const TREE: SnapshotEntry = { key: "build", kind: "gate", name: "Build", gateKind: "build" };
+    const readme = (path: string) => readFileSync(join(path, "README.md"), "utf8");
+    const tested: string[] = [];
+    const run = build({
+      write: (w) => { write(w.api, "README.md", "broken\n"); write(w.web, "web.txt", "w\n"); },
+      gates: {
+        build: async ({ worktreePath }) => {
+          if (readme(worktreePath) === "broken\n") write(worktreePath, "README.md", "repaired\n");
+          return { ok: true, reason: "" };
+        },
+        "test-run": async ({ worktreePath }) => {
+          tested.push(readme(worktreePath));
+          return { ok: true, reason: "" };
+        },
+      },
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, TREE, TESTS, GATE, PUSH, PR));
+
+    expect(tested).toEqual(["repaired\n", "# web\n"]);
+    const record = vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1];
+    const passed = (name: string) => ({ name, result: "passed" });
+    expect(record).toMatchObject({ outcome: "delivered" });
+    expect(record.pullRequests?.map(({ checks }) => checks)).toEqual([
+      [passed("Build"), passed("Size")],
+      [passed("Build"), passed("Tests"), passed("Size")],
+    ]);
+    expect(vi.mocked(run.deliveries.api.openPr).mock.calls[0][4]?.[1]).toMatchObject({ name: "Tests", result: "files-changed" });
+    expect(vi.mocked(run.deps.logError!).mock.calls.flat().filter((line) => line.includes("README.md"))).toHaveLength(1);
   });
 
   it("does not say it stopped at the merge when the second pull request could not be opened", async () => {

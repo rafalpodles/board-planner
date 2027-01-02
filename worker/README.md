@@ -76,9 +76,10 @@ never run. A Claude Code step is also told it has no shell, which it has not; a 
 because Codex reads and edits the repository through its own shell (BP-1138).
 
 The run's record sends the board the same by name and result, with the address of each pull request
-and the commit pushed to it. Only what judged exactly that commit is listed: a gate that ran before a
-later commit, that could not run or that was never reached is absent, and absent is not passed
-(BP-1257).
+and the commit pushed to it. Only a gate with a result for exactly that commit is listed, and a gate
+that is not listed has not passed: it ran before a later commit, could not run, was never reached, or
+is a `build` or `test-run` that passed after an earlier gate had changed files in the worktree. The
+last of these is named in the pull request, and in the worker's log with the files (BP-1257).
 
 ## Configuration
 

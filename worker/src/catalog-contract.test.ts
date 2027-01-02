@@ -82,11 +82,11 @@ describe("the results the server takes for a check", () => {
   it("are exactly the ones this worker sends", () => {
     const types = source("types", "index.ts");
     const server = types.match(/RUN_CHECK_RESULTS = \[([^\]]*)\]/)?.[1] ?? "";
-    const own = withoutComments(readFileSync(join(import.meta.dirname, "types.ts"), "utf8"));
-    const judged = own.slice(own.indexOf("interface JudgedCheck")).match(/result: ([^;]*);/)?.[1] ?? "";
+    const own = withoutComments(readFileSync(join(import.meta.dirname, "run-record.ts"), "utf8"));
+    const sent = own.slice(own.indexOf("interface RunCheck")).match(/result: ([^;]*);/)?.[1] ?? "";
 
-    expect(keysOf(server, /"(\w+)"/g)).toEqual(["passed", "refused"]);
-    expect(keysOf(judged, /"(\w+)"/g)).toEqual(keysOf(server, /"(\w+)"/g));
+    expect(keysOf(server, /"([^"]+)"/g)).toEqual(["passed", "refused"]);
+    expect(keysOf(sent, /"([^"]+)"/g)).toEqual(keysOf(server, /"([^"]+)"/g));
   });
 });
 

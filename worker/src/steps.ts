@@ -5,7 +5,7 @@ import { Runner } from "./exec.js";
 import { unexpectedHistory } from "./provenance.js";
 import { RecordedDir } from "./sandbox.js";
 import { StreamEvent } from "./stream.js";
-import { passedOnPushedCommit } from "./run-record.js";
+import { describedOnPushedCommit } from "./run-record.js";
 import { SentTaskContext } from "./task-context.js";
 import { ClaimedTask, ExecutionResult, JudgedCheck, SnapshotEntry } from "./types.js";
 
@@ -132,7 +132,7 @@ async function deliver(
         ctx.branch,
         ctx.task,
         ctx.state.summary,
-        passedOnPushedCommit(ctx.state),
+        describedOnPushedCommit(ctx.state),
       );
       return { kind: "ok" };
 
