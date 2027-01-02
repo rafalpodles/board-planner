@@ -1,13 +1,13 @@
-import { realpathSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { userInfo } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { agentEnv } from "./env.js";
 import type { AgentRun, CodingAgent } from "./agents/agent.js";
-import { confineTool, Confinement, directoryHolds, linksOnTheWay, RecordedDir } from "./sandbox.js";
+import { confineTool, Confinement, directoryHolds, kernelPath, linksOnTheWay, RecordedDir } from "./sandbox.js";
 
 function real(path: string): string {
   try {
-    return realpathSync(path);
+    return kernelPath(path);
   } catch {
     return path;
   }

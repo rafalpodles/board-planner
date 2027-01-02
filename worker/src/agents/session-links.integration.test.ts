@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { recordDir } from "../sandbox.js";
 import { confineAgent } from "../sealed-home.js";
 import { NO_RUN } from "./agent.js";
@@ -119,6 +119,42 @@ describe.skipIf(process.platform !== "darwin")("a session kept behind a link", (
     link(".", at(".claude"));
 
     expect(reads([at("id_x"), at(".claude/id_x")])).toEqual(Array(2).fill("No such file or directory"));
+  });
+
+  // The disk ignores case, and has every folder of the data volume under a second path
+  describe.each([
+    ["in another case", (path: string) => join(dirname(path), basename(path).toUpperCase())],
+    ["through the data volume", (path: string) => `/System/Volumes/Data${path}`],
+  ])("with a folder spelt %s", (_, spelt) => {
+    it("does not open the home for a ~/.claude that is a link to it", () => {
+      file(at("id_x"), SECRET);
+      link(spelt(home), at(".claude"));
+
+      expect(reads([at("id_x"), at(".claude/id_x")])).toEqual(Array(2).fill("No such file or directory"));
+    });
+
+    it("follows no link that stands in the worktree", () => {
+      file(at(".ssh/settings.json"), SECRET);
+      link(at(".ssh"), join(worktree, "claude"));
+      link(join(spelt(worktree), "claude"), at(".claude"));
+
+      expect(reads([at(".claude/settings.json"), at(".ssh/settings.json")])).toEqual(Array(2).fill("No such file or directory"));
+    });
+
+    it("shuts a home that HOME names so, and reads the session in it", () => {
+      claudeFolder(at("dotfiles/claude"));
+      link(spelt(at("dotfiles/claude")), at(".claude"));
+      file(at(".ssh/id_x"), SECRET);
+      vi.stubEnv("HOME", spelt(home));
+
+      expect(reads([at(".ssh/id_x"), join(spelt(home), ".ssh/id_x"), at(".claude/settings.json")])).toEqual([...Array(2).fill("No such file or directory"), "settings\n"]);
+    });
+
+    it("refuses to make a folder writable that holds the home", () => {
+      const spawn = confineAgent(claudeAgent("/bin/cat"), NO_RUN, [], { writable: [spelt(root)], readable: [] });
+
+      expect(spawn).toMatchObject({ refusal: expect.stringContaining("it holds that home") });
+    });
   });
 
   // The worker reads it, outside the sandbox, and the run gets a copy
