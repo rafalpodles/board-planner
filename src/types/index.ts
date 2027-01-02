@@ -196,6 +196,8 @@ export interface RuleShortfall {
   text: string;
   /** The number of the pull request it is about */
   pullRequest?: number;
+  /** On a GitLab merge request, which writes its number `!12` */
+  provider?: "gitlab";
   /** How many acceptance criteria are open */
   open?: number;
   /** The branch the pull request has to go into */
@@ -2022,6 +2024,8 @@ export interface ApiReviewRow {
   /** On a review: what the board has read and is not closed */
   linkedPRs?: ApiLinkedPR[];
   approvals?: ApiPullRequestApproval[];
+  /** A done column asks for an approval, so a merged pull request can be approved too: those of which one is enough */
+  approvalAsked?: string[];
   /** With the few reports a row shows; the others are counted in `omitted` */
   proof?: Omit<ApiTaskProof, "lastRunWithoutPullRequest">;
   question?: ApiTaskQuestion;
@@ -2990,7 +2994,7 @@ export interface ApiTaskProof {
   pullRequests: ApiPullRequestProof[];
   /** Pull requests only a run named, left out of the list when there are too many */
   omitted?: number;
-  /** The board runs workers or one has run, so a pull request nobody reported on is worth saying */
+  /** An agent has run on the task, so a pull request nobody reported on is worth saying */
   expectsReports: boolean;
   /** Since when GitHub refuses the board's token: what is known of an open pull request stopped there */
   githubRejectedAt?: string;

@@ -7,7 +7,6 @@ import { projectRepositories } from "@/lib/repositories";
 import { repositoryUrlCandidates, type RepositoryFields } from "@/lib/repository";
 import { cutReports, isRefusal } from "@/lib/review-row";
 import { mergeWasRefused } from "@/lib/run-outcome";
-import { projectRunsWorkers } from "@/lib/worker-gate";
 import type { ApiCheckReport, ApiPullRequestProof, ApiTaskProof, DeliveredPullRequest, IAgentRun, ILinkedPR, IProject, ProofObjection, PushedCommit } from "@/types";
 
 const MAX_REPORTS = 20;
@@ -20,7 +19,7 @@ type RunRecord = Pick<
   "_id" | "worker" | "runId" | "outcome" | "refusedBy" | "startedAt" | "finishedAt" | "pullRequests" | "pushedCommits" | "stoppedAtMerge"
 > & { detail?: string };
 type Machine = { name: string; owner: string | null };
-export type ProofBoard = { _id: unknown } & RepositoryFields & Partial<Pick<IProject, "worker" | "githubConnection">>;
+export type ProofBoard = { _id: unknown } & RepositoryFields & Partial<Pick<IProject, "githubConnection">>;
 
 interface Records {
   /** Newest first */
@@ -201,7 +200,7 @@ function proofFrom(links: Link[], records: Records): ApiTaskProof {
       ...[...unread.values()].slice(0, MAX_UNREAD).map((url) => proofOf(null, url, { ...records, runs: elsewhere })),
     ],
     ...(unread.size > MAX_UNREAD ? { omitted: unread.size - MAX_UNREAD } : {}),
-    expectsReports: runs.length > 0 || projectRunsWorkers(board?.worker),
+    expectsReports: runs.length > 0,
     ...(rejectedAt ? { githubRejectedAt: new Date(rejectedAt).toISOString() } : {}),
     lastRunWithoutPullRequest:
       last && !listed
@@ -266,7 +265,7 @@ async function addDetailWhereItDecides(db: ScopedDb, newest: RunRecord[]) {
 }
 
 export const PROOF_BOARD_PATHS =
-  "repositoryUrl repositories githubRepo gitlabRepo gitlabHost worker.enabled worker.lockedByInstance githubConnection.rejectedAt";
+  "repositoryUrl repositories githubRepo gitlabRepo gitlabHost githubConnection.rejectedAt";
 
 type TaskWithLinks = { _id: Types.ObjectId | string; linkedPRs?: Link[] };
 type TaskOnBoard = TaskWithLinks & { project: unknown };

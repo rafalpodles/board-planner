@@ -140,8 +140,12 @@ test("the first line answers for the commit to be merged, and a refusal stays be
   await signIn(page, "member");
   await open(page);
   await expect(firstLine(page)).toHaveText("✓ Proven: CI passed on a1b2c3d");
-  await expect(proofs(page)).toContainText("Agent ChecksNot Reported");
+  await expect(proofs(page)).not.toContainText("Agent Checks");
   await expect(page.getByText("Nothing checks these ticks.")).toBeVisible();
+
+  await report(request, asMachine(WORKER_ID), 60, {});
+  await page.reload();
+  await expect(proofs(page)).toContainText("Agent ChecksNot Reported");
 
   const url = `${REPO}/pull/12`;
   await report(request, asMachine(WORKER_ID), 30, { pullRequests: [{ url, commit: HEAD, checks: [build, reviewRefused] }] });

@@ -22,6 +22,7 @@ import {
 import { useStore } from "@/app/(app)/agents/store";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { APP_NAME } from "@/lib/brand";
+import { approvalAsked } from "@/lib/column-rules";
 import { columnFor, effectiveColumns } from "@/lib/columns";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Modal } from "@/components/ui/Modal";
@@ -773,6 +774,7 @@ function TaskDetailView({
               readOnly={!may.edit}
               canCreate={may.create && may.edit}
               canSync={holds(project, "repository.sync")}
+              approvalAsked={approvalAsked(project, task)}
               mayApprove={may.move && !archivedAt}
               mayEditTask={(other) => mayOnTask(held, "edit", taskStanding(project, other, currentUser?._id))}
               mayMoveTask={(other) => mayOnTask(held, "move", taskStanding(project, other, currentUser?._id))}

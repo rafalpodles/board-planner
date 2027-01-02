@@ -144,8 +144,8 @@ function linkLabel(url: string): string {
 }
 
 function approvedLabel(value: string): string {
-  const { commit, baseBranch } = readApprovedAs(value);
-  return `at ${commit.slice(0, 7)}${baseBranch ? `, going into ${formatValue("baseBranch", baseBranch)}` : ""}`;
+  const { baseBranch } = readApprovedAs(value);
+  return baseBranch ? `, going into ${formatValue("baseBranch", baseBranch)}` : "";
 }
 
 /** What `linkLabel` left out, for the row's title */
@@ -222,9 +222,9 @@ function describeAction(log: ApiActivityLog, people: ReadonlyMap<string, Mention
     case "pr_unlinked":
       return `${userName} unlinked ${linkLabel(log.oldValue)}`;
     case "approval_given":
-      return `${userName} approved ${linkLabel(log.newValue)} ${approvedLabel(log.oldValue)}`;
+      return `${userName} approved ${linkLabel(log.newValue)}${approvedLabel(log.oldValue)}`;
     case "approval_withdrawn":
-      return `${userName} withdrew the approval of ${linkLabel(log.newValue)} ${approvedLabel(log.oldValue)}`;
+      return `${userName} withdrew the approval of ${linkLabel(log.newValue)}${approvedLabel(log.oldValue)}`;
     // Written at both ends of one link, so `field` is the relation as THIS task experiences it —
     // the parent's row and the child's row describe the same write from opposite sides (BP-658).
     case "link_added":

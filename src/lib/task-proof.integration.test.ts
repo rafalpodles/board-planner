@@ -120,12 +120,11 @@ describe.skipIf(!uri)("taskProofs against a real mongod", () => {
     expect((await proof([])).pullRequests.map((pull) => pull.url)).toEqual([url]);
   });
 
-  it("reads whether the board runs workers, and since when GitHub refuses it", async () => {
-    expect(await proof()).toMatchObject({ expectsReports: false });
-    await board({ "worker.enabled": true });
-    expect(await proof()).toMatchObject({ expectsReports: true });
-    await board({ "worker.lockedByInstance": true, "githubConnection.rejectedAt": CHANGED });
+  it("expects a report once an agent has run on the task, and reads since when GitHub refuses the board", async () => {
+    await board({ "worker.enabled": true, "githubConnection.rejectedAt": CHANGED });
     expect(await proof()).toMatchObject({ expectsReports: false, githubRejectedAt: CHANGED.toISOString() });
+    await record({});
+    expect(await proof()).toMatchObject({ expectsReports: true });
   });
 
   it("reads the records of the task asked about and no other's, newest first", async () => {

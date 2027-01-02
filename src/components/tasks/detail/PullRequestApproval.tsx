@@ -4,32 +4,33 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useApi } from "@/hooks/use-api";
 import { Button } from "@/components/ui/Button";
 import { HELD_LOOK } from "@/hooks/use-seen";
+import { mayBeApproved, pullRequestNumber } from "@/lib/review-row";
 import type { ApiLinkedPR, ApiPullRequestApproval } from "@/types";
-
-const short = (commit: string) => commit.slice(0, 7);
 
 // A date and not "5m ago": a screen reader would be told of every minute that passes
 const at = (time: string) => new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 const goingInto = (branch: string | null | undefined) => (branch ? `, going into ${branch}` : "");
+const NO_APPROVAL = "No approval";
+const NEW_COMMITS = "New commits since";
 
 /** All there is to say, for a screen reader and a pointer that rests on the line */
-function inFull(pr: ApiLinkedPR, approval: ApiPullRequestApproval | undefined): string {
-  const latest = pr.headSha ? `its latest commit is ${short(pr.headSha)}${goingInto(pr.baseBranch)}` : "its latest commit is not known";
-  if (!approval) return `Not approved: ${latest}`;
+function inFull(pr: ApiLinkedPR, approval: ApiPullRequestApproval | undefined, settled: boolean): string {
+  if (!approval) return settled ? NO_APPROVAL : `Not approved${pr.headSha ? goingInto(pr.baseBranch) : ": its latest commit is not known"}`;
   const by = approval.by?.fullName ?? "a deleted user";
   const when = `on ${at(approval.at)}`;
-  if (!approval.outOfDate) return `Approved by ${by} at ${short(approval.commit)}${goingInto(approval.baseBranch)}, ${when}`;
-  const was = `${by} approved ${short(approval.commit)} ${when}`;
-  if (!pr.headSha) return `Approval not confirmed: ${was}, and ${latest}`;
-  if (pr.headSha !== approval.commit) return `Approval out of date: ${was}, and ${latest}`;
+  if (!approval.outOfDate) return `Approved by ${by}${goingInto(approval.baseBranch)}, ${when}`;
+  const was = `${by} approved it ${when}`;
+  if (!pr.headSha) return `Approval not confirmed: ${was}, and its latest commit is not known`;
+  if (pr.headSha !== approval.commit) return `Approval out of date: ${was}, and there are new commits since`;
   return `Approval out of date: ${was}${approval.baseBranch ? `, when it went into ${approval.baseBranch}` : ""}, and it goes into ${pr.baseBranch} now`;
 }
 
-function InShort({ pr, approval }: { pr: ApiLinkedPR; approval: ApiPullRequestApproval | undefined }) {
-  if (!approval) {
+function InShort({ pr, approval, settled, isNews }: { pr: ApiLinkedPR; approval: ApiPullRequestApproval | undefined; settled: boolean; isNews: boolean }) {
+  if (!approval && settled) return <span className="font-semibold">{NO_APPROVAL}</span>;
+  if (!approval || isNews) {
     return (
       <>
-        <span className="font-semibold">Not approved</span>
+        {isNews ? <span className="font-semibold text-warning">{NEW_COMMITS}</span> : <span className="font-semibold">Not approved</span>}
         {pr.baseBranch && <span className="text-text-muted"> · into {pr.baseBranch}</span>}
       </>
     );
@@ -38,10 +39,7 @@ function InShort({ pr, approval }: { pr: ApiLinkedPR; approval: ApiPullRequestAp
     return (
       <>
         <span className="text-success">✓</span> <span className="font-semibold">Approved</span>
-        <span className="text-text-muted">
-          {" "}
-          by {approval.by?.fullName ?? "a deleted user"} at <span className="font-mono">{short(approval.commit)}</span>
-        </span>
+        <span className="text-text-muted"> by {approval.by?.fullName ?? "a deleted user"}</span>
       </>
     );
   }
@@ -60,12 +58,13 @@ export const shownOf = (pr: ApiLinkedPR, approval: ApiPullRequestApproval | unde
 
 type Doing = "approve" | "read" | "withdraw";
 
-/** Under a pull request: who approved it on the board and at which commit, and the button for somebody who may. */
+/** Under a pull request: who approved it on the board, and the button for somebody who may. */
 export function PullRequestApproval({
   projectId,
   taskId,
   pr,
   approval,
+  needed = false,
   mayApprove,
   seen,
   onSaved,
@@ -75,6 +74,8 @@ export function PullRequestApproval({
   taskId: string;
   pr: ApiLinkedPR;
   approval?: ApiPullRequestApproval;
+  /** `approvalNeeded` of its task */
+  needed?: boolean;
   mayApprove: boolean;
   /** `useSeen` of the list this is in */
   seen: boolean;
@@ -88,6 +89,11 @@ export function PullRequestApproval({
   const [usedHere, setUsedHere] = useState(false);
   // `about` is what the screen showed once the refusal had read the task again; null until then
   const [refusal, setRefusal] = useState<{ text: string; about: string | null } | null>(null);
+  // What a press would approve without a word of it having changed: a button names no commit
+  const [lookedAt, setLookedAt] = useState(pr.headSha);
+  if (!lookedAt && pr.headSha) setLookedAt(pr.headSha);
+  // A refusal has said of this one that it is new
+  const [toldOf, setToldOf] = useState<string | null>(null);
   const standing = useRef<HTMLParagraphElement>(null);
   const hadFocus = useRef(false);
   const shown = shownOf(pr, approval);
@@ -101,10 +107,14 @@ export function PullRequestApproval({
     // The button that was pressed may have gone with what it did
     if (document.activeElement === document.body) standing.current?.focus({ preventScroll: true });
   }, [doing]);
-  if (pr.state === "closed" && !approval && !usedHere) return null;
+  const settled = !mayBeApproved(pr, needed);
+  if (settled && !approval && !usedHere) return null;
 
-  const offersApprove = mayApprove && pr.state !== "closed" && (!approval || approval.outOfDate);
+  const offersApprove = mayApprove && !settled && (!approval || approval.outOfDate);
+  const { headSha } = pr;
+  const isNews = offersApprove && !!headSha && !!lookedAt && headSha !== lookedAt && headSha !== toldOf && approval?.commit !== lookedAt;
   const offersWithdraw = mayApprove && !!approval;
+  const full = `${isNews ? `${NEW_COMMITS}. ` : ""}${inFull(pr, approval, settled)}`;
   const waits = doing !== null || !seen;
   const route = `/api/projects/${projectId}/tasks/${taskId}/approval`;
 
@@ -132,9 +142,19 @@ export function PullRequestApproval({
     }
   }
 
-  const { headSha } = pr;
+  const number = pullRequestNumber(pr);
   const approve = (event: MouseEvent) =>
-    send(event, "approve", () => api.post(route, { url: pr.url, commit: headSha, baseBranch: pr.baseBranch ?? null }));
+    send(event, "approve", async () => {
+      try {
+        const answer = await api.post(route, { url: pr.url, commit: headSha, baseBranch: pr.baseBranch ?? null });
+        setLookedAt(headSha);
+        return answer;
+      } catch (err) {
+        const { commit } = (err as { body?: { commit?: string } }).body ?? {};
+        if (commit && commit !== headSha) setToldOf(commit);
+        throw err;
+      }
+    });
   const readCommit = (event: MouseEvent) => send(event, "read", () => api.post(route, { url: pr.url, commit: null }));
   const withdraw = (event: MouseEvent) =>
     send(event, "withdraw", () => api.del(route, { url: pr.url, commit: approval?.commit, at: approval?.at }));
@@ -151,11 +171,11 @@ export function PullRequestApproval({
     <div data-testid="pr-approval" className="flex flex-col gap-1.5 px-3 pb-2 text-xs">
       <div className="flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
         <p ref={standing} tabIndex={-1} data-waits={offersApprove || undefined} className="min-w-0 break-words">
-          <span aria-hidden title={inFull(pr, approval)}>
-            <InShort pr={pr} approval={approval} />
+          <span aria-hidden title={full}>
+            <InShort pr={pr} approval={approval} settled={settled} isNews={isNews} />
           </span>
           <span className="sr-only" aria-live="polite">
-            {inFull(pr, approval)}
+            {full}
           </span>
         </p>
         {(offersApprove || offersWithdraw) && (
@@ -165,7 +185,7 @@ export function PullRequestApproval({
                 {...button("withdraw")}
                 variant="linkMuted"
                 className={`min-h-11 sm:min-h-0 ${HELD_LOOK}`}
-                aria-label={doing === "withdraw" ? `Withdrawing… the approval of pull request #${pr.number}` : `Withdraw Approval of pull request #${pr.number}`}
+                aria-label={doing === "withdraw" ? `Withdrawing… the approval of pull request ${number}` : `Withdraw Approval of pull request ${number}`}
                 onClick={withdraw}
               >
                 {doing === "withdraw" ? "Withdrawing…" : "Withdraw Approval"}
@@ -176,16 +196,10 @@ export function PullRequestApproval({
                 {...button("approve")}
                 variant="secondary"
                 className={HELD_LOOK}
-                aria-label={`${doing === "approve" ? "Approving…" : "Approve"} ${short(headSha)} of pull request #${pr.number}${pr.baseBranch ? ` into ${pr.baseBranch}` : ""}`}
+                aria-label={`${doing === "approve" ? "Approving…" : "Approve"} ${number}${pr.baseBranch ? ` into ${pr.baseBranch}` : ""}`}
                 onClick={approve}
               >
-                {doing === "approve" ? (
-                  "Approving…"
-                ) : (
-                  <>
-                    Approve&nbsp;<span className="font-mono">{short(headSha)}</span>
-                  </>
-                )}
+                {doing === "approve" ? "Approving…" : `Approve ${number}`}
               </Button>
             )}
             {offersApprove && !headSha && (
@@ -193,7 +207,7 @@ export function PullRequestApproval({
                 {...button("read")}
                 variant="secondary"
                 className={HELD_LOOK}
-                aria-label={`${doing === "read" ? "Reading…" : "Read Latest Commit of"} pull request #${pr.number}`}
+                aria-label={`${doing === "read" ? "Reading…" : "Read Latest Commit of"} pull request ${number}`}
                 onClick={readCommit}
               >
                 {doing === "read" ? "Reading…" : "Read Latest Commit"}

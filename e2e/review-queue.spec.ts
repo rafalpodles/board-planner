@@ -43,7 +43,7 @@ test("one list across boards, oldest first, and each decision leads to the next 
   await expect(row(page, red).getByTestId("pr-approval")).toContainText("Approval out of date");
   await expect(queue(page).getByRole("button", { name: /send back/i })).toHaveCount(0);
 
-  await row(page, header).getByRole("button", { name: /^Approve aaaaaaa/ }).click();
+  await row(page, header).getByRole("button", { name: "Approve #41 into main", exact: true }).click();
   await expect(row(page, header)).toHaveCount(0);
   await expect(title(page, question)).toBeFocused();
 
@@ -71,13 +71,30 @@ test("an approval the server refuses stays on its row with the reason", async ({
   await signIn(page);
   await page.goto("/my-tasks");
   const { header } = REVIEW_QUEUE;
-  const approve = row(page, header).getByRole("button", { name: /^Approve aaaaaaa/ });
+  const approve = row(page, header).getByRole("button", { name: "Approve #41 into main", exact: true });
   await expect(approve).toBeVisible();
   await withDb((db) => db.collection("tasks").updateOne({ taskNumber: header.number }, { $set: { "linkedPRs.0.headSha": "c".repeat(40) } }));
   await approve.click();
   await expect(row(page, header).getByRole("alert")).toBeVisible();
-  await expect(row(page, header).getByRole("button", { name: /^Approve ccccccc/ })).toBeVisible();
+  await expect(approve).toBeVisible();
   expect((await keys(page))[0]).toBe(keyOf(header));
+});
+
+test("a task whose pull requests are all merged waits for nobody, until the done column asks for an approval", async ({ page }) => {
+  const { header } = REVIEW_QUEUE;
+  await withDb((db) => db.collection("tasks").updateOne({ taskNumber: header.number }, { $set: { "linkedPRs.0.state": "merged", "linkedPRs.0.mergedAt": new Date() } }));
+  await signIn(page);
+  await page.goto("/my-tasks");
+  await expect(title(page, REVIEW_QUEUE.question)).toBeVisible();
+  await expect(row(page, header)).toHaveCount(0);
+
+  await withDb((db) =>
+    db.collection("projects").updateOne({ key: PROJECT_KEY }, [{ $set: { columnRules: [{ column: "done", rule: "approved", categories: "$categories.name" }] } }])
+  );
+  await page.reload();
+  await expect(row(page, header).getByRole("link", { name: /#41 Header/ })).toContainText("merged");
+  await row(page, header).getByRole("button", { name: "Approve #41 into main", exact: true }).click();
+  await expect(row(page, header)).toHaveCount(0);
 });
 
 test("a member sees their own reviews and a question they may answer, and no refused change of somebody else's machine", async ({ page }) => {

@@ -5,7 +5,7 @@ import { ReviewRow } from "@/components/my-tasks/ReviewRow";
 import { EmptyState } from "@/components/settings/SettingsCard";
 import { Button } from "@/components/ui/Button";
 import { useSeen } from "@/hooks/use-seen";
-import { approvalsNow, asItStands, isReviewed, type KnownApprovals } from "@/lib/review-row";
+import { approvalsNow, asItStands, isReviewed, underReview, type KnownApprovals } from "@/lib/review-row";
 import type { ApiLinkedPR, ApiPullRequestApproval, ApiReviewQueue, ApiReviewRow } from "@/types";
 
 const SHOWN_AT_FIRST = 10;
@@ -44,12 +44,11 @@ export function ReviewQueue({ queue, viewerId }: { queue: ApiReviewQueue; viewer
   const keyOf = (row: ApiReviewRow) => `${queue.boards[row.project].key}-${row.taskNumber}`;
 
   /** `pressed` is where the reader was: as long as it stays, so do they */
-  function finish(pressed: ApiReviewRow, done: ApiReviewRow[], did: (row: ApiReviewRow) => string) {
+  function finish(pressed: ApiReviewRow, done: ApiReviewRow[], nowSaid: string) {
     const now = new Set([...latest.current.gone, ...done.map(({ _id }) => _id)]);
     latest.current.gone = now;
     setGone(now);
-    const ways = [...new Set(done.map(did))];
-    setSaid(ways.map((way) => `${done.filter((row) => did(row) === way).map(keyOf).join(", ")} ${way}`).join("; "));
+    setSaid(nowSaid);
     if (!done.includes(pressed)) return;
     const at = queue.rows.indexOf(pressed);
     const next = [...queue.rows.slice(at + 1), ...queue.rows.slice(0, at).reverse()].find(({ _id }) => !now.has(_id));
@@ -65,7 +64,7 @@ export function ReviewQueue({ queue, viewerId }: { queue: ApiReviewQueue; viewer
 
   function approvalsOf(row: ApiReviewRow) {
     const links = latest.current.links.get(row._id) ?? row.linkedPRs ?? [];
-    return { links, approvals: approvalsNow(latest.current.known, row.project, links, row.approvals) };
+    return { links, approvals: approvalsNow(latest.current.known, row.project, underReview(links), row.approvals) };
   }
 
   function approvedBy(row: ApiReviewRow): string {
@@ -74,14 +73,19 @@ export function ReviewQueue({ queue, viewerId }: { queue: ApiReviewQueue; viewer
     return people.size === 1 && viewerId && people.has(viewerId) ? "approved" : `approved by ${[...people.values()].join(" and ")}`;
   }
 
+  function approvedAll(done: ApiReviewRow[]): string {
+    const ways = [...new Set(done.map(approvedBy))];
+    return ways.map((way) => `${done.filter((row) => approvedBy(row) === way).map(keyOf).join(", ")} ${way}`).join("; ");
+  }
+
   /** Whether the row went: with it go the others that had only the same pull request to wait for */
-  function leaveWhenReviewed(row: ApiReviewRow): boolean {
+  function leaveWhenReviewed(row: ApiReviewRow, say = approvedAll): boolean {
     const reviewed = [row, ...queue.rows.filter((other) => other !== row)].filter((each) => {
       if (each.waitsFor !== "review" || latest.current.gone.has(each._id)) return false;
       const { links, approvals } = approvalsOf(each);
-      return isReviewed(links, approvals);
+      return isReviewed(links, approvals, each.approvalAsked);
     });
-    if (reviewed.length > 0) finish(row, reviewed, approvedBy);
+    if (reviewed.length > 0) finish(row, reviewed, say(reviewed));
     return reviewed[0] === row;
   }
 
@@ -114,9 +118,10 @@ export function ReviewQueue({ queue, viewerId }: { queue: ApiReviewQueue; viewer
               onRead={(links, approvals) => {
                 latest.current.links.set(row._id, links);
                 learn(row.project, links, approvals);
+                leaveWhenReviewed(row, (done) => `Nothing left to approve: ${done.map(keyOf).join(", ")}.`);
               }}
               onApproved={() => leaveWhenReviewed(row)}
-              onAnswered={() => finish(row, [row], () => "answered")}
+              onAnswered={() => finish(row, [row], `${keyOf(row)} answered`)}
             />
           ))}
         </ol>

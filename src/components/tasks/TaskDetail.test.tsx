@@ -169,11 +169,11 @@ describe("TaskDetail", () => {
     renderDetail();
     await loaded();
     broken = true;
-    await act(async () => screen.getByRole("button", { name: /^Approve 10aaaaa/ }).click());
+    await act(async () => screen.getByRole("button", { name: /^Approve #10 / }).click());
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Failed to load task", "error"));
     const lines = screen.getAllByTestId("pr-approval").map((line) => line.textContent);
-    expect(lines[0]).toContain("Approved by Maya Lin at 10aaaaa");
-    expect(lines[1]).toContain("Approved by Ada Other at 11aaaaa");
+    expect(lines[0]).toContain("Approved by Maya Lin");
+    expect(lines[1]).toContain("Approved by Ada Other");
   });
 
   it("shows both approvals of two pull requests approved before either was answered", async () => {
@@ -191,11 +191,44 @@ describe("TaskDetail", () => {
     renderDetail();
     await loaded();
     broken = true;
-    await act(async () => screen.getByRole("button", { name: /^Approve 10aaaaa/ }).click());
-    await act(async () => screen.getByRole("button", { name: /^Approve 11aaaaa/ }).click());
+    await act(async () => screen.getByRole("button", { name: /^Approve #10 / }).click());
+    await act(async () => screen.getByRole("button", { name: /^Approve #11 / }).click());
     await act(async () => answers.get(link(10).url)!());
     await act(async () => answers.get(link(11).url)!());
-    await waitFor(() => expect(screen.getAllByTestId("pr-approval").map((line) => /Approved by Maya Lin at 1[01]aaaaa/.test(line.textContent!))).toEqual([true, true]));
+    await waitFor(() => expect(screen.getAllByTestId("pr-approval").map((line) => /Approved by Maya Lin/.test(line.textContent!))).toEqual([true, true]));
+  });
+
+  it.each([
+    ["in review", "in_review", "feature", true],
+    ["done", "done", "feature", false],
+    ["of a category the rule does not name", "in_review", "docs", false],
+  ])("offers a merged pull request for approval only while the done column asks for it: a task %s", async (_what, status, category, offered) => {
+    const merged = { _id: "l1", provider: "github", number: 10, title: "A change", url: "https://github.com/acme/app/pull/10", state: "merged", headSha: "a".repeat(40), baseBranch: "main" };
+    const read = api.get.getMockImplementation()!;
+    api.get.mockImplementation(async (url: string) => {
+      if (url.includes("/tasks/")) return { ...task, status, category, linkedPRs: [merged], approvals: [] };
+      const answer = await read(url);
+      return answer?.key ? { ...answer, columnRules: [{ column: "done", rule: "approved", categories: ["feature"] }] } : answer;
+    });
+    renderDetail();
+    await loaded();
+    expect(screen.queryAllByRole("button", { name: "Approve #10 into main" })).toHaveLength(offered ? 1 : 0);
+    expect(screen.queryAllByTestId("pr-approval")).toHaveLength(offered ? 1 : 0);
+  });
+
+  it("asks for no other merged pull request once the one the done column needs is approved", async () => {
+    const merged = (number: number) => ({ _id: `l${number}`, provider: "github", number, title: "A change", url: `https://github.com/acme/app/pull/${number}`, state: "merged", headSha: "a".repeat(40), baseBranch: "main" });
+    const given = { url: merged(10).url, commit: "a".repeat(40), baseBranch: "main", outOfDate: false, by: null, at: "2027-01-02T12:15:00.000Z" };
+    const read = api.get.getMockImplementation()!;
+    api.get.mockImplementation(async (url: string) => {
+      if (url.includes("/tasks/")) return { ...task, status: "in_review", category: "feature", linkedPRs: [merged(10), merged(11)], approvals: [given] };
+      const answer = await read(url);
+      return answer?.key ? { ...answer, repositoryUrl: "https://github.com/acme/app", columnRules: [{ column: "done", rule: "approved", categories: ["feature"] }] } : answer;
+    });
+    renderDetail();
+    await loaded();
+    expect(screen.getAllByTestId("pr-approval")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /^Approve #11/ })).toBeNull();
   });
 
   // typeof null === "object", so a deleted creator used to take the populated branch and throw
