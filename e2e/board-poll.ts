@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { BOARD_POLL_MS } from "@/lib/board-poll";
 
 export const BOARD_STREAM = /\/api\/projects\/[^/]+\/stream$/;
@@ -25,4 +25,17 @@ export async function dropBoardPoll(page: Page) {
     window.setInterval = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) =>
       timeout === period ? 0 : original(handler, timeout, ...args)) as typeof window.setInterval;
   }, BOARD_POLL_MS);
+}
+
+/** Opens a board and waits past the read its first signal brings, so the next one can only be for a change made after it. */
+export async function openPastTheFirstSignal(page: Page, open: () => Promise<void>): Promise<() => number> {
+  let reads = 0;
+  page.on("requestfinished", (req) => {
+    if (req.method() === "GET" && /\/api\/projects\/[^/]+\/tasks$/.test(new URL(req.url()).pathname)) reads++;
+  });
+  const followed = page.waitForResponse((res) => BOARD_STREAM.test(new URL(res.url()).pathname) && res.ok());
+  await open();
+  await followed;
+  await expect.poll(() => reads, { message: "the board was not read on its first signal" }).toBeGreaterThan(1);
+  return () => reads;
 }

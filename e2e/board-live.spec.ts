@@ -1,6 +1,6 @@
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 import { MISSING_PAGE_MESSAGE } from "@/lib/board-load-failure";
-import { BOARD_STREAM, cutBoardSignal, dropBoardPoll } from "./board-poll";
+import { BOARD_STREAM, cutBoardSignal, dropBoardPoll, openPastTheFirstSignal } from "./board-poll";
 import { McpSession } from "./mcp";
 import {
   API_TOKEN,
@@ -37,19 +37,11 @@ const answeredStream = (page: Page) => page.waitForResponse((res) => isStream(re
 // A change that follows another read by less than that waits up to five seconds for its own
 const SIGNALLED = { timeout: 10_000 };
 
-/** Open, and past the read its first signal brings, so the next one can only be for a change made after it. */
-async function openFollowedBoard(page: Page) {
-  let reads = 0;
-  page.on("requestfinished", (req) => {
-    if (req.method() === "GET" && isBoardRead(req.url())) reads++;
+const openFollowedBoard = (page: Page) =>
+  openPastTheFirstSignal(page, async () => {
+    await page.goto(BOARD);
+    await expect(card(page, SOURCE_COLUMN.id)).toBeVisible();
   });
-  const followed = answeredStream(page);
-  await page.goto(BOARD);
-  await expect(card(page, SOURCE_COLUMN.id)).toBeVisible();
-  await followed;
-  await expect.poll(() => reads, { message: "the board was not read on its first signal" }).toBeGreaterThan(1);
-  return () => reads;
-}
 
 async function moveOverTheApi(request: APIRequestContext, status: string) {
   const moved = await request.put(`/api/projects/${PROJECT_ID}/tasks/${SIBLING_TASK_ID}`, {
