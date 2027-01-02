@@ -10,7 +10,7 @@ const nameOf = (task: ApiBoardTask) => (task.assignee && (task.assignee.fullName
 function Since({ at, children }: { at: string; children: React.ReactNode }) {
   return (
     <span className="whitespace-nowrap text-text-muted" title={new Date(at).toLocaleString()} data-testid="activity-since">
-      · {children}
+      {children}
     </span>
   );
 }
@@ -54,7 +54,7 @@ interface ActivityLineProps {
 export function ActivityLine({ task, activity, columns }: ActivityLineProps) {
   const { execution: run, hold } = task;
   const quiet = activity.group === "quiet";
-  const line = "mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1 text-caption font-medium";
+  const line = "mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 text-caption font-medium";
 
   if (activity.group === "waiting") {
     return (
@@ -68,11 +68,12 @@ export function ActivityLine({ task, activity, columns }: ActivityLineProps) {
     const heard = run.phaseAt ?? run.startedAt;
     return (
       <div data-testid="activity-line" className={`${line} ${look.text}`}>
-        <span aria-hidden className={`mr-0.5 h-1.5 w-1.5 shrink-0 rounded-full ${look.dot}`} />
-        <span className="sr-only">Worker: </span>
-        {quiet && <span>Quiet ·</span>}
-        <span className="max-w-full truncate">{run.workerName || run.workerId || "a worker"} ·</span>
-        <span className="max-w-full truncate">{run.phase ?? "starting"}</span>
+        <span className="min-w-0 wrap-anywhere">
+          <span aria-hidden className={`mr-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle ${look.dot}`} />
+          <span className="sr-only">Worker: </span>
+          {quiet && "Quiet · "}
+          {run.workerName || run.workerId || "a worker"} · {run.phase ?? "starting"}
+        </span>
         {quiet
           ? heard && <Since at={heard}>last heard {agoOrOn(heard)}</Since>
           : run.startedAt && <Since at={run.startedAt}>started {agoOrOn(run.startedAt)}</Since>}
