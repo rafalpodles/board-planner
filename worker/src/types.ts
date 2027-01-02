@@ -64,6 +64,16 @@ export interface TaskContext {
   links: LinkedTask[];
 }
 
+/** An uploaded file the task names, which may be a picture. */
+export interface NamedFile {
+  fileId: string;
+  from: "description" | "criteria" | "comment";
+  /** Of a comment only */
+  author?: string;
+  /** ISO time, of a comment only */
+  writtenAt?: string;
+}
+
 export interface ClaimedTask {
   taskId: string;
   projectId: string;
@@ -81,6 +91,8 @@ export interface ClaimedTask {
   lastQuestion: LastQuestion | null;
   /** Null on a server from before BP-1275, where the owner may not read the board, and where reading it failed. The coding step's prompt only: the reviewer never gets it. */
   taskContext: TaskContext | null;
+  /** Null on a server from before BP-1287, and where reading it failed. `more`: the task names files that are not listed. */
+  namedFiles: { files: NamedFile[]; more: boolean } | null;
   // Resolved by the server at claim time and sent whole, not by reference: the agent can be edited
   // or deleted while this run holds the task, and a run has to mean what it meant when it started.
   agent: AgentSnapshot;

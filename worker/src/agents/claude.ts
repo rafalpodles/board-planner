@@ -179,6 +179,7 @@ export function claudeAgent(
     reviewerWritesCheckout: true,
     reviewCheckoutWithout: [],
     hasShell: false,
+    opensPicturesWith: "the Read tool",
     cannotStart,
     // Measured: without the keychains the CLI answers "Not logged in", and it reads no other part of a home
     sessionReadable: () =>

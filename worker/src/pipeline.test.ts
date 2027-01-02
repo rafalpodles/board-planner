@@ -51,6 +51,7 @@ const task: ClaimedTask = {
   previousRejectionReason: "",
   lastQuestion: null,
   taskContext: null,
+  namedFiles: null,
   runId: "run-1",
   agent: agentOf(DEFAULT_SEQUENCE),
 };
@@ -182,6 +183,7 @@ function harness(overrides: Partial<PipelineDeps> = {}) {
     createDecision: vi.fn<ApiClient["createDecision"]>().mockResolvedValue(undefined),
     askQuestion: vi.fn<ApiClient["askQuestion"]>().mockResolvedValue(undefined),
     settleDecision: vi.fn<ApiClient["settleDecision"]>().mockResolvedValue(undefined),
+    picture: vi.fn<ApiClient["picture"]>(),
   };
   const boardColumns = vi.fn<PipelineDeps["boardColumns"]>().mockResolvedValue(board);
   const reporter = {

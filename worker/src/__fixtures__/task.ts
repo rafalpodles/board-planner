@@ -21,6 +21,7 @@ export function claimedTask(over: Partial<ClaimedTask> = {}): ClaimedTask {
     previousRejectionReason: "",
     lastQuestion: null,
     taskContext: null,
+    namedFiles: null,
     runId: "run-1",
     agent: {
       agentId: "a1",

@@ -69,6 +69,18 @@ people's words, in that order, under one limit of 12,000 characters, and the pro
 fit. The review gate is not told any of it. The run's record says how much was sent, in counts and
 characters. A board older than this worker sends none, and the prompt is then what it was.
 
+A picture somebody put in the task reaches the coding step as a file it can open. The claim lists the
+uploaded files that the description, the acceptance criteria and the comments name, as `namedFiles`;
+comments count by the rule above, whenever they were written. Before each coding step the worker asks
+the board for them, one at a time, and the board gives a file only to the machine that holds this run of
+this task, and only one of the same board. They go into `cp-pictures-<pid>-…` in the temp directory, outside every
+checkout. The step can read them and nothing more; they are removed as it ends, however it ends, and what
+a killed worker left is removed at the next start. PNG, JPEG, GIF and WebP, told by their bytes: at most ten a step,
+5 MB each and 20 MB together, and the prompt says which files were left out and why. The review gate is
+not given them. Nothing here fails a run: on a board older than this worker, or one that does not answer,
+the step works without. Both tools were measured to open a picture by its path under this worker's
+profile: Claude Code 2.1.358 with `Read`, Codex 0.167.0 with `view_image`.
+
 An agent that needs a person's decision ends its step with `needs_answer`: one question, why it
 matters, up to four options and the one it recommends. The worker strips secrets and control characters
 from it, shortens what is too long, posts it as a comment exactly as written (in a block

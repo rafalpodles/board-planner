@@ -23,6 +23,7 @@ function apiStub(claim: ApiClient["claim"]) {
     createDecision: vi.fn<ApiClient["createDecision"]>(),
     askQuestion: vi.fn<ApiClient["askQuestion"]>(),
     settleDecision: vi.fn<ApiClient["settleDecision"]>(),
+    picture: vi.fn<ApiClient["picture"]>(),
   };
 }
 

@@ -333,6 +333,7 @@ describe("reviewGate", () => {
         epic: { key: "CP-10", title: "Invoices", status: "Planned", description: "Why invoices matter.", descriptionCut: false },
         links: [{ key: "CP-7", kind: "blocked_by", title: "Choose a database", status: "Done" }],
       },
+      namedFiles: { files: [{ fileId: "6a9d0f0b5d781bded2cb9901", from: "description" }], more: false },
     });
 
     expect(after).toEqual(before);

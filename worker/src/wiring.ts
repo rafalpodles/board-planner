@@ -65,6 +65,7 @@ import { createLoop } from "./loop.js";
 import { createOutbox, Store } from "./outbox.js";
 import { createPushedCommits } from "./pushed-commits.js";
 import { anyMergeDue, createQueuedMerges, watchQueuedMerges } from "./queued-merges.js";
+import { pictureSource, sweepPictures } from "./pictures.js";
 import { gateCapFor, PipelineDeps, RunDisposition, runTask } from "./pipeline.js";
 import {
   asReported,
@@ -493,6 +494,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     reportRunnableAgents(preflight);
     // A Codex run home carries the login; one a killed worker left behind goes before the next run
     sweepRunHomes(undefined, deps.logError);
+    sweepPictures(undefined, deps.logError);
 
     for (const check of preflight.checks) {
       if (!check.ok) deps.logError(`preflight: ${check.name}: ${check.detail}`);
@@ -1032,7 +1034,8 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
         forgive: () => forgiveLogin("codex"),
         hold: holdCodex,
       });
-    const executor = createExecutor(taskConfig, deps.runner, claude, codex);
+    const pictures = pictureSource((held, fileId, signal) => api.picture(held, fileId, signal), { logError: deps.logError });
+    const executor = createExecutor(taskConfig, deps.runner, claude, codex, pictures);
     const npmPath = resolvedToolPath("npm");
     const gateFor: PipelineDeps["gateFor"] = (entry, runner, timeoutMs, fallbacks) =>
       gateFromEntry(entry, runner, { git: gitPath, npm: npmPath, claude, codex }, timeoutMs, fallbacks, gateCommandsOf(taskConfig));
