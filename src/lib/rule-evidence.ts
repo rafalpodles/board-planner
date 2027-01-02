@@ -64,18 +64,18 @@ export function waitFor({ resetAt }: { resetAt: Date }): string {
 
 function notRead(err: unknown, host: Host): Unread {
   if (err instanceof AnotherGitLab) return nothingRead({ why: "this board's GitLab host is another one (Settings, Integrations)", short: "Another GitLab host in Settings", again: "fixed" });
-  if (err instanceof GitHubRateLimited) return nothingRead({ why: "GitHub's rate limit for this board's token is spent", short: `GitHub's limit is spent, ${tryIn(err.until)}`, again: "fixed" });
+  if (err instanceof GitHubRateLimited) return nothingRead({ why: "GitHub's rate limit for this board's token is spent", short: `GitHub's limit is spent, ${tryIn(err.until)}`, again: "fixed", passes: true });
   if (err instanceof GitHubRefused) return nothingRead({ ...refusedBecause(err, "github"), again: "fixed" });
   if (err instanceof GitLabRefused) return nothingRead({ ...refusedBecause(err, "gitlab"), again: "fixed" });
   const silent = `${HOST_NAMES[host]} did not answer`;
   return nothingRead({ why: silent, short: silent, again: "now" });
 }
 
-function refusedBecause({ status }: GitHubRefused | GitLabRefused, host: Host): Pick<Unread, "why" | "short"> {
+function refusedBecause({ status }: GitHubRefused | GitLabRefused, host: Host): Pick<Unread, "why" | "short" | "passes"> {
   const name = HOST_NAMES[host];
   if (status === 401) return { why: `${name} refused this board's token`, short: `${name} refused the token` };
   const answered = `${name} answered ${status}`;
-  if (status !== 404) return { why: answered, short: answered };
+  if (status !== 404) return { why: answered, short: answered, ...(status === 429 || status >= 500 ? { passes: true } : {}) };
   return { why: `${answered}: check the repository's address in Settings, Integrations, and that the board's token may read it`, short: `${name} did not find the repository` };
 }
 

@@ -204,6 +204,29 @@ describe("refreshing", () => {
     expect(api.post).not.toHaveBeenCalled();
     await waitFor(() => expect(buttons()).toEqual(["false", "false", "false"]));
   });
+
+  it("holds the buttons for a moment when a new report moves them, and not when the same proof is read again", async () => {
+    const link = { ...task().linkedPRs![0], headSha: "a".repeat(40) };
+    const reported = (...checks: string[]) => ({
+      pullRequests: [{
+        url: link.url, state: "open", commit: link.headSha, verdict: "proven", against: [], ci: "success",
+        reports: checks.map((name) => ({ commit: link.headSha, standing: "current", checks: [{ name, result: "passed" }], fromWorker: true, machine: "laptop", owner: "ann", at: "2027-01-01T12:00:00.000Z" })),
+      }],
+      lastRunWithoutPullRequest: null,
+    });
+    const shown = (...checks: string[]) => (
+      <LinkedWork projectId="p1" projectKey="BP" task={task({ linkedPRs: [link], proof: reported(...checks) } as never)} columns={[]} categories={[]} onChanged={() => {}} onApprovals={() => {}} onAddChild={() => {}} mayApprove />
+    );
+    const approve = () => screen.getByRole("button", { name: /^Approve/ });
+    const { rerender } = render(shown("build"));
+    rerender(shown("build"));
+    expect(approve().getAttribute("aria-disabled")).toBe("false");
+    rerender(shown("build", "review"));
+    expect(approve().getAttribute("aria-disabled")).toBe("true");
+    await act(async () => approve().click());
+    expect(api.post).not.toHaveBeenCalled();
+    await waitFor(() => expect(approve().getAttribute("aria-disabled")).toBe("false"));
+  });
 });
 
 describe("what is proven about a pull request (BP-1291)", () => {

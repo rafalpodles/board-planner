@@ -24,6 +24,7 @@ const host = vi.hoisted(() => ({
   calls: [] as string[],
   down: false,
   refusing: 0,
+  spent: false,
   site: "https://gitlab.com",
   reading: null as null | (() => Promise<void>),
   answering: null as null | ((path: string) => Promise<void>),
@@ -36,7 +37,7 @@ vi.mock("@/lib/safe-fetch", async (importOriginal) => ({
     const { pathname } = new URL(url);
     host.calls.push(pathname);
     if (host.down) throw new Error("connect ECONNREFUSED");
-    if (host.refusing) return new Response("{}", { status: host.refusing });
+    if (host.refusing) return new Response("{}", { status: host.refusing, headers: host.spent ? { "x-ratelimit-remaining": "0" } : {} });
     await host.reading?.();
     const json = async (body: unknown) => {
       const sent = JSON.stringify(body);
@@ -163,6 +164,7 @@ describe.skipIf(!uri)("a person's approval of a pull request, through the real r
     host.calls.length = 0;
     host.down = false;
     host.refusing = 0;
+    host.spent = false;
     host.site = "https://gitlab.com";
     host.reading = null;
     host.answering = null;
@@ -351,6 +353,15 @@ describe.skipIf(!uri)("a person's approval of a pull request, through the real r
       expect(await said()).toBe("GitHub could not be read. Try again.");
       host.down = false;
       host.refusing = 401;
+      expect(await said()).toBe("GitHub could not be read. Check Settings, Integrations.");
+      for (const status of [429, 500, 503]) {
+        host.refusing = status;
+        expect(await said()).toBe("GitHub could not be read. Try again later.");
+      }
+      host.refusing = 403;
+      host.spent = true;
+      expect(await said()).toBe("GitHub could not be read. Try again later.");
+      host.spent = false;
       expect(await said()).toBe("GitHub could not be read. Check Settings, Integrations.");
       host.refusing = 0;
       await spendTheBoards();
@@ -1027,6 +1038,7 @@ describe.skipIf(!uri)("a person's approval of a pull request, through the real r
         const refused = await move(id, "oauth");
         expect(refused.status).toBe(409);
         expect(refused.body.error).toMatch(/could not be read again now: this board's GitLab host is another one \(Settings, Integrations\)\.$/);
+        expect(refused.body.ruleConflict?.unreadShort).toBe("Another GitLab host in Settings");
         expect(host.calls.at(-1)).toContain("/merge_requests/7");
         expect((await db.Task.findById(id).lean())!.linkedPRs).toMatchObject([{ state: "open" }]);
         host.site = "https://gitlab.com";

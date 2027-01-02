@@ -267,6 +267,8 @@ export interface Unread {
   short: string;
   /** When moving the task again would read it: now, or once `why` is fixed. Absent when a move reads nothing */
   again?: "now" | "fixed";
+  /** Nobody has to fix it: the host is busy or out of order, and it passes */
+  passes?: true;
   rules: readonly ColumnRuleKind[];
 }
 

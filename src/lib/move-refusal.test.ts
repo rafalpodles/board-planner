@@ -67,6 +67,8 @@ describe("what a refused move is missing", () => {
     it("is the latest commit for an approval, which the board itself knows", () => {
       const both = [{ rule: "merged", reason: "unread", known: "unread", pullRequest: 7 }, { rule: "approved", reason: "unread", known: "unread", pullRequest: 7 }] as const;
       expect(missingItems(unread("GitHub did not answer", ...both)).items).toEqual(["Pull request #7 and latest commit could not be read: GitHub did not answer"]);
+      const ci = { reason: "unread", known: "unread", pullRequest: 7 } as const;
+      expect(missingItems(unread("GitHub did not answer", both[0], ci, both[1])).items).toEqual(["Pull request #7, CI and latest commit could not be read: GitHub did not answer"]);
       expect(missingItems(unread("GitHub did not answer", both[1])).items).toEqual(["Latest commit of #7 could not be read: GitHub did not answer"]);
       expect(missingItems(unread("GitHub did not answer", { ...both[1], known: "approval_out_of_date" }))).toEqual({ items: ["Approval out of date on #7"], cause: "GitHub did not answer" });
     });

@@ -172,6 +172,8 @@ describe("judgeRules", () => {
       const stale = missing({ linkedPRs: [change({ headSha: later })], approvals: [approval()] });
       expect(needsPullRequest(stale)).toBe(true);
       expect(asUnread(stale, unread).missing[0]).toMatchObject({ reason: "unread", known: "approval_out_of_date", pullRequest: 7 });
+      const withMerge = judgeRules(board([rule("merged"), rule("approved")]), "shipped", task({ linkedPRs: [change()] })).missing;
+      expect(asUnread(withMerge, unread).missing.map(({ rule: kind, reason, known }) => [kind, reason, known])).toEqual([["merged", "unread", "not_merged"], ["approved", "not_approved", undefined]]);
     });
   });
 

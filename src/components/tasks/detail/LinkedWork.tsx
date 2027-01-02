@@ -63,8 +63,10 @@ export function LinkedWork({
   const [refreshing, setRefreshing] = useState(false);
   const prs = [...(task.linkedPRs || [])].sort(byAddress);
   const approvalOf = (pr: ApiLinkedPR) => task.approvals?.find(({ url }) => url === pr.url);
-  const seen = useSeen(prs.map((pr) => shownOf(pr, approvalOf(pr))).join("\n"));
   const { pullRequests: proofs = [], expectsReports = false, omitted = 0, githubRejectedAt } = task.proof ?? {};
+  const proofOf = (pr: ApiLinkedPR) => proofs.find(({ url }) => url === pr.url);
+  // The proof stands above the button, so a new report moves it as well
+  const seen = useSeen(prs.map((pr) => `${shownOf(pr, approvalOf(pr))} ${JSON.stringify(proofOf(pr))}`).join("\n"));
   const unread = proofs.filter((proof) => proof.state === null);
   const mayHaveMoved = unread.length > 0 || prs.some((pr) => pr.state === "open" && pr.provider !== "gitlab");
   const stoppedAt = githubRejectedAt && mayHaveMoved ? formatDay(new Date(githubRejectedAt)) : null;
@@ -137,7 +139,7 @@ export function LinkedWork({
       {(prs.length > 0 || unread.length > 0) && (
         <div className="flex flex-col gap-1.5">
           {prs.map((pr) => {
-            const proof = proofs.find(({ url }) => url === pr.url);
+            const proof = proofOf(pr);
             return (
               <div key={`${pr.provider ?? "github"}-${pr.url}`} className="flex flex-col gap-1.5">
                 <a href={pr.url} target="_blank" rel="noopener noreferrer" className={ROW}>

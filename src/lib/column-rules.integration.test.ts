@@ -26,7 +26,7 @@ interface Pull {
 const github = vi.hoisted(() => ({
   pulls: new Map<number, unknown>(),
   calls: [] as string[],
-  answer: "ok" as "ok" | "down" | "hangs" | 401,
+  answer: "ok" as "ok" | "down" | "hangs" | 401 | 503,
   reading: null as null | (() => Promise<void>),
   /** What each repository address answers as today */
   repositories: { "acme/app": "acme/app" } as Record<string, string>,
@@ -42,7 +42,7 @@ vi.mock("@/lib/safe-fetch", async (importOriginal) => ({
     github.calls.push(pathname);
     if (github.answer === "down") throw new Error("connect ECONNREFUSED");
     if (github.answer === "hangs") return new Promise(() => {});
-    if (github.answer === 401) return new Response("{}", { status: 401 });
+    if (typeof github.answer === "number") return new Response("{}", { status: github.answer });
     await github.reading?.();
     const repository = github.repositories[pathname.split("/").slice(2, 4).join("/")];
     if (!repository) return new Response("{}", { status: 404 });
@@ -336,6 +336,30 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       expect(answer.body.ruleConflict?.unread).toBe("the board has no GitHub token");
       expect(answer.body.ruleConflict).toMatchObject({ missing: [{ known: "not_merged" }], unreadShort: "No GitHub token" });
       expect(github.calls).toEqual([]);
+    });
+
+    it("says in a few words why GitLab could not be read", async () => {
+      const { encryptSecret } = await import("./encryption");
+      const { BOARD_READS } = await import("./rule-evidence");
+      const { RateLimit } = await import("@/models/rateLimit");
+      const gitlab = { repositoryUrl: "https://gitlab.com/acme/app", gitlabToken: encryptSecret("glpat", db.organisation), githubToken: "" };
+      await board([MERGED], gitlab);
+      const id = await task({ linkedPRs: [link({ provider: "gitlab", state: "open", url: "https://gitlab.com/acme/app/-/merge_requests/7" })] });
+      const short = async () => (await move(id, "admin")).body.ruleConflict?.unreadShort;
+      for (const [answer, said] of [
+        [401, "GitLab refused the token"],
+        [503, "GitLab answered 503"],
+        ["down", "GitLab did not answer"],
+      ] as const) {
+        github.answer = answer;
+        expect(await short()).toBe(said);
+      }
+      github.answer = "ok";
+      await RateLimit.updateOne({ _id: `rule-reread:${projectId}` }, { $set: { count: BOARD_READS } });
+      expect(await short()).toMatch(/^GitLab asked too often, try in ([1-9]|10) min$/);
+      await RateLimit.deleteMany({});
+      await db.Project.updateOne({ _id: projectId }, { $set: { gitlabToken: "" } });
+      expect(await short()).toBe("No GitLab token");
     });
 
     it.each([

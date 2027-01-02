@@ -35,7 +35,8 @@ const midSentence = (text: string) => (/^(CI|Git(Hub|Lab))/.test(text) ? text : 
 
 function couldNotBeRead(unread: RuleShortfall[], cause?: string): string {
   const named = unread.map((one, at) => at > 0 ? midSentence(READS[one.rule]?.({ ...one, pullRequest: undefined }) ?? one.text) : (READS[one.rule]?.(one) ?? one.text));
-  return `${named.join(" and ")} could not be read${cause ? `: ${midSentence(cause)}` : ""}`;
+  const all = named.length > 2 ? `${named.slice(0, -1).join(", ")} and ${named.at(-1)}` : named.join(" and ");
+  return `${all} could not be read${cause ? `: ${midSentence(cause)}` : ""}`;
 }
 
 /**

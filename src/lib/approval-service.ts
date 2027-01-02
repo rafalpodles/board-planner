@@ -71,6 +71,7 @@ function whyNotKnown(link: ILinkedPR, { limit, unread }: Asking): string {
   const host = link.provider === "gitlab" ? "GitLab" : "GitHub";
   if (limit) return `${host} was asked too often. Try again in ${waitFor(limit)}.`;
   if (unread?.again === "now") return `${host} could not be read. Try again.`;
+  if (unread?.passes) return `${host} could not be read. Try again later.`;
   return `${host} could not be read. Check Settings, Integrations.`;
 }
 
