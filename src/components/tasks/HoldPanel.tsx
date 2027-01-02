@@ -25,7 +25,7 @@ function consequences(hold: ApiTaskHold): string {
   const goes = hold.back
     ? ` The task goes to ${hold.back.column} and ${hold.back.assignee ? `is assigned to ${nameOf(hold.back.assignee)}` : "nobody is assigned to it"}.`
     : "";
-  return `${nameOf(hold.user)}'s session in ${hold.client} stops holding this task.${goes} What the agent has already written stays on its machine. The agent is not told until it next tries to move or take the task, so it may work on for a while. That attempt is refused.`;
+  return `${nameOf(hold.user)}'s session through ${hold.client} stops holding this task.${goes} What the agent has already written stays on its machine. The agent is not told until it next tries to move or take the task, so it may work on for a while. That attempt is refused.`;
 }
 
 export function HoldPanel({ projectId, taskId, taskKey, hold, canTakeBack, onTakenBack, onReload }: HoldPanelProps) {

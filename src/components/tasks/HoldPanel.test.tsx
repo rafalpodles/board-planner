@@ -80,7 +80,7 @@ describe("the agent session on a task's page", () => {
     const dialog = screen.getByRole("dialog");
     expect(dialog.textContent).toContain("Take TP-1 Back?");
     expect(dialog.textContent).toContain("not told until it next tries");
-    expect(dialog.textContent).toContain("Maya Stone's session in Claude Code stops holding this task");
+    expect(dialog.textContent).toContain("Maya Stone's session through Claude Code stops holding this task");
     expect(dialog.textContent).toContain("goes to To Do and is assigned to Ola Reed");
     expect(dialog.textContent).toContain("already written stays on its machine");
     expect(api.del).not.toHaveBeenCalled();
