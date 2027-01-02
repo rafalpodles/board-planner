@@ -149,11 +149,13 @@ export function wantsChat(matrix: NotificationMatrix): boolean {
   return NOTIFICATION_TYPES.some((type) => matrix[type]?.chat);
 }
 
-/** Whatever a client sent, reduced to a grid of exactly the rows we know and exactly booleans. */
-export function normaliseMatrix(input: unknown): NotificationMatrix {
+/** Whatever a client sent, reduced to rows we know and to booleans. A row it does not name stays unanswered,
+ *  since a page opened before the row existed never showed it; naming no row at all is the all-off grid. */
+export function normaliseMatrix(input: unknown): Partial<NotificationMatrix> {
   const source = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const named = NOTIFICATION_TYPES.filter((type) => source[type] !== undefined);
   return Object.fromEntries(
-    NOTIFICATION_TYPES.map((type) => {
+    (named.length > 0 ? named : NOTIFICATION_TYPES).map((type) => {
       const row = (source[type] && typeof source[type] === "object" ? source[type] : {}) as Record<
         string,
         unknown
@@ -167,5 +169,5 @@ export function normaliseMatrix(input: unknown): NotificationMatrix {
         },
       ];
     })
-  ) as NotificationMatrix;
+  );
 }

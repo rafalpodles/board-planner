@@ -220,12 +220,23 @@ describe("a row nobody has been asked about", () => {
 });
 
 describe("normalising what a client sends", () => {
-  it("fills in every row and drops anything it does not recognise", () => {
+  it("keeps the rows it was sent and drops anything it does not recognise", () => {
     const m = normaliseMatrix({ mentioned: { inApp: true }, nonsense: { inApp: true } });
 
-    expect(Object.keys(m).sort()).toEqual([...NOTIFICATION_TYPES].sort());
-    expect(m.mentioned).toEqual({ inApp: true, email: false, chat: false });
-    expect(m.comment_added).toEqual({ inApp: false, email: false, chat: false });
+    expect(m).toEqual({ mentioned: { inApp: true, email: false, chat: false } });
+  });
+
+  it("leaves a row the request does not name unanswered, as a page opened before the row existed sends it (BP-1285)", () => {
+    const { agent_asks: _new, ...before } = Object.fromEntries(NOTIFICATION_TYPES.map((type) => [type, { inApp: false, email: type === "comment_added", chat: false }]));
+    const saved = normaliseMatrix(before) as NotificationMatrix;
+
+    expect(defaultMatrix({ notifications: { defaults: saved } }).agent_asks).toEqual({ inApp: true, email: true, chat: false });
+    expect(matrixInForce({ notifications: { projects: [{ project: P1, matrix: saved }] } }, P1).agent_asks).toEqual({ inApp: true, email: true, chat: false });
+    expect(defaultMatrix({ notifications: { defaults: saved } }).status_changed).toEqual({ inApp: false, email: false, chat: false });
+  });
+
+  it("keeps a row the request turns off", () => {
+    expect(normaliseMatrix({ mentioned: { inApp: true }, agent_asks: null }).agent_asks).toEqual({ inApp: false, email: false, chat: false });
   });
 
   it("coerces junk to false rather than storing it", () => {
