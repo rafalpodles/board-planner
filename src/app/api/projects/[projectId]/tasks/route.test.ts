@@ -22,7 +22,10 @@ vi.mock("@/models/worker", () => ({ Worker: { find: workerFind } }));
 const userFindOne = vi.fn();
 vi.mock("@/models/user", () => ({ User: { findOne: userFindOne, find: () => ({ lean: async () => [] }) } }));
 const projectFindOne = vi.fn();
+const boardColumns = vi.fn((): unknown[] => []);
 vi.mock("@/models/project", () => ({ Project: { findOne: projectFindOne } }));
+const history = vi.fn(async (): Promise<unknown[]> => []);
+vi.mock("@/models/activityLog", () => ({ ActivityLog: { find: () => ({ select: () => ({ lean: history }) }) } }));
 // Partial, so `taskPopulateFields` is the REAL list this route hands to populate. Stubbing it here
 // would make the assertion below about the stub, which is exactly the drift that let three copies
 // of that list disagree.
@@ -82,7 +85,10 @@ beforeEach(() => {
   );
   workerFind.mockReturnValue({ select: () => Promise.resolve([]) });
   userFindOne.mockReturnValue({ lean: async () => null });
-  projectFindOne.mockReturnValue({ lean: async () => ({ categories: [{ name: "bug" }, { name: "doc" }] }) });
+  projectFindOne.mockReturnValue({
+    lean: async () => ({ categories: [{ name: "bug" }, { name: "doc" }] }),
+    select: () => ({ lean: async () => ({ columns: boardColumns() }) }),
+  });
 });
 
 /** The filter the route actually handed Mongoose */
@@ -1043,6 +1049,30 @@ describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () =
     expect(await tagAfter(1)).toBe(working);
     expect(await tagAfter(20)).toBe(working);
     expect(await tagAfter(40)).not.toBe(working);
+  });
+
+  it("says what a task waits for and since when, without the clock in it and without the refused change (BP-1247)", async () => {
+    boardColumns.mockReturnValue([{ id: "parked", label: "Parked", color: "#111", role: "blocked", order: 0 }]);
+    history.mockResolvedValue([{ _id: "h1", task: "t1", newValue: "parked", createdAt: new Date("2026-12-20T10:00:00Z") }]);
+    listed = [
+      { ...stored, status: "parked", assignedBy: "u-secret" },
+      { ...stored, _id: "t9", decision: { state: "pending", createdAt: new Date("2026-12-21T10:00:00Z") } },
+    ];
+    const first = await GET(request("?view=board"), ctx());
+    const text = await first.text();
+
+    expect(JSON.parse(text).map((card: { waitingFor: unknown }) => card.waitingFor)).toEqual([
+      { reason: "blocked", since: "2026-12-20T10:00:00.000Z" },
+      { reason: "verdict", since: "2026-12-21T10:00:00.000Z" },
+    ]);
+    expect(text).not.toMatch(/u-secret|"decision"|pending/);
+
+    vi.useFakeTimers({ now: Date.now() + 86_400_000, toFake: ["Date"] });
+    try {
+      expect((await GET(request("?view=board"), ctx())).headers.get("etag")).toBe(first.headers.get("etag"));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("answers the list to one whose copy is out of date", async () => {

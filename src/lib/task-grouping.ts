@@ -8,8 +8,9 @@ import {
 } from "@/types";
 import { AnyColumn, effectiveColumns } from "./columns";
 import { activeFields, orderedOptions } from "./custom-fields";
+import { ACTIVITIES, ACTIVITY_LABELS, ANY_ACTIVITY, NOTHING_IN_GROUP, NOTHING_LEFT_BY_FILTERS, activityReader } from "./task-activity";
 
-export const GROUP_BY_BUILT_INS = ["assignee", "priority", "category", "status"] as const;
+export const GROUP_BY_BUILT_INS = ["assignee", "priority", "category", "status", "activity"] as const;
 
 export type GroupBy = "" | (typeof GROUP_BY_BUILT_INS)[number] | `field:${string}`;
 
@@ -22,9 +23,15 @@ export interface TaskGroup {
   label: string;
   color?: string;
   tasks: ApiBoardTask[];
+  /** What to say under the heading of a group that is listed though it is empty */
+  empty?: string;
 }
 
 export interface GroupContext {
+  /** The activity filter in force: a group it leaves out is not listed as empty */
+  activity?: string;
+  /** Something besides the activity filter hides tasks, so an empty group may not be empty at all */
+  narrowed?: boolean;
   columns?: AnyColumn[] | null;
   categories?: ApiProjectCategory[];
   customFields?: ApiCustomField[];
@@ -35,6 +42,7 @@ const BUILT_IN_LABELS: Record<(typeof GROUP_BY_BUILT_INS)[number], string> = {
   priority: "Priority",
   category: "Category",
   status: "Status",
+  activity: "Activity",
 };
 
 function groupableFields(customFields: ApiCustomField[]): ApiCustomField[] {
@@ -57,7 +65,7 @@ export function sanitizeGroupBy(raw: unknown, customFields: ApiCustomField[] = [
   return groupByOptions(customFields).some((o) => o.value === raw) ? (raw as GroupBy) : "";
 }
 
-type Bucket = { key: string; label: string; color?: string; rank: number; tasks: ApiBoardTask[] };
+type Bucket = TaskGroup & { rank: number };
 
 const LAST = Number.MAX_SAFE_INTEGER;
 
@@ -65,7 +73,8 @@ export const valueKey = (value: string) => `v:${value}`;
 
 /**
  * Splits already-sorted tasks into ordered groups. Tasks keep their relative order inside a group,
- * empty groups are not returned, and the "none" and "unfiled" groups come last.
+ * empty groups are not returned, and the "none" and "unfiled" groups come last. Activity is the
+ * exception: that nothing waits for a person is what its reader came to learn.
  */
 export function groupTasks(tasks: ApiBoardTask[], groupBy: GroupBy, ctx: GroupContext = {}): TaskGroup[] {
   if (!groupBy) return [];
@@ -104,6 +113,21 @@ export function groupTasks(tasks: ApiBoardTask[], groupBy: GroupBy, ctx: GroupCo
       }
       break;
     }
+    case "activity": {
+      const wanted = ctx.activity || ANY_ACTIVITY;
+      for (const [rank, group] of ACTIVITIES.entries()) {
+        if (wanted !== ANY_ACTIVITY && wanted !== group) continue;
+        const key = valueKey(group);
+        buckets.set(key, { key, label: ACTIVITY_LABELS[group], rank, empty: ctx.narrowed ? NOTHING_LEFT_BY_FILTERS : NOTHING_IN_GROUP[group], tasks: [] });
+      }
+      const activityOf = activityReader(ctx.columns);
+      for (const task of tasks) {
+        const group = activityOf(task)?.group;
+        if (group) add(task, valueKey(group), ACTIVITY_LABELS[group], ACTIVITIES.indexOf(group));
+        else add(task, NONE_GROUP, "No Activity", LAST);
+      }
+      break;
+    }
     case "category": {
       const rankByName = new Map((ctx.categories ?? []).map((c, i) => [c.name, { rank: i, color: c.color }]));
       for (const task of tasks) {
@@ -133,7 +157,7 @@ export function groupTasks(tasks: ApiBoardTask[], groupBy: GroupBy, ctx: GroupCo
 
   return [...buckets.values()]
     .sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label))
-    .map(({ key, label, color, tasks: members }) => ({ key, label, color, tasks: members }));
+    .map(({ key, label, color, empty, tasks: members }) => ({ key, label, color, tasks: members, ...(empty && members.length === 0 && { empty }) }));
 }
 
 export function flattenGroups(groups: TaskGroup[], collapsed?: ReadonlySet<string>): ApiBoardTask[] {

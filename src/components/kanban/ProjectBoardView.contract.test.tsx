@@ -160,6 +160,7 @@ const LIST_READ_SAFE_PROPS = new Set([
   "groups",
   "collapsedGroups",
   "onToggleGroup",
+  "showActivity",
 ]);
 
 afterEach(() => {

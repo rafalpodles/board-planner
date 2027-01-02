@@ -193,6 +193,42 @@ describe("groupTasks", () => {
   });
 });
 
+describe("grouping by activity (BP-1247)", () => {
+  const ctx = { columns: DEFAULT_PROJECT_COLUMNS };
+  const working = task({ taskNumber: 1, status: "in_progress", assignee: person("maya") });
+  const idle = task({ taskNumber: 2, status: "todo" });
+  const waiting = task({ taskNumber: 3, status: "todo", waitingFor: { reason: "verdict" } });
+
+  it("lists the three groups in order, each task in one of them, and the rest last", () => {
+    const groups = groupTasks([idle, waiting, working], "activity", ctx);
+    expect(groups.map((g) => [g.label, numbers(g.tasks)])).toEqual([
+      ["Being Worked On", [1]],
+      ["Waiting for a Person", [3]],
+      ["Gone Quiet", []],
+      ["No Activity", [2]],
+    ]);
+  });
+
+  it("keeps an empty group, with a sentence that says so, and gives a full one none", () => {
+    const [first, second] = groupTasks([working], "activity", { ...ctx, activity: "any" });
+    expect(first).not.toHaveProperty("empty");
+    expect(second.empty).toBe("Nothing waits for a person.");
+    expect(groupTasks([], "activity", ctx)).toHaveLength(3);
+  });
+
+  it("does not say a group is empty while another filter may be hiding its tasks", () => {
+    expect(groupTasks([], "activity", { ...ctx, narrowed: true }).map((g) => g.empty)).toEqual(Array(3).fill("Nothing here matches the filters."));
+  });
+
+  it("does not call the groups a filter leaves out empty", () => {
+    expect(groupTasks([waiting], "activity", { ...ctx, activity: "waiting" }).map((g) => g.label)).toEqual(["Waiting for a Person"]);
+  });
+
+  it("lays out no lanes on the board", () => {
+    expect(laneGroupBy("activity")).toBe("");
+  });
+});
+
 describe("group by choices", () => {
   it("offers the built-ins and only live dropdown fields", () => {
     const options = groupByOptions([sizeField, labelsField, { ...sizeField, _id: "gone", archived: true }]);
@@ -202,6 +238,7 @@ describe("group by choices", () => {
       "priority",
       "category",
       "status",
+      "activity",
       "field:f-size",
     ]);
   });

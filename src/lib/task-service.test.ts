@@ -2540,7 +2540,7 @@ describe("a status change announces the same things whichever path made it", () 
 
     await createTask(db, "p1", "actor", { title: "Made here", status: "doing" });
 
-    expect(logActivity).toHaveBeenCalledWith(db, "p1", "new", "actor", "created");
+    expect(logActivity).toHaveBeenCalledWith(db, "p1", "new", "actor", "created", "status", "", "doing");
   });
 
   it("dispatches a webhook from the board path", async () => {

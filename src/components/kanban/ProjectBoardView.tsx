@@ -18,6 +18,7 @@ import { BulkMoveRefused, MoveQuestionDialog } from "@/components/tasks/RefusedM
 import { TaskContextMenu } from "@/components/kanban/TaskContextMenu";
 import { ListView } from "@/components/kanban/ListView";
 import { Button } from "@/components/ui/Button";
+import { nowView } from "@/lib/now-view";
 import { useToast } from "@/components/ui/Toast";
 import { ShortcutHelp } from "@/components/ui/ShortcutHelp";
 import { openLayerCount } from "@/lib/focus-trap";
@@ -40,8 +41,7 @@ interface ProjectBoardViewProps {
   onScopeChange?: (scope: string) => void;
 }
 
-const inGroupHeader = (el: EventTarget | null) =>
-  !!(el as HTMLElement | null)?.closest?.('[data-testid="list-group-header"]');
+const inListBody = (el: EventTarget | null) => !!(el as HTMLElement | null)?.closest?.("tbody");
 
 export function ProjectBoardView({
   board,
@@ -179,11 +179,16 @@ export function ProjectBoardView({
     if (pinViewMode || viewParamHandled.current) return;
     const url = new URL(window.location.href);
     const wanted = url.searchParams.get("view");
-    if (!wanted) return;
+    // Now hides the board's own fields by name, so it waits for them
+    if (!wanted || (wanted === "now" && !project)) return;
     viewParamHandled.current = true;
     // Native, not router.replace: this page sits under an @modal parallel route
     url.searchParams.delete("view");
     window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    if (wanted === "now") {
+      setPendingView(nowView(project?.customFields));
+      return;
+    }
     api
       .get(`/api/projects/${projectId}/views`)
       .then((all) => {
@@ -192,7 +197,7 @@ export function ProjectBoardView({
         else toast("That view is gone, or is not shared with you", "error");
       })
       .catch(() => toast("That view could not be opened", "error"));
-  }, [api, projectId, pinViewMode, toast]);
+  }, [api, project, projectId, pinViewMode, toast]);
 
   function viewApplied(view: ApiSavedView) {
     if (!pinViewMode) setViewMode(view.viewMode);
@@ -211,17 +216,24 @@ export function ProjectBoardView({
 
   // The board draws rows for the three choices it can lay out, and not on a page that pins its view
   const rowsBy = viewMode === "board" && !pinViewMode ? laneGroupBy(groupBy) : "";
+  const activityFilter = filterMeta?.activity ?? "";
+  const filtered = !!filterMeta?.narrowed;
+  const narrowed = filtered || (scope ?? "all") !== "all";
   const groups = useMemo(
     () =>
       viewMode === "list" || rowsBy
         ? groupTasks(filteredTasks, viewMode === "list" ? groupBy : rowsBy, {
+            activity: activityFilter,
+            narrowed,
             columns: project?.columns,
             categories: project?.categories,
             customFields: project?.customFields,
           })
         : [],
-    [viewMode, rowsBy, filteredTasks, groupBy, project?.columns, project?.categories, project?.customFields]
+    [viewMode, rowsBy, filteredTasks, groupBy, activityFilter, narrowed, project?.columns, project?.categories, project?.customFields]
   );
+  // Nothing but the activity filter at work: its empty groups say more than "no tasks match" does
+  const onlyActivity = groupBy === "activity" && !!activityFilter && !filtered;
   const listTasks = useMemo(
     () => (groups.length > 0 ? flattenGroups(groups, collapsedGroups) : filteredTasks),
     [groups, collapsedGroups, filteredTasks]
@@ -294,7 +306,7 @@ export function ProjectBoardView({
       }
       // J/K navigation in list view — the board draws no indicator for focusedTaskIndex (BP-544)
       const isListView = viewMode === "list";
-      if ((e.key === "j" || e.key === "k") && noMod && isListView && inGroupHeader(document.activeElement)) {
+      if ((e.key === "j" || e.key === "k") && noMod && isListView && inListBody(document.activeElement)) {
         (document.activeElement as HTMLElement).blur();
       }
       if (e.key === "j" && noMod && isListView) {
@@ -310,7 +322,7 @@ export function ProjectBoardView({
         setFocusedTaskIndex((prev) => Math.max(prev - 1, 0));
         return;
       }
-      if (e.key === "Enter" && noMod && isListView && !inGroupHeader(e.target) && focusedTaskIndex >= 0 && focusedTaskIndex < listTasks.length) {
+      if (e.key === "Enter" && noMod && isListView && !inListBody(e.target) && focusedTaskIndex >= 0 && focusedTaskIndex < listTasks.length) {
         e.preventDefault();
         const task = listTasks[focusedTaskIndex];
         router.push(taskPath(projectId, task.taskNumber));
@@ -467,7 +479,8 @@ export function ProjectBoardView({
             />
           ) : filterMeta &&
             (filterMeta.activeCount > 0 || filterMeta.searching) &&
-            filteredTasks.length === 0 ? (
+            filteredTasks.length === 0 &&
+            !onlyActivity ? (
             // Gated on a set filter: filteredTasks lags the tasks prop by a frame
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <h2 className="mb-2 text-title-md text-text-muted">
@@ -483,6 +496,7 @@ export function ProjectBoardView({
               groups={groups}
               collapsedGroups={collapsedGroups}
               onToggleGroup={toggleGroup}
+              showActivity={groupBy === "activity" || !!activityFilter}
               projectKey={project.key}
               projectId={projectId}
               customFields={project.customFields || []}

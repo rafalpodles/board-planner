@@ -37,6 +37,12 @@ describe("migratePersistedFilters — category renames", () => {
 });
 
 describe("migratePersistedFilters", () => {
+  it("keeps an activity it knows and drops one it does not, which would hide every task", () => {
+    const activityOf = (activity: unknown) => migratePersistedFilters({ filters: { activity } }, "owner").filters.activity;
+    expect(activityOf("waiting")).toBe("waiting");
+    expect(activityOf("sleeping")).toBe("");
+  });
+
   it("falls back to defaults for missing or malformed storage", () => {
     for (const raw of [null, undefined, "nonsense", 42, []]) {
       const state = migratePersistedFilters(raw, "owner");

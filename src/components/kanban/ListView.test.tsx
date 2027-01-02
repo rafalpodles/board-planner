@@ -365,17 +365,52 @@ describe("ListView inline assignee", () => {
     expect(labels.every((l) => l)).toBe(true);
   });
 
-  it("disables the cell while the save is in flight", async () => {
-    let release!: () => void;
-    const onAssigneeChange = vi.fn(() => new Promise<void>((r) => (release = r)));
-    renderList({ assignableUsers: roster, onAssigneeChange });
+  const claude = () => openAssignee().find((o) => o.textContent?.includes("Claude Code"))!;
 
-    const option = openAssignee().find((o) => o.textContent?.includes("Claude Code"));
-    await act(async () => option?.click());
-    expect(assigneeTrigger().disabled).toBe(true);
+  it("opens no second list while the save is in flight, and keeps the focus it had", async () => {
+    let release!: () => void;
+    renderList({ assignableUsers: roster, onAssigneeChange: () => new Promise<void>((r) => (release = r)) });
+    const option = claude();
+    await act(async () => option.click());
+    expect(document.activeElement).toBe(assigneeTrigger());
+    expect(assigneeTrigger().disabled).toBe(false);
+    expect(assigneeTrigger().getAttribute("aria-disabled")).toBe("true");
+    act(() => assigneeTrigger().click());
+    expect(screen.queryByRole("listbox")).toBeNull();
 
     await act(async () => release());
-    expect(assigneeTrigger().disabled).toBe(false);
+    expect(assigneeTrigger().getAttribute("aria-disabled")).toBeNull();
+    expect(claude()).toBeTruthy();
+  });
+
+  it("does not call a reader back who has moved on to nothing in particular, by scrolling or a click beside it", async () => {
+    let release!: () => void;
+    renderList({ assignableUsers: roster, onAssigneeChange: () => new Promise<void>((r) => (release = r)) });
+    const option = claude();
+    await act(async () => option.click());
+    act(() => assigneeTrigger().blur());
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => release());
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("ends on the row changed last when two saves overlap", async () => {
+    const releases: (() => void)[] = [];
+    renderList({
+      tasks: [tasks[0], { ...tasks[0], _id: "t2", taskNumber: 192 }] as ApiTask[],
+      assignableUsers: roster,
+      onAssigneeChange: () => new Promise<void>((r) => releases.push(r)),
+    });
+    const second = screen.getByRole("combobox", { name: /^Assignee for CP-192/ }) as HTMLButtonElement;
+    for (const trigger of [assigneeTrigger(), second]) {
+      act(() => trigger.click());
+      const option = screen.getAllByRole("option").find((o) => o.textContent?.includes("Claude Code"))!;
+      await act(async () => option.click());
+      expect(trigger.disabled).toBe(false);
+    }
+    for (const release of releases) await act(async () => release());
+    expect(releases).toHaveLength(2);
+    expect(document.activeElement).toBe(second);
   });
 });
 
@@ -721,5 +756,37 @@ describe("a row an agent session holds (BP-1281)", () => {
     cleanup();
     renderList({ tasks: [{ ...held, execution: { workerId: "w1", phase: "agent" } } as unknown as ApiTask] });
     expect(screen.queryByTestId("row-hold-live")).toBeNull();
+  });
+});
+
+describe("who has a task, once a row says it under the title (BP-1247)", () => {
+  const board = [
+    { id: "doing", label: "Doing", color: "#111", role: "active", order: 0 },
+    { id: "parked", label: "Parked", color: "#111", role: "blocked", order: 1 },
+  ] as never;
+  const now = new Date().toISOString();
+  const row = (over: object) => {
+    cleanup();
+    const { container } = renderList({ columns: board, showActivity: true, tasks: [{ ...tasks[0], status: "doing", ...over }] as unknown as ApiTask[] });
+    return { text: container.querySelector("tbody")!.textContent!, dots: container.querySelectorAll("tbody .h-1\\.5.w-1\\.5").length };
+  };
+  const hold = { user: { username: "maya", fullName: "Maya Stone" }, client: "Claude Code", session: "4f2a", since: now, quiet: false };
+  const execution = { workerId: "w1", workerName: "maya-macbook", phase: "agent", startedAt: now, phaseAt: now, asOf: now };
+
+  it.each([
+    ["a session holds", { hold }, "Claude Code"],
+    ["a session holds, and it waits for a person", { hold, status: "parked" }, "Claude Code"],
+    ["a machine runs", { execution }, "maya-macbook"],
+  ])("names the holder of a row %s once, with one dot", (_what, over, holder) => {
+    const { text, dots } = row(over);
+    expect(text.split(holder)).toHaveLength(2);
+    expect(dots).toBe(1);
+  });
+
+  it("keeps the dot by the key of a run whose row says what it waits for", () => {
+    const { text, dots } = row({ execution, status: "parked" });
+    expect(text).toContain("Column: Parked");
+    expect(dots).toBe(1);
+    expect(screen.getByTestId("row-run-live")).toBeTruthy();
   });
 });

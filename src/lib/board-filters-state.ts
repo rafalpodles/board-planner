@@ -2,6 +2,7 @@ import { ApiCustomField, COLUMN_ROLES, ColumnRole, ROLE_LABELS, SortDir, SortFie
 import { AnyColumn, effectiveColumns } from "./columns";
 import { ListColumnId, defaultHidden, sanitizeHidden } from "./list-columns";
 import { GroupBy, sanitizeGroupBy } from "./task-grouping";
+import { isActivityFilter } from "./task-activity";
 import { FieldFilter, orderedOptions, pickedOptions } from "./custom-fields";
 
 export type { FieldFilter };
@@ -16,6 +17,8 @@ export interface BoardFilterValues {
   dateRange: string;
   /** Id of the epic whose children are shown */
   epic: string;
+  /** One of the activity groups, or "any" of them */
+  activity: string;
 }
 
 export interface PersistedBoardFilters {
@@ -46,6 +49,7 @@ export const EMPTY_FILTERS: BoardFilterValues = {
   status: "",
   dateRange: "",
   epic: "",
+  activity: "",
 };
 
 /** The built-in keys only — `fields` is a map and is counted separately */
@@ -206,6 +210,8 @@ export function migratePersistedFilters(
   if (filters.status !== UNFILED && !COLUMN_ROLES.includes(filters.status as ColumnRole)) {
     filters.status = "";
   }
+
+  if (!isActivityFilter(filters.activity)) filters.activity = "";
 
   // An explicit assignee is a later, more specific choice than the legacy toggle
   if (blob.myTasks === true && !filters.assignee && currentUsername) {

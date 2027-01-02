@@ -47,9 +47,10 @@ describe("toBoardTask", () => {
 
   it("asks the database for every stored field it copies, and for no text", () => {
     const asked = BOARD_TASK_SELECT.split(" ");
-    const copied = Object.keys(toBoardTask(bare, new Set())).filter((field) => field !== "parent" && field !== "progress");
+    const copied = Object.keys(toBoardTask(bare, new Set())).filter((field) => !["parent", "progress", "waitingFor", "activeSince"].includes(field));
 
     for (const field of copied) expect(asked.map((path) => path.split(".")[0])).toContain(field);
+    for (const field of ["agent", "assignedBy", "pmAssignedFor", "decision.state", "decision.createdAt"]) expect(asked).toContain(field);
     for (const field of ["description", "checklist", "checklist.text", "watchers"]) expect(asked).not.toContain(field);
   });
 });
@@ -78,6 +79,16 @@ describe("who holds a task, in a row", () => {
 
   it("calls a session quiet after half an hour, not after a run's five minutes", () => {
     expect([row(20).quiet, row(40).quiet]).toEqual([false, true]);
+  });
+
+  it("says when a quiet session was last heard from, and nothing of it while the session works", () => {
+    expect(Date.now() - Date.parse(row(40).lastHeardAt)).toBeGreaterThanOrEqual(40 * 60_000);
+    expect(row(20)).not.toHaveProperty("lastHeardAt");
+  });
+
+  it("answers none of the fields it reads only to work out what the task waits for", () => {
+    const answered = toBoardTask({ _id: id(), agent: id(), assignedBy: id(), pmAssignedFor: id(), decision: { state: "pending" } }, new Set());
+    for (const field of ["agent", "assignedBy", "pmAssignedFor", "decision"]) expect(answered).not.toHaveProperty(field);
   });
 
   it("reads the same while the session goes on working, or every call it makes would resend the board", () => {

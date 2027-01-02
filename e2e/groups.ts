@@ -93,6 +93,7 @@ export const GROUPS = {
     "labels-states.spec.ts",
     "saved-views.spec.ts",
     "saved-views-states.spec.ts",
+    "now-view.spec.ts",
   ],
   project: [
     "rest-contract.spec.ts",

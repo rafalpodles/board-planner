@@ -16,9 +16,10 @@ vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ user: { username: "owner", collapseEmptyColumns: false }, isAdmin: false }),
 }));
 const search = vi.hoisted(() => ({ value: "" }));
+const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
   useParams: () => ({ projectId: "p1" }),
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push }),
   useSearchParams: () => new URLSearchParams(search.value),
 }));
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ toast }) }));
@@ -508,6 +509,145 @@ describe("The list view with a filter that matches nothing", () => {
 
     expect(screen.getByText("A bug")).toBeTruthy();
     expect(screen.queryByText("No tasks match the filters")).toBeNull();
+  });
+});
+
+describe("The Now view (BP-1247)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    api.get.mockResolvedValue([]);
+  });
+  afterEach(() => localStorage.clear());
+
+  const now = async (over: Partial<ProjectBoard>) => {
+    render(<ProjectBoardView board={makeBoard({ project: twoColumns, viewMode: "list", ...over })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Views" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Now" }));
+  };
+  const headings = () => screen.getAllByTestId("list-group-header").map((row) => row.textContent);
+
+  it("leaves out a task in no group, and says of each empty group that it is", async () => {
+    await now({ tasks });
+    expect(screen.queryByText("A bug")).toBeNull();
+    expect(screen.queryByText(/No tasks match/)).toBeNull();
+    expect(headings()).toEqual(["Being Worked On0", "Waiting for a Person0", "Gone Quiet0"]);
+    expect(screen.getAllByTestId("list-group-empty").map((row) => row.textContent)).toEqual([
+      "Nothing is being worked on.",
+      "Nothing waits for a person.",
+      "Nothing has gone quiet.",
+    ]);
+  });
+
+  it("puts a task under its group with what it waits for, and leaves only Title, Key and Assignee beside it", async () => {
+    await now({ tasks: [{ ...tasks[0], waitingFor: { reason: "verdict" } }] as never });
+    expect(headings()[1]).toBe("Waiting for a Person1");
+    expect(screen.getByTestId("activity-line").textContent).toBe("A refused change waits for an answer");
+    expect(screen.getAllByRole("columnheader").map((th) => th.textContent?.trim())).toEqual(["Key", "Title", "Assignee"]);
+  });
+
+  it("does not say nothing waits while a sprint or another filter hides what does", async () => {
+    await now({ tasks, scope: "backlog", loadedScope: "backlog" });
+    expect(screen.getAllByTestId("list-group-empty").map((row) => row.textContent)).toEqual(Array(3).fill("Nothing here matches the filters."));
+    cleanup();
+    localStorage.clear();
+
+    await now({ tasks: [{ ...tasks[0], waitingFor: { reason: "verdict" } }, { ...tasks[0], _id: "t2", taskNumber: 2, title: "Another", waitingFor: { reason: "verdict" } }] as never });
+    expect(screen.getAllByText("Nothing is being worked on.")).toHaveLength(1);
+    fireEvent.change(screen.getByPlaceholderText(/Search tasks/), { target: { value: "Another" } });
+    expect(screen.queryByText("Nothing is being worked on.")).toBeNull();
+    expect(screen.getAllByText("Nothing here matches the filters.")).toHaveLength(2);
+  });
+
+  it.each([["Priority", "low"], ["Category", "chore"]])("says so under a %s filter as well", async (label, value) => {
+    const waitingFor = { reason: "verdict" };
+    const kept = { ...tasks[0], priority: "low", category: "chore", waitingFor };
+    const hidden = { ...kept, _id: "t2", taskNumber: 2, title: "Hidden", priority: "high", category: "bug" };
+    await now({ tasks: [kept, hidden] as never, project: { ...twoColumns, categories: [{ name: "bug" }, { name: "chore" }] } as never });
+    expect(screen.getAllByTestId("list-group-empty").map((row) => row.textContent)).toEqual(["Nothing is being worked on.", "Nothing has gone quiet."]);
+
+    fireEvent.click(screen.getByText("Filters"));
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    expect(screen.getAllByTestId("row-title").map((title) => title.textContent)).toEqual(["A bug"]);
+    expect(screen.getAllByTestId("list-group-empty").map((row) => row.textContent)).toEqual(Array(2).fill("Nothing here matches the filters."));
+  });
+
+  it("leaves one heading once one group is chosen in the filter", async () => {
+    await now({ tasks });
+    fireEvent.click(screen.getByText("Filters"));
+    fireEvent.change(screen.getByLabelText("Activity"), { target: { value: "quiet" } });
+    expect(headings()).toEqual(["Gone Quiet0"]);
+  });
+
+  it("opens the task J went to, and nothing else, after an assignee was picked in another row", async () => {
+    let release!: () => void;
+    const list = [1, 2].map((n) => ({ ...tasks[0], _id: `t${n}`, taskNumber: n, title: `Task ${n}` }));
+    const anna = { _id: "u9", username: "anna", fullName: "Anna" };
+    render(
+      <ProjectBoardView
+        board={makeBoard({ project: twoColumns, viewMode: "list", tasks: list as never, assignableUsers: [anna] as never, handleAssigneeChange: () => new Promise<void>((r) => (release = r)) })}
+      />
+    );
+    const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key });
+    const trigger = screen.getByRole("combobox", { name: /Assignee for .*Task 1/ });
+    fireEvent.click(trigger);
+    await act(async () => screen.getAllByRole("option").find((o) => o.textContent?.includes("Anna"))!.click());
+    expect(document.activeElement).toBe(trigger);
+
+    press("j");
+    press("j");
+    await act(async () => release());
+    push.mockClear();
+    press("Enter");
+
+    expect(push.mock.calls).toEqual([[expect.stringMatching(/2$/)]]);
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    act(() => trigger.focus());
+    press("Enter");
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("listbox")).toBeTruthy();
+  });
+
+  it("filters the plain list by one group, with the line under each title and a chip for the filter", async () => {
+    const waiting = { ...tasks[0], waitingFor: { reason: "verdict" } };
+    const held = { ...tasks[0], _id: "t2", taskNumber: 2, title: "Held", hold: { user: null, client: "Claude Code", session: null, since: "2026-08-01T00:00:00Z", quiet: false } };
+    render(<ProjectBoardView board={makeBoard({ project: twoColumns, viewMode: "list", tasks: [waiting, held] as never })} />);
+    expect(screen.queryByTestId("activity-line")).toBeNull();
+
+    fireEvent.click(screen.getByText("Filters"));
+    fireEvent.change(screen.getByLabelText("Activity"), { target: { value: "waiting" } });
+
+    expect(screen.getAllByTestId("row-title").map((title) => title.textContent)).toEqual(["A bug"]);
+    expect(screen.queryByTestId("list-group-header")).toBeNull();
+    expect(screen.getByTestId("activity-line").textContent).toBe("A refused change waits for an answer");
+
+    fireEvent.click(screen.getByRole("button", { name: /Waiting for a Person/ }));
+    expect(screen.getAllByTestId("row-title")).toHaveLength(2);
+
+    fireEvent.change(screen.getByLabelText("Activity"), { target: { value: "any" } });
+    expect(screen.getByRole("button", { name: /In Any Group/ })).toBeTruthy();
+    expect(screen.getAllByTestId("row-title")).toHaveLength(2);
+  });
+
+  it("opens from a ?view=now link, without asking for the saved views", async () => {
+    window.history.replaceState(null, "", "/projects/TP?view=now");
+    api.get.mockClear();
+    const fields = [{ _id: "f1", name: "Team", fieldType: "text", showInList: true, archived: false }];
+    const board = makeBoard({ project: null as never, viewMode: "list", tasks });
+    const { rerender } = render(<ProjectBoardView board={board} />);
+    rerender(<ProjectBoardView board={{ ...board, project: { ...twoColumns, customFields: fields } as never }} />);
+
+    await waitFor(() => expect(headings()).toHaveLength(3));
+    expect(window.location.search).toBe("");
+    expect(api.get).not.toHaveBeenCalledWith("/api/projects/p1/views");
+    expect(toast).not.toHaveBeenCalledWith(expect.anything(), "error");
+    expect(screen.getAllByRole("columnheader").map((th) => th.textContent?.trim())).toEqual(["Key", "Title", "Assignee"]);
+  });
+
+  it("says the filters match nothing when more than the activity is filtered", async () => {
+    await now({ tasks });
+    fireEvent.change(screen.getByPlaceholderText(/Search tasks/), { target: { value: "nothing here" } });
+    expect(screen.getByText("No tasks match the filters")).toBeTruthy();
   });
 });
 

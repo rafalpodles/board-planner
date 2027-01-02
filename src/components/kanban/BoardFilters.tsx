@@ -25,6 +25,8 @@ import { GroupBy, groupByOptions, laneGroupBy } from "@/lib/task-grouping";
 import { ColumnPicker } from "./ColumnPicker";
 import { OptionFilter } from "./OptionFilter";
 import { ViewsMenu } from "./ViewsMenu";
+import { nowView } from "@/lib/now-view";
+import { ACTIVITIES, ANY_ACTIVITY, activityFilterLabel, activityReader } from "@/lib/task-activity";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { IconButton } from "@/components/ui/IconButton";
@@ -138,6 +140,10 @@ interface BoardFiltersProps {
 export interface FilterMeta {
   activeCount: number;
   searching: boolean;
+  /** The activity filter in force, or "" */
+  activity: string;
+  /** Whether a search or any filter but that one hides tasks */
+  narrowed: boolean;
   clearAll: () => void;
 }
 
@@ -335,6 +341,8 @@ export function BoardFilters({
 
   const roleByColumn = useMemo(() => statusRoleMap(columns), [columns]);
 
+  const activityOf = useMemo(() => activityReader(columns), [columns]);
+
   const statusChoices = statusOptions(columns, tasks);
   if (filters.status && !statusChoices.some((o) => o.value === filters.status)) {
     statusChoices.push({ value: filters.status, label: statusLabel(filters.status) });
@@ -382,6 +390,12 @@ export function BoardFilters({
     if (filters.status) {
       result = result.filter((t) => matchesStatusFilter(t.status, filters.status, roleByColumn));
     }
+    if (filters.activity) {
+      result = result.filter((t) => {
+        const group = activityOf(t)?.group;
+        return filters.activity === ANY_ACTIVITY ? !!group : group === filters.activity;
+      });
+    }
     if (filters.epic) {
       result = result.filter((t) => t.parent?._id === filters.epic);
     }
@@ -421,9 +435,9 @@ export function BoardFilters({
 
     result = sortTasks(result, sortField, sortDir, sortContext);
 
-    onFilter(result, { activeCount, searching: !!filters.search, clearAll });
+    onFilter(result, { activeCount, searching: !!filters.search, activity: filters.activity, narrowed: !!filters.search || countActiveFilters({ ...filters, activity: "" }) > 0, clearAll });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters, tasks, sortField, sortDir, sortContext, currentUsername, projectKey, roleByColumn, showArchived]);
+  }, [filters, tasks, sortField, sortDir, sortContext, currentUsername, projectKey, roleByColumn, activityOf, showArchived]);
 
   function clearFilters() {
     setFilters((f) => ({ ...EMPTY_FILTERS, search: f.search }));
@@ -513,6 +527,9 @@ export function BoardFilters({
       key: "status",
       label: statusLabel(filters.status),
     });
+  }
+  if (filters.activity) {
+    chips.push({ key: "activity", label: activityFilterLabel(filters.activity) });
   }
   if (filters.epic) {
     const epic = epicChoices.find((o) => o.value === filters.epic);
@@ -708,6 +725,18 @@ export function BoardFilters({
                 />
               </Field>
 
+              <Field label="Activity">
+                <Select
+                  size="sm"
+                  value={filters.activity}
+                  onChange={(e) => setFilters((f) => ({ ...f, activity: e.target.value }))}
+                  options={[
+                    { value: "", label: "All Tasks" },
+                    ...[ANY_ACTIVITY, ...ACTIVITIES].map((value) => ({ value, label: activityFilterLabel(value) })),
+                  ]}
+                />
+              </Field>
+
               {epicChoices.length > 0 && (
                 <Field label="Epic">
                   <Select
@@ -807,6 +836,7 @@ export function BoardFilters({
           projectRef={views.projectRef}
           canShare={views.canShare}
           canSave={views.canSave}
+          now={nowView(customFields)}
           onApply={applyView}
           snapshot={() => {
             const { search, ...rest } = filters;

@@ -84,13 +84,13 @@ describe("BoardFilters", () => {
     expect(searchBox.className).toContain("min-w-0");
   });
 
-  it("holds exactly five controls in the popover", async () => {
+  it("holds exactly six controls in the popover", async () => {
     renderFilters();
     await openPopover();
     const popover = screen.getByRole("dialog", { name: "Filters" });
     const labels = [...popover.querySelectorAll("label > span")].map((s) => s.textContent);
-    expect(labels).toEqual(["Assignee", "Category", "Priority", "Status", "Updated"]);
-    expect(popover.querySelectorAll("select").length).toBe(5);
+    expect(labels).toEqual(["Assignee", "Category", "Priority", "Status", "Updated", "Activity"]);
+    expect(popover.querySelectorAll("select").length).toBe(6);
   });
 
   // Sprint is scope and lives in the board header — it must not reappear here

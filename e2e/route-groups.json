@@ -424,6 +424,7 @@
     "automation"
   ],
   "src/app/api/projects/[projectId]/tasks/[taskId]/hold/route.ts": [
+    "board",
     "project"
   ],
   "src/app/api/projects/[projectId]/tasks/[taskId]/links/route.ts": [

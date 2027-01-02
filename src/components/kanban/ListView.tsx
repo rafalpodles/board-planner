@@ -47,6 +47,8 @@ import { categoryColor, categoryTint } from "@/lib/category-colors";
 import { timeAgo } from "@/lib/time";
 import { daysUntil, dueDateClass, formatDateOnly } from "@/lib/date-only";
 import { RunDot } from "@/components/kanban/RunDot";
+import { ActivityLine } from "@/components/kanban/ActivityLine";
+import { activityReader } from "@/lib/task-activity";
 import { HoldLabel } from "@/components/tasks/HoldLabel";
 import { PullRequestBadge } from "@/components/tasks/PullRequestBadge";
 import { TaskGroup } from "@/lib/task-grouping";
@@ -88,6 +90,8 @@ interface ListViewProps {
   groups?: TaskGroup[];
   collapsedGroups?: ReadonlySet<string>;
   onToggleGroup?: (key: string) => void;
+  /** Says under each title who or what has the task, or what it waits for, and since when */
+  showActivity?: boolean;
 }
 
 function initials(fullName: string): string {
@@ -252,6 +256,7 @@ export function ListView({
   groups,
   collapsedGroups,
   onToggleGroup,
+  showActivity = false,
 }: ListViewProps) {
   const selectionActive = selectionMode || (selectedTasks?.size ?? 0) > 0;
   const show = (id: ListColumnId) => isColumnVisible(id, hiddenColumns);
@@ -266,6 +271,7 @@ export function ListView({
     [sprints],
   );
   const listColumns = useMemo(() => effectiveColumns(columns), [columns]);
+  const activityOf = useMemo(() => (showActivity ? activityReader(columns) : null), [showActivity, columns]);
   const columnById = useMemo(
     () => new Map(listColumns.map((c) => [c.id, c])),
     [listColumns],
@@ -308,7 +314,9 @@ export function ListView({
       { kind: "header" as const, group },
       ...(collapsedGroups?.has(group.key)
         ? []
-        : group.tasks.map((task) => ({ kind: "task" as const, task, index: indexById.get(task._id) ?? -1 }))),
+        : group.empty
+          ? [{ kind: "empty" as const, group }]
+          : group.tasks.map((task) => ({ kind: "task" as const, task, index: indexById.get(task._id) ?? -1 }))),
     ]);
   }, [sorted, grouped, groups, collapsedGroups]);
 
@@ -501,7 +509,18 @@ export function ListView({
                   </tr>
                 );
               }
+              if (entry.kind === "empty") {
+                return (
+                  <tr key={`empty:${entry.group.key}`} data-testid="list-group-empty" className="border-b border-border last:border-b-0">
+                    <td colSpan={columnCount} className="px-7 py-2.5 text-xs text-text-muted">
+                      {entry.group.empty}
+                    </td>
+                  </tr>
+                );
+              }
               const { task, index } = entry;
+              const activity = activityOf?.(task) ?? null;
+              const holderTold = !!activity && activity.group !== "waiting";
               const dueDateInfo = task.dueDate
                 ? {
                     formatted: formatDateOnly(task.dueDate, { month: "short", day: "numeric" }),
@@ -606,7 +625,7 @@ export function ListView({
                         taskKey={taskKey}
                         className="-m-0.5"
                       />
-                      <RunDot execution={task.execution} />
+                      {!holderTold && <RunDot execution={task.execution} />}
                     </span>
                   </td>
                   <td
@@ -633,9 +652,10 @@ export function ListView({
                           Archived
                         </span>
                       )}
-                      <span className={`truncate ${task.archivedAt ? "text-text-muted" : ""}`}>{task.title}</span>
+                      <span data-testid="row-title" className={`truncate ${task.archivedAt ? "text-text-muted" : ""}`}>{task.title}</span>
                     </div>
-                    {task.hold && !task.execution && <HoldLabel hold={task.hold} where="row" />}
+                    {activity && <ActivityLine task={task} activity={activity} columns={columns} />}
+                    {task.hold && !task.execution && !holderTold && <HoldLabel hold={task.hold} where="row" />}
                   </td>
                   {show("status") && (
                     <td className="px-2 py-2">
@@ -963,7 +983,7 @@ function AssigneeCell({
         }
       }}
       label={`Assignee for ${taskKey}: ${task.title}`}
-      disabled={saving}
+      busy={saving}
       // The avatar is small and otherwise reads as a static badge; the ring is what
       // says it opens something
       triggerClassName={`rounded-full transition hover:ring-2 hover:ring-primary/40 ${

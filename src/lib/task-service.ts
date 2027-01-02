@@ -774,7 +774,7 @@ export async function createTask(
 
   const populated = await db.Task.findById(task._id).populate(taskPopulateFields);
 
-  await logActivity(db, project._id, String(task._id), actorId, "created");
+  await logActivity(db, project._id, String(task._id), actorId, "created", "status", "", task.status);
   if (override && missing.length > 0) {
     await recordRuleOverride(db, { projectId, taskId: String(task._id), actorId, missing, reason: override.reason });
   }

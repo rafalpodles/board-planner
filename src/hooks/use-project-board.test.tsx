@@ -640,6 +640,121 @@ describe("a child moving out from under an epic's progress", () => {
   });
 });
 
+describe("what a task waits for, after a change made here (BP-1247)", () => {
+  const since = "2027-01-01T10:00:00.000Z";
+  const waiting = () => ({ ...task("t1", 0), waitingFor: { reason: "handover", since } });
+  const first = () => board.tasks.find((t) => t._id === "t1")!;
+
+  async function mountedWaiting(row: object = waiting()) {
+    api.get.mockImplementation((path: string) => {
+      if (path.endsWith("/tasks?view=board")) return Promise.resolve([row, task("t2", 1)]);
+      return Promise.resolve(/\/sprints$|assignable/.test(path) ? [] : PROJECT);
+    });
+    probeScope = "all";
+    render(<Probe />);
+    await waitFor(() => expect(board.tasks).toHaveLength(2));
+  }
+  const answering = (row: object) => {
+    const read = held<unknown[]>();
+    api.get.mockImplementation((path: string) => {
+      if (path.endsWith("/tasks?view=board")) return read.promise;
+      return Promise.resolve(path.endsWith("/sprints") ? [] : PROJECT);
+    });
+    return async () => act(async () => read.release([row, task("t2", 1)]));
+  };
+
+  it("keeps a reassigned hand-over until the server has answered, and asks it at once", async () => {
+    await mountedWaiting();
+    const reads = taskReads();
+    const answer = answering(task("t1", 0));
+    api.put.mockResolvedValue({ assignee: { _id: "u2", username: "ann" } });
+
+    await act(async () => void (await board.handleAssigneeChange("t1", "ann")));
+    expect(first()).toMatchObject({ assignee: { username: "ann" }, waitingFor: { reason: "handover" } });
+    expect(taskReads()).toBe(reads + 1);
+
+    await answer();
+    expect(first().waitingFor).toBeUndefined();
+  });
+
+  it("keeps the time a reassigned task entered its column, at no extra read", async () => {
+    await mountedWaiting({ ...task("t1", 0), activeSince: since });
+    const reads = taskReads();
+    api.put.mockResolvedValue({ assignee: null });
+    await act(async () => void (await board.handleAssigneeChange("t1", "")));
+    expect(first().activeSince).toBe(since);
+    expect(taskReads()).toBe(reads);
+  });
+
+  it.each([
+    ["a new status", () => board.handleStatusChange("t1", "in_progress")],
+    ["a drop", () => board.handleTaskDrop("t1", "in_progress", 0)],
+    ["a bulk move", () => board.handleBulkMove("in_progress")],
+  ])("drops what the old column said after %s, and asks for what the new one says", async (_name, move) => {
+    await mountedWaiting();
+    act(() => board.setSelectedTasks(new Set(["t1"])));
+    const reads = taskReads();
+    const answer = answering({ ...task("t1", 0, "in_progress"), activeSince: since });
+    api.patch.mockResolvedValue({ status: "in_progress" });
+    api.put.mockResolvedValue({ status: "in_progress" });
+
+    await act(async () => void (await move()));
+    expect(first()).toMatchObject({ status: "in_progress", waitingFor: undefined });
+    expect(taskReads()).toBe(reads + 1);
+    await answer();
+    expect(first().activeSince).toBe(since);
+  });
+
+  const ann = { _id: "u2", username: "ann", fullName: "Ann" };
+  it.each([
+    ["a new status", { assignee: ann }, () => board.handleStatusChange("t1", "in_progress")],
+    ["a drop", { assignee: ann }, () => board.handleTaskDrop("t1", "in_progress", 0)],
+    ["a bulk move", { assignee: ann }, () => board.handleBulkMove("in_progress")],
+    ["a first assignee", { status: "in_progress" }, () => board.handleAssigneeChange("t1", "ann")],
+  ])("asks at once since when a person has a task after %s", async (_name, over, change) => {
+    await mountedWaiting({ ...task("t1", 0), ...over });
+    act(() => board.setSelectedTasks(new Set(["t1"])));
+    const reads = taskReads();
+    const answer = answering({ ...task("t1", 0, "in_progress"), assignee: ann, activeSince: since });
+    api.patch.mockResolvedValue({ status: "in_progress" });
+    api.put.mockResolvedValue({ status: "in_progress", assignee: ann });
+
+    await act(async () => void (await change()));
+    expect(taskReads()).toBe(reads + 1);
+    await answer();
+    expect(first().activeSince).toBe(since);
+  });
+
+  it.each([
+    ["asks at once after a drop into another person's row", { groupBy: "assignee", key: "v:ann", label: "Ann" }, { assignee: ann }, 1],
+    ["asks nothing after a drop into another priority's row", { groupBy: "priority", key: "v:high", label: "High" }, { priority: "high" }, 0],
+  ] as const)("%s, and keeps the hand-over until the answer", async (_name, lane, written, extra) => {
+    await mountedWaiting({ ...waiting(), priority: "low", assignee: null });
+    const reads = taskReads();
+    api.put.mockResolvedValue({ status: "todo", ...written });
+    await act(async () => void (await board.handleTaskDrop("t1", "todo", 0, lane)));
+    expect(api.put).toHaveBeenLastCalledWith(expect.stringMatching(/t1$/), expect.objectContaining({ [lane.groupBy]: lane.key.slice(2) }));
+    expect(first().waitingFor).toEqual({ reason: "handover", since });
+    expect(taskReads()).toBe(reads + extra);
+  });
+
+  it("keeps it all when a card is put back into its own column", async () => {
+    await mountedWaiting();
+    const reads = taskReads();
+    const write = held<unknown>();
+    api.put.mockReturnValue(write.promise);
+    let dropped: Promise<void>;
+    act(() => void (dropped = board.handleTaskDrop("t1", "todo", 2)));
+    expect(first().waitingFor).toEqual({ reason: "handover", since });
+    await act(async () => {
+      write.release({ status: "todo", order: 2 });
+      await dropped;
+    });
+    expect(first().waitingFor).toEqual({ reason: "handover", since });
+    expect(taskReads()).toBe(reads);
+  });
+});
+
 describe("archiving or restoring a child under an epic's progress", () => {
   const parent = { _id: "e1", taskNumber: 1, title: "Epic", status: "todo" };
   let progress: { total: number; done: number; byStatus: Record<string, number> } = { total: 2, done: 0, byStatus: { todo: 2 } };
