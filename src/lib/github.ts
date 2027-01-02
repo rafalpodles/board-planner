@@ -3,7 +3,7 @@ import { safeUrl } from "./email-template";
 import { githubApiBase } from "./github-host";
 import { MAX_RESPONSE_BYTES, readBoundedJson, readBoundedText, safeFetch } from "@/lib/safe-fetch";
 import { type RequiredChecks, requiredChecksReader } from "./required-checks";
-import { isRunOf, withoutReplaced } from "./workflow-reruns";
+import { isRunOf, type Run, withoutReplaced } from "./workflow-reruns";
 
 /**
  * Every GitHub call goes through `safeFetch`, which re-checks the destination at each redirect hop
@@ -80,14 +80,9 @@ export interface CommitChecks extends PullRequestChecks {
   requirementsUnread?: boolean;
 }
 
-interface CheckRun {
-  app?: { id?: number } | null;
-  name: string;
-  status: "queued" | "in_progress" | "completed" | string;
-  conclusion: string | null;
+interface CheckRun extends Run {
   completed_at?: string | null;
   html_url?: string | null;
-  check_suite?: { id?: number } | null;
 }
 
 interface CommitStatus {
@@ -532,7 +527,7 @@ export function reduceChecks(
   const statusesPassed = !status || status.statuses.length === 0 || status.state === "success";
   const ciPassed =
     statusesPassed &&
-    runs.every(isAccepted) &&
+    runs.every((run) => isAccepted(run) && !run.afterFailure) &&
     (!!context || runs.some((run) => run.conclusion === "success"));
   return { ci: "success", ...(decided ? byRun(decided) : byStatus(context)), ciPassed };
 }
@@ -595,7 +590,7 @@ function reduceFound(found: FoundCheck[]): PullRequestChecks {
 function whatPassed(skipped: string, runs: CheckRun[], status: CommitStatus | null): string | null {
   const statuses = status?.statuses ?? [];
   const passed = runs.find((run) => run.conclusion === "success")?.name ?? statuses.find((s) => s.state === "success")?.context;
-  const anythingRan = statuses.length > 0 || runs.some((run) => run.conclusion === null || !NEUTRAL.has(run.conclusion));
+  const anythingRan = statuses.length > 0 || runs.some((run) => run.afterFailure || run.conclusion === null || !NEUTRAL.has(run.conclusion));
   return passed ?? (anythingRan ? skipped : null);
 }
 
@@ -638,18 +633,20 @@ export async function fetchChecks(
   const wholeStory = checks.complete && status.status === "fulfilled";
   const statuses = status.status === "fulfilled" ? status.value : null;
   const repository = `${API_BASE()}/repos/${owner}/${repo}`;
-  const standing = wholeStory
-    ? await withoutReplaced(required?.checks ?? [], checks.runs, isAccepted, repository, () =>
-        fetchJson(`${repository}/actions/runs?head_sha=${sha}&per_page=100`, headers)
-      )
-    : checks.runs;
-  const reduced = reduceRequired(required ?? NOTHING_REQUIRED, standing, statuses);
+  const standing = await withoutReplaced(required?.checks ?? [], checks.runs, {
+    repository,
+    reader: () => digest(token),
+    ask: () => fetchJson(`${repository}/actions/runs?head_sha=${sha}&per_page=100`, headers),
+    isLasting: isLastingRefusal,
+  });
+  const reduced = reduceRequired(required ?? NOTHING_REQUIRED, standing.runs, statuses);
 
   // One rule where there were two special cases, and it is the only one that survives thinking
   // about what a partial read can and cannot establish.
   //
   // **A failure seen is a failure**, however much went unread: nothing on an unread page can
-  // un-fail a job we watched fail, so this is trusted even from half the evidence.
+  // un-fail a job we watched fail, so this is trusted even from half the evidence. Only a newer run of
+  // the same workflow can, and `withoutReplaced` has taken out what one replaced or may have.
   //
   // **Anything else needs the whole story.** `none` is the claim "nothing has run" and `success`
   // the claim "nothing failed" — and the failure that would refute either is exactly what an
@@ -659,13 +656,13 @@ export async function fetchChecks(
   // commit-status endpoint happened to be green. That is the mirror of the bug paging was added
   // for, and worse, because the evidence had been collected before being dropped.
   const answer: PullRequestChecks =
-    required && (reduced.ci === "failure" || wholeStory) ? reduced : { ci: "unknown", ciLabel: null, ciUrl: null, ciPassed: false };
+    required && (reduced.ci === "failure" || (wholeStory && !standing.unread)) ? reduced : { ci: "unknown", ciLabel: null, ciUrl: null, ciPassed: false };
   const lacking: CiAccess[] = [
     ...(isForbidden(checks.refusal) ? (["checks"] as const) : []),
     ...(status.status === "rejected" && isForbidden(status.reason) ? (["statuses"] as const) : []),
   ];
   const limited = [checks.refusal, status.status === "rejected" && status.reason].some((err) => err instanceof GitHubRateLimited);
-  const notAnswered = !required || limited || lacking.length > 0;
+  const notAnswered = !required || limited || lacking.length > 0 || standing.unread === "failed";
   return {
     ...answer,
     ciReadAt: answer.ci === "unknown" && notAnswered ? null : new Date(),
@@ -685,9 +682,16 @@ export function requiredChecksOf(owner: string, repo: string, token: string, rec
   const repository = `${API_BASE()}/repos/${owner}/${repo}`;
   return requiredChecksReader(
     (path) => fetchJson(`${repository}/${path}`, headersFor(token)),
-    (refusal) => refusal instanceof GitHubRefused && (refusal.status === 403 || refusal.status === 404),
+    isLastingRefusal,
     recent && { source: `${repository} ${recent.tokenId}`, accept: recent.accept }
   );
+}
+
+const isLastingRefusal = (refusal: unknown) => refusal instanceof GitHubRefused && (refusal.status === 403 || refusal.status === 404);
+
+async function digest(text: string): Promise<string> {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 // A rate limit is a 403 too, and `refusal` has already told it apart

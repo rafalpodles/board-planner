@@ -461,8 +461,8 @@ test.describe("a base branch that requires checks", () => {
     });
     const workflowRuns = { [HEAD]: [suite + 1, suite].map((id) => ({ check_suite_id: id, workflow_id: 7, event: "pull_request" })) };
     const scenario = { pulls: [onMain], rules: requires("CI passed"), workflowRuns };
-    const look = async (newest: string | null) => {
-      await github(request, { ...scenario, checks: { [HEAD]: { check_runs: [ran(suite + 1, newest), ran(suite, "cancelled")] } } });
+    const look = async (newest: string | null, first = suite) => {
+      await github(request, { ...scenario, checks: { [HEAD]: { check_runs: [ran(first + 1, newest), ran(first, "cancelled")] } } });
       await syncNow(request);
       await page.goto(`/projects/${PROJECT_KEY}`);
       return (await askedFor(request)).filter((path) => path.endsWith("/actions/runs")).length;
@@ -474,6 +474,10 @@ test.describe("a base branch that requires checks", () => {
     expect(await look("success")).toBe(0);
     await expect(state(page)).toHaveAttribute("data-look", "success");
     expect(await storedLink(request)).toMatchObject({ ci: "success", ciPassed: true });
+
+    // GitHub does not list these two yet, so which one counts is not known and the stored answer stands
+    expect(await look("success", suite + 2)).toBe(1);
+    await expect(state(page)).toHaveAttribute("data-look", "success");
   });
 
   test("waits for the required check by name while it has not reported", async ({ page, request }) => {
