@@ -329,6 +329,10 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   asks it too, whatever the run printed or exited with. Only a CLI that does not start then makes it the
   machine's fault, with the attempt refunded; one that starts, or that did not answer within 20 seconds,
   leaves the failure with the run (**BP-1309**).
+- **`~/.claude` and `~/.claude.json` may be links**, as in a dotfiles repository. The sandbox opens the folder
+  or file behind them, and nothing beside it or beside a link on the way. Codex needs nothing opened: the
+  worker reads `~/.codex`, linked or not, and a run gets a copy of the login. A link *inside* `~/.claude`
+  that leads out of it is not followed (**BP-1310**).
 - **The worker renews claude's login, because a run cannot.** The sandbox keeps a run from writing the
   Keychain, and a `claude` that cannot store a new token does not ask for one: on a Mac where nobody
   uses `claude` by hand the login used to run out within hours and every run ended in a 401. Before

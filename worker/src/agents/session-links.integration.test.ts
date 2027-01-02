@@ -1,0 +1,142 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { recordDir } from "../sandbox.js";
+import { confineAgent } from "../sealed-home.js";
+import { claudeAgent } from "./claude.js";
+import { codexAgent, codexLoginStamp, codexUsable } from "./codex.js";
+
+const SECRET = "fake-secret-bp1310";
+const SESSION = ["settings.json", "projects/p/session.jsonl", "missing.json"];
+
+/** BP-1310, through the real kernel, with a made-up home and login. */
+describe.skipIf(process.platform !== "darwin")("a session kept behind a link", () => {
+  let root = "";
+  let home = "";
+  let worktree = "";
+
+  const at = (...parts: string[]) => join(home, ...parts);
+
+  function file(path: string, body: string) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, body);
+  }
+
+  function link(target: string, path: string) {
+    mkdirSync(dirname(path), { recursive: true });
+    symlinkSync(target, path);
+  }
+
+  function claudeFolder(path: string) {
+    file(join(path, "settings.json"), "settings\n");
+    file(join(path, "projects/p/session.jsonl"), "session\n");
+  }
+
+  // `cat` for the CLI, confined the way a step confines it
+  function reads(paths: string[]) {
+    const agent = { ...claudeAgent("/bin/cat"), tool: "claude" as const };
+    return paths.map((path) => {
+      const spawn = confineAgent(agent, [path], { writable: [recordDir(worktree)], readable: [worktree] });
+      if ("refusal" in spawn) throw new Error(spawn.refusal);
+      const { status, stdout, stderr } = spawnSync(spawn.command, spawn.args, { cwd: worktree, encoding: "utf8" });
+      return status === 0 ? stdout : stderr.trim().split(": ").pop();
+    });
+  }
+
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), "bp1310-")));
+    home = join(root, "home");
+    worktree = join(root, "wt");
+    mkdirSync(home);
+    mkdirSync(worktree);
+    vi.stubEnv("HOME", home);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("reads the same files of a linked ~/.claude as of a real one, through one link or two", () => {
+    claudeFolder(at(".claude"));
+    const real = reads(SESSION.map((name) => at(".claude", name)));
+    rmSync(at(".claude"), { recursive: true });
+
+    claudeFolder(at("dotfiles/claude"));
+    link("dotfiles/claude", at(".claude"));
+    const once = reads(SESSION.map((name) => at(".claude", name)));
+    rmSync(at(".claude"));
+    link(at("dotfiles/claude"), at("config/claude"));
+    link("config/claude", at(".claude"));
+    const twice = reads(SESSION.map((name) => at(".claude", name)));
+
+    expect(real).toEqual(["settings\n", "session\n", "No such file or directory"]);
+    expect(once).toEqual(real);
+    expect(twice).toEqual(real);
+  });
+
+  it("reads a linked ~/.claude.json", () => {
+    file(at("dotfiles/claude.json"), "{}\n");
+    link("dotfiles/claude.json", at(".claude.json"));
+
+    expect(reads([at(".claude.json")])).toEqual(["{}\n"]);
+  });
+
+  it("opens nothing beside the folder, the file or the links", () => {
+    claudeFolder(at("dotfiles/claude"));
+    file(at("dotfiles/claude.json"), "{}\n");
+    link(at("dotfiles/claude"), at("config/claude"));
+    link("config/claude", at(".claude"));
+    link("dotfiles/claude.json", at(".claude.json"));
+    const beside = [at("dotfiles/id_x"), at("dotfiles/claude.json.bak"), at("config/id_x"), at(".ssh/id_x")];
+    for (const path of beside) file(path, SECRET);
+
+    expect(reads(beside)).toEqual(beside.map(() => "No such file or directory"));
+  });
+
+  it("does not open a secret that a link inside the folder points at", () => {
+    claudeFolder(at("dotfiles/claude"));
+    file(at(".ssh/id_x"), SECRET);
+    link(at(".ssh/id_x"), at("dotfiles/claude/key"));
+    link("dotfiles/claude", at(".claude"));
+
+    expect(reads([at(".claude/key")])).toEqual(["No such file or directory"]);
+  });
+
+  it("follows no link that stands in the worktree, whatever leads there", () => {
+    file(at(".ssh/settings.json"), SECRET);
+    link(at(".ssh"), join(worktree, "claude"));
+    link(join(worktree, "claude"), at(".claude"));
+
+    expect(reads([at(".claude/settings.json"), at(".ssh/settings.json"), join(worktree, "claude/settings.json")])).toEqual(Array(3).fill("No such file or directory"));
+  });
+
+  it("does not open the home for a ~/.claude that is a link to it", () => {
+    file(at("id_x"), SECRET);
+    link(".", at(".claude"));
+
+    expect(reads([at("id_x"), at(".claude/id_x")])).toEqual(Array(2).fill("No such file or directory"));
+  });
+
+  // The worker reads it, outside the sandbox, and the run gets a copy
+  it("needs nothing opened for a linked Codex folder: the run reads its own copy of the login", async () => {
+    file(at("dotfiles/codex/auth.json"), JSON.stringify({ tokens: { access_token: "fake", refresh_token: "fake" } }));
+    link("dotfiles/codex", at(".codex"));
+    file(at("bin/codex"), "");
+    const agent = codexAgent(at("bin/codex"), { sourceHome: at(".codex") });
+
+    expect(codexUsable(at("bin/codex"), at(".codex"))).toBe(true);
+    expect(codexLoginStamp(at(".codex"))).toBeGreaterThan(0);
+    const run = await agent.prepare({});
+    if ("refusal" in run) throw new Error(run.refusal);
+    try {
+      expect(JSON.parse(readFileSync(join(run.dir!, "auth.json"), "utf8")).tokens.access_token).toBe("fake");
+      expect(agent.sessionReadable()).toEqual([at("bin")]);
+    } finally {
+      await run.cleanup();
+    }
+    expect(existsSync(run.dir!)).toBe(false);
+  });
+});
