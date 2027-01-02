@@ -905,7 +905,7 @@ export function PmChat({
               mention.detect(e.target.value, e.target.selectionStart);
             }}
             onKeyDown={handleKeyDown}
-            onBlur={() => setTimeout(mention.close, 150)}
+            onBlur={mention.closeAfterBlur}
             onPaste={(e) => {
               // How people actually attach a screenshot
               const files = [...e.clipboardData.files];
