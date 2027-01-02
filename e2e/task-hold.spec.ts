@@ -70,7 +70,7 @@ test("of two sessions of one connection that take a task at once, one gets it an
   expect(won[0].parsed).toMatchObject({ taken: true, key: KEY, status: SOURCE_COLUMN.id, hold: { client: "an API token" } });
   const lost = calls.find((call) => call.raw.result?.isError)!;
   expect(lost.text).toMatch(new RegExp(`${KEY} is held by .* through an API token since \\d{4}-\\d\\d-\\d\\dT[\\d:.]+Z \\(UTC\\)`));
-  expect(lost.text).toContain("take another task");
+  expect(lost.text).toContain("If you were asked for this one, say so and stop; if you were picking, take another.");
 
   const secrets = (await stored())!.hold as { sessionHash: string; credentialHash: string };
   const answers = [

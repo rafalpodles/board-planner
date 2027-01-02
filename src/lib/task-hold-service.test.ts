@@ -145,7 +145,7 @@ const { dispatchWebhooks } = await import("@/lib/webhooks");
 const { createNotifications } = await import("@/lib/in-app-notifications");
 const { logActivities } = await import("@/lib/activity");
 const { holdOnPage, releaseHold, takeTask } = await import("./task-hold-service");
-const { HOLD_LEASE_MS, PERSON, UNATTENDED, renewHolds } = await import("./task-hold");
+const { HOLD_LEASE_MS, OR_ANOTHER, PERSON, UNATTENDED, renewHolds } = await import("./task-hold");
 const { changeStatus, updateTask } = await import("./task-service");
 const { archiveTask } = await import("./task-archive-service");
 
@@ -205,7 +205,7 @@ describe("taking a task", () => {
     expect(results.map((r) => r.ok).sort()).toEqual([false, true]);
     const refused = results.find((r) => !r.ok)!;
     expect(refused).toMatchObject({ status: 409, holdConflict: { client: "Claude Code", user: { username: "maya", fullName: "Maya Stone" } } });
-    expect(!refused.ok && refused.error).toMatch(/^BP-7 is held by Maya Stone \(@maya\) through Claude Code since \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z \(UTC\), so it was not taken\. .*compare that time with the latest hold\.since you were given.*Later than that, or you never had one: another agent has it now, so stop.*The same time: .*resume: true/);
+    expect(!refused.ok && refused.error).toMatch(/^BP-7 is held by Maya Stone \(@maya\) through Claude Code since \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z \(UTC\), so it was not taken\. .*compare that time with the latest hold\.since you were given.*Later than that, or you never had one: another agent has it now, so stop working on it\..*The same time: .*resume: true/);
     expect(store.logs.filter((l) => l.action === "hold_taken")).toHaveLength(1);
     expect(warned).toHaveBeenCalledWith(expect.stringMatching(/^BP-7 not taken by Claude Code/));
   });
@@ -259,8 +259,20 @@ describe("taking a task", () => {
     const result = await take();
     expect(result).toMatchObject({ ok: false, status: 409 });
     expect(!result.ok && result.error).toMatch(said);
+    expect(!result.ok && result.error).toContain(OR_ANOTHER);
     expect(hold()).toBeUndefined();
     expect(warned).toHaveBeenCalledOnce();
+  });
+
+  it.each([["another connection", olas], ["another session of its own", second]])("sends %s to another task only when it was picking", async (_who, actor) => {
+    await take();
+    const refused = await take(actor);
+    expect(!refused.ok && refused.error).toContain(OR_ANOTHER);
+    expect(!refused.ok && refused.error.replace(OR_ANOTHER, "")).not.toMatch(/another task/);
+  });
+
+  it("says itself not to swap one task for another", () => {
+    expect(OR_ANOTHER).toBe("If you were asked for this one, say so and stop; if you were picking, take another.");
   });
 
   it.each([
@@ -843,7 +855,7 @@ describe("a session whose task a person took back", () => {
   });
 
   const toldOfAnother = (result: unknown) =>
-    expect(result).toMatchObject({ ok: false, status: 409, error: expect.stringMatching(/^Ola Reed \(@ola\) took BP-7 back from another session of your connection .* send the same call again\.$/) });
+    expect(result).toMatchObject({ ok: false, status: 409, error: expect.stringMatching(/^Ola Reed \(@ola\) took BP-7 back from another session of your connection .* If not, and you were asked for this task, send the same call again; if you were picking, take another\.$/) });
 
   it.each([["take_task"], ["a move"], ["an edit"]])("is told once after a reconnect too, whoever that new session is, and then %s goes through", async (how) => {
     await takenBack();
@@ -1141,7 +1153,7 @@ describe("a skill that still starts a task by moving it", () => {
   it("is told it may have the task already when its client sends no session id", async () => {
     await moveBy(agent(null), "changeStatus");
     const again = await moveBy(agent(null), "changeStatus");
-    expect(!again.ok && again.error).toMatch(/Later than that, or you never had one: .*stop.*The same time: you have it already, so carry on/);
+    expect(!again.ok && again.error).toMatch(/Later than that, or you never had one: .*stop.*The same time: you have it already, so carry on; .*read the task now and then and, while its hold\.since is still that time, call take_task with resume: true/);
   });
 
   it("takes nothing for its own user when the same call gives the task to somebody else", async () => {

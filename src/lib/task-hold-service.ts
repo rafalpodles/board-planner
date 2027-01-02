@@ -12,6 +12,7 @@ import {
   liveHold,
   newHold,
   notHeldAgainst,
+  OR_ANOTHER,
   refuseHold,
   refuseOtherHold,
   refuseReopening,
@@ -82,9 +83,9 @@ export async function takeTask(
     if (!task) return { ok: false, error: "Task not found", status: 404 };
     const key = taskKeyOf(project?.key, task.taskNumber);
 
-    if (task.archivedAt) return refuse(key, by, `${key} is archived. Take another task, or restore it with unarchive_task first.`);
+    if (task.archivedAt) return refuse(key, by, `${key} is archived, so it was not taken. ${OR_ANOTHER} If you were asked to bring it back, restore it with unarchive_task first.`);
     if (task.execution?.runId) {
-      return refuse(key, by, `${key} is being worked on by a worker machine, so it was not taken. Leave it and take another task.`);
+      return refuse(key, by, `${key} is being worked on by a worker machine, so it was not taken. Leave it. ${OR_ANOTHER}`);
     }
     const live = liveHold(task, now);
     if (firstSeen === undefined) firstSeen = live;
@@ -112,11 +113,11 @@ export async function takeTask(
 
     // After the hold: a task that came to name an agent while this connection had it is still its to carry on or give back
     if (task.agent && !resumes) {
-      return refuse(key, by, `${key} names an agent, so it is a worker machine's to run and was not taken. Take another task; a person can take the agent off it in the app.`);
+      return refuse(key, by, `${key} names an agent, so it is a worker machine's to run and was not taken. ${OR_ANOTHER} A person can take the agent off it in the app.`);
     }
     if (roleOf(project, task.status) === "done") {
       if (back) return refuse(key, by, await refuseReopening(db, back, key));
-      return refuse(key, by, `${key} is in a done column, so it was not taken. Take another task; if this one needs more work, move it to an approved column with change_task_status first.`);
+      return refuse(key, by, `${key} is in a done column, so it was not taken. ${OR_ANOTHER} If you were asked to work on it again, move it to an approved column with change_task_status first.`);
     }
     if (!(await canBeAssigned(db, actor.user, projectId))) {
       return refuse(key, by, `Your role on this board does not take assignments, so ${key} was not taken.`, 403);

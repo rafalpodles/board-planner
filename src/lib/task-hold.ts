@@ -305,7 +305,7 @@ export async function refuseTakenBack(db: ScopedDb, taskId: string, back: ITaskH
   if (!fromThis) {
     return {
       ok: false as const,
-      error: `${by ? personNamed(by) : "A person"} took ${taskKey} back from another session of your connection at ${utc(back.at)}, so it was not ${undone}. If you worked on it before a reconnect, that was you: stop working on it and say so to the person you work for. If you were asked for it since then, send the same call again.`,
+      error: `${by ? personNamed(by) : "A person"} took ${taskKey} back from another session of your connection at ${utc(back.at)}, so it was not ${undone}. If you worked on it before a reconnect, that was you: stop working on it and say so to the person you work for. If not, and you were asked for this task, send the same call again; if you were picking, take another.`,
       status: 409,
     };
   }
@@ -334,19 +334,22 @@ export async function refuseReopening(db: ScopedDb, back: ITaskHoldTakenBack, ta
   return `${by ? personNamed(by) : "A person"} took ${taskKey} back from this session and it is in a done column, so it was not taken. Stop working on it. If it needs more work, a person has to move it out of that column in the app first; say so to the person you work for.`;
 }
 
+/** An agent asked for one task by name must not come back with a different one */
+export const OR_ANOTHER = "If you were asked for this one, say so and stop; if you were picking, take another.";
+
 /** An agent cannot see its session id, so the time it took the task is all it can tell itself by */
 function whatNext(hold: ITaskHold, actor: HoldActor): string {
   if (actor.kind !== "connection") {
     return "It is free again when that session gives it back, moves it on, or is silent for 2 hours; a person can move it in the app.";
   }
   if (hold.credentialHash !== actor.credential) {
-    return "Leave it and take another task. If you were working on it before, your hold ended and this session has it now, so stop.";
+    return `Leave it. ${OR_ANOTHER} If you were working on it before, your hold ended and this session has it now, so stop.`;
   }
   const compare =
     "That is your own connection, so compare that time with the latest hold.since you were given, by take_task, by a resume or by moving the task. " +
-    "Later than that, or you never had one: another agent has it now, so stop and take another task. ";
+    `Later than that, or you never had one: another agent has it now, so stop working on it. ${OR_ANOTHER} `;
   return isHolder(hold, actor)
-    ? `${compare}The same time: you have it already, so carry on; your client sends no session id, so call take_task with resume: true now and then to keep it.`
+    ? `${compare}The same time: you have it already, so carry on; your client sends no session id, so to keep it read the task now and then and, while its hold.since is still that time, call take_task with resume: true.`
     : `${compare}The same time: your connection was opened anew since, so call take_task with resume: true.`;
 }
 
