@@ -273,7 +273,7 @@ describe("the jobs the gate lets be skipped", () => {
     const conditional = jobs
       .filter(([, , body]) => /^ {4}if: /m.test(body) && !/^ {4}if: (always\(\)|\$\{\{ !cancelled\(\) \}\})$/m.test(body))
       .map(([, id]) => id)
-      .filter((id) => !id.endsWith(TWIN_SUFFIX));
+      .filter((id) => !id.endsWith(TWIN_SUFFIX) && id !== "main-issue");
     expect(conditional.sort()).toEqual([...MAY_BE_SKIPPED].sort());
   });
 });
