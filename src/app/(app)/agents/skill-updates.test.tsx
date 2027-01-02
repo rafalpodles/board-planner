@@ -254,11 +254,31 @@ describe("the changes of an update", () => {
     expect(dialog().queryByRole("button", { name: /^Show All/ })).toBeNull();
   });
 
+  it("name every file when there are many, and draw one when it is opened", async () => {
+    const all = Object.fromEntries(Array.from({ length: 11 }, (_, at) => [`f${at}.md`, `new ${at}`]));
+    update = { ...update, before: text({ "SKILL.md": "a" }), after: text({ "SKILL.md": "a", ...all }) };
+    await openUpdate();
+    expect(dialog().getAllByText("New")).toHaveLength(11);
+    expect(dialog().queryByRole("group")).toBeNull();
+    fireEvent.click(button("f7.md", dialog()));
+    expect(lines("f7.md")).toEqual(["+new 7"]);
+    expect(dialog().getAllByRole("group")).toHaveLength(1);
+    fireEvent.click(button("f7.md", dialog()));
+    expect(dialog().queryByRole("group")).toBeNull();
+  });
+
+  it("are all drawn while there are ten", async () => {
+    update = { ...update, before: text({}), after: text(Object.fromEntries(Array.from({ length: 10 }, (_, at) => [`f${at}.md`, "x"]))) };
+    await openUpdate();
+    expect(dialog().getAllByRole("group")).toHaveLength(10);
+    expect(dialog().queryByRole("button", { name: "f7.md" })).toBeNull();
+  });
+
   it("stay open with the reason when they are refused", async () => {
     await openUpdate();
-    api.post.mockRejectedValueOnce(new Error("No room: at most 1 MB"));
+    api.post.mockRejectedValueOnce(new Error("No room: at most 10 MB"));
     fireEvent.click(button("Update", dialog()));
-    expect((await dialog().findByRole("alert")).textContent).toBe("No room: at most 1 MB");
+    expect((await dialog().findByRole("alert")).textContent).toBe("No room: at most 10 MB");
   });
 
   it("cannot be taken when they break a rule, which is named", async () => {

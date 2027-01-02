@@ -91,7 +91,8 @@ export async function toApiSkill(db: ScopedDb, skill: ISkill, withPrevious = fal
   };
 }
 
-export const installedSkills = (db: ScopedDb): Promise<ISkill[]> => db.Skill.find({ "source.kind": "github" }).sort({ name: 1 }).lean<ISkill[]>();
+export const installedSkills = (db: ScopedDb): Promise<ISkill[]> =>
+  db.Skill.find({ "source.kind": "github" }).select("-previous").sort({ name: 1 }).lean<ISkill[]>();
 
 export async function findSkill(db: ScopedDb, skillId: string): Promise<ISkill | null> {
   if (!isValidObjectId(skillId)) return null;
@@ -147,14 +148,20 @@ function versionOf(skill: ISkillVersion): ISkillVersion {
   return { name, description, files, source, revision, editedBy, editedAt };
 }
 
+const CHANGES_NAMED = 10;
+
 function contentChanges(before: ISkillVersion, after: SkillDraft): string[] {
   const old = new Map(before.files.map((file) => [file.path, file.text]));
   const now = new Map(after.files.map((file) => [file.path, file.text]));
+  const files = [
+    ...[...now].flatMap(([path, text]) => (!old.has(path) ? [`${path} added`] : old.get(path) !== text ? [`${path} changed`] : [])),
+    ...[...old.keys()].filter((path) => !now.has(path)).map((path) => `${path} removed`),
+  ];
   return [
     ...(before.name !== after.name ? [`Renamed from ${before.name}`] : []),
     ...(before.description !== after.description ? ["Description changed"] : []),
-    ...[...now].flatMap(([path, text]) => (!old.has(path) ? [`${path} added`] : old.get(path) !== text ? [`${path} changed`] : [])),
-    ...[...old.keys()].filter((path) => !now.has(path)).map((path) => `${path} removed`),
+    ...files.slice(0, CHANGES_NAMED),
+    ...(files.length > CHANGES_NAMED ? [plural(files.length - CHANGES_NAMED, "more file")] : []),
   ];
 }
 

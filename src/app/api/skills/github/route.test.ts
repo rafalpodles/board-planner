@@ -65,6 +65,12 @@ describe.each([
   });
 });
 
+it("reads no more than 64 KB of a request, which names places and no text", async () => {
+  const padded = { ...PLACE, paths: ["a"], pad: "x".repeat(64 * 1024) };
+  for (const handler of [look.POST, add.POST]) expect((await post(handler, padded)).status).toBe(413);
+  for (const fn of Object.values(source)) expect(fn).not.toHaveBeenCalled();
+});
+
 describe("looking for skills", () => {
   it("marks a name the library has, and says what the library holds", async () => {
     const found = await (await post(look.POST, { address: ADDRESS })).json();

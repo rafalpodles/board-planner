@@ -25,7 +25,7 @@ const FILES: Record<string, string> = {
   "skills/review/scripts/run.py": "print(1)",
   "skills/review/link.md": "../notes/SKILL.md",
   "skills/notes/SKILL.md": md("release-notes"),
-  "skills/big/SKILL.md": md("big", "x".repeat(64 * 1024)),
+  "skills/big/SKILL.md": md("big", "x".repeat(256 * 1024)),
   "skills/taken/SKILL.md": md("taken"),
   "one/twin/SKILL.md": md("twin"),
   "two/twin/SKILL.md": md("twin"),
@@ -68,7 +68,7 @@ for (const width of [1280, 375]) {
     await expect(dialog.getByText("Same name as one/twin")).toBeVisible();
     await box("twin").first().uncheck();
     await expect(box("twin").nth(1)).toBeEnabled();
-    await expect(dialog.getByText("SKILL.md is too large: at most 64 KB")).toBeVisible();
+    await expect(dialog.getByText("SKILL.md is too large: at most 256 KB")).toBeVisible();
     await expect(dialog.getByText("Already in the library")).toBeVisible();
     await expect(dialog.getByText(`Does review ${HOSTILE}`)).toBeVisible();
     expect(await library(page)).toHaveLength(1);

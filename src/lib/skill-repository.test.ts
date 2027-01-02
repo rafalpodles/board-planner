@@ -7,6 +7,7 @@ vi.mock("./safe-fetch", async (importOriginal) => ({ ...(await importOriginal<ty
 
 const { lookForSkills, readPlace, readSourceFile, skillFolders, skillsAt, sourceFailure } = await import("./skill-repository");
 const { GitHubRateLimited } = await import("./github");
+const { SKILL_FILE_MAX_BYTES } = await import("./skill-rules");
 
 const look = (address: unknown, limitMs?: number) => lookForSkills("o1", address, limitMs);
 const C = "c".repeat(40);
@@ -168,10 +169,10 @@ describe("looking for skills", () => {
     expect((await refusal(`${SITE}/tree/${name}`))?.error).toBe("There is no such branch or tag there.");
   });
 
-  it("lists the first 20 files of a skill that has more, and counts the others", async () => {
-    repository({ "a/SKILL.md": md("a"), ...Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`a/${i}.md`, "x"])) });
+  it("lists the first 80 files of a skill that has more, and counts the others", async () => {
+    repository({ "a/SKILL.md": md("a"), ...Object.fromEntries(Array.from({ length: 84 }, (_, i) => [`a/${i}.md`, "x"])) });
     const [skill] = (await look(SITE)).skills;
-    expect([skill.files.length, skill.filesMore, skill.bytes]).toEqual([20, 5, md("a").length + 24]);
+    expect([skill.files.length, skill.filesMore, skill.bytes]).toEqual([80, 5, md("a").length + 84]);
   });
 
   it("still shows the others when GitHub will not give one of them", async () => {
@@ -204,9 +205,9 @@ describe("looking for skills", () => {
 
   it("says why one cannot be added, and still shows the others", async () => {
     repository({
-      "big/SKILL.md": "x".repeat(64 * 1024 + 1),
+      "big/SKILL.md": "x".repeat(SKILL_FILE_MAX_BYTES + 1),
       "many/SKILL.md": md("many"),
-      ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`many/${i}.md`, "x"])),
+      ...Object.fromEntries(Array.from({ length: 80 }, (_, i) => [`many/${i}.md`, "x"])),
       "odd/SKILL.md": md("Odd Name"),
       "bare/SKILL.md": "No header.",
       "turned/SKILL.md": md("turned", "a \u202Eb"),
@@ -214,18 +215,18 @@ describe("looking for skills", () => {
       "escaped/SKILL.md": md("escaped", '"a \\uDB40\\uDC41b"'),
       "long/SKILL.md": md("long", "x".repeat(1025)),
       "heavy/SKILL.md": md("heavy"),
-      ...Object.fromEntries([1, 2, 3, 4, 5].map((i) => [`heavy/${i}.md`, "x".repeat(60 * 1024)])),
+      ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((i) => [`heavy/${i}.md`, "x".repeat(SKILL_FILE_MAX_BYTES)])),
     });
     expect(shown(await look(SITE))).toEqual([
-      ["big", "big", "SKILL.md is too large: at most 64 KB"],
-      ["many", "many", "A skill may hold at most 20 files"],
+      ["big", "big", "SKILL.md is too large: at most 256 KB"],
+      ["many", "many", "A skill may hold at most 80 files"],
       ["odd", "Odd Name", "Name not allowed"],
       ["bare", "bare", "No description"],
       ["turned", "turned", "SKILL.md has hidden characters"],
       ["binary", "binary", "SKILL.md is not a text file"],
       ["escaped", "escaped", "The description has hidden characters"],
       ["long", "long", "The description may have at most 1024 characters"],
-      ["heavy", "heavy", "Too large: at most 256 KB"],
+      ["heavy", "heavy", "Too large: at most 2 MB"],
     ]);
     expect(asked).not.toContain(`${RAW}/big/SKILL.md`);
   });
@@ -334,7 +335,7 @@ describe("reading one file", () => {
   });
 
   it("refuses one larger than it was said to be", async () => {
-    const text = "x".repeat(64 * 1024 + 1);
+    const text = "x".repeat(SKILL_FILE_MAX_BYTES + 1);
     answers[`${RAW}/x.md`] = { body: text };
     await expect(readSourceFile(acme, C, "x.md", sha(text))).rejects.toThrow("x.md is too large");
   });

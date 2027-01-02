@@ -277,7 +277,7 @@ describe("reading an update", () => {
   it.each([
     ["hidden characters", { "SKILL.md": md("a", "a\u200Bb") }, "SKILL.md has hidden characters"],
     ["no description", { "SKILL.md": "Just text." }, "No description"],
-    ["a file too large", { "SKILL.md": md("a"), "big.md": "x".repeat(65 * 1024) }, "big.md is too large: at most 64 KB"],
+    ["a file too large", { "SKILL.md": md("a"), "big.md": "x".repeat(257 * 1024) }, "big.md is too large: at most 256 KB"],
   ])("has the rules of adding: %s", async (_what, files, problem) => {
     branch(Object.fromEntries(Object.entries(files).map(([path, text]) => [`skills/a/${path}`, text])));
     expect(await readUpdate("o1", installed("a"))).toMatchObject({ after: null, problem });

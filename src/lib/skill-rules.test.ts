@@ -6,9 +6,15 @@ import {
   LIBRARY_MAX_SKILLS,
   libraryProblem,
   parseSkillDraft,
+  SKILL_BODY_MAX_BYTES,
+  SKILL_DESCRIPTION_MAX,
+  SKILL_ENTRY_FILE,
   SKILL_FILE_MAX_BYTES,
   SKILL_MAX_BYTES,
   SKILL_MAX_FILES,
+  SKILL_NAME_MAX,
+  SKILL_PATH_MAX,
+  textBytes,
 } from "./skill-rules";
 
 const entry = (text = "Do it.") => ({ path: "SKILL.md", text });
@@ -85,29 +91,41 @@ describe("the limits", () => {
   it("counts a file in bytes, not characters, and names the number", () => {
     expect(errorOf(skill({ files: [entry("x".repeat(SKILL_FILE_MAX_BYTES))] }))).toBeNull();
     expect(errorOf(skill({ files: [entry("x".repeat(SKILL_FILE_MAX_BYTES + 1))] }))).toBe(
-      "SKILL.md is too large: at most 64 KB"
+      "SKILL.md is too large: at most 256 KB"
     );
-    expect(errorOf(skill({ files: [entry("ż".repeat(SKILL_FILE_MAX_BYTES / 2 + 1))] }))).toMatch(/at most 64 KB/);
+    expect(errorOf(skill({ files: [entry("ż".repeat(SKILL_FILE_MAX_BYTES / 2 + 1))] }))).toMatch(/at most 256 KB/);
   });
 
-  it("takes twenty files and refuses the twenty-first", () => {
+  it("takes eighty files and refuses the eighty-first", () => {
     const files = (count: number) => [entry(), ...Array.from({ length: count - 1 }, (_, i) => ({ path: `f${i}.md`, text: "" }))];
     expect(errorOf(skill({ files: files(SKILL_MAX_FILES) }))).toBeNull();
-    expect(errorOf(skill({ files: files(SKILL_MAX_FILES + 1) }))).toBe("A skill may hold at most 20 files");
+    expect(errorOf(skill({ files: files(SKILL_MAX_FILES + 1) }))).toBe("A skill may hold at most 80 files");
   });
 
-  it("takes 256 KB a skill and no more", () => {
-    const full = [0, 1, 2].map((i) => ({ path: `f${i}.md`, text: "x".repeat(SKILL_FILE_MAX_BYTES) }));
+  it("takes 2 MB a skill and no more", () => {
+    const full = [0, 1, 2, 3, 4, 5, 6].map((i) => ({ path: `f${i}.md`, text: "x".repeat(SKILL_FILE_MAX_BYTES) }));
     const files = [entry("x".repeat(SKILL_FILE_MAX_BYTES)), ...full];
-    expect(4 * SKILL_FILE_MAX_BYTES).toBe(SKILL_MAX_BYTES);
+    expect(8 * SKILL_FILE_MAX_BYTES).toBe(SKILL_MAX_BYTES);
     expect(errorOf(skill({ files }))).toBeNull();
-    expect(errorOf(skill({ files: [...files, { path: "one.md", text: "x" }] }))).toMatch(/at most 256 KB/);
+    expect(errorOf(skill({ files: [...files, { path: "one.md", text: "x" }] }))).toMatch(/at most 2 MB/);
   });
 
-  it("takes thirty skills and 1 MB in the library", () => {
+  it("gives a request room for the largest skill, however its text is escaped", () => {
+    const files = Array.from({ length: SKILL_MAX_FILES }, (_, i) => ({
+      path: i === 0 ? SKILL_ENTRY_FILE : `${i}`.padEnd(SKILL_PATH_MAX, "x"),
+      text: `"\\\r\n`.repeat(SKILL_MAX_BYTES / SKILL_MAX_FILES / 4),
+    }));
+    const largest = { name: "n".repeat(SKILL_NAME_MAX), description: "\u{1F600}".repeat(SKILL_DESCRIPTION_MAX / 2), files };
+    expect(errorOf(largest)).toBeNull();
+    const size = textBytes(JSON.stringify({ ...largest, revision: Number.MAX_SAFE_INTEGER }));
+    expect(size).toBeLessThanOrEqual(SKILL_BODY_MAX_BYTES);
+    expect(SKILL_BODY_MAX_BYTES - size).toBeLessThan(64 * 1024);
+  });
+
+  it("takes thirty skills and 10 MB in the library", () => {
     expect(libraryProblem(LIBRARY_MAX_SKILLS, LIBRARY_MAX_BYTES)).toBeNull();
     expect(libraryProblem(LIBRARY_MAX_SKILLS + 1, 0)).toBe("The library may hold at most 30 skills");
-    expect(libraryProblem(1, LIBRARY_MAX_BYTES + 1)).toMatch(/at most 1 MB/);
+    expect(libraryProblem(1, LIBRARY_MAX_BYTES + 1)).toMatch(/at most 10 MB/);
   });
 
   it("needs a description of at most 1024 characters, on one line", () => {
@@ -121,7 +139,7 @@ describe("inShort", () => {
   it("has the two refusals of a limit in a few words, with the number", () => {
     expect([libraryProblem(31, 0), libraryProblem(1, LIBRARY_MAX_BYTES + 1)].map((problem) => inShort(problem ?? ""))).toEqual([
       "No room: at most 30 skills",
-      "No room: at most 1 MB",
+      "No room: at most 10 MB",
     ]);
   });
 });

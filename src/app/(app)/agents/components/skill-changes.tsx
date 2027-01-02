@@ -41,6 +41,8 @@ const LOOK = {
 };
 
 const MAX_ROWS = 500;
+/** Past this many, files begin closed and only their names are drawn */
+export const OPEN_AT_ONCE = 10;
 
 function Difference({ before, after, label }: { before: string; after: string; label: string }) {
   const [parts, otherEnds] = useMemo(() => {
@@ -98,6 +100,25 @@ function Difference({ before, after, label }: { before: string; after: string; l
   );
 }
 
+function ChangedFile({ change, folded }: { change: Change; folded: boolean }) {
+  const [open, setOpen] = useState(!folded);
+  return (
+    <li>
+      <p className="flex flex-wrap items-center gap-2 text-body font-medium">
+        {folded ? (
+          <Button variant="link" aria-expanded={open} className="min-w-0 text-left wrap-anywhere" onClick={() => setOpen(!open)}>
+            {change.label}
+          </Button>
+        ) : (
+          <span className="min-w-0 wrap-anywhere">{change.label}</span>
+        )}
+        <Tag>{change.state}</Tag>
+      </p>
+      {open && <Difference {...change} />}
+    </li>
+  );
+}
+
 /** What one version of a skill has that the other does not, file by file */
 export function SkillChanges({ before, after, heading }: { before: SkillText; after: SkillText; heading: string }) {
   const changes = useMemo(() => changesOf(before, after), [before, after]);
@@ -115,13 +136,7 @@ export function SkillChanges({ before, after, heading }: { before: SkillText; af
       {changes.length === 0 && <p className="mt-3 text-body">Nothing has changed.</p>}
       <ul className="mt-3 space-y-4">
         {changes.map((change) => (
-          <li key={change.label}>
-            <p className="flex flex-wrap items-center gap-2 text-body font-medium">
-              <span className="min-w-0 wrap-anywhere">{change.label}</span>
-              <Tag>{change.state}</Tag>
-            </p>
-            <Difference {...change} />
-          </li>
+          <ChangedFile key={change.label} change={change} folded={changes.length > OPEN_AT_ONCE} />
         ))}
       </ul>
     </div>

@@ -17,7 +17,7 @@ import {
   type SkillDraft,
 } from "@/lib/skill-rules";
 import { Footer } from "./dialogs";
-import { SkillChanges } from "./skill-changes";
+import { OPEN_AT_ONCE, SkillChanges } from "./skill-changes";
 import type { ApiSkill, ApiSkillSummary, SkillSource } from "@/types";
 
 interface FileRow {
@@ -33,6 +33,66 @@ const sourceAddress = ({ address, commit, path }: SkillSource) =>
   `${address}/tree/${commit}${path ? `/${path.split("/").map(encodeURIComponent).join("/")}` : ""}`;
 
 const entryOf = (skill?: ApiSkill) => skill?.files.find((file) => file.path === SKILL_ENTRY_FILE)?.text ?? "";
+
+function FileFields({
+  file,
+  label,
+  folded,
+  readOnly,
+  onEdit,
+  onRemove,
+}: {
+  file: FileRow;
+  label: string;
+  folded: boolean;
+  readOnly: boolean;
+  onEdit: (patch: Partial<FileRow>) => void;
+  onRemove: () => void;
+}) {
+  const [open, setOpen] = useState(!folded);
+  return (
+    <fieldset className={open ? "space-y-2 rounded-lg border border-border p-3" : ""}>
+      <legend className="sr-only">{label}</legend>
+      {folded && (
+        <Button variant="link" aria-expanded={open} className="text-left wrap-anywhere" onClick={() => setOpen(!open)}>
+          {label}
+        </Button>
+      )}
+      {open && (
+        <>
+          <div className="flex flex-wrap items-end gap-2">
+            <Input
+              label="File Name"
+              wrapperClassName="min-w-0 flex-1"
+              value={file.path}
+              placeholder="references/format.md"
+              autoFocus={file.added}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              readOnly={readOnly}
+              onChange={(e) => onEdit({ path: e.target.value })}
+            />
+            {!readOnly && (
+              <Button variant="dangerSecondary" aria-label={`Remove ${label}`} onClick={onRemove}>
+                Remove
+              </Button>
+            )}
+          </div>
+          <Textarea
+            label="Text"
+            value={file.text}
+            rows={6}
+            className="font-mono sm:text-sm"
+            spellCheck={false}
+            readOnly={readOnly}
+            onChange={(e) => onEdit({ text: e.target.value })}
+          />
+        </>
+      )}
+    </fieldset>
+  );
+}
 
 function SkillFields({
   skill,
@@ -61,6 +121,7 @@ function SkillFields({
   );
   const nextKey = useRef(files.length);
   const addButton = useRef<HTMLButtonElement>(null);
+  const folded = (skill?.files.length ?? 0) > OPEN_AT_ONCE;
 
   function changeInstructions(text: string) {
     if (!instructions) {
@@ -141,46 +202,17 @@ function SkillFields({
         readOnly={readOnly}
         onChange={(e) => changeInstructions(e.target.value)}
       />
-      {files.map((file, at) => {
-        const label = file.path || `file ${at + 1}`;
-        return (
-          <fieldset key={file.key} className="space-y-2 rounded-lg border border-border p-3">
-            <legend className="sr-only">{label}</legend>
-            <div className="flex flex-wrap items-end gap-2">
-              <Input
-                label="File Name"
-                wrapperClassName="min-w-0 flex-1"
-                value={file.path}
-                placeholder="references/format.md"
-                autoFocus={file.added}
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                readOnly={readOnly}
-                onChange={(e) => editFile(file.key, { path: e.target.value })}
-              />
-              {!readOnly && (
-                <Button
-                  variant="dangerSecondary"
-                  aria-label={`Remove ${label}`}
-                  onClick={() => removeFile(file.key)}
-                >
-                  Remove
-                </Button>
-              )}
-            </div>
-            <Textarea
-              label="Text"
-              value={file.text}
-              rows={6}
-              className="font-mono sm:text-sm"
-              spellCheck={false}
-              readOnly={readOnly}
-              onChange={(e) => editFile(file.key, { text: e.target.value })}
-            />
-          </fieldset>
-        );
-      })}
+      {files.map((file, at) => (
+        <FileFields
+          key={file.key}
+          file={file}
+          label={file.path || `file ${at + 1}`}
+          folded={folded && !file.added}
+          readOnly={readOnly}
+          onEdit={(patch) => editFile(file.key, patch)}
+          onRemove={() => removeFile(file.key)}
+        />
+      ))}
       {readOnly ? (
         <DialogActions className="mt-2">
           <Button variant="secondary" onClick={onCancel}>

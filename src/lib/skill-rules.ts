@@ -3,12 +3,15 @@ import { formatFileSize } from "./storage-size";
 import type { SkillSource } from "@/types";
 
 const KB = 1024;
+const MB = 1024 * KB;
 
-export const SKILL_FILE_MAX_BYTES = 64 * KB;
-export const SKILL_MAX_FILES = 20;
-export const SKILL_MAX_BYTES = 256 * KB;
+export const SKILL_FILE_MAX_BYTES = 256 * KB;
+export const SKILL_MAX_FILES = 80;
+export const SKILL_MAX_BYTES = 2 * MB;
+// JSON writes a line end, a quote or a backslash as two characters, so a skill of nothing else is twice its size
+export const SKILL_BODY_MAX_BYTES = 2 * SKILL_MAX_BYTES + 64 * KB;
 export const LIBRARY_MAX_SKILLS = 30;
-export const LIBRARY_MAX_BYTES = 1024 * KB;
+export const LIBRARY_MAX_BYTES = 10 * MB;
 export const SKILL_NAME_MAX = 64;
 export const SKILL_DESCRIPTION_MAX = 1024;
 export const SKILL_PATH_MAX = 200;

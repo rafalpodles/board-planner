@@ -71,7 +71,7 @@ describe("the skills tab", () => {
   it("lists each skill with its size, what the library uses of its limits, and who does not read it yet", async () => {
     await openTab();
     expect(screen.getByText("2 files · 2 KB")).toBeTruthy();
-    expect(screen.getByTestId("skills-usage").textContent).toBe("1 of 30 skills, 2 KB of 1 MB");
+    expect(screen.getByTestId("skills-usage").textContent).toBe("1 of 30 skills, 2 KB of 10 MB");
     expect(screen.getByText("Instructions for agents. Not in use yet.")).toBeTruthy();
   });
 
@@ -172,9 +172,9 @@ describe("a new skill", () => {
 
   it("names the number of files it may hold once it holds that many", async () => {
     await openNew();
-    for (let i = 1; i < 20; i++) fireEvent.click(button("+ Add File"));
+    for (let i = 1; i < 80; i++) fireEvent.click(button("+ Add File"));
     expect(screen.queryByRole("button", { name: "+ Add File" })).toBeNull();
-    expect(screen.getByRole("status").textContent).toBe("At most 20 files, SKILL.md included.");
+    expect(screen.getByRole("status").textContent).toBe("At most 80 files, SKILL.md included.");
   });
 
   it("says what is wrong without asking the server, and keeps what was typed", async () => {
@@ -225,9 +225,9 @@ describe("a new skill", () => {
 
   it("moves the focus into a file it adds, and to + Add File when one is removed, at the last one too", async () => {
     await openNew();
-    for (let i = 1; i < 20; i++) fireEvent.click(button("+ Add File"));
+    for (let i = 1; i < 80; i++) fireEvent.click(button("+ Add File"));
     const names = screen.getAllByLabelText("File Name");
-    expect(document.activeElement).toBe(names[18]);
+    expect(document.activeElement).toBe(names[78]);
     fireEvent.click(button("Remove file 3"));
     expect(document.activeElement).toBe(button("+ Add File"));
   });
@@ -285,6 +285,41 @@ describe("an opened skill", () => {
     expect(api.put).toHaveBeenCalledWith(`${URL}/s1`, { name: "release-notes", description: HOSTILE, files: [{ path: "SKILL.md", text: "New" }], revision: 4 });
     expect(valueOf("Instructions (SKILL.md)")).toBe("New");
     expect(screen.getByText("theirs")).toBeTruthy();
+  });
+});
+
+describe("a skill of many files", () => {
+  const many = (count: number): ApiSkill => ({
+    ...detail,
+    files: [...detail.files.slice(1), ...Array.from({ length: count - 1 }, (_, at) => ({ path: `f${at}.md`, text: `text ${at}`, bytes: 6 }))],
+  });
+  const openMany = async (count: number) => {
+    api.get.mockImplementation(async (url: string) => (url === URL ? stored : many(count)));
+    await openSkill();
+  };
+
+  it("opens with the names of its files alone, each opening on its own, and is saved whole", async () => {
+    await openMany(11);
+    expect(screen.queryByLabelText("File Name")).toBeNull();
+    expect(screen.getAllByRole("button", { name: /^f\d+\.md$/ }).map((row) => row.getAttribute("aria-expanded"))).toEqual(Array(10).fill("false"));
+    fireEvent.click(button("f3.md"));
+    type("Text", "changed");
+    fireEvent.click(button("f3.md"));
+    expect(screen.queryByLabelText("Text")).toBeNull();
+    fireEvent.click(button("+ Add File"));
+    expect(document.activeElement).toBe(screen.getByLabelText("File Name"));
+    type("File Name", "new.md");
+    fireEvent.click(inDialog("Save"));
+    await waitFor(() => expect(api.put).toHaveBeenCalled());
+    const sent = (api.put.mock.calls[0][1] as ApiSkill).files;
+    expect(sent.map(({ path }) => path)).toEqual([...many(11).files.map(({ path }) => path), "new.md"]);
+    expect([sent[3].text, sent[4].text]).toEqual(["text 2", "changed"]);
+  });
+
+  it("opens with every file while there are ten", async () => {
+    await openMany(10);
+    expect(screen.getAllByLabelText("File Name")).toHaveLength(9);
+    expect(screen.queryByRole("button", { name: "f3.md" })).toBeNull();
   });
 });
 

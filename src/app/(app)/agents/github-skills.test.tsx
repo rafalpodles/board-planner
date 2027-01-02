@@ -212,9 +212,9 @@ describe("adding skills from GitHub", () => {
   });
 
   it("counts the library's size too", async () => {
-    look = found([skill("review")], { skills: 1, bytes: 1023 * KB });
+    look = found([skill("review")], { skills: 1, bytes: 10 * 1024 * KB - 1 });
     await find();
-    expect(dialog().getByText("No room: at most 1 MB")).toBeTruthy();
+    expect(dialog().getByText("No room: at most 10 MB")).toBeTruthy();
     expect(button("Add Skills").disabled).toBe(true);
   });
 
