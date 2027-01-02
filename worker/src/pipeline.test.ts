@@ -5,8 +5,9 @@ import { SuiteFailure } from "./gates/suite-failure.js";
 import { describe, it, expect, vi, type Mock } from "vitest";
 import { ApiClient, StatusIds } from "./api.js";
 import { SHUTDOWN_SIGNAL } from "./commands.js";
+import { StoppedByPerson } from "./run-stops.js";
 import { WorkerConfig } from "./config.js";
-import { BranchTakenError, Delivery, UnansweredPushError } from "./delivery.js";
+import { BranchTakenError, Delivery, STOPPED_BEFORE_MERGE, UnansweredPushError } from "./delivery.js";
 import { CommandResult, Runner } from "./exec.js";
 import { Executor } from "./executor.js";
 import { gitArgs } from "./git-safety.js";
@@ -161,6 +162,7 @@ function deliverySpy(overrides: Partial<Delivery> = {}) {
     takenBy: vi.fn<Delivery["takenBy"]>().mockResolvedValue(null),
     pushAside: vi.fn<Delivery["pushAside"]>().mockResolvedValue(""),
     onRemote: vi.fn<Delivery["onRemote"]>().mockResolvedValue(false),
+    holdsUnpublished: vi.fn(async () => false),
     continuing: () => {
       throw new Error("this run started from base");
     },
@@ -202,6 +204,7 @@ function harness(overrides: Partial<PipelineDeps> = {}) {
     settingsFault: vi.fn<Reporter["settingsFault"]>().mockResolvedValue(undefined),
     redOnBase: vi.fn<Reporter["redOnBase"]>().mockResolvedValue(undefined),
     startUnavailable: vi.fn<Reporter["startUnavailable"]>().mockResolvedValue(undefined),
+    stopped: vi.fn<Reporter["stopped"]>().mockResolvedValue(undefined),
     noted: vi.fn<Reporter["noted"]>().mockResolvedValue(undefined),
   };
   const createReporter = vi.fn<PipelineDeps["createReporter"]>(() => reporter);
@@ -492,7 +495,7 @@ describe("runTask", () => {
 
     expect(h.delivery.push).toHaveBeenCalledWith("/wt", "cp-158/worker", IMPLEMENT_COMMIT_SHA, "base1");
     expect(h.delivery.openPr).toHaveBeenCalledWith("/wt", "cp-158/worker", merging, "did it", expect.any(Array));
-    expect(h.delivery.merge).toHaveBeenCalledWith("/wt", "https://x/pull/7", IMPLEMENT_COMMIT_SHA);
+    expect(h.delivery.merge).toHaveBeenCalledWith("/wt", "https://x/pull/7", IMPLEMENT_COMMIT_SHA, undefined);
     expect(h.reporter.merged).toHaveBeenCalledWith(merging, "https://x/pull/7", "did it");
     expect(h.workspace.destroy).toHaveBeenCalledWith("CP-158");
   });
@@ -821,7 +824,7 @@ describe("runTask", () => {
     const body = h.api.comment.mock.calls[0][2];
     expect(body).not.toContain(credential);
     expect(body).not.toContain("cpw_");
-    expect(body).toContain("Returned to the queue");
+    expect(body).toContain("The worker stopped working on the task");
     expect(body).toContain("401 for worker w1 with credential [redacted]");
   });
 
@@ -1623,6 +1626,264 @@ describe("runTask", () => {
 
     const [, , reportedReason] = h.reporter.gateRejected.mock.calls[0];
     expect(reportedReason).toBe("a new problem entirely");
+  });
+
+  describe("a run a person stopped from its task (BP-1278)", () => {
+    const BY_ANN = new StoppedByPerson("Ann");
+
+    function stoppedIn(key: string, over: Partial<PipelineDeps> = {}) {
+      const controller = new AbortController();
+      const gate = {
+        name: key,
+        run: vi.fn<Gate["run"]>(async () => {
+          controller.abort(BY_ANN);
+          return { ok: false, reason: `${key} failed (exit -1)` };
+        }),
+      };
+      return harness({ gateFor: gateForOnly(key, gate), signal: controller.signal, ...over });
+    }
+
+    it("puts what was committed on the usual branch and names it, when the stop lands in a check", async () => {
+      const h = stoppedIn("build");
+
+      await runTask(h.deps, task);
+
+      expect(h.delivery.push).toHaveBeenCalledWith("/wt", "cp-158/worker", IMPLEMENT_COMMIT_SHA, "base1");
+      expect(h.reporter.stopped).toHaveBeenCalledWith(task, "Ann", expect.stringContaining("on the branch `cp-158/worker`"));
+      expect(h.reporter.gateRejected).not.toHaveBeenCalled();
+      expect(h.reporter.released).not.toHaveBeenCalled();
+      expect(h.workspace.destroy).toHaveBeenCalledWith("CP-158");
+    });
+
+    it("records an ending of its own, with the person's name", async () => {
+      const h = stoppedIn("build");
+
+      await runTask(h.deps, task);
+
+      expect(h.recordRun).toHaveBeenCalledTimes(1);
+      expect(h.recordRun.mock.calls[0][1]).toMatchObject({ outcome: "stopped", detail: "stopped by Ann" });
+    });
+
+    it("says nothing was committed when the stop lands in the first step, and names no branch", async () => {
+      const controller = new AbortController();
+      const execute = vi.fn<Executor["execute"]>(async () => {
+        controller.abort(BY_ANN);
+        return { kind: "error", message: "AbortError: The operation was aborted" };
+      });
+      const h = harness({ executor: { execute }, signal: controller.signal });
+
+      await runTask(h.deps, task);
+
+      expect(h.delivery.push).not.toHaveBeenCalled();
+      const work = h.reporter.stopped.mock.calls[0][2];
+      expect(work).toContain("Nothing had been committed");
+      expect(work).not.toContain("cp-158/worker");
+      expect(h.workspace.destroy).toHaveBeenCalledWith("CP-158");
+    });
+
+    it("keeps the worktree and says where it is when the push fails, and promises no branch", async () => {
+      const delivery = deliverySpy({ push: vi.fn<Delivery["push"]>().mockRejectedValue(new Error("remote hung up")) });
+      const h = stoppedIn("build", { createDelivery: () => delivery });
+
+      await runTask(h.deps, task);
+
+      const work = h.reporter.stopped.mock.calls[0][2];
+      expect(work).toContain("could not be pushed: Error: remote hung up");
+      expect(work).toContain("`/wt`");
+      expect(work).not.toContain("on the branch");
+      expect(h.workspace.destroy).not.toHaveBeenCalled();
+    });
+
+    it("names the other branch when somebody else's commits hold the usual one", async () => {
+      const taken = new BranchTakenError("`cp-158/worker` holds commits by Jan", "cp-158/worker-2");
+      const delivery = deliverySpy({ push: vi.fn<Delivery["push"]>().mockRejectedValue(taken) });
+      const h = stoppedIn("build", { createDelivery: () => delivery });
+
+      await runTask(h.deps, task);
+
+      expect(h.reporter.stopped.mock.calls[0][2]).toContain("This run's work is on `cp-158/worker-2`");
+      expect(h.workspace.destroy).toHaveBeenCalledWith("CP-158");
+    });
+
+    it("keeps the worktree when the work could not be saved under another name either", async () => {
+      const taken = new BranchTakenError("`cp-158/worker` holds commits by Jan", "");
+      const delivery = deliverySpy({ push: vi.fn<Delivery["push"]>().mockRejectedValue(taken) });
+      const h = stoppedIn("build", { createDelivery: () => delivery });
+
+      await runTask(h.deps, task);
+
+      expect(h.reporter.stopped.mock.calls[0][2]).toContain("`/wt`");
+      expect(h.workspace.destroy).not.toHaveBeenCalled();
+    });
+
+    it("keeps the worktree and says where it is when the commit under way failed", async () => {
+      const controller = new AbortController();
+      const runner = {
+        run: vi.fn<Runner["run"]>(async (_command, args) => {
+          if (args.includes("add")) {
+            controller.abort(BY_ANN);
+            return shell("", { code: 1, stderr: "fatal: no space left" });
+          }
+          return args.includes("status") ? shell(" M src/a.ts\n") : shell();
+        }),
+      };
+      const h = harness({ runner, signal: controller.signal });
+
+      await runTask(h.deps, running("implement"));
+
+      expect(h.reporter.stopped.mock.calls[0][2]).toMatch(/^Nothing had been committed\.[^]*`\/wt`/);
+      expect(h.workspace.destroy).not.toHaveBeenCalled();
+    });
+
+    it("still names the branch and the pull request of an earlier step when the last push fails", async () => {
+      const controller = new AbortController();
+      const delivery = deliverySpy({
+        push: vi.fn<Delivery["push"]>().mockResolvedValueOnce(undefined).mockRejectedValue(new Error("remote hung up")),
+        openPr: vi.fn<Delivery["openPr"]>(async () => {
+          controller.abort(BY_ANN);
+          return "https://x/pull/7";
+        }),
+      });
+      const h = harness({ createDelivery: () => delivery, signal: controller.signal });
+
+      await runTask(h.deps, merging);
+
+      const work = h.reporter.stopped.mock.calls[0][2];
+      expect(work).toContain("An earlier step pushed `cp-158/worker`. Its pull request: https://x/pull/7.");
+      expect(work).toContain("could not be pushed: Error: remote hung up");
+    });
+
+    it("pushes no change that carries a workflow, and keeps it on the machine", async () => {
+      const h = stoppedIn("build", {
+        collectDiff: vi.fn(async () => ({ ...diff, changedFiles: [".github/workflows/x.yml"] })),
+      });
+
+      await runTask(h.deps, running("implement", "build"));
+
+      expect(h.delivery.push).not.toHaveBeenCalled();
+      expect(h.reporter.stopped.mock.calls[0][2]).toContain("could not be pushed");
+      expect(h.workspace.destroy).not.toHaveBeenCalled();
+    });
+
+    it("does not merge when the stop lands while the pull request opens, and says it is open", async () => {
+      const controller = new AbortController();
+      const delivery = deliverySpy({
+        openPr: vi.fn<Delivery["openPr"]>(async () => {
+          controller.abort(BY_ANN);
+          return "https://x/pull/7";
+        }),
+      });
+      const h = harness({ createDelivery: () => delivery, signal: controller.signal });
+
+      await runTask(h.deps, merging);
+
+      expect(delivery.merge).not.toHaveBeenCalled();
+      expect(h.reporter.stopped.mock.calls[0][2]).toContain("Its pull request: https://x/pull/7.");
+    });
+
+    it("posts no second comment when the stop cuts short the look at the base branch", async () => {
+      const controller = new AbortController();
+      const base = { remote: "r", branch: "main", checkoutBase: vi.fn(), changedOnBase: vi.fn(async () => { controller.abort(BY_ANN); throw new Error("git fetch was killed"); }), baseHead: vi.fn(), fetchBase: vi.fn() };
+      const h = harness({ base, signal: controller.signal });
+
+      await runTask(h.deps, merging);
+
+      expect(base.changedOnBase).toHaveBeenCalled();
+      expect(h.reporter.stopped).toHaveBeenCalledOnce();
+      expect(h.reporter.noted).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [null, "could not confirm that the commits it continued from were pushed, so `cp-158/worker` may or may not have them"],
+      ["`cp-158/worker` holds commits by Jan", "It had committed nothing of its own: this run added nothing to `start1`, and `cp-158/worker` holds commits by Jan."],
+    ])("does not call the commits it continued from untouched when their push got no answer, and the branch is then taken: %s", async (why, said) => {
+      const controller = new AbortController();
+      const delivery = deliverySpy({
+        takenBy: vi.fn<Delivery["takenBy"]>().mockResolvedValueOnce(null).mockResolvedValue(why),
+        onRemote: vi.fn(async () => false),
+        push: vi.fn<Delivery["push"]>(async () => {
+          controller.abort(BY_ANN);
+          throw new UnansweredPushError("git push timed out after 120000ms");
+        }),
+      });
+      delivery.continuing = () => delivery;
+      const runner = { run: vi.fn<Runner["run"]>(async (_command, args) => shell(args.includes("rev-parse") ? "start1" : "")) };
+      const h = harness({ createDelivery: () => delivery, runner, signal: controller.signal });
+      h.workspace.create.mockResolvedValue({ ...worktreeAt("base1"), continuedFrom: "start1" });
+
+      await runTask(h.deps, running("push"));
+
+      expect(h.reporter.stopped.mock.calls[0][2]).toContain(said);
+      expect(h.workspace.destroy).toHaveBeenCalledTimes(why ? 1 : 0);
+    });
+
+    it("keeps the merged ending when the stop lands during the merge itself", async () => {
+      const controller = new AbortController();
+      const delivery = deliverySpy({
+        merge: vi.fn<Delivery["merge"]>(async () => {
+          controller.abort(BY_ANN);
+          return "merged";
+        }),
+      });
+      const h = harness({ createDelivery: () => delivery, signal: controller.signal });
+
+      await runTask(h.deps, merging);
+
+      expect(h.reporter.merged).toHaveBeenCalled();
+      expect(h.reporter.stopped).not.toHaveBeenCalled();
+      expect(h.recordRun.mock.calls[0][1]).toMatchObject({ outcome: "merged" });
+    });
+
+    it("does not say the pull request is unmerged when a merge under way failed unconfirmed", async () => {
+      const controller = new AbortController();
+      const delivery = deliverySpy({
+        merge: vi.fn<Delivery["merge"]>(async () => {
+          controller.abort(BY_ANN);
+          throw new Error("gh pr merge timed out: merge state could not be confirmed");
+        }),
+      });
+      const h = harness({ createDelivery: () => delivery, signal: controller.signal });
+
+      await runTask(h.deps, merging);
+
+      const work = h.reporter.stopped.mock.calls[0][2];
+      expect(work).toContain("merge state could not be confirmed");
+      expect(work).not.toContain("not merged");
+    });
+
+    it("ends as stopped, not as an unreachable base, when the stop cuts the fetch short", async () => {
+      const controller = new AbortController();
+      const create = vi.fn<Workspace["create"]>(async () => {
+        controller.abort(BY_ANN);
+        throw new BaseUnavailableError("could not fetch main");
+      });
+      const h = harness({
+        workspace: { create, destroy: vi.fn().mockResolvedValue(undefined), listWorktrees: vi.fn().mockResolvedValue([]) },
+        signal: controller.signal,
+      });
+
+      expect(await runTask(h.deps, task)).toBeUndefined();
+
+      expect(h.reporter.stopped).toHaveBeenCalledWith(task, "Ann", expect.stringContaining("Nothing had been committed"));
+      expect(h.reporter.released).not.toHaveBeenCalled();
+    });
+
+    it("ends as stopped when what the stop interrupted throws", async () => {
+      const controller = new AbortController();
+      const collectDiff = vi
+        .fn<PipelineDeps["collectDiff"]>()
+        .mockImplementationOnce(async () => {
+          controller.abort(BY_ANN);
+          throw new Error("git diff was killed");
+        })
+        .mockResolvedValue(diff);
+      const h = harness({ collectDiff, signal: controller.signal });
+
+      await runTask(h.deps, task);
+
+      expect(h.reporter.stopped).toHaveBeenCalledTimes(1);
+      expect(h.reporter.requeued).not.toHaveBeenCalled();
+    });
   });
 
   it("stops between phases without starting the next gate", async () => {
@@ -3900,6 +4161,48 @@ describe("the checks a pull request lists", () => {
 
         expect(recorded(h)).toMatchObject({ outcome: "released", pushedCommits: [] });
         expect(recorded(h).pullRequests).toEqual([{ url: "https://x/pull/7", ...first }]);
+      });
+
+      // BP-1278
+      it.each([
+        ["in the next step", "polish", ["implement", "build", "push", "polish", "pull-request"]],
+        ["in a later gate", "review", ["implement", "build", "push", "review", "pull-request"]],
+      ])("is named in the one record of a run a person stopped %s", async (_when, at, keys) => {
+        const { h, endings } = await stopped(at, new StoppedByPerson("Ann"), ...keys);
+
+        expect(h.recordRun).toHaveBeenCalledTimes(1);
+        expect(recorded(h)).toMatchObject({ outcome: "stopped", pullRequests: [], pushedCommits: [first] });
+        expect(endings).toEqual([{ outcome: "stopped", taskKey: task.taskKey, detail: "stopped by Ann" }]);
+        expect(h.reporter.released).not.toHaveBeenCalled();
+      });
+
+      it("claims neither a branch nor its absence when a person stopped it and the push got no answer", async () => {
+        const controller = new AbortController();
+        const run = committing("implement", "build");
+        const push = vi.fn<Delivery["push"]>().mockRejectedValue(new UnansweredPushError("git push timed out after 120000ms"));
+        const h = harness({
+          ...run.over,
+          createDelivery: () => deliverySpy({ push }),
+          gateFor: (entry) => ({ name: entry.key, run: async () => { controller.abort(new StoppedByPerson("Ann")); return { ok: false, reason: "killed" }; } }),
+          signal: controller.signal,
+        });
+
+        await runTask(h.deps, run.task);
+
+        expect(h.reporter.stopped.mock.calls[0][2]).toContain("The worker could not confirm that what it had committed was pushed, so `cp-158/worker` may or may not have it");
+        expect(h.workspace.destroy).not.toHaveBeenCalled();
+        expect(recorded(h)).not.toHaveProperty("pushedCommits");
+      });
+
+      it("does not say the merge failed when a stop kept it from being sent", async () => {
+        const controller = new AbortController();
+        const run = committing("implement", "push", "pull-request", "merge");
+        const merge = vi.fn<Delivery["merge"]>(async () => { controller.abort(new StoppedByPerson("Ann")); throw new Error(STOPPED_BEFORE_MERGE); });
+        const h = harness({ ...run.over, createDelivery: () => deliverySpy({ merge }), signal: controller.signal });
+
+        await runTask(h.deps, run.task);
+
+        expect(recorded(h)).toMatchObject({ outcome: "stopped", stoppedAtMerge: false });
       });
 
       it("leaves no record of a run that had pushed nothing", async () => {

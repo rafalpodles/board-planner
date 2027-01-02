@@ -581,6 +581,12 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       // project's board refusal next to a sibling's quarantine.
       claimRefusal?: string | Record<string, string>;
       onAgentStart?: (nth: number) => void;
+      // The heartbeat and the control stream as the worker wired them, before it runs
+      onChannels?: (channels: { heartbeat: HeartbeatDeps; control: ControlDeps }) => void;
+      // The run id the worker sent with the claim, as the board answers it
+      echoRunIds?: boolean;
+      onSpawn?: (args: string[], runOpts: RunOpts) => void;
+      onClaim?: (runId: string) => void;
       // What the checkout's scoped git config says, for the tests about a planted key
       scopedConfig?: string | Record<string, string>;
       // Hide it from the first scan of each checkout, which is the one `bindRepository` makes
@@ -637,6 +643,10 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       onComment?: (nth: number) => void;
       // What queued-merges.json holds when the worker starts, and what `gh pr view` answers (BP-1128)
       queuedMerges?: string;
+      // What outbox.jsonl holds when the worker starts
+      outbox?: string;
+      // How many comments fail before the board takes one
+      commentsRefused?: number;
       prView?: string;
       mergeSettings?: string;
       // What pushed-commits.json holds, and what the remote answers for the task's branch (BP-1292)
@@ -677,6 +687,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     const log = vi.fn();
     let claims = 0;
     let slept = 0;
+    let commentsRefused = opts.commentsRefused ?? 0;
     // wiring reads Date.now() directly for the refresh throttle, so this is what lets a test move
     // past it. Installed inside the try below rather than here: this file has no afterEach, so a
     // spy installed before the worker is built would outlive a throw and stand for the rest of it.
@@ -688,17 +699,20 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     let comments = 0;
 
     const api = {
-      claim: vi.fn<ApiClient["claim"]>(async (projectId, _runId, heldAgents, onStillHeld, unrunnable) => {
+      claim: vi.fn<ApiClient["claim"]>(async (projectId, runId, heldAgents, onStillHeld, unrunnable) => {
         const refusal =
           typeof opts.claimRefusal === "string" ? opts.claimRefusal : opts.claimRefusal?.[projectId];
         if (refusal) throw new ClaimRefused(refusal);
         if (opts.boardStillHolds && heldAgents?.length) onStillHeld?.(opts.boardStillHolds);
         if (opts.boardIgnoresGates && unrunnable?.gates.length) unrunnable.ignored();
-        return queue[claims++] ?? null;
+        opts.onClaim?.(runId);
+        const next = queue[claims++] ?? null;
+        return next && opts.echoRunIds ? { ...next, runId } : next;
       }),
       setStatus: vi.fn<ApiClient["setStatus"]>().mockResolvedValue(undefined),
       comment: vi.fn<ApiClient["comment"]>(async () => {
         opts.onComment?.(comments++);
+        if (commentsRefused-- > 0) throw new Error("offline");
       }),
       release: vi.fn<ApiClient["release"]>().mockResolvedValue(undefined),
       statusIds: vi
@@ -755,6 +769,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         run: (command: string, args: string[], runOpts: RunOpts) => {
           const answered = opts.answerRun?.(command, args, runOpts.cwd, runOpts.signal);
           if (answered) return Promise.resolve(answered);
+          opts.onSpawn?.(args, runOpts);
           if (opts.branchHead && args.includes("ls-remote") && args.includes("refs/heads/cp-9/worker")) {
             return Promise.resolve({ code: 0, stdout: `${opts.branchHead}\trefs/heads/cp-9/worker\n`, stderr: "", timedOut: false });
           }
@@ -854,7 +869,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
           ? queuedMergesStore
           : path === join(stateDir, "pushed-commits.json")
             ? pushedCommitsStore
-            : memoryStore(path.endsWith("worker.json") ? IDENTITY : ""),
+            : memoryStore(path.endsWith("worker.json") ? IDENTITY : path.endsWith("outbox.jsonl") ? (opts.outbox ?? "") : ""),
       createApi: () => api as unknown as ApiClient,
       createTelemetry: () => telemetry,
       // A checkout with what the gates need, unless a test says otherwise. Left to the real
@@ -877,7 +892,10 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         seenHeartbeat = heartbeatDeps;
         return fakeHeartbeat(bindingErrors, gatesRefused);
       },
-      connectControl: () => ({ close: vi.fn() }),
+      connectControl: (controlDeps) => {
+        if (seenHeartbeat) opts.onChannels?.({ heartbeat: seenHeartbeat, control: controlDeps });
+        return { close: vi.fn() };
+      },
       startLocalServer: (localDeps) => {
         localConfig = localDeps.config;
         pause = () => localDeps.handlers.pause();
@@ -2690,7 +2708,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     // already carries — "could not resolve base branch main: could not read refs/heads/main …" —
     // against a two-hundred-character notification budget.
     const comment = api.comment.mock.calls[0][2] as string;
-    expect(comment).toMatch(/Returned to the queue: .*could not read refs\/heads\/main from/s);
+    expect(comment).toMatch(/The worker stopped working on the task: .*could not read refs\/heads\/main from/s);
     expect(comment).not.toContain("could not resolve base branch");
   });
 
@@ -3012,6 +3030,166 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
   // person can override with force, and the server then clears the run from the task. Every phase
   // post after that comes back applied:false — the only sign the worker gets that the rest of this
   // run is tokens spent on work whose result will be refused.
+  // BP-1278
+  describe("a run a person stopped from its task", () => {
+    const stopFor = (task: ClaimedTask, runId = task.runId) => ({ runId, projectId: task.projectId, taskId: task.taskId, by: "Ann" });
+    type Channels = { heartbeat: HeartbeatDeps; control: ControlDeps };
+
+    it.each<[string, (channels: Channels, stop: ReturnType<typeof stopFor>) => void]>([
+      ["the heartbeat", ({ heartbeat }, stop) => heartbeat.onStops?.([stop])],
+      ["the stream", ({ control }, stop) => control.onStop?.(stop)],
+    ])("ends that run alone when %s says so, and runs the next task", async (_channel, tell) => {
+      let channels: Channels | undefined;
+      const run = await runOneTask(undefined, undefined, {
+        tasks: [CLAIMED, { ...NEXT_TASK, runId: "run-next" }],
+        onChannels: (wired) => (channels = wired),
+        onAgentStart: () => channels && tell(channels, stopFor(CLAIMED)),
+      });
+
+      expect(run.api.release.mock.calls).toEqual([["p1", "t1", { stoppedRun: SERVER_RUN_ID }]]);
+      expect(run.api.comment).toHaveBeenCalledWith("p1", "t1", expect.stringContaining("The run was stopped by Ann."));
+      // The next one reached its own verdict, though the same stop was repeated while it ran
+      expect(run.api.setStatus).toHaveBeenCalledWith("p1", NEXT_TASK.taskId, "in_review");
+    });
+
+    it("ends it on the answer to a phase report", async () => {
+      const run = await runOneTask(async (event) => ({
+        applied: true,
+        ...(event.phase === "agent" || event.phase.startsWith("step:") ? { stops: [stopFor(CLAIMED)] } : {}),
+      }));
+
+      expect(run.api.release).toHaveBeenCalledWith("p1", "t1", { stoppedRun: SERVER_RUN_ID });
+      expect(run.phases.some((phase) => phase.startsWith("gates:"))).toBe(false);
+    });
+
+    it("keeps a stop that arrives before the run begins, and starts no agent", async () => {
+      let channels: Channels | undefined;
+      let minted = "";
+      const run = await runOneTask(undefined, undefined, {
+        echoRunIds: true,
+        onChannels: (wired) => (channels = wired),
+        onClaim: (runId) => {
+          minted ||= runId;
+          if (runId === minted) channels?.heartbeat.onStops?.([stopFor(CLAIMED, runId)]);
+        },
+      });
+
+      expect(run.claimed).toBe(false);
+      expect(run.api.release.mock.calls).toEqual([["p1", "t1", { stoppedRun: minted }]]);
+    });
+
+    it("can cut short the fetch a worktree begins with, and never what clears one away", async () => {
+      const spawned: { args: string[]; signal?: AbortSignal }[] = [];
+      await runOneTask(undefined, undefined, { onSpawn: (args, { signal }) => spawned.push({ args, signal }) });
+
+      const fetches = spawned.filter(({ args }) => args.includes("fetch"));
+      const worktrees = spawned.filter(({ args }) => args.includes("worktree"));
+      expect(fetches.length).toBeGreaterThan(0);
+      expect(fetches.every(({ signal }) => signal)).toBe(true);
+      expect(worktrees.length).toBeGreaterThan(0);
+      expect(worktrees.some(({ signal }) => signal)).toBe(false);
+    });
+
+    it("ends a run an earlier process of this worker died with, and says so", async () => {
+      const run = await runOneTask(undefined, undefined, {
+        tasks: [],
+        onChannels: ({ heartbeat }) => heartbeat.onStops?.([stopFor(CLAIMED, "run-of-the-dead")]),
+      });
+
+      expect(run.api.release).toHaveBeenCalledWith("p1", "t1", { stoppedRun: "run-of-the-dead" });
+      expect(run.api.comment).toHaveBeenCalledWith("p1", "t1", expect.stringMatching(/stopped by Ann.*had restarted/));
+    });
+
+    it("ends a run across several repositories too", async () => {
+      let channels: Channels | undefined;
+      const run = await runOneTask(undefined, undefined, {
+        repos: [REPO, OTHER_REPO],
+        assignments: [{ project: "p1", remote: REMOTE, repositories: [{ id: "r-demo", name: "demo", remote: REMOTE }, { id: "r-other", name: "other", remote: OTHER_REMOTE }] }],
+        onChannels: (wired) => (channels = wired),
+        onAgentStart: () => channels?.heartbeat.onStops?.([stopFor(CLAIMED)]),
+      });
+
+      expect(run.api.release.mock.calls).toEqual([["p1", "t1", { stoppedRun: SERVER_RUN_ID }]]);
+      expect(run.api.comment.mock.calls).toEqual([["p1", "t1", expect.stringMatching(/stopped by Ann\.\s+Nothing had been committed/)]]);
+    });
+
+    it("does not say the worker restarted when only the answer to its claim was lost", async () => {
+      let channels: Channels | undefined;
+      let lost = "";
+      const run = await runOneTask(undefined, undefined, {
+        tasks: [],
+        onChannels: (wired) => (channels = wired),
+        onClaim: (runId) => {
+          lost = runId;
+          throw new Error("socket hang up");
+        },
+        onSleep: () => channels?.heartbeat.onStops?.([stopFor(CLAIMED, lost)]),
+        passes: 2,
+      });
+
+      expect(run.api.release).toHaveBeenCalledWith("p1", "t1", expect.objectContaining({ stoppedRun: expect.any(String) }));
+      expect(run.api.comment.mock.calls[0][2]).toContain("never reached it");
+      expect(run.api.comment.mock.calls[0][2]).not.toContain("restarted");
+    });
+
+    it("keeps that lost answer in mind however often the board then refuses a claim", async () => {
+      let channels: Channels | undefined;
+      let lost = "";
+      let polls = 0;
+      const run = await runOneTask(undefined, undefined, {
+        tasks: [],
+        onChannels: (wired) => (channels = wired),
+        onClaim: (runId) => {
+          if (lost) throw new ClaimRefused("no column to take from");
+          lost = runId;
+          throw new Error("socket hang up");
+        },
+        onSleep: () => {
+          if (++polls === 55) channels?.heartbeat.onStops?.([stopFor(CLAIMED, lost)]);
+        },
+        passes: 56,
+      });
+
+      expect(run.api.claim.mock.calls.length).toBeGreaterThan(51);
+      expect(run.api.comment.mock.calls[0][2]).toContain("never reached it");
+    });
+
+    it("tells the person later when the comment on such a run does not get through", async () => {
+      const run = await runOneTask(undefined, undefined, {
+        tasks: [],
+        commentsRefused: 1,
+        passes: 2,
+        onChannels: ({ heartbeat }) => heartbeat.onStops?.([stopFor(CLAIMED, "run-of-the-dead")]),
+      });
+
+      expect(run.api.comment).toHaveBeenCalledTimes(2);
+      expect(run.api.comment.mock.calls[1]).toEqual(run.api.comment.mock.calls[0]);
+    });
+
+    it("does not wait for another task's report", async () => {
+      const other = { kind: "status", projectId: "p1", taskId: "t-other", status: "in_review" };
+      const run = await runOneTask(undefined, undefined, {
+        tasks: [],
+        outbox: JSON.stringify({ op: other, attempts: 0 }) + "\n",
+        onChannels: ({ heartbeat }) => heartbeat.onStops?.([stopFor(CLAIMED, "run-of-the-dead")]),
+      });
+
+      expect(run.api.release).toHaveBeenCalledWith("p1", "t1", { stoppedRun: "run-of-the-dead" });
+    });
+
+    it("leaves that run alone while its own ending may still be in the outbox", async () => {
+      const ending = { kind: "status", projectId: "p1", taskId: "t1", status: "in_review" };
+      const run = await runOneTask(undefined, undefined, {
+        tasks: [],
+        outbox: JSON.stringify({ op: ending, attempts: 0 }) + "\n",
+        onChannels: ({ heartbeat }) => heartbeat.onStops?.([stopFor(CLAIMED, "run-of-the-dead")]),
+      });
+
+      expect(run.api.release).not.toHaveBeenCalled();
+      expect(run.api.setStatus).toHaveBeenCalledWith("p1", "t1", "in_review");
+    });
+  });
+
   describe("a task taken from the run that holds it", () => {
     it("stops the run when the server says it no longer holds the task", async () => {
       const run = await runOneTask(async (event) => ({ applied: event.phase !== "agent" }));
@@ -3441,7 +3619,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       });
 
       expect(seen.length).toBeGreaterThan(0);
-      expect(seen.every((headers) => headers["X-CP-Capabilities"] === "gate-commands,multi-repository,agent-claude")).toBe(true);
+      expect(seen.every((headers) => headers["X-CP-Capabilities"] === "gate-commands,stop-run,multi-repository,agent-claude")).toBe(true);
     });
 
     // BP-688. The third site of the same class: a server this worker cannot reach at all (as

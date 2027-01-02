@@ -1,0 +1,480 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SEEN_AFTER_MS } from "@/hooks/use-seen";
+import { ReviewQueue } from "./ReviewQueue";
+import type { ApiReviewQueue, ApiReviewRow } from "@/types";
+
+const { api, toast } = vi.hoisted(() => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }, toast: vi.fn() }));
+vi.mock("@/hooks/use-api", () => ({ useApi: () => api }));
+vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ toast }) }));
+
+const HEAD = "a".repeat(40);
+const COLUMNS = [
+  { id: "todo", label: "To Do", color: "#111111", role: "approved", order: 0, triggersPmReview: false },
+  { id: "checking", label: "Checking", color: "#333333", role: "review", order: 1, triggersPmReview: false },
+  { id: "asked", label: "Asked", color: "#444444", role: "review", order: 2, triggersPmReview: true },
+] as const;
+const ALL = { edit: true, move: true, approve: true };
+
+const link = (number: number, over = {}) => ({
+  _id: `l${number}`, provider: "github", number, title: `Change ${number}`, url: `https://github.com/o/r/pull/${number}`,
+  state: "open", mergedAt: null, updatedAt: "2027-01-01T00:00:00Z", headSha: HEAD, baseBranch: "main", ci: "success", ...over,
+});
+const proofOf = (number: number, over = {}) => ({
+  url: `https://github.com/o/r/pull/${number}`, state: "open", commit: HEAD, verdict: "proven", against: [], baseBranch: "main",
+  headRepository: "o/r", ci: "success", ciUrl: null, reports: [], ...over,
+});
+const approval = (number: number, over = {}) => ({
+  url: `https://github.com/o/r/pull/${number}`, commit: HEAD, baseBranch: "main", outOfDate: false,
+  by: { _id: "u1", username: "ann", fullName: "Ann" }, at: "2027-01-01T00:00:00Z", ...over,
+});
+const BOB = { by: { _id: "u2", username: "bob", fullName: "Bob" } };
+const row = (taskNumber: number, over: Partial<ApiReviewRow> = {}): ApiReviewRow =>
+  ({
+    _id: `t${taskNumber}`, project: "p1", taskNumber, title: `Task ${taskNumber}`, status: "checking", waitsFor: "review",
+    since: "2027-01-01T00:00:00Z", may: ALL, linkedPRs: [link(taskNumber)], approvals: [], ...over,
+  }) as ApiReviewRow;
+const question = { id: "q1", kind: "question", askedBy: { kind: "worker", stepName: "" }, text: "Which one?", reason: "", options: [], recommended: "", state: "open", askedIn: "asked", canAnswer: true, askedAt: "2027-01-01T00:00:00Z", answer: null };
+const asks = (n: number) => row(n, { waitsFor: "question", status: "asked", question: question as never, linkedPRs: undefined });
+const decision = { gate: "review", commit: HEAD, state: "pending", acceptable: true, canDecide: true, fileCount: 1, protectedFiles: [], protectedFileCount: 0, patch: "+ line", workerName: "laptop", workerLastSeenAt: new Date().toISOString(), prUrl: "", error: "" };
+const refusedChange = (n: number) => row(n, { waitsFor: "verdict", status: "asked", linkedPRs: undefined });
+
+const show = (rows: ApiReviewRow[], over: Partial<ApiReviewQueue> = {}) =>
+  render(
+    <ReviewQueue
+      viewerId="u1"
+      queue={{ rows, omitted: 0, boards: { p1: { _id: "p1", name: "One", key: "ONE", columns: [...COLUMNS] }, p2: { _id: "p2", name: "Two", key: "TWO", columns: [...COLUMNS] } }, ...over }}
+    />
+  );
+const rowOf = (n: number) => screen.getByRole("link", { name: `Task ${n}` }).closest("li")!;
+const titles = () => screen.getAllByTestId("review-row").map((each) => within(each).getByRole("link", { name: /^Task/ }).textContent);
+const look = () => act(async () => void (await vi.advanceTimersByTimeAsync(SEEN_AFTER_MS)));
+/** A press at once, as the second one of a double click */
+const pressAgain = (name: RegExp | string, n: number) => act(async () => fireEvent.click(within(rowOf(n)).getByRole("button", { name })));
+const press = async (name: RegExp | string, n: number) => {
+  await look();
+  await pressAgain(name, n);
+};
+const waits = (name: RegExp | string, n: number) => within(rowOf(n)).getByRole("button", { name }).getAttribute("aria-disabled") === "true";
+/** An answer of the server that comes when the test says so */
+const later = () => {
+  let arrive = (_: unknown) => {};
+  const answer = new Promise((resolve) => (arrive = resolve));
+  return { answer, arrive: (body: unknown) => act(async () => arrive(body)) };
+};
+const conflict = (message = "no") => Object.assign(new Error(message), { status: 409, body: {} });
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe("what waits for me", () => {
+  it("is not on the page when nothing waits", () => {
+    show([]);
+    expect(screen.queryByTestId("review-queue")).toBeNull();
+  });
+
+  it("names each task by its own board and leaves the order to the server", () => {
+    show([row(2, { project: "p2" }), row(1)]);
+    expect(titles()).toEqual(["Task 2", "Task 1"]);
+    expect(rowOf(2).textContent).toContain("TWO-2");
+    expect(screen.getByRole("link", { name: "Task 2" }).getAttribute("href")).toBe("/projects/TWO/tasks/2");
+    expect(within(rowOf(1)).getByText("Checking")).toBeTruthy();
+  });
+
+  it("marks red CI and what is out of date beside the pull request", () => {
+    const report = { commit: "b".repeat(40), standing: "outOfDate", checks: [{ name: "build", result: "passed" }], fromWorker: true, machine: "laptop", owner: "ann", at: "2027-01-01T00:00:00Z" };
+    const proof = { pullRequests: [proofOf(1, { verdict: "notProven", ci: "failure", failedCheck: "unit", reports: [report] })], expectsReports: true, lastRunWithoutPullRequest: null };
+    show([row(1, { linkedPRs: [link(1, { ci: "failure", ciLabel: "unit" })] as never, proof: proof as never, approvals: [approval(1, { outOfDate: true, commit: "b".repeat(40) })] as never })]);
+    expect(screen.getByTestId("pr-proof").textContent).toContain("Not Proven: CI failed in unit");
+    expect(within(screen.getByTestId("check-report")).getByText("Out of Date")).toBeTruthy();
+    expect(screen.getByTestId("pr-approval").textContent).toContain("Approval out of date");
+  });
+
+  it("shows ten at first, then all of them, and says how many were left out", async () => {
+    show(Array.from({ length: 12 }, (_, at) => row(at + 1)), { omitted: 3 });
+    expect(titles()).toHaveLength(10);
+    expect(screen.getByRole("heading", { name: "Waiting for Me 15" })).toBeTruthy();
+    expect(screen.queryByText(/not shown/)).toBeNull();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Show All 12" })));
+    expect(titles()).toHaveLength(12);
+    expect(screen.getByText("3 newer not shown")).toBeTruthy();
+  });
+});
+
+describe("approving", () => {
+  const approves = (...numbers: number[]) => api.post.mockResolvedValue({ approvals: numbers.map((n) => approval(n)) });
+
+  it("takes the task off the list, says so, and moves the focus to the next one", async () => {
+    approves(1);
+    show([row(1), row(2), row(3)]);
+    await press(/^Approve/, 1);
+    expect(api.post).toHaveBeenCalledWith("/api/projects/p1/tasks/t1/approval", { url: link(1).url, commit: HEAD, baseBranch: "main" });
+    expect(titles()).toEqual(["Task 2", "Task 3"]);
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Task 2" }));
+    expect(screen.getByRole("status").textContent).toBe("ONE-1 approved");
+    expect(api.get).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the one before from the last, and to the heading once nothing is left", async () => {
+    approves(2);
+    show([row(1), row(2)]);
+    await press(/^Approve/, 2);
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Task 1" }));
+    approves(1);
+    await press(/^Approve/, 1);
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Waiting for Me 0" }));
+    expect(screen.getByText("Nothing waits for you.")).toBeTruthy();
+  });
+
+  it("brings the eleventh into sight when the tenth is done", async () => {
+    approves(10);
+    show(Array.from({ length: 11 }, (_, at) => row(at + 1)));
+    await press(/^Approve/, 10);
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Task 11" }));
+  });
+
+  it("keeps a task whose other pull request still waits", async () => {
+    approves(1);
+    api.get.mockResolvedValue({ linkedPRs: [link(1), link(9)], approvals: [approval(1)] });
+    show([row(1, { linkedPRs: [link(1), link(9)] as never }), row(2)]);
+    await press(/^Approve .* #1 /, 1);
+    expect(titles()).toEqual(["Task 1", "Task 2"]);
+    expect(within(rowOf(1)).getAllByTestId("pr-approval")[0].textContent).toContain("Approved");
+  });
+
+  it("leaves a refused one on its row with the reason, and what it is now", async () => {
+    api.post.mockRejectedValue(conflict("It has a newer commit. Look at it and approve again."));
+    api.get.mockResolvedValue({ linkedPRs: [link(1, { headSha: "c".repeat(40) })], approvals: [] });
+    show([row(1), row(2)]);
+    await press(/^Approve/, 1);
+    expect(titles()).toEqual(["Task 1", "Task 2"]);
+    expect(within(rowOf(1)).getByRole("alert").textContent).toBe("It has a newer commit. Look at it and approve again.");
+    expect(within(rowOf(1)).getByRole("button", { name: /^Approve ccccccc/ })).toBeTruthy();
+  });
+
+  it("keeps one that somebody else approved first, and says so", async () => {
+    api.post.mockRejectedValue(conflict("Bob approved it first."));
+    api.get.mockResolvedValue({ linkedPRs: [link(1)], approvals: [approval(1)] });
+    show([row(1), row(2)]);
+    await press(/^Approve/, 1);
+    expect(within(rowOf(1)).getByRole("alert").textContent).toBe("Bob approved it first.");
+  });
+
+  it("is not offered to somebody who may not, and nothing offers to send it back yet", () => {
+    show([row(1, { may: { ...ALL, move: false, approve: false } })]);
+    expect(within(rowOf(1)).queryAllByRole("button")).toEqual([]);
+    expect(screen.getByTestId("pr-approval").textContent).toContain("Not approved");
+  });
+});
+
+describe("a question", () => {
+  const task = (over = {}) => ({ _id: "t1", status: "asked", question, earlierQuestions: [], ...over });
+  const write = (text: string) => act(async () => fireEvent.change(screen.getByRole("textbox"), { target: { value: text } }));
+
+  it("is answered in its row, which then makes way for the next", async () => {
+    api.get.mockResolvedValue(task());
+    api.post.mockResolvedValue(task({ status: "todo" }));
+    show([asks(1), row(2)]);
+    expect(rowOf(1).textContent).toContain("Which one?");
+    await press("Answer ONE-1", 1);
+    await write("The first");
+    await press("Answer and Continue", 1);
+    expect(api.post).toHaveBeenCalledWith("/api/projects/p1/tasks/t1/answer", { question: "q1", text: "The first" });
+    expect(titles()).toEqual(["Task 2"]);
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Task 2" }));
+  });
+
+  it("stays with what was written when somebody answered first", async () => {
+    api.get.mockResolvedValueOnce(task()).mockResolvedValue(task({ status: "todo", question: { ...question, state: "answered", canAnswer: false, answer: { option: "", text: "The second", by: { _id: "u2", username: "bob", fullName: "Bob" }, at: "2027-01-01T00:00:00Z" } } }));
+    api.post.mockRejectedValue(conflict());
+    show([asks(1), row(2)]);
+    await press("Answer ONE-1", 1);
+    await write("The first");
+    await press("Answer and Continue", 1);
+    expect(titles()).toEqual(["Task 1", "Task 2"]);
+    expect(within(rowOf(1)).getByTestId("question-status").textContent).toContain("Not sent: somebody answered first.");
+    expect(rowOf(1).textContent).toContain("The first");
+  });
+
+  it("of an agent session is answered in its row too, with nothing said of a run to continue", async () => {
+    const ofSession = { ...question, askedBy: { kind: "session", stepName: "" } };
+    api.get.mockResolvedValue(task({ question: ofSession }));
+    api.post.mockResolvedValue(task({ question: ofSession }));
+    show([row(1, { waitsFor: "question", status: "asked", question: ofSession as never, linkedPRs: undefined }), row(2)]);
+    expect(rowOf(1).textContent).toContain("Question");
+    expect(rowOf(1).textContent).toContain("Which one?");
+
+    await press("Answer ONE-1", 1);
+    expect(within(rowOf(1)).getByTestId("question-panel").textContent).toContain("An agent needs an answer");
+    expect(within(rowOf(1)).queryByRole("button", { name: "Answer and Continue" })).toBeNull();
+    await write("The first");
+    await press("Answer", 1);
+    expect(api.post).toHaveBeenCalledWith("/api/projects/p1/tasks/t1/answer", { question: "q1", text: "The first" });
+    expect(titles()).toEqual(["Task 2"]);
+  });
+
+  it("of an agent session that has gone says so once the row is opened, and takes no answer", async () => {
+    const ofSession = { ...question, askedBy: { kind: "session", stepName: "" } };
+    api.get.mockResolvedValue(task({ question: { ...ofSession, state: "closed", canAnswer: false } }));
+    show([row(1, { waitsFor: "question", status: "asked", question: ofSession as never, linkedPRs: undefined })]);
+
+    await press("Answer ONE-1", 1);
+    expect(within(rowOf(1)).getByTestId("question-panel").textContent).toContain("Not answered: the agent stopped waiting");
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("says that it did not load, and stays closed", async () => {
+    api.get.mockRejectedValue(new Error("boom"));
+    show([asks(1)]);
+    await press("Answer ONE-1", 1);
+    expect(within(rowOf(1)).getByRole("alert").textContent).toBe("Not loaded. Try again.");
+    expect(screen.queryByTestId("question-panel")).toBeNull();
+  });
+});
+
+describe("a refused change", () => {
+  it("is read and declined in its row, which then makes way for the next", async () => {
+    api.get.mockResolvedValue({ _id: "t1", status: "asked", decision });
+    api.post.mockResolvedValue({});
+    show([refusedChange(1), row(2)]);
+    await press("Review Change ONE-1", 1);
+    expect(screen.getByTestId("decision-patch").textContent).toContain("+ line");
+    await press("Decline", 1);
+    expect(titles()).toEqual(["Task 2"]);
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Task 2" }));
+    expect(api.get).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [conflict("that decision has already been answered"), "Not recorded: it has changed or been answered."],
+    [new Error("boom"), "Not recorded. Try again."],
+  ])("stays when the answer is refused, and says so on the row and not in a toast: %s", async (error, said) => {
+    api.get.mockResolvedValue({ _id: "t1", status: "asked", decision });
+    api.post.mockRejectedValue(error);
+    show([refusedChange(1), row(2)]);
+    await press("Review Change ONE-1", 1);
+    await press("Decline", 1);
+    expect(titles()).toEqual(["Task 1", "Task 2"]);
+    expect(within(rowOf(1)).getByRole("alert").textContent).toBe(said);
+    expect(toast).not.toHaveBeenCalled();
+    expect(api.get).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("a button acts only on what has been on the screen for a moment", () => {
+  const opened = { question: { status: "asked", question, earlierQuestions: [] }, verdict: { status: "asked", decision } };
+  const readsBoth = () =>
+    api.get.mockImplementation((path: string) => {
+      const _id = path.split("/").pop()!;
+      return Promise.resolve({ ...(_id === "t1" || _id === "t2" ? opened.verdict : opened.question), _id });
+    });
+  const sent = () => api.post.mock.calls.map(([path, body]) => [/tasks\/(\w+)\//.exec(path)![1], body.verdict ?? path.split("/").pop()]);
+
+  it("not as the list appears", async () => {
+    show([row(1)]);
+    await pressAgain(/^Approve/, 1);
+    expect(api.post).not.toHaveBeenCalled();
+    expect(waits(/^Approve/, 1)).toBe(true);
+    await look();
+    expect(waits(/^Approve/, 1)).toBe(false);
+  });
+
+  it("approve: the next row, and the eleventh in the place of the tenth", async () => {
+    api.post.mockImplementation((_path: string, { url }: { url: string }) => Promise.resolve({ approvals: [approval(Number(url.split("/").pop()))] }));
+    show(Array.from({ length: 12 }, (_, at) => row(at + 1)));
+    await press(/^Approve/, 3);
+    await pressAgain(/^Approve/, 4);
+    await pressAgain(/^Approve/, 11);
+    expect(sent()).toEqual([["t3", "approval"]]);
+    await press(/^Approve/, 11);
+    expect(sent()).toHaveLength(2);
+  });
+
+  it("decline: the change below", async () => {
+    readsBoth();
+    api.post.mockResolvedValue({});
+    show([refusedChange(1), refusedChange(2)]);
+    await press(/^Review Change/, 1);
+    await press(/^Review Change/, 2);
+    await press("Decline", 1);
+    await pressAgain("Decline", 2);
+    await pressAgain("Give Up", 2);
+    expect(sent()).toEqual([["t1", "decline"]]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await press("Decline", 2);
+    expect(sent()).toHaveLength(2);
+  });
+
+  it("accept: the change below, and the dialog that opens under the hand", async () => {
+    readsBoth();
+    api.post.mockResolvedValue({});
+    show([refusedChange(1), refusedChange(2)]);
+    await press(/^Review Change/, 1);
+    await press(/^Review Change/, 2);
+    await press("Accept and Push", 1);
+    const confirm = () => act(async () => fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Accept and Push" })));
+    await confirm();
+    expect(api.post).not.toHaveBeenCalled();
+    await look();
+    await confirm();
+    expect(sent()).toEqual([["t1", "accept"]]);
+    await pressAgain("Accept and Push", 2);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("answer: the question below, by the button and by the form", async () => {
+    readsBoth();
+    api.post.mockResolvedValue(opened.question);
+    show([asks(3), asks(4)]);
+    for (const n of [3, 4]) {
+      await press(/^Answer O/, n);
+      await act(async () => fireEvent.change(within(rowOf(n)).getByRole("textbox"), { target: { value: "So" } }));
+    }
+    await press("Answer and Continue", 3);
+    await pressAgain("Answer and Continue", 4);
+    await act(async () => fireEvent.submit(within(rowOf(4)).getByRole("textbox").closest("form")!));
+    expect(sent()).toEqual([["t3", "answer"]]);
+    await press("Answer and Continue", 4);
+    expect(sent()).toHaveLength(2);
+  });
+
+  it("nor while another row opens above it", async () => {
+    readsBoth();
+    show([refusedChange(1), row(5)]);
+    await press(/^Review Change/, 1);
+    await pressAgain(/^Approve/, 5);
+    await pressAgain("Close ONE-1", 1);
+    expect(api.post).not.toHaveBeenCalled();
+    expect(screen.getByTestId("decision-panel")).toBeTruthy();
+  });
+});
+
+describe("where the focus goes", () => {
+  it("stays with somebody who has gone on to another row meanwhile", async () => {
+    api.get.mockResolvedValue({ _id: "t2", status: "asked", question, earlierQuestions: [] });
+    const approving = later();
+    api.post.mockReturnValue(approving.answer);
+    show([row(1), asks(2), row(3)]);
+    await press("Answer ONE-2", 2);
+    await press(/^Approve/, 1);
+    const box = screen.getByRole("textbox");
+    box.focus();
+    await approving.arrive({ approvals: [approval(1)] });
+    expect(titles()).toEqual(["Task 2", "Task 3"]);
+    expect(document.activeElement).toBe(box);
+  });
+
+  it("goes to a row that is still there when two approvals were under way", async () => {
+    const [first, second] = [later(), later()];
+    api.post.mockReturnValueOnce(first.answer).mockReturnValueOnce(second.answer);
+    show([row(1), row(2), row(3)]);
+    await press(/^Approve/, 1);
+    await pressAgain(/^Approve/, 2);
+    (document.activeElement as HTMLElement).blur();
+    await second.arrive({ approvals: [approval(2)] });
+    (document.activeElement as HTMLElement).blur();
+    await first.arrive({ approvals: [approval(1)] });
+    expect(titles()).toEqual(["Task 3"]);
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Task 3" }));
+  });
+});
+
+describe("where the focus goes in a row that still waits", () => {
+  const shared = (n: number, ...links: number[]) => row(n, { linkedPRs: links.map((each) => link(each)) as never });
+  const approve = async (number: number) => {
+    await look();
+    const button = within(rowOf(1)).getByRole("button", { name: new RegExp(`^Approve .*#${number} `) });
+    button.focus();
+    await act(async () => fireEvent.click(button));
+  };
+  const line = () => document.activeElement?.closest("[data-testid=pr-approval]");
+
+  it("is its next pull request, even when the same approval takes another row away", async () => {
+    api.post.mockResolvedValue({ approvals: [approval(7)] });
+    show([shared(1, 7, 8), shared(2, 7), row(3)]);
+    await approve(7);
+    expect(titles()).toEqual(["Task 1", "Task 3"]);
+    expect(rowOf(1).contains(document.activeElement)).toBe(true);
+    expect(document.activeElement!.textContent).toContain("Not approved");
+    expect(line()).toBe(within(rowOf(1)).getAllByTestId("pr-approval")[1]);
+  });
+
+  it("is the one left before it", async () => {
+    api.post.mockResolvedValue({ approvals: [approval(8)] });
+    show([shared(1, 7, 8), row(3)]);
+    await approve(8);
+    expect(line()).toBe(within(rowOf(1)).getAllByTestId("pr-approval")[0]);
+  });
+});
+
+it("keeps the focus in a row whose approval is withdrawn, whatever leaves the list with it", async () => {
+  api.del.mockResolvedValue({ approvals: [] });
+  api.get.mockResolvedValue({ _id: "t1", status: "checking", linkedPRs: [link(7), link(8)], approvals: [] });
+  show([row(1, { linkedPRs: [link(7), link(8)] as never, approvals: [approval(8)] as never }), row(2, { approvals: [approval(2)] as never }), row(3)]);
+  await look();
+  const button = within(rowOf(1)).getByRole("button", { name: /^Withdraw/ });
+  button.focus();
+  await act(async () => fireEvent.click(button));
+  expect(titles()).toEqual(["Task 1", "Task 3"]);
+  expect(document.activeElement).toBe(within(rowOf(1)).getAllByTestId("pr-approval")[1].querySelector("p"));
+});
+
+describe("a row somebody else has approved", () => {
+  it("is not called the reader's own work", async () => {
+    api.post.mockResolvedValue({ approvals: [approval(1, BOB)] });
+    show([row(1), row(2)]);
+    await press(/^Approve/, 1);
+    expect(titles()).toEqual(["Task 2"]);
+    expect(screen.getByRole("status").textContent).toBe("ONE-1 approved by Bob");
+  });
+
+  it("is said apart from the reader's own, and both are named where both approved", async () => {
+    api.post.mockResolvedValue({ approvals: [approval(1)] });
+    show([row(1), row(2, { linkedPRs: [link(1), link(2)] as never, approvals: [approval(2, BOB)] as never })]);
+    await press(/^Approve/, 1);
+    expect(screen.getByRole("status").textContent).toBe("ONE-1 approved; ONE-2 approved by you and Bob");
+  });
+});
+
+describe("a pull request on two tasks", () => {
+  const shared = (n: number, ...links: number[]) => row(n, { linkedPRs: links.map((each) => link(each)) as never });
+
+  it("takes both off the list with one approval", async () => {
+    api.post.mockResolvedValue({ approvals: [approval(7)] });
+    show([shared(1, 7), shared(2, 7), row(3)]);
+    await press(/^Approve/, 1);
+    expect(titles()).toEqual(["Task 3"]);
+    expect(screen.getByRole("status").textContent).toBe("ONE-1, ONE-2 approved");
+  });
+
+  it("is approved on the other as well when that waits for another one", async () => {
+    api.post.mockResolvedValue({ approvals: [approval(7)] });
+    show([shared(1, 7), shared(2, 7, 8)]);
+    await press(/^Approve/, 1);
+    expect(within(rowOf(2)).getAllByTestId("pr-approval").map((each) => /Not approved|Approved/.exec(each.textContent!)![0])).toEqual(["Approved", "Not approved"]);
+  });
+
+  it("is not taken for approved where the board read another commit of it", async () => {
+    api.post.mockResolvedValue({ approvals: [approval(7)] });
+    show([shared(1, 7), row(2, { linkedPRs: [link(7, { headSha: "c".repeat(40) })] as never })]);
+    await press(/^Approve/, 1);
+    expect(titles()).toEqual(["Task 2"]);
+    expect(screen.getByTestId("pr-approval").textContent).toContain("Not approved");
+  });
+});
+
+it("sends with a verdict the commit that was on the screen", async () => {
+  api.get.mockResolvedValue({ _id: "t1", status: "asked", decision });
+  api.post.mockResolvedValue({});
+  show([refusedChange(1)]);
+  await press(/^Review Change/, 1);
+  await press("Decline", 1);
+  expect(api.post).toHaveBeenCalledWith("/api/projects/p1/tasks/t1/decision", { verdict: "decline", commit: HEAD });
+});

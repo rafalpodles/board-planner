@@ -1,9 +1,11 @@
 import { test, expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import mongoose from "mongoose";
 import { ADMIN_AUTH } from "./api";
+import { silenceBoardPoll } from "./board-poll";
 import { McpSession } from "./mcp";
 import { E2E_MONGODB_URI, API_TOKEN, PROJECT_ID, PROJECT_KEY, SIBLING_TASK_NUMBER, seed } from "./seed";
 import { signIn } from "./session";
+import { cutBoardSignal } from "./board-poll";
 
 /**
  * BP-916. An epic is a task with children, and until now the board could not say how far one was:
@@ -16,6 +18,7 @@ import { signIn } from "./session";
  */
 
 test.beforeEach(seed);
+test.beforeEach(({ page }) => cutBoardSignal(page));
 
 const BOARD = `/projects/${PROJECT_KEY}`;
 const PHONE = { width: 390, height: 780 };
@@ -89,6 +92,8 @@ test("an epic's card says how many of its children are done, and a task without 
 
 test("moving a child to the done column moves the epic's count with it", async ({ page, request }) => {
   const { alpha, alphaKids } = await twoEpics(request);
+  // Otherwise the poll brings the new count, and not the read the move itself triggers
+  await silenceBoardPoll(page);
   await openBoard(page);
   const alphaCard = card(page, alpha.taskNumber);
   await expect(alphaCard.getByText("1 of 4 done")).toBeVisible();
@@ -98,8 +103,7 @@ test("moving a child to the done column moves the epic's count with it", async (
   await page.getByTestId("task-context-menu").getByRole("button", { name: "Done", exact: true }).click();
   await moved;
 
-  // The board polls every ten seconds, so this has to be the read the move itself triggered
-  await expect(alphaCard.getByText("2 of 4 done")).toBeVisible({ timeout: 1_000 });
+  await expect(alphaCard.getByText("2 of 4 done")).toBeVisible();
   await expect(alphaCard.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "2");
 
   // And back out: a child leaving done takes the count with it
@@ -107,7 +111,7 @@ test("moving a child to the done column moves the epic's count with it", async (
   const back = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/status") && r.ok());
   await page.getByTestId("task-context-menu").getByRole("button", { name: "To Do", exact: true }).click();
   await back;
-  await expect(alphaCard.getByText("1 of 4 done")).toBeVisible({ timeout: 1_000 });
+  await expect(alphaCard.getByText("1 of 4 done")).toBeVisible();
 });
 
 test("an epic's page shows the same count and lists its children, each opening its own page", async ({

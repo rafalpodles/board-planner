@@ -106,6 +106,14 @@
       "writes": 1,
       "why": "links only: the move it is asked for is judged and written by the caller"
     },
+    "src/lib/run-stop.ts#askToStop": {
+      "writes": 1,
+      "why": "the mark on a worker's run only"
+    },
+    "src/lib/session-questions.ts#askPerson": {
+      "writes": 1,
+      "why": "the question of the session that holds the task, pinned to that very hold; the task stays where it is"
+    },
     "src/lib/task-archive-service.ts#unarchiveTask": {
       "writes": 1,
       "why": "archiving ended the hold, and an archived task cannot be taken"
@@ -162,6 +170,10 @@
       "writes": 2,
       "why": "a worker's run, which a held task never has: a claim refuses a held task and a take refuses a running one"
     },
+    "src/lib/task-service.ts#settleStop": {
+      "writes": 1,
+      "why": "a worker's run, which a held task never has: a claim refuses a held task and a take refuses a running one"
+    },
     "src/lib/task-service.ts#sweepExpiredTasks": {
       "writes": 1,
       "why": "a worker's run, which a held task never has: a claim refuses a held task and a take refuses a running one"
@@ -196,9 +208,10 @@
       "src/lib/task-hold-service.ts#takeTask": "into an active column",
       "src/lib/task-hold-service.ts#releaseHold": "back to the column the task was taken from, and to an approved one when that was a done column",
       "src/lib/task-questions.ts#askQuestion": "into a review column only, which has no rules",
-      "src/lib/task-questions.ts#answerQuestion": "back to an approved column",
+      "src/lib/task-questions.ts#answerQuestion": "a run's question back to an approved column; a session's stays in the column it is in",
       "src/lib/task-service.ts#claimNextTask": "into an active column",
       "src/lib/task-service.ts#releaseTask": "back to an approved column, or to review once a run has failed too often",
+      "src/lib/task-service.ts#settleStop": "into a review column only, which has no rules",
       "src/lib/task-service.ts#sweepExpiredTasks": "back to an approved column, or to review once a run has failed too often",
       "src/lib/task-service.ts#createNextRecurrence": "the next one starts in an approved or backlog column",
       "src/lib/project-import/import.ts#runProjectImport": "a board moved here whole: what was done there was done before its rules were here"

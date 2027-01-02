@@ -27,6 +27,13 @@ describe("how a finished run reads", () => {
     expect(endedBadly(ended("released"))).toBe(false);
   });
 
+  // BP-1278
+  it("names a run a person stopped for what it was, which is no failure", () => {
+    expect(endState(ended("stopped"))).toBe("Stopped by a person");
+    expect(endState(ended("stopped"), "project")).toBe("Stopped by a person");
+    expect(endedBadly(ended("stopped"))).toBe(false);
+  });
+
   // The gate's key still wins over the outcome's label, for the outcome that has one
   it("names the block that refused when there was one", () => {
     expect(endState(ended("refused", "size-strict"))).toBe("Refused: size-strict");

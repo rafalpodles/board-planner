@@ -1,4 +1,5 @@
 // Copyright (c) 2026 Rafał Podleś. Licensed under the Board Planner Enterprise Edition Licence, see src/ee/LICENSE.
+import { raiseBoardVersion } from "@/lib/board-version";
 import type { ScopedDb } from "@/lib/db-scope";
 import type { ICustomField, ITask, ITriageSuggestion } from "@/types";
 import { gatewayWrite } from "@/lib/ai-gateway";
@@ -287,7 +288,7 @@ export async function drainTriage(db: ScopedDb, { limit = 5, taskId }: { limit?:
     const claimed = await db.Task.findOneAndUpdate(
       { ...(taskId && { _id: taskId }), ...NOT_ARCHIVED, "triage.attempts": { $lt: TRIAGE_MAX_ATTEMPTS }, ...waiting(now) },
       { $set: { "triage.state": "running", "triage.claimedAt": new Date(now) }, $inc: { "triage.attempts": 1 } },
-      { sort: { "triage.queuedAt": 1 }, projection: { _id: 1 } }
+      { sort: { "triage.queuedAt": 1 }, projection: { _id: 1, project: 1 } }
     );
     if (!claimed) break;
     // A task the PM agent created must not have triage's writes recorded as the PM's
@@ -296,6 +297,7 @@ export async function drainTriage(db: ScopedDb, { limit = 5, taskId }: { limit?:
       // Only a run that never stored its suggestions goes back in the queue
       await db.Task.updateOne({ _id: claimed._id, "triage.state": "running" }, { $set: { "triage.state": "pending", "triage.claimedAt": null } }).catch(() => {});
     });
+    await raiseBoardVersion(db, claimed.project);
   }
   const spent = await db.Task.updateMany(
     { "triage.attempts": { $gte: TRIAGE_MAX_ATTEMPTS }, ...waiting(Date.now()) },

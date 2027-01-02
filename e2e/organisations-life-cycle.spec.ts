@@ -25,6 +25,7 @@ import {
   workerHeaders,
   type OrganisationFixture,
 } from "./organisations";
+import { e2eRoute } from "./dev-only";
 
 test.skip(!RUN_ORGANISATIONS_SERVER, "needs the ORGANISATION_DOMAIN server — set E2E_ORGANISATIONS_SERVER=1");
 
@@ -102,11 +103,11 @@ const platformActions = () => withDb(async (db) => (await db.collection("platfor
 test.beforeEach(async ({ request }) => {
   await seedTwoOrganisations();
   await seedOrganisationWork();
-  expect((await request.post(`${ORGANISATIONS_API}/api/e2e/organisation-cache`, { headers: asOrganisation(ACME) })).status()).toBe(204);
+  expect((await request.post(e2eRoute("/api/e2e/organisation-cache", ORGANISATIONS_API), { headers: asOrganisation(ACME) })).status()).toBe(204);
 });
 
 test.afterEach(async ({ request }) => {
-  await request.post(`${ORGANISATIONS_API}/api/e2e/organisation-cache`, { headers: asOrganisation(ACME) });
+  await request.post(e2eRoute("/api/e2e/organisation-cache", ORGANISATIONS_API), { headers: asOrganisation(ACME) });
 });
 
 test.describe("BP-893: an organisation's life cycle", () => {
@@ -178,8 +179,8 @@ test.describe("BP-893: an organisation's life cycle", () => {
     await expect(page.getByText(GLOBEX.projectName).first()).toBeVisible();
 
     expect((await suspend(request, GLOBEX)).status()).toBe(200);
-    // The board's own refresh, every 10 s, is the next request
-    await expect(page.getByRole("heading", { name: "This organisation is suspended" })).toBeVisible({ timeout: 20_000 });
+    // The server ends the board's stream at its next ping, and the board then asks again
+    await expect(page.getByRole("heading", { name: "This organisation is suspended" })).toBeVisible({ timeout: 40_000 });
     await expect(page.getByText(/having trouble reaching its database/)).toHaveCount(0);
 
     expect((await resume(request, GLOBEX)).status()).toBe(200);

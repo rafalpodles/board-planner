@@ -513,8 +513,19 @@ describe("a report", () => {
     const proof = await first([link(1)]);
     expect(proof.reports).toHaveLength(20);
     expect(proof.omitted).toBe(11);
+    expect(proof).not.toHaveProperty("omittedRefused");
     expect(proof.reports[0].checks).toEqual([refused]);
     expect(proof.verdict).toBe("notProven");
+  });
+
+  it("says how many of those cut are refusals, whichever way each was refused", async () => {
+    runs = [
+      ...Array.from({ length: 20 }, (_, i) => run(i, { pullRequests: [on(1, HEAD, [passed])] })),
+      run(30, { pullRequests: [on(1, OLDER, [refused])] }),
+      run(31, { outcome: "refused", refusedBy: "review", pullRequests: [on(1, OLDER, [passed])] }),
+      run(32, { pullRequests: [on(1, OLDER, [passed])] }),
+    ];
+    expect(await first([link(1)])).toMatchObject({ omitted: 3, omittedRefused: 2 });
   });
 });
 

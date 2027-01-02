@@ -1,14 +1,14 @@
 "use client";
 
 import { activityNeedsReading, withoutOldActivity } from "@/lib/task-activity";
-import { boardRefusal } from "@/lib/board-load-failure";
+import { boardRefusal, retryAfterMs } from "@/lib/board-load-failure";
 import { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useMoveQuestion, type MoveAnswers, type MoveQuestions } from "@/hooks/use-move-question";
 import { usePollWhileVisible } from "@/hooks/use-poll-while-visible";
 import { ApiBoardTask, ApiProject, ApiSprint, ApiTask, ApiUserSummary, RunConflict } from "@/types";
 import { confirmBoard, forgetBoards, recallBoard, rememberBoard } from "@/lib/board-memory";
-import { BOARD_POLL_MS } from "@/lib/board-poll";
+import { BOARD_POLL_MS, LIVE_BOARD_POLL_MS } from "@/lib/board-poll";
 import { subscribeBoardRefresh } from "@/lib/board-refresh";
 import { withSameOptionChange } from "@/lib/custom-fields";
 import { duplicatePayload } from "@/lib/task-duplicate";
@@ -171,6 +171,14 @@ export function useProjectBoard(
   const [showNewTask, setShowNewTask] = useState(false);
   const loadSeq = useRef(0);
   const inFlight = useRef<{ seq: number; view: string; since: number } | null>(null);
+  const live = useRef(false);
+  const lastLanded = useRef<{ view: string; at: number } | null>(null);
+  // Set by a 429, for the list it refused. A person's own action asks regardless
+  const toldToWait = useRef<{ view: string; until: number } | null>(null);
+  // A change was signalled while a load or a write was under way, so the board is owed one more read
+  const owed = useRef(false);
+  const signalledLoad = useRef(0);
+  const writesUnderWay = useRef(0);
   // Read after an await, where the render-time `scope` — and the `loadData` closed over it — are
   // stale copies. Both are written in one effect below, not during render.
   const scopeRef = useRef(scope);
@@ -197,12 +205,12 @@ export function useProjectBoard(
    * sees their own drag, move or edit undo itself. The sequence guard already orders reads against
    * each other; bumping it here makes every read currently in flight apply nothing.
    *
-   * The board polls every ten seconds, so this window is open a tenth of the time on the surface
-   * where dragging is the main gesture. Nothing is lost by discarding that read: the next poll
-   * brings the server's truth, including whatever anybody else changed (BP-561; BP-551 did the
-   * same for the sidebar).
+   * Nothing is lost by discarding that read: one the server's signal asked for is asked for again
+   * once the write is done, and the poll brings the rest (BP-561; BP-551 did the same for the
+   * sidebar).
    */
   function dropReadsInFlight() {
+    if (inFlight.current && signalledLoad.current === loadSeq.current) owed.current = true;
     ++loadSeq.current;
   }
 
@@ -213,10 +221,13 @@ export function useProjectBoard(
    */
   async function writing<T>(write: () => Promise<T>): Promise<T> {
     dropReadsInFlight();
+    ++writesUnderWay.current;
     try {
       return await write();
     } finally {
       dropReadsInFlight();
+      --writesUnderWay.current;
+      readIfOwed();
     }
   }
   const [selectedTasks, setSelectedTasks] = useState<Set<string>>(new Set());
@@ -270,6 +281,8 @@ export function useProjectBoard(
       // nor report that loading finished — it never applied anything, it was overtaken
       if (seq !== loadSeq.current) return;
       landed = true;
+      lastLanded.current = { view, at: Date.now() };
+      toldToWait.current = null;
       // Two loads share a sequence once the first has stalled, and only the first to land applies
       ++loadSeq.current;
       setProject((shown) => keptIfSame(shown, proj));
@@ -299,6 +312,9 @@ export function useProjectBoard(
     } catch (err) {
       if (!landed && seq !== loadSeq.current) return;
       setLoadFailure(err);
+      lastLanded.current = null;
+      const wait = retryAfterMs(err);
+      toldToWait.current = wait === null ? null : { view, until: Date.now() + wait };
       // A refused board is taken off the screen, so the page says so in place of it
       if (boardRefusal(err)) {
         landed = true;
@@ -314,16 +330,24 @@ export function useProjectBoard(
     } finally {
       if (inFlight.current === load) inFlight.current = null;
       if (landed || seq === loadSeq.current) setLoading(false);
+      if (!inFlight.current) readIfOwed();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, scope, tasksUrl]);
 
   const loadData = useCallback(() => runLoad(++loadSeq.current), [runLoad]);
 
+  const mustWait = (asking: string) =>
+    toldToWait.current?.view === asking && Date.now() < toldToWait.current.until;
+
   // A load slower than the interval was overtaken by the next one every time, so a slow connection
   // never got a board at all. One a write has overtaken applies nothing, and is not waited for
   const pollData = useCallback(() => {
     const load = inFlight.current;
+    const landed = lastLanded.current;
+    // One more period without a read would be longer than the slow poll allows
+    const fresh = landed?.view === view && Date.now() - landed.at + BOARD_POLL_MS <= LIVE_BOARD_POLL_MS;
+    if (!load && ((live.current && fresh) || mustWait(view))) return;
     if (load?.view !== view || load.seq !== loadSeq.current) loadData();
     else if (Date.now() - load.since >= STALLED_LOAD_MS) runLoad(load.seq);
   }, [loadData, runLoad, view]);
@@ -349,18 +373,45 @@ export function useProjectBoard(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
 
+  // Waits for what is under way rather than overtaking it: on a busy board every load would be
+  // overtaken by the next signal, and one read during a write shows the board from before it
+  const signalled = useCallback(() => {
+    const load = inFlight.current;
+    const reading = load?.view === view && load.seq === loadSeq.current;
+    owed.current = reading || writesUnderWay.current > 0;
+    // Left to the poll, which asks as soon as the wait is over
+    if (owed.current || mustWait(view)) return;
+    signalledLoad.current = loadSeq.current + 1;
+    loadData();
+  }, [loadData, view]);
+
+  const signalledRef = useRef(signalled);
+  function readIfOwed() {
+    if (owed.current) signalledRef.current();
+  }
+
   const loadDataRef = useRef(loadData);
   useEffect(() => {
     loadDataRef.current = loadData;
+    signalledRef.current = signalled;
     scopeRef.current = scope;
-  }, [loadData, scope]);
+  }, [loadData, signalled, scope]);
 
   // A refused board is asked again, only less often, so a grant given back is picked up
   usePollWhileVisible(pollData, refused ? 60_000 : BOARD_POLL_MS);
 
-  // Instant refresh when the PM chat reports a write action (poll stays as fallback).
+  // The server says when the board changed, and the PM chat when it wrote (the poll stays as a fallback).
   // Bursts are coalesced inside subscribeBoardRefresh.
-  useEffect(() => subscribeBoardRefresh(projectId, loadData), [projectId, loadData]);
+  useEffect(() => {
+    const onLive = (now: boolean) => {
+      live.current = now;
+    };
+    const stop = subscribeBoardRefresh(projectId, () => signalledRef.current(), refused ? {} : { onLive });
+    return () => {
+      stop();
+      owed.current = false;
+    };
+  }, [projectId, refused]);
 
   const moveQuestions = useMoveQuestion({
     failed: "Failed to move task",
@@ -672,13 +723,15 @@ export function useProjectBoard(
     after?: Promise<unknown>,
     readBody?: () => Promise<Record<string, unknown>>
   ) {
-    dropReadsInFlight();
     const before = tasks.find((t) => t._id === taskId);
     setTasks((prev) => prev.map((t) => (t._id === taskId ? { ...t, ...patch } : t)));
     try {
-      await after;
-      const body = readBody ? await readBody() : patch;
-      await writing(() => api.put(`/api/projects/${projectId}/tasks/${taskId}`, body));
+      // From the paint on: a read let in before the write would draw the old value over it
+      await writing(async () => {
+        await after;
+        const body = readBody ? await readBody() : patch;
+        await api.put(`/api/projects/${projectId}/tasks/${taskId}`, body);
+      });
     } catch {
       toast(`Failed to update ${label}`, "error");
       if (!before) return;

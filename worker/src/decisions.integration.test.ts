@@ -43,6 +43,7 @@ const TOOL_DIR = "/opt/cp-integration-bin";
 // instead of finding git by name on PATH (BP-641).
 const GIT_PATH = `${TOOL_DIR}/git`;
 const BASE_SHA = "cafef00dcafef00dcafef00dcafef00dcafef00d";
+const MOVED_SHA = "feedfacefeedfacefeedfacefeedfacefeedface";
 const HEAD_SHA = "1234567812345678123456781234567812345678";
 const TASK_KEY = "CP-9";
 const BRANCH = "cp-9/worker";
@@ -269,7 +270,7 @@ interface GitCall {
   cwdExisted?: boolean;
 }
 
-function makeRunner(seen: GitCall[], registeredWorktree = ""): Runner {
+function makeRunner(seen: GitCall[], registeredWorktree = "", baseHead = BASE_SHA): Runner {
   let committed = false;
   return {
     async run(command, args, runOpts: RunOpts) {
@@ -327,7 +328,9 @@ function makeRunner(seen: GitCall[], registeredWorktree = ""): Runner {
       // gh pr create, for the settlement's own delivery
       if (command === `${TOOL_DIR}/gh` && args.includes("create")) return ok(`${PR_URL}\n`);
 
-      if (args[0] === "ls-remote") return ok(`${BASE_SHA}\t${args[args.length - 1]}\n`);
+      if (command === `${TOOL_DIR}/gh` && args.includes("view")) return ok(JSON.stringify({ body: "What the worker wrote" }));
+
+      if (args[0] === "ls-remote") return ok(`${baseHead}\t${args[args.length - 1]}\n`);
 
       // The branch ref the settlement reads — not HEAD, because a linked worktree shares the ref
       // store with the main clone
@@ -338,7 +341,9 @@ function makeRunner(seen: GitCall[], registeredWorktree = ""): Runner {
       if (args.includes("--verify") && args.some((a) => a.startsWith("HEAD^"))) {
         return ok(`${HEAD_SHA}\n`);
       }
-      if (args.includes("--verify")) return ok(`${BASE_SHA}\n`);
+      if (args.includes("--verify")) return ok(`${baseHead}\n`);
+
+      if (args.includes("--name-only") && args.includes(BASE_SHA) && args.includes(MOVED_SHA)) return ok("README.md\0package.json\0");
 
       if (args.includes("diff") && args.includes("--numstat")) return ok("1\t0\tpackage.json\n");
       if (args.includes("diff") && args.includes("--raw")) return ok("");
@@ -366,7 +371,8 @@ function makeRunner(seen: GitCall[], registeredWorktree = ""): Runner {
 async function runOnePass(
   stateDir: string,
   apiBaseUrl: string,
-  registeredWorktree = ""
+  registeredWorktree = "",
+  baseHead = BASE_SHA
 ): Promise<{ errors: string[]; git: GitCall[] }> {
   const errors: string[] = [];
   const git: GitCall[] = [];
@@ -379,7 +385,7 @@ async function runOnePass(
       CP_STATE_DIR: stateDir,
       HOME: stateDir,
     },
-    runner: makeRunner(git, registeredWorktree),
+    runner: makeRunner(git, registeredWorktree, baseHead),
     sleep: async () => stop(),
     log: () => {},
     logError: (message) => errors.push(message),
@@ -427,7 +433,8 @@ describe("a refused change, offered and then accepted, over a real HTTP surface"
     settlement = await runOnePass(
       stateDir,
       apiBaseUrl,
-      markerAfterRefusal ? (JSON.parse(markerAfterRefusal).worktreePath as string) : ""
+      markerAfterRefusal ? (JSON.parse(markerAfterRefusal).worktreePath as string) : "",
+      MOVED_SHA
     );
     const pushedPath = join(stateDir, "pushed-commits.json");
     pushedAfterSettlement = existsSync(pushedPath) ? readFileSync(pushedPath, "utf8") : "[]";
@@ -508,6 +515,18 @@ describe("a refused change, offered and then accepted, over a real HTTP surface"
     expect(settlement.git.some((call) => call.command === `${TOOL_DIR}/gh` && call.args.includes("create"))).toBe(
       true
     );
+  });
+
+  it("says in the pull request that the base branch has changed the same file since (BP-1307)", () => {
+    const edit = settlement.git.find((call) => call.command === `${TOOL_DIR}/gh` && call.args.includes("edit"));
+    const body = edit?.args[edit.args.indexOf("--body") + 1];
+
+    expect(edit?.args).toContain(PR_URL);
+    expect(edit?.cwdExisted).toBe(true);
+    expect(body).toContain("What the worker wrote");
+    expect(body).toContain("The base branch changed the same files meanwhile");
+    expect(body).toContain("package.json");
+    expect(body).not.toContain("README.md");
   });
 
   // BP-1292: a later run of the task may replace this commit, and only what is recorded here

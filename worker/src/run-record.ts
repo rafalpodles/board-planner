@@ -15,6 +15,7 @@ const OUTCOMES: Record<OutcomeKind, string> = {
   requeued: "requeued",
   released: "released",
   machineFault: "machineFault",
+  stopped: "stopped",
 };
 
 /**

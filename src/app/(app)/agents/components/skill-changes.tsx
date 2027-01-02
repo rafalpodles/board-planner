@@ -7,7 +7,8 @@ import { LoadFailed } from "@/components/ui/LoadFailed";
 import { Modal } from "@/components/ui/Modal";
 import { Loading } from "@/components/ui/Spinner";
 import { Tag } from "@/components/ui/Tag";
-import { aroundChanges, lineDiff, lineEndsChanged } from "@/lib/line-diff";
+import { aroundChanges, asRanges, lineDiff, lineEndsChanged } from "@/lib/line-diff";
+import { isScript, SKILL_ENTRY_FILE } from "@/lib/skill-rules";
 import { Footer } from "./dialogs";
 import { LeftOut } from "./github-skills";
 import type { ApiSkillSummary, SkillText, SkillUpdate } from "@/types";
@@ -17,20 +18,25 @@ interface Change {
   state: "New" | "Removed" | "Changed";
   before: string;
   after: string;
+  isScript?: boolean;
 }
+
+const placeOf = ({ label, isScript }: Change) => (label === SKILL_ENTRY_FILE ? 0 : isScript ? 1 : 2);
 
 function changesOf(before: SkillText, after: SkillText): Change[] {
   const old = new Map(before.files.map(({ path, text }) => [path, text]));
   const now = new Map(after.files.map(({ path, text }) => [path, text]));
   const field = (label: string, from: string, to: string): Change[] => (from === to ? [] : [{ label, state: "Changed", before: from, after: to }]);
+  const files = [...new Set([...now.keys(), ...old.keys()])].flatMap((path): Change[] => {
+    const [from, to] = [old.get(path), now.get(path)];
+    if (from === to) return [];
+    const state = from === undefined ? "New" : to === undefined ? "Removed" : "Changed";
+    return [{ label: path, state, before: from ?? "", after: to ?? "", isScript: [from, to].some((text) => isScript(path, text)) }];
+  });
   return [
     ...field("Name", before.name, after.name),
     ...field("Description", before.description, after.description),
-    ...[...new Set([...now.keys(), ...old.keys()])].flatMap((path): Change[] => {
-      const [from, to] = [old.get(path), now.get(path)];
-      if (from === to) return [];
-      return [{ label: path, state: from === undefined ? "New" : to === undefined ? "Removed" : "Changed", before: from ?? "", after: to ?? "" }];
-    }),
+    ...files.sort((a, b) => placeOf(a) - placeOf(b)),
   ];
 }
 
@@ -41,6 +47,8 @@ const LOOK = {
 };
 
 const MAX_ROWS = 500;
+/** Past this many, files begin closed and only their names are drawn */
+export const OPEN_AT_ONCE = 10;
 
 function Difference({ before, after, label }: { before: string; after: string; label: string }) {
   const [parts, otherEnds] = useMemo(() => {
@@ -52,7 +60,11 @@ function Difference({ before, after, label }: { before: string; after: string; l
   const box = useRef<HTMLDivElement>(null);
   return (
     <>
-      {otherEnds && <p className="mt-1 text-dense text-text-muted">Line ends changed</p>}
+      {otherEnds.length > 0 && (
+        <p className="mt-1 text-dense text-text-muted">
+          Line ends changed on {otherEnds.length === 1 ? "line" : "lines"} {asRanges(otherEnds)}
+        </p>
+      )}
       {parts.length > 0 && (
         <div
           ref={box}
@@ -98,6 +110,26 @@ function Difference({ before, after, label }: { before: string; after: string; l
   );
 }
 
+function ChangedFile({ change, folded }: { change: Change; folded: boolean }) {
+  const [open, setOpen] = useState(!folded);
+  return (
+    <li>
+      <p className="flex flex-wrap items-center gap-2 text-body font-medium">
+        {folded ? (
+          <Button variant="link" aria-expanded={open} className="min-w-0 text-left wrap-anywhere" onClick={() => setOpen(!open)}>
+            {change.label}
+          </Button>
+        ) : (
+          <span className="min-w-0 wrap-anywhere">{change.label}</span>
+        )}
+        <Tag>{change.state}</Tag>
+        {change.isScript && <Tag>Script</Tag>}
+      </p>
+      {open && <Difference {...change} />}
+    </li>
+  );
+}
+
 /** What one version of a skill has that the other does not, file by file */
 export function SkillChanges({ before, after, heading }: { before: SkillText; after: SkillText; heading: string }) {
   const changes = useMemo(() => changesOf(before, after), [before, after]);
@@ -115,13 +147,7 @@ export function SkillChanges({ before, after, heading }: { before: SkillText; af
       {changes.length === 0 && <p className="mt-3 text-body">Nothing has changed.</p>}
       <ul className="mt-3 space-y-4">
         {changes.map((change) => (
-          <li key={change.label}>
-            <p className="flex flex-wrap items-center gap-2 text-body font-medium">
-              <span className="min-w-0 wrap-anywhere">{change.label}</span>
-              <Tag>{change.state}</Tag>
-            </p>
-            <Difference {...change} />
-          </li>
+          <ChangedFile key={change.label} change={change} folded={changes.length > OPEN_AT_ONCE} />
         ))}
       </ul>
     </div>
@@ -166,7 +192,7 @@ export function UpdateSkillDialog({
         {!update && (failure ? <LoadFailed testId="update-error" message={failure} onRetry={read} /> : <Loading label="Loading the changes" className="py-8" />)}
         {update?.after && (
           <SkillChanges
-            heading={`${skill.source.commit.slice(0, 7)} to ${update.commit.slice(0, 7)} on ${skill.source.ref}`}
+            heading={`${[...new Set([skill.source.commit, update.commit])].map((commit) => commit.slice(0, 7)).join(" to ")} on ${skill.source.ref}`}
             before={update.before}
             after={update.after}
           />

@@ -145,7 +145,8 @@ export function ProjectBoardView({
   const [groupBy, setGroupBy] = useState<GroupBy>("");
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(new Set());
   const [showShortcutHelp, setShowShortcutHelp] = useState(false);
-  const [focusedTaskIndex, setFocusedTaskIndex] = useState(-1);
+  const [focusedTaskId, setFocusedTaskId] = useState<string | null>(null);
+  const focusedPlace = useRef(-1);
 
   const openTask = useCallback(
     (id: string) => {
@@ -239,10 +240,15 @@ export function ProjectBoardView({
     [groups, collapsedGroups, filteredTasks]
   );
 
+  const focusedTaskIndex = focusedTaskId === null ? -1 : listTasks.findIndex((t) => t._id === focusedTaskId);
+  useEffect(() => {
+    if (focusedTaskId === null || focusedTaskIndex >= 0) focusedPlace.current = focusedTaskIndex;
+  }, [focusedTaskId, focusedTaskIndex]);
+
   function changeGroupBy(next: GroupBy) {
     setGroupBy(next);
     setCollapsedGroups(new Set());
-    setFocusedTaskIndex(-1);
+    setFocusedTaskId(null);
   }
 
   function toggleGroup(key: string) {
@@ -259,7 +265,7 @@ export function ProjectBoardView({
       else next.add(key);
       return next;
     });
-    setFocusedTaskIndex(-1);
+    setFocusedTaskId(null);
   }
 
   useEffect(() => {
@@ -286,7 +292,7 @@ export function ProjectBoardView({
       if (e.key === "Escape") {
         setSelectedTasks(new Set());
         setSelectionMode(false);
-        setFocusedTaskIndex(-1);
+        setFocusedTaskId(null);
         return;
       }
       if (e.key === "?" && noMod) {
@@ -311,18 +317,18 @@ export function ProjectBoardView({
       }
       if (e.key === "j" && noMod && isListView) {
         e.preventDefault();
-        setFocusedTaskIndex((prev) => {
-          const max = listTasks.length - 1;
-          return Math.min(prev + 1, max);
-        });
+        // A focused task that left the list is opened by nothing, and J goes to the one in its place
+        const next = focusedTaskId !== null && focusedTaskIndex < 0 ? focusedPlace.current : focusedTaskIndex + 1;
+        setFocusedTaskId(listTasks[Math.min(next, listTasks.length - 1)]?._id ?? null);
         return;
       }
       if (e.key === "k" && noMod && isListView) {
         e.preventDefault();
-        setFocusedTaskIndex((prev) => Math.max(prev - 1, 0));
+        const from = focusedTaskId !== null && focusedTaskIndex < 0 ? focusedPlace.current : focusedTaskIndex;
+        setFocusedTaskId(listTasks[Math.min(Math.max(from - 1, 0), listTasks.length - 1)]?._id ?? null);
         return;
       }
-      if (e.key === "Enter" && noMod && isListView && !inListBody(e.target) && focusedTaskIndex >= 0 && focusedTaskIndex < listTasks.length) {
+      if (e.key === "Enter" && noMod && isListView && !inListBody(e.target) && focusedTaskIndex >= 0) {
         e.preventDefault();
         const task = listTasks[focusedTaskIndex];
         router.push(taskPath(projectId, task.taskNumber));
@@ -333,6 +339,7 @@ export function ProjectBoardView({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [
     listTasks,
+    focusedTaskId,
     focusedTaskIndex,
     projectId,
     router,

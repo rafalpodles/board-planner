@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { raiseBoardVersion } from "@/lib/board-version";
 import { connectDB } from "@/lib/db";
 import { protocolOf, resolveProjectId, withWorker } from "@/lib/middleware";
 import { claimNextTask, releaseExpiredTasks } from "@/lib/task-service";
@@ -39,7 +40,8 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
 
   // Before the verdict on purpose: locking the only worker of a project must not also stop the
   // queue from healing tasks its previous run abandoned
-  await releaseExpiredTasks(db, projectId).catch(() => 0);
+  const swept = await releaseExpiredTasks(db, projectId).catch(() => "some, maybe" as const);
+  if (swept !== 0) await raiseBoardVersion(db, projectId);
 
   const [project, others, reachable] = await Promise.all([
     db.Project.findById(projectId).select("_id repositoryUrl repositories githubRepo gitlabRepo gitlabHost worker").lean(),
@@ -123,6 +125,7 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
     throw error;
   }
   if (!task) return answer(new NextResponse(null, { status: 204 }));
+  await raiseBoardVersion(db, projectId);
 
   // Resolved here rather than referenced, so the run means what it meant when it started even if
   // the agent is edited while it holds the task.
@@ -167,6 +170,7 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
       workerId: String(worker._id),
       actorId: identityOf(worker),
     }).catch(() => {});
+    await raiseBoardVersion(db, projectId);
     // Logged, because nothing else says why: the task moves back a column with a History row and
     // no comment, and no run to attach an error to.
     console.error(
@@ -189,6 +193,7 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
       workerId: String(worker._id),
       actorId: identityOf(worker),
     }).catch(() => {});
+    await raiseBoardVersion(db, projectId);
     console.error(`Claim released: ${projectId}/${String(task._id)} needs ${lacking}, which this machine cannot run here`);
     return answer(new NextResponse(null, { status: 204 }));
   }

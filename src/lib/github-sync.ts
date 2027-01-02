@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { forEachServedOrganisation, stillServed } from "@/lib/organisation-jobs";
 import type { Types } from "mongoose";
+import { raiseBoardVersion } from "@/lib/board-version";
 import { connectDB } from "@/lib/db";
 import type { SchedulerStart } from "@/lib/scheduler";
 import { decryptSecret } from "@/lib/encryption";
@@ -953,6 +954,7 @@ async function githubSyncTickFor(db: ScopedDb): Promise<void> {
     try {
       const result = await syncGithubPullRequests(db, project, null);
       if (!result.ok) continue;
+      if (result.tasksWritten > 0) await raiseBoardVersion(db, project._id);
       // A repository of a project that lists several is read past when it cannot be, so this is the only
       // place a permanently unreadable one is ever said
       for (const unread of result.failed ?? []) {

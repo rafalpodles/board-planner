@@ -5,12 +5,8 @@ import { readJsonBody } from "@/lib/request-body";
 import { rendersBlank } from "@/lib/identifiers";
 import { refusalBody } from "@/lib/task-hold";
 import { askQuestion } from "@/lib/task-questions";
-import { MAX_QUESTION_OPTIONS } from "@/lib/task-question-record";
+import { MAX_OPTION_CHARS, MAX_QUESTION_CHARS, MAX_QUESTION_OPTIONS, MAX_REASON_CHARS } from "@/lib/task-question-record";
 
-// Above what a worker sends (worker/src/question.ts), so that nothing a person is shown is cut here
-const MAX_TEXT_CHARS = 2_000;
-const MAX_REASON_CHARS = 1_000;
-const MAX_OPTION_CHARS = 200;
 const MAX_STEP_CHARS = 200;
 
 const textOf = (value: unknown, max: number) =>
@@ -30,7 +26,7 @@ export const POST = withWorker(async (request, { worker, db }) => {
   if (typeof asked.taskId !== "string" || !isValidObjectId(asked.taskId)) return refused("taskId is required");
   if (typeof asked.runId !== "string" || !asked.runId.trim()) return refused("runId is required");
   if (asked.kind !== "question") return refused("kind must be question");
-  const text = textOf(asked.question, MAX_TEXT_CHARS);
+  const text = textOf(asked.question, MAX_QUESTION_CHARS);
   if (!text) return refused("question is required");
 
   const sent = asked.options ?? [];

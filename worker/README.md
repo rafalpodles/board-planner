@@ -81,8 +81,9 @@ a killed worker left is removed at the next start. PNG, JPEG, GIF and WebP, told
 5 MB each and 20 MB together: those in the answers to what last stopped the task first, then the
 description, the criteria, and the other comments from the newest. The prompt names each file left out and why, and
 says when its text names an uploaded file by address that the agent does not have. The review gate is
-not given them. A picture that cannot be fetched fails no run: on a board older than this worker, or one
-that does not answer, the step works without.
+not given them, and is told so when the task or an answer it reads names one (BP-1325). A picture that
+cannot be fetched fails no run: on a board older than this worker, or one that does not answer, the step
+works without.
 
 A change may not hold a given picture. Codex has a shell and could copy one into the worktree, so every
 commit of the run is checked: a staged file with the same bytes, in the worktree or as git stores it,
@@ -134,7 +135,7 @@ A commit the run pushed to the task's branch without opening a pull request for 
 `pushedCommits`, with the same results and, in a run over several repositories, the board's id of the
 repository. A refused run pushes one for inspection, and the pull request of an earlier run may then
 carry it. It is no delivery. A run stopped after it pushed leaves a record too; one stopped before
-that leaves none. A push that gets no answer counts as landed when the remote then has the commit;
+that leaves none, unless a person stopped it from its task, which is always recorded. A push that gets no answer counts as landed when the remote then has the commit;
 when that stays open, the record has no `pushedCommits` at all: the remote cannot be read, the branch
 has moved to another commit, or the push timed out, which a slow remote may still finish. An empty list says
 that this run pushed none, and not that nothing newer is on the branch: a worker that crashed leaves
@@ -143,6 +144,8 @@ no record, and neither does the push of a refused change a person accepted.
 When the base branch has moved since the run began and changed a file the pull request changes too,
 the worker says so in the description, with the two commits and the files (BP-1295). It is asked once,
 right after the pull request is opened; a later attempt replaces or removes what an earlier one wrote.
+The same goes for the pull request of a refused change a person accepted, where the time between the two is
+the longest; if it cannot be found out there, the worker's log says so and the change stays delivered (BP-1307).
 
 ### Tests that were already failing
 
@@ -1200,6 +1203,17 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   only what it names — for a 409 that one task, for a project that no longer has this machine,
   that project — and anything else, a network failure or a redeploy, stops the flush, so an outage
   costs one attempt rather than one per task.
+- **A person can stop one run from its task** (**BP-1278**), with **Stop This Run**: the task's assignee,
+  the machine's owner or whoever manages the board's workers, signed in to the app; a token is refused.
+  The stop names the run, never the task, so one that arrives late cannot touch the next run. It comes on
+  the worker's open stream, and again with each phase report and heartbeat, so it takes a minute at most
+  to arrive when the stream is down. The worker ends the process groups the run started, commits nothing
+  of the step under way, pushes what earlier steps committed by the same rules as any other push, and
+  moves the task to review with the branch named and the attempt given back. Where the push fails or is
+  refused, the worktree is kept and the comment says where. A push, a pull request or a merge already
+  under way is finished first, and a run that merged is recorded as merged. A worker that restarted since
+  the run began settles the stop too, and one that never comes back leaves it to the two-hour lease. The
+  server offers the button only for a worker that says it can do this.
 - **A task abandoned by a dead worker comes back.** The claim endpoint frees anything whose lease
   has outlived it, without refunding the attempt, so a task that repeatedly outlives its worker
   runs out of attempts and reaches a human.

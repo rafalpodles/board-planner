@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { PROJECT_KEY, DECOY_TASK_NUMBER, SIBLING_TASK_NUMBER, seed } from "./seed";
 import { signIn } from "./session";
+import { cutBoardSignal } from "./board-poll";
 
 /**
  * BP-522. On a project board, Escape closed nothing: not the keyboard-shortcuts help, not the
@@ -25,6 +26,7 @@ import { signIn } from "./session";
  */
 
 test.beforeEach(seed);
+test.beforeEach(({ page }) => cutBoardSignal(page));
 
 const help = (page: Page) => page.getByRole("heading", { name: "Keyboard Shortcuts" });
 

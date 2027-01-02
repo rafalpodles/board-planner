@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { registerWorkerStream, unregisterWorkerStream, publishToWorker } from "./worker-events";
+import { registerWorkerStream, unregisterWorkerStream, publishRunStop, publishToWorker } from "./worker-events";
 
 function fakeController() {
   return { enqueue: vi.fn() } as unknown as ReadableStreamDefaultController<Uint8Array> & {
@@ -27,6 +27,17 @@ describe("worker-events", () => {
 
     expect(controller.enqueue).toHaveBeenCalledTimes(1);
     expect(frameOf(controller.enqueue.mock.calls[0])).toBe('event: command\ndata: {"command":"pause"}\n\n');
+  });
+
+  // A frame of its own name, so a worker that only knows commands passes over it (BP-1278)
+  it("names the one run to stop in a frame that is not a command", () => {
+    const controller = fakeController();
+    registerWorkerStream("w-stop-run", controller);
+    const stop = { runId: "run-1", projectId: "p1", taskId: "t1", by: "Ann" };
+
+    publishRunStop("w-stop-run", stop);
+
+    expect(frameOf(controller.enqueue.mock.calls[0])).toBe(`event: stop-run\ndata: ${JSON.stringify(stop)}\n\n`);
   });
 
   it("carries the issuance in the frame, so the worker can dedupe it against its heartbeat", () => {

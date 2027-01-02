@@ -40,6 +40,7 @@ function formatSlackPayload(
   const taskUrl = e(taskUrlFor(appUrl, project.key, task?.taskKey));
   const statusLabel = e(labelOf(task?.status));
   const oldStatus = e(labelOf(data?.oldStatus));
+  const stoppedBy = data?.runStoppedBy ? e(String(data.runStoppedBy)) : "";
   const name = e(project.name);
   const key = e(project.key);
   const taskKey = e(task?.taskKey ?? "");
@@ -73,7 +74,7 @@ function formatSlackPayload(
             type: "section",
             text: {
               type: "mrkdwn",
-              text: `*Task status changed in ${name}*\n${taskRef} ${title}`,
+              text: `*${stoppedBy ? `Run stopped by ${stoppedBy}` : "Task status changed"} in ${name}*\n${taskRef} ${title}`,
             },
           },
           {
@@ -154,6 +155,7 @@ function formatDiscordPayload(
   const taskUrl = taskUrlFor(appUrl, project.key, task?.taskKey);
   const statusLabel = d(labelOf(task?.status));
   const oldStatus = d(labelOf(data?.oldStatus));
+  const stoppedBy = data?.runStoppedBy ? d(String(data.runStoppedBy)) : "";
   const name = d(project.name);
   const taskKey = d(task?.taskKey ?? "");
   const title = d(task?.title ?? "");
@@ -188,7 +190,7 @@ function formatDiscordPayload(
       return {
         embeds: [
           {
-            title: `Status changed: ${taskKey}`,
+            title: `${stoppedBy ? `Run stopped by ${stoppedBy}` : "Status changed"}: ${taskKey}`,
             description: title,
             url: taskUrl || undefined,
             color: colors.status_changed,

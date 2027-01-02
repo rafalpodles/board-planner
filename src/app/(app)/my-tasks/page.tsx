@@ -6,7 +6,7 @@ import { useApi } from "@/hooks/use-api";
 import { useToast } from "@/components/ui/Toast";
 import { Badge } from "@/components/ui/Badge";
 import { LoadFailed } from "@/components/ui/LoadFailed";
-import { PRIORITY_LABELS, DEFAULT_PROJECT_ICON, ColumnRole, Priority, TaskStatus } from "@/types";
+import { ApiReviewQueue, PRIORITY_LABELS, DEFAULT_PROJECT_ICON, ColumnRole, Priority, TaskStatus } from "@/types";
 import { ROLE_ORDER } from "@/lib/columns";
 import { projectPath, taskPath } from "@/lib/urls";
 import { PageHeader } from "@/components/shell/PageHeader";
@@ -15,6 +15,8 @@ import { ListRow, ListRows } from "@/components/ui/ListRow";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { EmptyState } from "@/components/settings/SettingsCard";
 import { Loading } from "@/components/ui/Spinner";
+import { ReviewQueue } from "@/components/my-tasks/ReviewQueue";
+import { useAuth } from "@/hooks/use-auth";
 
 interface MyTask {
   _id: string;
@@ -46,12 +48,24 @@ const orderOf = (task: MyTask) =>
 
 export default function MyTasksPage() {
   const [tasks, setTasks] = useState<MyTask[]>([]);
+  const [queue, setQueue] = useState<ApiReviewQueue | "failed" | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [hideDone, setHideDone] = useState(true);
   const api = useApi();
   const { toast } = useToast();
+  const { user } = useAuth();
   const loadSeq = useRef(0);
+  const queueSeq = useRef(0);
+
+  const loadQueue = useCallback(() => {
+    const seq = ++queueSeq.current;
+    setQueue(null);
+    api.get("/api/tasks/review").then(
+      (waiting: ApiReviewQueue) => void (seq === queueSeq.current && setQueue(waiting)),
+      () => void (seq === queueSeq.current && setQueue("failed"))
+    );
+  }, [api]);
 
   const load = useCallback(() => {
     // A request overtaken by a later one applies nothing: without this, a retry that succeeds is
@@ -76,6 +90,7 @@ export default function MyTasksPage() {
   }, [api, toast]);
 
   useEffect(load, [load]);
+  useEffect(loadQueue, [loadQueue]);
 
   const filtered = hideDone ? tasks.filter((t) => t.statusRole !== "done") : tasks;
   const sorted = [...filtered].sort((a, b) => orderOf(a) - orderOf(b));
@@ -118,14 +133,20 @@ export default function MyTasksPage() {
             message="Failed to load your tasks."
             onRetry={load}
           />
-        ) : sorted.length === 0 ? (
-          <EmptyState page>
-            {tasks.length === 0
-              ? "No tasks assigned to you. A task appears here once somebody assigns it to you."
-              : "All your tasks are done. Clear Hide Done to see them."}
-          </EmptyState>
         ) : (
           <div className="space-y-6">
+            {queue === "failed" ? (
+              <LoadFailed variant="row" className="mb-0" testId="review-queue-error" message="Failed to load what waits for you." onRetry={loadQueue} />
+            ) : (
+              queue && <ReviewQueue queue={queue} viewerId={user?._id} />
+            )}
+            {sorted.length === 0 && (
+              <EmptyState page>
+                {tasks.length === 0
+                  ? "No tasks assigned to you. A task appears here once somebody assigns it to you."
+                  : "All your tasks are done. Clear Hide Done to see them."}
+              </EmptyState>
+            )}
             {Object.values(grouped).map(({ project, tasks: projectTasks }) => (
               <section key={project._id} aria-label={project.name}>
                 <Link

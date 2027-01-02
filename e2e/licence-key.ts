@@ -1,5 +1,6 @@
 import { expect, type APIRequestContext } from "@playwright/test";
 import { signLicence, type LicencePayload } from "../src/lib/licence";
+import { e2eRoute } from "./dev-only";
 
 // A keypair the suite owns. The app accepts a public key from E2E_LICENCE_PUBLIC_KEY only when
 // E2E=1 and the NODE_ENV the build inlined is not "production", so under `next build` it accepts
@@ -46,6 +47,6 @@ export function e2eLicence(
 
 /** Swaps the key the server reads (`POST /api/e2e/licence`); `undefined` puts it back on Free. */
 export async function useLicenceKey(request: APIRequestContext, key: string | undefined) {
-  const response = await request.post("/api/e2e/licence", { data: key === undefined ? {} : { key } });
+  const response = await request.post(e2eRoute("/api/e2e/licence"), { data: key === undefined ? {} : { key } });
   expect(response.status(), await response.text()).toBe(204);
 }

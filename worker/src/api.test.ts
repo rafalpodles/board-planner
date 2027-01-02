@@ -429,7 +429,7 @@ describe("createApiClient", () => {
     expect(init.headers.Authorization).toBe("Bearer cpw_secret");
     expect(init.headers["X-Worker-Id"]).toBe("6a7c686f70ed274cf658b1b3");
     expect(init.headers["X-CP-Protocol"]).toBe("1");
-    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,multi-repository");
+    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,multi-repository");
   });
 
   it("sends the worker credential, X-Worker-Id and X-CP-Protocol on claim, not the api token", async () => {
@@ -440,7 +440,7 @@ describe("createApiClient", () => {
     expect(init.headers.Authorization).toBe("Bearer cpw_secret");
     expect(init.headers["X-Worker-Id"]).toBe("6a7c686f70ed274cf658b1b3");
     expect(init.headers["X-CP-Protocol"]).toBe("1");
-    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,multi-repository");
+    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,multi-repository");
   });
 
   it("sends only runId in the claim body — the credential identifies the worker", async () => {
@@ -683,6 +683,23 @@ describe("createApiClient", () => {
     });
   });
 
+  it("names the stopped run when the release ends one (BP-1278)", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    await createApiClient(config, fetchMock as never, identityStore).release("CP", "t1", { stoppedRun: "run-1" });
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ stoppedRun: "run-1" });
+  });
+
+  it("hands on the runs the board says somebody stopped, and nothing from a board that says none", async () => {
+    const stop = { runId: "run-1", projectId: "69a52e3b399b27d3cbb2c5b7", taskId: "6a7c686f70ed274cf658b1b3", by: "Ann" };
+    const answering = (body: unknown) => vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => body });
+    const post = (body: unknown) =>
+      createApiClient(config, answering(body) as never, identityStore).postEvent({ taskId: stop.taskId, runId: "run-1", phase: "agent" });
+
+    expect(await post({ applied: true, stops: [stop] })).toEqual({ applied: true, stops: [stop] });
+    expect(await post({ applied: true })).toEqual({ applied: true });
+  });
+
   it("charges the attempt when the release asks not to refund it", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 });
     const api = createApiClient(config, fetchMock as never, identityStore);
@@ -915,7 +932,7 @@ describe("createApiClient", () => {
     expect(init.headers.Authorization).toBe("Bearer cpw_secret");
     expect(init.headers["X-Worker-Id"]).toBe("6a7c686f70ed274cf658b1b3");
     expect(init.headers["X-CP-Protocol"]).toBe("1");
-    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,multi-repository");
+    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,multi-repository");
   });
 
   it("reads columns for boardColumns on the worker credential too", async () => {
@@ -1056,7 +1073,7 @@ describe("createApiClient", () => {
     expect(init.headers.Authorization).toBe("Bearer cpw_secret");
     expect(init.headers["X-Worker-Id"]).toBe("6a7c686f70ed274cf658b1b3");
     expect(init.headers["X-CP-Protocol"]).toBe("1");
-    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,multi-repository");
+    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,multi-repository");
   });
 
   // The one thing the run can learn from a phase post: the server wrote nothing, because the task

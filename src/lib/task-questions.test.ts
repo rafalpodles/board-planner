@@ -6,6 +6,8 @@ const logActivity = vi.fn();
 const logActivities = vi.fn();
 const announceStatusChange = vi.fn();
 const createNotifications = vi.fn();
+const raiseBoardVersion = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/board-version", () => ({ raiseBoardVersion }));
 
 vi.mock("./db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/activity", () => ({ logActivity, logActivities }));
@@ -138,6 +140,19 @@ const silent = () => heldByBen(new Date(Date.now() - HOLD_LEASE_MS - 1_000));
 const HELD = { ok: false, status: 409, error: expect.stringMatching(/^AA-7 is held by Ben \(@ben\) through Claude Code/), holdConflict: { client: "Claude Code" } };
 
 beforeEach(() => vi.clearAllMocks());
+
+describe("telling open boards of a question (BP-1284)", () => {
+  it("does so once the history says when the task came to review, and not for a report delivered twice or refused", async () => {
+    const { db } = board(running());
+    await ask(db);
+    expect(raiseBoardVersion.mock.calls).toEqual([[db, PROJECT]]);
+    expect(logActivity.mock.invocationCallOrder[0]).toBeLessThan(raiseBoardVersion.mock.invocationCallOrder[0]);
+
+    await ask(db);
+    await ask(db, "r9");
+    expect(raiseBoardVersion).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("telling people an agent asks (BP-1285)", () => {
   it("sends the assignee and the watchers one notification, and no other for the move", async () => {
@@ -297,7 +312,15 @@ describe("a run that ends with a question", () => {
     expect(kept[0]).toMatchObject({ n: 1 });
   });
 
-  it("does not keep a question nobody answered", async () => {
+  it("keeps a session's question nobody answered, as closed", async () => {
+    const { db, task } = board({ ...running(), question: { ...(waiting().question as Doc), askedBy: { kind: "session", runId: "" } } });
+
+    await ask(db);
+
+    expect(task().earlierQuestions).toMatchObject([{ text: "Which database?", state: "closed" }]);
+  });
+
+  it("does not keep a worker's question nobody answered", async () => {
     const { db, task } = board({ ...running(), question: { ...(waiting().question as Doc), state: "closed", askedBy: { kind: "worker", runId: "r0" } } });
 
     await ask(db);
@@ -426,9 +449,9 @@ describe("an answer", () => {
 
   it("is refused to a session's question while a run holds the task", async () => {
     const held = { workerId: "w1", runId: "r2", lastRunId: "r2", attempts: 1 };
-    const { db, task } = board(waiting({}, { askedBy: { kind: "session" } }), { beforeWrite: (doc) => put(doc, "execution", held) });
+    const { db, task } = board(waiting({ status: "doing", hold: { ...heldByBen(), question: QUESTION_ID } }, { askedBy: { kind: "session" }, askedIn: "doing" }), { beforeWrite: (doc) => put(doc, "execution", held) });
 
-    expect(await answer(db)).toEqual({ ok: false, error: RUN_SINCE, status: 409 });
+    expect(await answer(db)).toEqual({ ok: false, error: CHANGED_MEANWHILE, status: 409 });
     expect(task().execution).toEqual(held);
   });
 

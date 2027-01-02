@@ -47,9 +47,10 @@ function fakeDb({ existing = [] as Existing[], failOn = 0, landBeforeFailing = 0
     comments: [] as Record<string, unknown>[],
     sources: [] as string[],
     taskQueries: [] as Record<string, unknown>[],
+    selected: [] as string[],
   };
   const rows = existing.map((e) => ({ _id: new Types.ObjectId(), status: e.status ?? "backlog", externalRef: { id: e.id }, execution: e.held ? { runId: "r1" } : {}, ...(e.renewedAt ? { hold: { renewedAt: e.renewedAt } } : {}), comments: e.comments ?? [], checklist: e.checklist }));
-  const chain = <T>(value: () => T) => ({ select: () => ({ lean: async () => value() }), lean: async () => value() });
+  const chain = <T>(value: () => T) => ({ select: (fields: string) => { writes.selected.push(fields); return { lean: async () => value() }; }, lean: async () => value() });
   const db = {
     Project: {
       findById: () => ({ lean: async () => project }),
@@ -600,6 +601,13 @@ describe("runImport", () => {
     expect(moved()).toHaveLength(1);
   });
 
+  it("asks for both things that keep a session's hold alive: its last call and its open question", async () => {
+    const { db, writes } = fakeDb({ existing: [{ id: "1", status: "doing" }] });
+    await run(db, [{ id: "1", title: "a" }]);
+    const asked = writes.selected.find((fields) => fields.includes("externalRef"))!.split(" ");
+    expect(asked).toEqual(expect.arrayContaining(["hold.renewedAt", "hold.question"]));
+  });
+
   it("says a task was deleted meanwhile, rather than that a session works on it", async () => {
     deletedMeanwhile = true;
     const report = await run(fakeDb({ existing: [{ id: "1", status: "backlog" }] }).db, [{ id: "1", title: "a", status: "done", assignee: "maya" }]);
@@ -610,7 +618,7 @@ describe("runImport", () => {
     const { db, writes } = fakeDb({ existing: [{ id: "1", status: "doing", renewedAt: new Date(Date.now() - 3 * 60 * 60 * 1000) }] });
     await run(db, [{ id: "1", title: "a", status: "done", assignee: "maya" }]);
     expect(writes.updates[1]).toMatchObject({
-      filter: { $nor: [{ "hold.renewedAt": { $gte: expect.any(Date) } }] },
+      filter: { $nor: [{ "hold.renewedAt": { $gte: expect.any(Date) } }, { "hold.question": { $ne: null } }] },
       update: { $set: { status: "done", assignee: MEMBER }, $unset: { hold: "" } },
     });
   });

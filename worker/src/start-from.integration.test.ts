@@ -13,7 +13,8 @@ import { PipelineDeps, RunDisposition, runTask } from "./pipeline.js";
 import { runTaskInRepositories } from "./pipeline-several.js";
 import { markOf } from "./picture-leak.js";
 import { createPushedCommits } from "./pushed-commits.js";
-import { Reporter } from "./reporter.js";
+import { createReporter, Reporter } from "./reporter.js";
+import { StoppedByPerson } from "./run-stops.js";
 import { ClaimedTask, DiffStats, SnapshotEntry } from "./types.js";
 import { BaseAccess, createWorkspace, Workspace } from "./workspace.js";
 import { workerConfig } from "./__fixtures__/config.js";
@@ -38,6 +39,7 @@ const POLISH: SnapshotEntry = { ...IMPLEMENT, key: "polish", name: "Polish" };
 const TESTS: SnapshotEntry = { key: "test-run", kind: "gate", name: "Tests", gateKind: "test-run" };
 const SIZE: SnapshotEntry = { key: "diff-size", kind: "gate", name: "Size", gateKind: "diff-size" };
 const PUSH: SnapshotEntry = { key: "push", kind: "step", name: "Push", deterministic: true };
+const MERGE: SnapshotEntry = { key: "merge", kind: "step", name: "Merge", deterministic: true };
 const PR: SnapshotEntry = { key: "pull-request", kind: "step", name: "Pull request", deterministic: true };
 
 const COLUMNS = [
@@ -121,7 +123,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     )(`acme/${name}`);
 
   async function run(
-    over: { startFrom?: string; writes?: Record<string, string>; sequence?: SnapshotEntry[]; gateSays?: string; onStep?: (path: string) => void; into?: number; openDecision?: PipelineDeps["openDecision"]; picture?: string; asksAtStep?: number } = {},
+    over: { startFrom?: string; writes?: Record<string, string>; sequence?: SnapshotEntry[]; gateSays?: string; onStep?: (path: string) => void; into?: number; openDecision?: PipelineDeps["openDecision"]; picture?: string; asksAtStep?: number; signal?: AbortSignal; onTests?: (run: number) => void } = {},
   ) {
     const reporter = {
       blocked: vi.fn<Reporter["blocked"]>(async () => {}),
@@ -135,6 +137,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
       settingsFault: vi.fn<Reporter["settingsFault"]>(async () => {}),
       startUnavailable: vi.fn<Reporter["startUnavailable"]>(async () => {}),
       redOnBase: vi.fn<Reporter["redOnBase"]>(async () => {}),
+      stopped: vi.fn<Reporter["stopped"]>(async () => {}),
       noted: vi.fn<Reporter["noted"]>(async () => {}),
     };
     const pushes: string[][] = [];
@@ -183,6 +186,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
           judged.push(diff);
           if (entry.gateKind === "test-run") {
             tested.push(readdirSync(worktreePath).filter((file) => file !== ".git"));
+            over.onTests?.(tested.length);
             return { ok: false, reason: "a test failed", suite: { code: 1, tests: ["a test"], lines: new Map(), fingerprint: "", lastLines: [] } };
           }
           return { ok: over.gateSays === undefined, reason: over.gateSays ?? "" };
@@ -192,6 +196,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
       gitPath,
       recordRun,
       baseTests: createBaseTests(),
+      signal: over.signal,
     };
     const base = claimedTask({ projectId: "p1", taskKey: "BP-1", taskNumber: 1 });
     const task: ClaimedTask = { ...base, agent: { ...base.agent, sequence: over.sequence ?? [IMPLEMENT, SIZE, PUSH, PR] } };
@@ -330,6 +335,179 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
   });
 
   // Its own commit too: a continued run has no right to replace anything
+  function personRewrites(): string {
+    git(person(), "commit", "--quiet", "--amend", "-m", "without the secret");
+    git(person(), "push", "--quiet", "--force", "origin", BRANCH);
+    return remoteHead();
+  }
+
+  it("does not bring back a commit a person took off the branch meanwhile, when it added none there", async () => {
+    const start = personPushes("theirs.txt", "a secret\n");
+    const rewritten = personRewrites();
+
+    const done = await run({ startFrom: start, into: 1, ...(pipeline === "one repository" ? { writes: {} } : {}) });
+
+    expect(remoteHead()).toBe(rewritten);
+    expect(remoteBranches()).toEqual([BRANCH, "main"]);
+    if (pipeline === "one repository") {
+      expect(done.failure).toContain(`the agent changed nothing: this run added nothing to \`${start.slice(0, 10)}\`, and \`${BRANCH}\` on the remote is at \`${rewritten.slice(0, 10)}\``);
+      expect(done.pushes).toEqual([]);
+    } else {
+      expect(done.reporter.delivered).toHaveBeenCalledOnce();
+      expect(subjects(`main..${BRANCH}`, "web")).toHaveLength(1);
+      expect(remoteBranches("web")).toEqual([BRANCH, "main"]);
+      expect(done.pr.match(/^create$/gm)).toHaveLength(1);
+      expect(done.notes).toEqual([expect.stringMatching(/^api is left out: this run added nothing to `[0-9a-f]{10}`, and .*by Jan, so it was left as it is\.$/)]);
+    }
+  });
+
+  it("does not bring it back either when a gate refused the change", async () => {
+    const start = personPushes("theirs.txt", "a secret\n");
+    const rewritten = personRewrites();
+
+    const done = await run({ startFrom: start, writes: {}, gateSays: "too big" });
+
+    expect(remoteHead()).toBe(rewritten);
+    expect(remoteBranches()).toEqual([BRANCH, "main"]);
+    expect(done.failure).toContain("too big");
+  });
+
+  it("ends a run that added nothing anywhere once the branch moved off what it continued from", async () => {
+    const start = personPushes("theirs.txt", "a secret\n");
+    personRewrites();
+
+    const done = await run({ startFrom: start, writes: {} });
+
+    expect(done.failure).toContain("the agent changed nothing");
+    expect(done.failure).toContain("by Jan, so it was left as it is");
+    expect(done.notes).toEqual([]);
+    expect(done.pushes).toEqual([]);
+  });
+
+  function replacedBySomebody(): string {
+    git(person(), "fetch", "--quiet", "origin");
+    git(person(), "checkout", "--quiet", "-B", BRANCH, "origin/main");
+    commit(person(), "other.txt", "something else\n");
+    git(person(), "push", "--quiet", "--force", "origin", BRANCH);
+    return remoteHead();
+  }
+
+  // BP-1278. What the run continued from and added nothing to, once the branch holds something else
+  describe("when the branch is somebody else's by the push", () => {
+    const addsNothing = () => ({ into: 1, ...(pipeline === "one repository" ? { writes: {} } : {}) });
+    const noBranchBeside = () => expect(remoteBranches()).toEqual([BRANCH, "main"]);
+    async function workersOwn(): Promise<string> {
+      await run({ sequence: [IMPLEMENT] });
+      expect(remoteHead()).toBe("");
+      return git(clone(), "rev-parse", BRANCH);
+    }
+    function commitInClone(from: string, file: string): string {
+      git(clone(), "checkout", "--quiet", from);
+      const made = commit(clone(), file, "by Jan\n");
+      git(clone(), "checkout", "--quiet", "main");
+      git(clone(), "branch", "--force", BRANCH, made);
+      return made;
+    }
+
+    it("pushes the worker's own commit aside when it was never pushed, and names where it is", async () => {
+      const made = await workersOwn();
+      const theirs = replacedBySomebody();
+
+      const done = await run({ startFrom: made, ...addsNothing() });
+
+      expect(remoteHead()).toBe(theirs);
+      expect(remoteHead(`${BRANCH}-2`)).toBe(made);
+      expect(done.failure).toContain(`\`${BRANCH}-2\``);
+      await run({ sequence: [IMPLEMENT], writes: { "fresh.txt": "from base\n" } });
+      expect(remoteHead(`${BRANCH}-2`)).toBe(made);
+    });
+
+    it("pushes it aside too when a person's unpushed commit is on top of it", async () => {
+      const top = commitInClone(await workersOwn(), "on-top.txt");
+      replacedBySomebody();
+
+      const done = await run({ startFrom: top, ...addsNothing() });
+
+      expect(remoteHead(`${BRANCH}-2`)).toBe(top);
+      expect(done.failure).toContain(`\`${BRANCH}-2\``);
+    });
+
+    it("leaves out the worker's own commit that somebody took off the branch", async () => {
+      await run();
+      const made = remoteHead();
+      const theirs = replacedBySomebody();
+
+      const done = await run({ startFrom: made, ...addsNothing() });
+
+      expect(remoteHead()).toBe(theirs);
+      noBranchBeside();
+      expect([done.failure, ...done.notes].join()).toContain(`this run added nothing to \`${made.slice(0, 10)}\``);
+    });
+
+    it("leaves out the worker's own commit that an earlier run had pushed aside", async () => {
+      const made = await workersOwn();
+      replacedBySomebody();
+      await run({ startFrom: made, writes: {} });
+      git(origin(), "update-ref", "-d", `refs/heads/${BRANCH}-2`);
+
+      const done = await run({ startFrom: made, ...addsNothing() });
+
+      noBranchBeside();
+      expect([done.failure, ...done.notes].join()).toContain("added nothing to");
+    });
+
+    it("leaves out a person's commit that was never pushed, and the next run from base keeps it", async () => {
+      const theirs = commitInClone("main", "local.txt");
+      replacedBySomebody();
+
+      const done = await run({ startFrom: theirs, ...addsNothing() });
+
+      noBranchBeside();
+      expect([done.failure, ...done.notes].join()).toContain(`\`${theirs.slice(0, 10)}\``);
+      await run({ sequence: [IMPLEMENT] });
+      expect(git(clone(), "rev-parse", `bp-1/kept-${theirs.slice(0, 10)}`)).toBe(theirs);
+    });
+
+    it("refuses the push, and merges nothing, when this run had already opened a pull request there", async () => {
+      const made = await workersOwn();
+      let theirs = "";
+      let steps = 0;
+
+      const done = await run({
+        startFrom: made,
+        ...addsNothing(),
+        sequence: [IMPLEMENT, PUSH, PR, POLISH, PUSH, MERGE],
+        onStep: (path) => {
+          if (++steps < 2) return;
+          if (pipeline === "several repositories") writeFileSync(join(path, "more.txt"), "more\n");
+          theirs = replacedBySomebody();
+        },
+      });
+
+      expect(done.pr).toContain("create");
+      expect(done.pr).not.toMatch(/^merge$/m);
+      expect(remoteHead()).toBe(theirs);
+      noBranchBeside();
+      expect(done.failure).toContain(`this run added nothing to \`${made.slice(0, 10)}\``);
+      expect(done.reporter.delivered).not.toHaveBeenCalled();
+      if (pipeline === "several repositories") expect(remoteBranches("web")).toEqual([BRANCH, `${BRANCH}-2`, "main"]);
+    });
+
+    it.runIf(pipeline === "one repository")("names the commit, wherever it is, when a gate refused the change", async () => {
+      const made = await workersOwn();
+      replacedBySomebody();
+      const refused = { writes: {}, gateSays: "too big" };
+
+      const own = await run({ startFrom: made, ...refused });
+      expect(remoteHead(`${BRANCH}-2`)).toBe(made);
+      expect(own.notes.join()).toContain(`\`${BRANCH}-2\``);
+      expect(own.failure).not.toContain("nothing to push");
+
+      const again = await run({ startFrom: made, ...refused });
+      expect(again.failure).toContain(`there was nothing to push: this run added nothing to \`${made.slice(0, 10)}\`, and`);
+    });
+  });
+
   it("does not replace even its own later push", async () => {
     await run();
     const first = remoteHead();
@@ -472,6 +650,241 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
       const kept = `bp-1/kept-${theirs.slice(0, 10)}`;
       expect(git(clone(), "rev-parse", kept)).toBe(theirs);
       expect(next.notes).toEqual([expect.stringContaining(`\`${kept}\``)]);
+    });
+  });
+
+  // BP-1278
+  describe("when a person stops it from the task", () => {
+    async function stopped(over: Omit<Parameters<typeof run>[0] & object, "signal"> & { atStep?: number; atTests?: number }) {
+      const controller = new AbortController();
+      const stop = () => controller.abort(new StoppedByPerson("Ann"));
+      let steps = 0;
+      const done = await run({
+        ...over,
+        onStep: (path) => {
+          over.onStep?.(path);
+          if (++steps === over.atStep) stop();
+        },
+        onTests: (each) => { if (each === over.atTests) stop(); },
+        signal: controller.signal,
+      });
+      const { stopped: told, ...others } = done.reporter;
+      expect(told).toHaveBeenCalledOnce();
+      for (const ending of Object.values(others)) expect(ending).not.toHaveBeenCalled();
+      expect(done.record).toMatchObject({ outcome: "stopped", detail: "stopped by Ann" });
+      return { ...done, said: told.mock.calls[0][2] };
+    }
+    const worktrees = () => names.map((name) => git(clone(name), "worktree", "list").split("\n").length - 1);
+    async function neverPushed(): Promise<string> {
+      await run();
+      const made = git(clone(), "rev-parse", BRANCH);
+      git(origin(), "update-ref", "-d", `refs/heads/${BRANCH}`);
+      return made;
+    }
+    async function commentSaying(work: string): Promise<string> {
+      const comment = vi.fn<ApiClient["comment"]>(async () => {});
+      const api = { comment, release: vi.fn(async () => {}) } as unknown as ApiClient;
+      await createReporter(api, { approved: "todo", review: "in_review", done: "done" }).stopped(claimedTask(), "Ann", work);
+      return comment.mock.calls[0][2];
+    }
+    const repository = pipeline === "one repository" ? {} : { repositoryId: "api" };
+
+    it("adds what it had committed on top of a person's commit, without force, and records the push", async () => {
+      const start = personPushes("theirs.txt", "theirs\n");
+
+      const done = await stopped({ startFrom: start, sequence: [IMPLEMENT, POLISH, PUSH, PR], atStep: 2 });
+
+      expect(git(origin(), "rev-parse", `${BRANCH}~1`)).toBe(start);
+      expect(forces(done.pushes)).toEqual([]);
+      expect(done.said).toContain(`is on the branch \`${BRANCH}\``);
+      expect(done.record?.pushedCommits).toEqual([{ ...repository, commit: remoteHead(), checks: [] }]);
+      expect(worktrees()).toEqual(names.map(() => 0));
+    });
+
+    it("leaves the person's commit where it is when it had committed nothing of its own", async () => {
+      const start = personPushes("theirs.txt", "theirs\n");
+
+      const done = await stopped({ startFrom: start, atStep: 1 });
+
+      expect(remoteHead()).toBe(start);
+      expect(done.pushes).toEqual([]);
+      expect(done.said).toBe("Nothing had been committed. Anything the step under way had written is gone. The commits it continued from are untouched.");
+      expect(done.record?.pushedCommits).toEqual([]);
+    });
+
+    it("pushes the worker's own commit that was only on this machine, and names the branch, though it had committed nothing", async () => {
+      await run({ sequence: [IMPLEMENT] });
+      const made = git(clone(), "rev-parse", BRANCH);
+
+      const done = await stopped({ startFrom: made, atStep: 1 });
+
+      expect(remoteHead()).toBe(made);
+      expect(done.said).toContain(`The commits it continued from are on the branch \`${BRANCH}\``);
+      expect(done.record?.pushedCommits).toEqual([{ ...repository, commit: made, checks: [] }]);
+      expect(worktrees()).toEqual(names.map(() => 0));
+    });
+
+    it("pushes it to another branch, and names that one, when somebody else holds the usual one", async () => {
+      await run({ sequence: [IMPLEMENT] });
+      const made = git(clone(), "rev-parse", BRANCH);
+      const theirs = replacedBySomebody();
+
+      const done = await stopped({ startFrom: made, atStep: 1 });
+      await run({ sequence: [IMPLEMENT], writes: { "fresh.txt": "from base\n" } });
+
+      expect(remoteHead()).toBe(theirs);
+      expect(remoteHead(`${BRANCH}-2`)).toBe(made);
+      expect(done.said).toContain(`\`${BRANCH}-2\``);
+      expect(done.said).not.toContain("untouched");
+    });
+
+    it("keeps an earlier commit that was never pushed, though it adds none", async () => {
+      await run({ gateSays: "too big" });
+      const made = git(clone(), "rev-parse", BRANCH);
+      if (remoteHead()) git(origin(), "update-ref", "-d", `refs/heads/${BRANCH}`);
+
+      await stopped({ startFrom: made, atStep: 1 });
+
+      expect(git(clone(), "rev-parse", BRANCH)).toBe(made);
+    });
+
+    it("names the branch and the pull request when it had pushed an earlier commit and added none", async () => {
+      const made = await neverPushed();
+
+      const done = await stopped({ startFrom: made, writes: {}, sequence: [IMPLEMENT, PUSH, PR, POLISH], atStep: 2 });
+
+      expect(remoteHead()).toBe(made);
+      const where = pipeline === "one repository" ? `\`${BRANCH}\`` : `\`${BRANCH}\` in api`;
+      expect(done.said).toBe(
+        `It had committed nothing of its own. An earlier step pushed the commits it continued from to ${where}. Its pull request: https://github.com/acme/api/pull/7. Anything the step under way had written is gone.`,
+      );
+      expect(done.pushes).toHaveLength(1);
+      expect(done.record?.pullRequests).toMatchObject([{ url: "https://github.com/acme/api/pull/7", commit: made }]);
+    });
+
+    it.runIf(pipeline === "several repositories")("pushes an earlier commit that was never pushed beside what it committed in another repository", async () => {
+      const made = await neverPushed();
+
+      const done = await stopped({ startFrom: made, into: 1, sequence: [IMPLEMENT, POLISH, PUSH], atStep: 2 });
+
+      expect(remoteHead()).toBe(made);
+      expect(subjects(`main..${BRANCH}`, "web")).toHaveLength(1);
+      expect(done.said).toContain(`What it had committed is on the branch \`${BRANCH}\` in web. The commits it continued from are on the branch \`${BRANCH}\` in api.`);
+      expect(done.record?.pushedCommits).toEqual(expect.arrayContaining([{ repositoryId: "api", commit: made, checks: [] }]));
+    });
+
+    it.runIf(pipeline === "several repositories")("does not call a person's pushed commit unpushed when another repository refuses the push", async () => {
+      const start = personPushes("theirs.txt", "theirs\n");
+
+      const done = await stopped({ startFrom: start, into: 1, writes: { ".github/workflows/ci.yml": "on: push\n" }, sequence: [IMPLEMENT, POLISH, PUSH], atStep: 2 });
+
+      expect(done.said).toContain(`- api: the commits it continued from are on the branch \`${BRANCH}\`\n- web: not pushed`);
+    });
+
+    it.runIf(pipeline === "several repositories")("does not bring back a commit a person took off the branch, and still pushes what it committed beside it", async () => {
+      const start = personPushes("theirs.txt", "a secret\n");
+      const rewritten = personRewrites();
+
+      const done = await stopped({ startFrom: start, into: 1, sequence: [IMPLEMENT, POLISH, PUSH], atStep: 2 });
+
+      expect(remoteHead()).toBe(rewritten);
+      expect(remoteBranches()).toEqual([BRANCH, "main"]);
+      expect(remoteBranches("web")).toEqual([BRANCH, "main"]);
+      expect(done.said).toMatch(/^What it had committed is on the branch `bp-1\/worker` in web\. api is left out: this run added nothing to `[0-9a-f]{10}`, and .*by Jan, so it was left as it is\. Anything/);
+      expect(done.record?.pushedCommits).toEqual([{ repositoryId: "web", commit: remoteHead(BRANCH, "web"), checks: [] }]);
+      expect(worktrees()).toEqual([0, 0]);
+    });
+
+    it.runIf(pipeline === "several repositories")("pushes the worker's own commit aside at the stop when it was never pushed, and names it", async () => {
+      await run({ sequence: [IMPLEMENT] });
+      const made = git(clone(), "rev-parse", BRANCH);
+      const theirs = personPushes("theirs.txt", "theirs\n");
+
+      const done = await stopped({ startFrom: made, into: 1, sequence: [IMPLEMENT, POLISH, PUSH], atStep: 2 });
+
+      expect(remoteHead()).toBe(theirs);
+      expect(remoteHead(`${BRANCH}-2`)).toBe(made);
+      expect(done.said).toContain(`api \`${BRANCH}-2\`, web \`${BRANCH}-2\``);
+    });
+
+    it.runIf(pipeline === "several repositories")("does not say its pushed commit is still on a branch somebody has replaced since", async () => {
+      await run({ sequence: [IMPLEMENT] });
+      const made = git(clone(), "rev-parse", BRANCH);
+      const LAST: SnapshotEntry = { ...POLISH, key: "last", name: "Last" };
+      let steps = 0;
+
+      const done = await stopped({
+        startFrom: made,
+        into: 1,
+        sequence: [IMPLEMENT, PUSH, PR, POLISH, LAST],
+        atStep: 3,
+        onStep: (path) => {
+          if (++steps !== 2) return;
+          writeFileSync(join(path, "more.txt"), "more\n");
+          replacedBySomebody();
+        },
+      });
+
+      expect(remoteBranches()).toEqual([BRANCH, "main"]);
+      expect(done.said).toContain("web `bp-1/worker-2`");
+      expect(done.said).toContain("api: this run added nothing to");
+      expect(done.said).toContain("https://github.com/acme/api/pull/7");
+      expect(done.said).not.toContain("worktrees are kept");
+      expect(worktrees()).toEqual([0, 0]);
+    });
+
+    it("says where the work is kept after a refusal as long as a comment", async () => {
+      for (const name of names) {
+        const hook = join(origin(name), "hooks", "pre-receive");
+        writeFileSync(hook, `#!/bin/sh\nfor i in $(seq 60); do echo "policy line $i: this branch may not be pushed"; done\nexit 1\n`);
+        chmodSync(hook, 0o755);
+      }
+      let worktree = "";
+
+      const done = await stopped({ sequence: [IMPLEMENT, POLISH, PUSH], atStep: 2, onStep: (path) => { worktree = path; } });
+
+      const comment = await commentSaying(done.said);
+      expect(comment).toContain("pre-receive hook declined");
+      expect(comment).toContain(`\`${worktree}\``);
+      expect(comment).not.toContain("[truncated");
+    });
+
+    it("goes to another branch when a person rewrote the branch meanwhile", async () => {
+      const start = personPushes("theirs.txt", "theirs\n");
+      git(person(), "commit", "--quiet", "--amend", "-m", "reworded");
+      git(person(), "push", "--quiet", "--force", "origin", BRANCH);
+      const reworded = remoteHead();
+
+      const done = await stopped({ startFrom: start, sequence: [IMPLEMENT, POLISH, PUSH], atStep: 2 });
+
+      expect(remoteHead()).toBe(reworded);
+      expect(git(origin(), "rev-parse", `${BRANCH}-2~1`)).toBe(start);
+      expect(done.said).toContain(`${BRANCH}-2`);
+      expect(done.record?.pushedCommits).toEqual([]);
+    });
+
+    it("does not hold a person's own workflow edit against what it pushes", async () => {
+      const start = personPushes(".github/workflows/ci.yml", "on: push\n");
+
+      await stopped({ startFrom: start, sequence: [IMPLEMENT, POLISH, PUSH], atStep: 2 });
+
+      expect(git(origin(), "rev-parse", `${BRANCH}~1`)).toBe(start);
+    });
+
+    it("asks nothing when the stop lands in the step that ends with a question", async () => {
+      const done = await stopped({ asksAtStep: 2, sequence: [IMPLEMENT, POLISH, PUSH], atStep: 2 });
+
+      expect(subjects(`main..${BRANCH}`)).toHaveLength(1);
+      expect(done.said).toContain(`is on the branch \`${BRANCH}\``);
+    });
+
+    it("says nothing of base when the stop lands while its tests run there, and pushes the change", async () => {
+      const done = await stopped({ sequence: [IMPLEMENT, TESTS, PUSH], atTests: 2 });
+
+      expect(done.tested).toHaveLength(2);
+      expect(subjects(`main..${BRANCH}`)).toHaveLength(1);
+      expect(done.record?.pushedCommits).toEqual([{ ...repository, commit: remoteHead(), checks: [{ name: TESTS.name, result: "refused" }] }]);
+      expect(worktrees()).toEqual(names.map(() => 0));
     });
   });
 

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { withProjectAccessOrWorker } from "@/lib/middleware";
-import { releaseTask } from "@/lib/task-service";
+import { releaseTask, settleStoppedRun } from "@/lib/task-service";
 import { withApiExecution } from "@/lib/task-execution-view";
 
 export const POST = withProjectAccessOrWorker("run.manage", async (request, { params, user, workerId, db }) => {
@@ -9,7 +9,8 @@ export const POST = withProjectAccessOrWorker("run.manage", async (request, { pa
   await connectDB();
 
   const body = await request.json().catch(() => ({}));
-  const refund = (body as { refund?: unknown })?.refund !== false;
+  const { refund: asked, stoppedRun } = (body ?? {}) as { refund?: unknown; stoppedRun?: unknown };
+  const refund = asked !== false;
 
   // A machine releases what it holds and nothing else — and "machine" is decided by the credential,
   // not by which header arrived. Reading x-worker-id here meant a cp_ or cpat_ token, which takes
@@ -22,6 +23,17 @@ export const POST = withProjectAccessOrWorker("run.manage", async (request, { pa
       { error: "a machine credential may only release the run it holds" },
       { status: 403 }
     );
+  }
+
+  // A machine reporting a run somebody stopped names it, since the report may arrive once the task is
+  // running again, here or anywhere else. 412: asking again could only end a run nobody stopped
+  if (stoppedRun !== undefined) {
+    if (!workerId || typeof stoppedRun !== "string") {
+      return NextResponse.json({ error: "stoppedRun must be the id of a run this worker holds" }, { status: 400 });
+    }
+    const stopped = await settleStoppedRun(db, projectId, taskId, { workerId, runId: stoppedRun });
+    if (!stopped) return NextResponse.json({ error: "That run no longer holds the task" }, { status: 412 });
+    return NextResponse.json(await withApiExecution(db, stopped));
   }
 
   const task = await releaseTask(db, projectId, taskId, {

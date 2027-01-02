@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useApi } from "@/hooks/use-api";
+import { useShownBriefly } from "@/hooks/use-shown-briefly";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
 
@@ -15,7 +16,7 @@ export function BuildVersion() {
   const { toast } = useToast();
   const [build, setBuild] = useState<Build | null>(null);
   const [failed, setFailed] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const { shown: copied, show: showCopied } = useShownBriefly();
 
   useEffect(() => {
     let current = true;
@@ -34,8 +35,7 @@ export function BuildVersion() {
   async function copy() {
     try {
       await navigator.clipboard.writeText(token);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      showCopied();
     } catch {
       toast("Copy failed; select the version and copy it manually", "error");
     }

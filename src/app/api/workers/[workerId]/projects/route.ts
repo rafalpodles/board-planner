@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
+import { raiseBoardVersion } from "@/lib/board-version";
 import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
 import { withAuth } from "@/lib/middleware";
@@ -130,6 +131,7 @@ export const PUT = withAuth(async (request, { params, user, db }) => {
       continue;
     }
     await db.Project.updateOne({ _id: project._id }, { $set: { "worker.enabled": true } });
+    await raiseBoardVersion(db, project._id);
     void logInstanceAudit(db, {
       action: "project_workers_enabled",
       target: project.key || String(project._id),

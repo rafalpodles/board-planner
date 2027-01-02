@@ -19,6 +19,7 @@ import {
   signInWithToken,
   type OrganisationFixture,
 } from "./organisations";
+import { e2eRoute } from "./dev-only";
 
 test.skip(!RUN_ORGANISATIONS_SERVER, "needs the ORGANISATION_DOMAIN server — set E2E_ORGANISATIONS_SERVER=1");
 
@@ -166,7 +167,7 @@ async function mintFromMachinesPage(page: Page, who: OrganisationFixture) {
 
 test.beforeEach(async ({ request }) => {
   await seedTwoOrganisations();
-  await request.post(`${ORGANISATIONS_API}/api/e2e/licence`, { data: {} }).catch(() => {});
+  await request.post(e2eRoute("/api/e2e/licence", ORGANISATIONS_API), { data: {} }).catch(() => {});
 });
 
 test("on Free, a member connecting a second machine is told the limit where the token is minted, and gets no token", async ({ page, request }) => {

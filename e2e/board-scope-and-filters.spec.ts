@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import mongoose from "mongoose";
+import { silenceBoardPoll } from "./board-poll";
 import {
   DECOY_TASK_ID,
   DECOY_TASK_NUMBER,
@@ -81,6 +82,7 @@ test.describe("the sprint scope in the board's header", () => {
   }
 
   test("each scope shows what belongs to it, and only that", async ({ page }) => {
+    await silenceBoardPoll(page);
     // Every seeded task: four from seed(), and the planning fixture's three
     await openBoard(page, 7);
     const scope = page.getByRole("button", { name: "Change sprint scope" });
@@ -91,10 +93,10 @@ test.describe("the sprint scope in the board's header", () => {
       await pick(page, `${PLANNING_SPRINT_NAME} (Active)`);
       expect((await fetched).status()).toBe(200);
       await expect(page).toHaveURL(new RegExp(`\\?sprint=${PLANNING_SPRINT_ID}$`));
-      await expect(scope).toHaveText(PLANNING_SPRINT_NAME, { timeout: 1_000 });
-      await expect(card(page, PLANNING_SPRINT_TASK_NUMBER)).toBeVisible({ timeout: 1_000 });
-      await expect(card(page, PLANNING_BACKLOG_TASK_NUMBER)).toHaveCount(0, { timeout: 1_000 });
-      await expect(card(page, SIBLING_TASK_NUMBER)).toHaveCount(0, { timeout: 1_000 });
+      await expect(scope).toHaveText(PLANNING_SPRINT_NAME);
+      await expect(card(page, PLANNING_SPRINT_TASK_NUMBER)).toBeVisible();
+      await expect(card(page, PLANNING_BACKLOG_TASK_NUMBER)).toHaveCount(0);
+      await expect(card(page, SIBLING_TASK_NUMBER)).toHaveCount(0);
     });
 
     await test.step("the backlog", async () => {
@@ -102,10 +104,10 @@ test.describe("the sprint scope in the board's header", () => {
       await pick(page, "Backlog (No Sprint)");
       expect((await fetched).status()).toBe(200);
       await expect(page).toHaveURL(/\?sprint=backlog$/);
-      await expect(scope).toHaveText("Backlog", { timeout: 1_000 });
-      await expect(card(page, PLANNING_BACKLOG_TASK_NUMBER)).toBeVisible({ timeout: 1_000 });
-      await expect(card(page, SIBLING_TASK_NUMBER)).toBeVisible({ timeout: 1_000 });
-      await expect(card(page, PLANNING_SPRINT_TASK_NUMBER)).toHaveCount(0, { timeout: 1_000 });
+      await expect(scope).toHaveText("Backlog");
+      await expect(card(page, PLANNING_BACKLOG_TASK_NUMBER)).toBeVisible();
+      await expect(card(page, SIBLING_TASK_NUMBER)).toBeVisible();
+      await expect(card(page, PLANNING_SPRINT_TASK_NUMBER)).toHaveCount(0);
     });
 
     await test.step("a planned sprint with nothing in it yet", async () => {
@@ -115,7 +117,7 @@ test.describe("the sprint scope in the board's header", () => {
       await expect(scope).toHaveText(PLANNING_SECOND_SPRINT_NAME);
       // The loading spinner also has no cards in it; only the empty state says the answer arrived
       await expect(page.getByRole("heading", { name: "No tasks yet" })).toBeVisible();
-      await expect(page.locator(CARDS)).toHaveCount(0, { timeout: 1_000 });
+      await expect(page.locator(CARDS)).toHaveCount(0);
     });
 
     await test.step("and back to everything", async () => {
@@ -123,7 +125,7 @@ test.describe("the sprint scope in the board's header", () => {
       await pick(page, "All Tasks");
       expect((await fetched).status()).toBe(200);
       await expect(page).toHaveURL(new RegExp(`${BOARD}$`));
-      await expect(page.locator(CARDS)).toHaveCount(7, { timeout: 1_000 });
+      await expect(page.locator(CARDS)).toHaveCount(7);
     });
 
     // The scope is the URL's, so it survives a reload and the menu marks where it is

@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 import { ADMIN_AUTH, MEMBER_AUTH, SAME_ORIGIN } from "./api";
+import { dropBoardPoll, openPastTheFirstSignal } from "./board-poll";
 import { ADMIN_ID, E2E_MONGODB_URI, MEMBER_FULL_NAME, MEMBER_ID, MEMBER_USERNAME, PROJECT_ID, PROJECT_KEY, WORKER_CREDENTIAL, WORKER_ID, seed } from "./seed";
 import { signIn, signInContext } from "./session";
 
@@ -270,4 +271,24 @@ test("a worker from before the record comments and moves, and the task holds no 
   expect(now).not.toHaveProperty("question");
   const late = await postQuestion(request, runId);
   expect(late.status()).toBe(412);
+});
+
+test("an open board shows the question, and somebody else's answer to it, without its poll (BP-1284)", async ({ page, browser, request }) => {
+  await dropBoardPoll(page);
+  await signIn(page, "member");
+  const inColumn = (id: string) => page.getByTestId(`column-${id}`).getByText("Store the invoices");
+  await openPastTheFirstSignal(page, async () => {
+    await page.goto(`/projects/${PROJECT_KEY}`);
+    await expect(inColumn("todo")).toBeVisible();
+  });
+
+  const question = await ask(request);
+  await expect(inColumn(REVIEW)).toBeVisible({ timeout: 10_000 });
+
+  const assignee = await person(browser, "admin");
+  const given = await answer(assignee.request, question, { text: "Postgres" });
+  expect(given.status(), await given.text()).toBe(200);
+  await expect(inColumn("todo")).toBeVisible({ timeout: 10_000 });
+  await expect(inColumn(REVIEW)).toHaveCount(0);
+  await assignee.close();
 });

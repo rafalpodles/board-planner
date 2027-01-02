@@ -48,6 +48,25 @@ afterEach(() => {
 });
 
 describe("connectControl — frame parsing", () => {
+  // BP-1278. Its own event name, which an older worker passes over
+  it("hands on a stop-run frame and drops one that names no run", async () => {
+    const stop = { runId: "run-1", projectId: "69a52e3b399b27d3cbb2c5b7", taskId: "6a7c686f70ed274cf658b1b3", by: "Ann" };
+    const fetchImpl = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      body: openStream([`event: stop-run\ndata: {"runId":"../x"}\n\nevent: stop-run\ndata: not json\n\nevent: stop-run\ndata: ${JSON.stringify(stop)}\n\n`]),
+    }));
+    const handlers = handlerStub();
+    const onStop = vi.fn();
+
+    const control = connectControl(depsWith({ fetchImpl: fetchImpl as unknown as typeof fetch, handlers, onStop }));
+    await vi.waitFor(() => expect(onStop).toHaveBeenCalled());
+
+    expect(onStop.mock.calls).toEqual([[stop]]);
+    expect(handlers.stop).not.toHaveBeenCalled();
+    control.close();
+  });
+
   it.each(["pause", "resume", "stop"] as const)(
     "calls the %s handler for a matching command frame",
     async (command) => {
@@ -175,7 +194,7 @@ describe("connectControl — frame parsing", () => {
     expect(init.headers.Authorization).toBe("Bearer cpw_x");
     expect(init.headers["X-Worker-Id"]).toBe("6a7c686f70ed274cf658b1b3");
     expect(init.headers["X-CP-Protocol"]).toBe("1");
-    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,multi-repository");
+    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,multi-repository");
     control.close();
   });
 });

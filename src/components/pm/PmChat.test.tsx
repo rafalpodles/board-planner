@@ -1021,9 +1021,9 @@ describe("the PM page's frame", () => {
   it("names the page PM Agent with the board beneath, above the conversation", async () => {
     render(<PmChat projectId="p1" preloadedProject={PROJECT as never} showTitle />);
 
-    const header = (await screen.findByRole("heading", { name: "PM Agent", level: 1 })).closest("header")!;
+    expect(await screen.findByRole("textbox")).toBeTruthy();
+    const header = screen.getByRole("heading", { name: "PM Agent", level: 1 }).closest("header")!;
     expect(within(header).getByText("Board")).toBeTruthy();
-    expect(screen.getByRole("textbox")).toBeTruthy();
     expect(screen.getByTestId("pm-thread").closest(".max-w-content-narrow")).toBeTruthy();
   });
 
@@ -1032,8 +1032,8 @@ describe("the PM page's frame", () => {
       <PmChat projectId="p1" preloadedProject={{ ...PROJECT, pm: { enabled: false, lockedByInstance: false } } as never} showTitle />
     );
 
-    expect(await screen.findByRole("heading", { name: "PM Agent", level: 1 })).toBeTruthy();
-    const empty = screen.getByText("The PM agent is disabled for this project; enable it in settings.").closest<HTMLElement>(".border-dashed")!;
+    const empty = (await screen.findByText("The PM agent is disabled for this project; enable it in settings.")).closest<HTMLElement>(".border-dashed")!;
+    expect(screen.getByRole("heading", { name: "PM Agent", level: 1 })).toBeTruthy();
     expect(empty).not.toBeNull();
     expect(within(empty).getByRole("link", { name: "Go to Settings" }).getAttribute("href")).toBe("/projects/p1/settings?section=pm");
     expect(screen.queryByRole("textbox")).toBeNull();

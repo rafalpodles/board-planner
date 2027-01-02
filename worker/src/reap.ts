@@ -75,11 +75,11 @@ static int denies(pid_t pid, const char *name) {
   return sandbox_check(pid, "mach-lookup", FILTER_GLOBAL_NAME | CHECK_NO_REPORT, name);
 }
 
-// 1 live, 0 a zombie, -1 unreadable. The start time goes with the pid so a pid reused between the
+// 1 live or exiting, 0 a zombie, -1 unreadable. The start time goes with the pid so a pid reused between the
 // check and the kill is not the one killed.
 static int identify(pid_t pid, uint64_t *started) {
   struct proc_bsdinfo info;
-  if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, sizeof info) != sizeof info) return -1;
+  if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 1, &info, sizeof info) != sizeof info) return -1;
   if (info.pbi_status == SZOMB) return 0;
   *started = info.pbi_start_tvsec * 1000000ULL + info.pbi_start_tvusec;
   return 1;
