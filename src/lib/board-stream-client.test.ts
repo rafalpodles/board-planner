@@ -305,6 +305,16 @@ describe("subscribeBoardRefresh with the server's signal (BP-1284)", () => {
     expect(reload).toHaveBeenCalledTimes(2);
   });
 
+  it("does not read again for a change the PM chat's read already brought", async () => {
+    const reload = await followedAfterAQuietTime();
+    connections[0].say(CHANGED);
+    await vi.advanceTimersByTimeAsync(2_000);
+    emitBoardRefresh("BP");
+    expect(reload).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
   it("opens no connection for a view that did not ask for it, such as an open task", async () => {
     stops.push(subscribeBoardRefresh("BP", vi.fn()));
     await settle();

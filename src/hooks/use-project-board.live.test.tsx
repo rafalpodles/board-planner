@@ -131,8 +131,9 @@ describe("a followed board whose read goes wrong", () => {
   });
 
   describe("because too many were made in a minute", () => {
+    let view: Awaited<ReturnType<typeof followed>>;
     beforeEach(async () => {
-      await followed();
+      view = await followed();
       answer = async () => Promise.reject(Object.assign(new Error("429"), { status: 429, retryAfter: 35 }));
       stored = "b";
       await changed();
@@ -148,6 +149,14 @@ describe("a followed board whose read goes wrong", () => {
       await tick(11_000);
       expect(taskReads().length).toBe(before + 1);
       expect(shown()).toBe("all:b");
+    });
+
+    it("reads another sprint at once, since the wait was for the one it refused", async () => {
+      scope = "backlog";
+      view.rerender(<Probe />);
+      await tick(0);
+      expect(taskReads().at(-1)).toContain("sprint=backlog");
+      expect(shown()).toBe("backlog:b");
     });
 
     it("still does what the person asks for themselves", async () => {
