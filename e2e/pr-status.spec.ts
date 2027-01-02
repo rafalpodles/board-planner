@@ -1,7 +1,11 @@
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
+import mongoose from "mongoose";
 import { GITHUB_STUB_URL } from "../playwright.config";
 import { ADMIN_AUTH } from "./api";
 import {
+  E2E_ENCRYPTION_KEY,
+  E2E_MONGODB_URI,
+  PROJECT_ID,
   PROJECT_KEY,
   SIBLING_TASK_NUMBER,
   SIBLING_TASK_ID,
@@ -189,16 +193,6 @@ test.describe("the badge on the board", () => {
   });
 
   /**
-   * A merged pull request reads as merged, and that is all this can claim.
-   *
-   * `pullRequestLook` also says a merge outranks a failing build, and the checks below are failing
-   * — but that rule is unreachable from here and the test was written before that was noticed: the
-   * sync never asks a finished pull request about its checks, so what is stored is `ci: "none"` and
-   * the precedence never fires. Watched staying green against a build with the precedence inverted,
-   * which is what proved it. The rule is defensive, and `PullRequestBadge.test.tsx` pins it where
-   * the state can be constructed.
-   */
-  /**
    * Closed without merging. It shared open's grey and open's icon until the review caught it, so a
    * branch somebody decided against read as a live one — and no spec built the state: both of the
    * ones sending `state: "closed"` also send `merged_at`, which is a merge.
@@ -218,10 +212,12 @@ test.describe("the badge on the board", () => {
 
   test("shows a merged pull request as merged", async ({ page, request }) => {
     await github(request, {
-      pulls: [pull({ state: "closed", merged_at: "2026-09-02T00:00:00Z" })],
+      pulls: [pull({ state: "closed", merged_at: new Date().toISOString() })],
       checks: { [HEAD]: failing },
     });
     await syncNow(request);
+    // The failing build is on the link, so the badge below is the merge outranking it
+    expect(await storedLink(request)).toMatchObject({ state: "merged", ci: "failure" });
 
     await signIn(page);
     await page.goto(`/projects/${PROJECT_KEY}`);
@@ -270,7 +266,7 @@ test("the list view carries the same badge", async ({ page, request }) => {
  * The rate-limit rule and the "stop polling what has finished" rule are the same rule, and this is
  * where it can be seen: the stub records every path it was asked for.
  */
-test("a finished pull request is never asked about", async ({ request }) => {
+test("a pull request that merged long ago is never asked about", async ({ request }) => {
   await github(request, {
     pulls: [
       pull({ state: "closed", merged_at: "2026-09-02T00:00:00Z" }),
@@ -287,6 +283,116 @@ test("a finished pull request is never asked about", async ({ request }) => {
   expect(asked.filter((path) => path.startsWith("/repos/example/board/commits/beef2/"))).toHaveLength(2);
   expect(asked.filter((path) => path.includes(`/commits/${HEAD}/`))).toEqual([]);
 });
+
+/**
+ * BP-1289. Merging used to erase the result: the sync stopped asking and stored `none` over it.
+ */
+test.describe("what CI said stays known after the merge", () => {
+  const merged = (over: Record<string, unknown> = {}) =>
+    pull({
+      state: "closed",
+      merged_at: new Date().toISOString(),
+      base: { ref: "main" },
+      draft: false,
+      head: {
+        ref: `${PROJECT_KEY}-${SIBLING_TASK_NUMBER}/keep-the-header`,
+        sha: HEAD,
+        repo: { full_name: "example/board" },
+      },
+      ...over,
+    });
+  const asksAbout = async (request: APIRequestContext) =>
+    (await askedFor(request)).filter((path) => path.includes(`/commits/${HEAD}/`));
+
+  test("a green read before the merge is kept without asking again, and the badge says merged", async ({ page, request }) => {
+    await github(request, { pulls: [pull()], checks: { [HEAD]: passing } });
+    await syncNow(request);
+
+    await github(request, { pulls: [merged()], checks: { [HEAD]: failing } });
+    for (let round = 0; round < 2; round++) {
+      await syncNow(request);
+      expect(await storedLink(request)).toMatchObject({
+        state: "merged",
+        ci: "success",
+        ciPassed: true,
+        baseBranch: "main",
+        draft: false,
+        headRepository: "example/board",
+        ciReadAt: expect.any(String),
+      });
+    }
+    expect(await asksAbout(request)).toEqual([]);
+
+    await signIn(page);
+    await page.goto(`/projects/${PROJECT_KEY}`);
+    await expect(state(page)).toHaveAttribute("data-look", "merged");
+    await expect(state(page)).not.toContainText("✓");
+    await expect(state(page).getByText(/· merged$/)).toBeAttached();
+  });
+
+  test("a build still running at the merge is asked about once, and not again", async ({ request }) => {
+    await github(request, { pulls: [pull()], checks: { [HEAD]: running } });
+    await syncNow(request);
+
+    await github(request, { pulls: [merged()], checks: { [HEAD]: running } });
+    await syncNow(request);
+    expect(await asksAbout(request)).toHaveLength(2);
+
+    expect(await syncNow(request)).toMatchObject({ tasksWritten: 0 });
+    expect(await asksAbout(request)).toHaveLength(2);
+  });
+
+  test("checks that were all skipped are not stored as a pass", async ({ request }) => {
+    const skipped = { check_runs: [{ name: "e2e", status: "completed", conclusion: "skipped" }] };
+    await github(request, { pulls: [merged()], checks: { [HEAD]: skipped } });
+    await syncNow(request);
+
+    expect(await storedLink(request)).toMatchObject({ ci: "success", ciPassed: false });
+  });
+
+  test("reading it again finds the build that turned red since, and stores it", async ({ request }) => {
+    await github(request, { pulls: [merged()], checks: { [HEAD]: passing } });
+    await syncNow(request);
+    const before = await storedUpdatedAt(SIBLING_TASK_ID);
+    await github(request, { pulls: [merged()], checks: { [HEAD]: failing } });
+
+    const fresh = await reread();
+
+    expect(fresh).toMatchObject({ state: "merged", ci: "failure", ciLabel: "e2e", ciPassed: false });
+    expect(await storedLink(request)).toMatchObject({ number: 41, state: "merged", ci: "failure", ciPassed: false });
+    expect(await storedUpdatedAt(SIBLING_TASK_ID)).toBe(before);
+
+    await syncNow(request);
+    expect(await storedLink(request)).toMatchObject({ ci: "failure" });
+  });
+});
+
+async function storedLink(request: APIRequestContext) {
+  const response = await request.get(`/api/projects/${PROJECT_KEY}/tasks/${SIBLING_TASK_NUMBER}`, { headers: ADMIN_AUTH });
+  expect(response.status()).toBe(200);
+  const { linkedPRs } = await response.json();
+  expect(linkedPRs).toHaveLength(1);
+  return linkedPRs[0];
+}
+
+/** No route calls it yet, so it runs here against the same database and the same stub. */
+async function reread() {
+  process.env.ENCRYPTION_KEY = E2E_ENCRYPTION_KEY;
+  process.env.GITHUB_API_BASE_URL = GITHUB_STUB_URL;
+  const [{ rereadPullRequest }, { scopedToDefaultOrganisation }] = await Promise.all([
+    import("@/lib/github-sync"),
+    import("@/lib/db-scope"),
+  ]);
+  await mongoose.connect(E2E_MONGODB_URI);
+  try {
+    const db = scopedToDefaultOrganisation();
+    const project = await db.Project.findById(PROJECT_ID).lean();
+    const task = await db.Task.findById(SIBLING_TASK_ID);
+    return await rereadPullRequest(db, project!, task!.linkedPRs[0]);
+  } finally {
+    await mongoose.disconnect();
+  }
+}
 
 /**
  * The manual refresh, end to end: the badge is red, the build is fixed, and the person looking at

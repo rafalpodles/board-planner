@@ -327,6 +327,46 @@ describe("IntegrationsSection and the GitHub token's state (BP-1108)", () => {
     expect(status).toContain("12 pull requests linked to 11 tasks.");
   });
 
+  it.each([
+    [["checks"], "Paste a classic token with the repo scope"],
+    [["statuses"], "read access to Commit statuses on GitHub"],
+    [["checks", "statuses"], "Paste a classic token with the repo scope"],
+  ])("names what a token refused %j lacks, beside whose it is", (missingAccess, names) => {
+    github({ githubConnection: connection({ missingAccess }) as never });
+
+    expect(screen.getByText("Linking pull requests, without CI results")).toBeTruthy();
+    openGithub();
+    const [token, ci] = screen.getAllByRole("status").map((status) => status.textContent);
+    expect(token).toContain("Token of rafalpodles");
+    expect(ci).toContain("This token cannot read CI results.");
+    expect(ci).toContain(names);
+  });
+
+  it("does not ask for a permission GitHub has no fine-grained token for", () => {
+    github({});
+    openGithub();
+    const hint = screen.getByText(/A fine-grained token for this repository/).textContent;
+    expect(hint).toContain("Pull requests, Commit statuses, Contents, and Deployments");
+    expect(hint).toContain("needs a classic token with the repo scope");
+  });
+
+  it("says nothing of CI for a token that is dead anyway, or reads everything", () => {
+    github({ githubConnection: connection({ missingAccess: ["checks"], rejectedAt: `${year}-10-18T12:00:00Z` }) as never });
+    openGithub();
+    expect(screen.queryByText(/cannot read CI results/)).toBeNull();
+    cleanup();
+
+    github({ githubConnection: connection({ missingAccess: [] }) as never });
+    openGithub();
+    expect(screen.queryByText(/cannot read CI results/)).toBeNull();
+  });
+
+  it("says a GitLab board gets no CI result", () => {
+    renderSection({ repositoryUrl: "https://gitlab.com/g/p", repositoryProvider: "gitlab", gitlabTokenSet: true });
+    fireEvent.click(screen.getByRole("button", { name: "Configure GitLab" }));
+    expect(screen.getByText(/Pipelines are not read, so a merge request shows no CI result\./)).toBeTruthy();
+  });
+
   it("saves a typed token, and only the token, before it syncs on it", async () => {
     github({ githubConnection: connection({ rejectedAt: `${year}-10-18T12:00:00Z` }) as never });
     openGithub();

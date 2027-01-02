@@ -503,7 +503,11 @@ export const PUT = withProjectPermission("project.read", async (request, { param
     if (!stored) return NextResponse.json({ error: "Project not found" }, { status: 404 });
     const checked = await checkGithubToken(incomingGithubToken, githubRepositoriesOf({ ...stored, ...updates } as never));
     if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: 400 });
-    updates.githubConnection = freshConnection({ login: checked.login, expiresAt: checked.expiresAt });
+    updates.githubConnection = freshConnection({
+      login: checked.login,
+      expiresAt: checked.expiresAt,
+      missingAccess: checked.missingAccess,
+    });
   } else if (incomingGithubToken === "") {
     updates.githubConnection = freshConnection();
   }

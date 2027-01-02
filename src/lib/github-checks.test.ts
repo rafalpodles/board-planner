@@ -24,6 +24,9 @@ const pr = (over: Partial<ParsedPR> = {}): ParsedPR => ({
   updatedAt: new Date("2026-09-01T00:00:00Z"),
   matchedTaskNumbers: [5],
   headSha: "sha1",
+  baseBranch: "main",
+  draft: false,
+  headRepository: "o/r",
   ...over,
 });
 
@@ -204,6 +207,23 @@ describe("how many pull requests one sync asks about", () => {
 
     expect(shasAsked(asked)).toEqual([]);
   });
+
+  it("asks about a merged one the caller names, inside the cap and not on top of it", async () => {
+    const { asked } = githubCounting();
+    const prs = many(MAX_CHECKED_PULL_REQUESTS + 3).map((p, i) => ({
+      ...p,
+      url: `https://github.com/o/r/pull/${i + 1}`,
+      state: i % 2 ? ("merged" as const) : ("open" as const),
+    }));
+    const freshest = prs.filter((p) => p.state === "merged").at(-1)!;
+
+    const out = await withChecks(prs, "o", "r", "t", undefined, new Set(prs.map((p) => p.url)));
+
+    expect(shasAsked(asked)).toHaveLength(MAX_CHECKED_PULL_REQUESTS);
+    expect(shasAsked(asked)).toContain(freshest.headSha);
+    expect(out.filter((p) => p.ciReadAt)).toHaveLength(MAX_CHECKED_PULL_REQUESTS);
+    expect(out.find((p) => p.headSha === "sha2")).toMatchObject({ state: "merged", ci: "none", ciReadAt: null });
+  });
 });
 
 /**
@@ -218,7 +238,7 @@ describe("a commit with more check runs than one page holds", () => {
         : { total_count: 120, check_runs: page("the-one-that-failed", "failure", 20) }
     );
 
-    expect(await fetchChecks("o", "r", "sha1", "t")).toEqual({
+    expect(await fetchChecks("o", "r", "sha1", "t")).toMatchObject({
       ci: "failure",
       ciLabel: "the-one-that-failed",
     });
@@ -237,7 +257,7 @@ describe("a commit with more check runs than one page holds", () => {
         : { check_runs: page("the-one-that-failed", "failure", 20) }
     );
 
-    expect(await fetchChecks("o", "r", "sha1", "t")).toEqual({
+    expect(await fetchChecks("o", "r", "sha1", "t")).toMatchObject({
       ci: "failure",
       ciLabel: "the-one-that-failed",
     });
@@ -262,7 +282,7 @@ describe("a commit with more check runs than one page holds", () => {
   it("does not call a commit green when it ran out of pages before the runs ran out", async () => {
     githubCounting(() => ({ check_runs: page("shard", "success", 100) }));
 
-    expect(await fetchChecks("o", "r", "sha1", "t")).toEqual({ ci: "unknown", ciLabel: null });
+    expect(await fetchChecks("o", "r", "sha1", "t")).toMatchObject({ ci: "unknown", ciLabel: null, ciPassed: false });
   });
 
   // The control: the same shape, but the host says how many there are and we read them all
@@ -315,7 +335,7 @@ describe("when only one of the two answers", () => {
   it("still reports the check runs when the commit status call fails", async () => {
     answering("ok", "fail");
 
-    expect(await fetchChecks("o", "r", "sha1", "t")).toEqual({ ci: "failure", ciLabel: "unit" });
+    expect(await fetchChecks("o", "r", "sha1", "t")).toMatchObject({ ci: "failure", ciLabel: "unit", ciPassed: false });
   });
 
   /**
@@ -328,7 +348,7 @@ describe("when only one of the two answers", () => {
   it("does not call it green when the check runs could not be read", async () => {
     answering("fail", "ok");
 
-    expect(await fetchChecks("o", "r", "sha1", "t")).toEqual({ ci: "unknown", ciLabel: null });
+    expect(await fetchChecks("o", "r", "sha1", "t")).toMatchObject({ ci: "unknown", ciLabel: null, ciPassed: false });
   });
 
   // A failure seen is a failure, however much went unread: nothing on an unread page un-fails a
@@ -348,7 +368,7 @@ describe("when only one of the two answers", () => {
       )
     );
 
-    expect(await fetchChecks("o", "r", "sha1", "t")).toEqual({
+    expect(await fetchChecks("o", "r", "sha1", "t")).toMatchObject({
       ci: "failure",
       ciLabel: "the-one-that-failed",
     });
@@ -383,7 +403,7 @@ describe("when only one of the two answers", () => {
       })
     );
 
-    expect(await fetchChecks("o", "r", "sha1", "t")).toEqual({
+    expect(await fetchChecks("o", "r", "sha1", "t")).toMatchObject({
       ci: "failure",
       ciLabel: "the-one-that-failed",
     });
@@ -408,14 +428,14 @@ describe("when only one of the two answers", () => {
       })
     );
 
-    expect(await fetchChecks("o", "r", "sha1", "t")).toEqual({ ci: "unknown", ciLabel: null });
+    expect(await fetchChecks("o", "r", "sha1", "t")).toMatchObject({ ci: "unknown", ciLabel: null, ciPassed: false });
   });
 
   // Only when neither answered is there genuinely nothing to say
   it("says unknown when neither answers", async () => {
     answering("fail", "fail");
 
-    expect(await fetchChecks("o", "r", "sha1", "t")).toEqual({ ci: "unknown", ciLabel: null });
+    expect(await fetchChecks("o", "r", "sha1", "t")).toMatchObject({ ci: "unknown", ciLabel: null, ciPassed: false });
   });
 
   /**
@@ -438,7 +458,7 @@ describe("when only one of the two answers", () => {
       )
     );
 
-    expect(await fetchChecks("o", "r", "sha1", "t")).toEqual({ ci: "unknown", ciLabel: null });
+    expect(await fetchChecks("o", "r", "sha1", "t")).toMatchObject({ ci: "unknown", ciLabel: null, ciPassed: false });
   });
 
   // The mirror: check runs refused, and the commit status answers what GitHub returns for a commit
@@ -453,7 +473,7 @@ describe("when only one of the two answers", () => {
       )
     );
 
-    expect(await fetchChecks("o", "r", "sha1", "t")).toEqual({ ci: "unknown", ciLabel: null });
+    expect(await fetchChecks("o", "r", "sha1", "t")).toMatchObject({ ci: "unknown", ciLabel: null, ciPassed: false });
   });
 
   // The control, and the reason this is not simply "any rejection means unknown": a survivor that
@@ -461,7 +481,7 @@ describe("when only one of the two answers", () => {
   it("still trusts a survivor that had an answer", async () => {
     answering("ok", "fail");
 
-    expect(await fetchChecks("o", "r", "sha1", "t")).toEqual({ ci: "failure", ciLabel: "unit" });
+    expect(await fetchChecks("o", "r", "sha1", "t")).toMatchObject({ ci: "failure", ciLabel: "unit", ciPassed: false });
   });
 });
 

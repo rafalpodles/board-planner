@@ -49,6 +49,11 @@ const mr = (
 });
 
 describe("matchMRsToTasks", () => {
+  it("carries the branch it merges into and whether it is a draft", () => {
+    const [matched] = matchMRsToTasks([{ ...mr({ branch: "bp-1/x" }), target_branch: "main", draft: true }], "BP");
+    expect(matched).toMatchObject({ baseBranch: "main", draft: true, headRepository: null, headSha: null });
+  });
+
   it("matches the current key on a branch name and on a title", () => {
     const matched = matchMRsToTasks(
       [mr({ iid: 1, branch: "bp-250/history" }), mr({ iid: 2, title: "BP-9 fix", branch: "x" })],

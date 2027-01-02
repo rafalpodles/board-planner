@@ -1,5 +1,6 @@
 import type { Types } from "mongoose";
 import type { ScopedDb } from "@/lib/db-scope";
+import type { RepositoryConnection } from "@/types";
 
 export type ConnectionProvider = "github" | "gitlab";
 
@@ -30,7 +31,7 @@ export async function recordSyncSucceeded(
   db: ScopedDb,
   projectId: Types.ObjectId | string,
   provider: ConnectionProvider,
-  counts: { prsLinked: number; tasksLinked: number },
+  counts: { prsLinked: number; tasksLinked: number; missingAccess?: RepositoryConnection["missingAccess"] },
   now = new Date()
 ): Promise<void> {
   const field = FIELD[provider];
@@ -42,14 +43,25 @@ export async function recordSyncSucceeded(
         [`${field}.lastSyncAt`]: now,
         [`${field}.lastSyncLinked`]: counts.prsLinked,
         [`${field}.lastSyncTasks`]: counts.tasksLinked,
+        ...(counts.missingAccess ? { [`${field}.missingAccess`]: counts.missingAccess } : {}),
       },
     }
   );
 }
 
 /** A new token starts a new connection: nothing the old one earned or lost carries over. */
-export function freshConnection(identity: { login: string; expiresAt: Date | null } = { login: "", expiresAt: null }) {
-  return { rejectedAt: null, lastSyncAt: null, lastSyncLinked: 0, lastSyncTasks: 0, expiryNotifiedFor: null, ...identity };
+export function freshConnection(
+  identity: Pick<RepositoryConnection, "login" | "expiresAt" | "missingAccess"> = { login: "", expiresAt: null }
+) {
+  return {
+    rejectedAt: null,
+    lastSyncAt: null,
+    lastSyncLinked: 0,
+    lastSyncTasks: 0,
+    expiryNotifiedFor: null,
+    ...identity,
+    missingAccess: identity.missingAccess ?? [],
+  };
 }
 
 /** Whose GitHub account the token is and when it lapses is for whoever can change it. */

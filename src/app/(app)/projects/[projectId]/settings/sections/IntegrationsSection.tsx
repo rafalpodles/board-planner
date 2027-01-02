@@ -708,8 +708,8 @@ export function IntegrationsSection({
                         }
                       />
                       <p className="mt-1 text-xs text-text-muted">
-                        A fine-grained token for this repository, read-only: Pull requests, Checks, Commit
-                        statuses, Contents, and Deployments for Insights.{" "}
+                        A fine-grained token for this repository, read-only: Pull requests, Commit statuses,
+                        Contents, and Deployments for Insights.{" "}
                         <a
                           className="text-primary underline"
                           href={`${project.githubWebBase || "https://github.com"}/settings/personal-access-tokens/new`}
@@ -718,6 +718,8 @@ export function IntegrationsSection({
                         >
                           Create one on GitHub
                         </a>
+                        . On a private repository it cannot read check runs, which GitHub Actions posts.
+                        Reading those needs a classic token with the repo scope.
                       </p>
                     </div>
                     <div>
@@ -762,7 +764,8 @@ export function IntegrationsSection({
                   <p className="text-sm text-text-muted">
                     Same matching as GitHub, for merge requests. Uses the
                     repository URL above; a self-hosted instance is recognised
-                    by the host below.
+                    by the host below. Pipelines are not read, so a merge
+                    request shows no CI result.
                   </p>
                   {project.gitlabTokenSet && (
                     <ConnectionStatus provider="GitLab" connection={project.gitlabConnection} requests="merge requests" />
