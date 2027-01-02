@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ApiAgent, ApiAgentBlock, ApiSkillSummary } from "@/types";
+import { ApiAgent, ApiAgentBlock, ApiSkillSummary, SkillCheck } from "@/types";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { BUCKETS, CAPABILITIES, gateKindByKey } from "../catalog";
@@ -83,6 +83,7 @@ function Row({
   description,
   onOpen,
   action,
+  note,
 }: {
   name: string;
   builtIn?: boolean;
@@ -90,6 +91,7 @@ function Row({
   description: React.ReactNode;
   onOpen: () => void;
   action?: React.ReactNode;
+  note?: React.ReactNode;
 }) {
   return (
     <li className="px-3.5 py-3 transition-colors hover:bg-bg-hover">
@@ -102,6 +104,7 @@ function Row({
         {action}
       </div>
       <p className="mt-0.5 break-words text-dense text-text-muted">{description}</p>
+      {note}
     </li>
   );
 }
@@ -140,13 +143,29 @@ export function BlockList({
   );
 }
 
+function CheckNote({ skill, check, onUpdate }: { skill: ApiSkillSummary; check?: SkillCheck; onUpdate: () => void }) {
+  if (check?.commit) {
+    return (
+      <Button variant="link" size="sm" className="mt-3.5 sm:mt-1" onClick={onUpdate}>
+        Update Available<span className="sr-only"> for {skill.name}</span>
+      </Button>
+    );
+  }
+  return check?.problem ? <p className="mt-1 text-dense text-danger wrap-anywhere">{check.problem}</p> : null;
+}
+
 export function SkillList({
   rows,
+  checks,
   onDelete,
   onEdit,
+  onUpdate,
 }: {
   rows: ApiSkillSummary[];
+  /** What the last check said of each skill, by its id */
+  checks: ReadonlyMap<string, SkillCheck>;
   onDelete?: (skill: ApiSkillSummary) => void;
+  onUpdate: (skill: ApiSkillSummary) => void;
   onEdit: (skill: ApiSkillSummary) => void;
 }) {
   if (rows.length === 0) return <Empty>No skills yet.</Empty>;
@@ -160,6 +179,7 @@ export function SkillList({
           summary={`${row.files.length} ${row.files.length === 1 ? "file" : "files"} · ${formatFileSize(row.bytes)}`}
           description={<span className="line-clamp-2">{row.description}</span>}
           onOpen={() => onEdit(row)}
+          note={<CheckNote skill={row} check={checks.get(row._id)} onUpdate={() => onUpdate(row)} />}
           action={
             onDelete && (
               <IconButton

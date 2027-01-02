@@ -2364,6 +2364,32 @@ export interface SkillAddResult {
   error?: string;
 }
 
+/** What a check of an installed skill found: a commit with other text, a reason it was not checked, or neither */
+export interface SkillCheck {
+  skillId: string;
+  /** The version it was checked at, so an answer about an older one is not shown for a newer one */
+  revision: number;
+  commit: string | null;
+  problem: string | null;
+}
+
+export interface SkillText {
+  name: string;
+  description: string;
+  files: { path: string; text: string }[];
+}
+
+/** A newer version of an installed skill, whole, beside nothing changed yet */
+export interface SkillUpdate {
+  revision: number;
+  commit: string;
+  files: { path: string; sha: string }[];
+  before: SkillText;
+  /** Absent when it cannot be taken, and `problem` says why */
+  after: SkillText | null;
+  problem: string | null;
+}
+
 export interface ISkillVersion {
   name: string;
   description: string;
@@ -2396,6 +2422,8 @@ export interface ApiSkillSummary {
 
 export interface ApiSkill extends Omit<ApiSkillSummary, "files"> {
   files: { path: string; text: string; bytes: number }[];
+  /** The version before this one, for an administrator, who may bring it back */
+  previous?: SkillText | null;
 }
 
 export interface IProjectAuditLog {

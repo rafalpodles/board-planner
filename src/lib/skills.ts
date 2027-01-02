@@ -8,7 +8,7 @@ export type SkillRefusal = { ok: false; status: 400 | 404 | 409; error: string }
 export type SkillWrite = { ok: true; skill: ISkill; changes: string[] } | SkillRefusal;
 
 const NOT_FOUND: SkillRefusal = { ok: false, status: 404, error: "Skill not found" };
-const CHANGED_MEANWHILE: SkillRefusal = {
+export const CHANGED_MEANWHILE: SkillRefusal = {
   ok: false,
   status: 409,
   error: "Somebody else changed this skill. Copy your text, then open it again.",
@@ -69,7 +69,13 @@ export async function listSkills(db: ScopedDb): Promise<ApiSkillSummary[]> {
   }));
 }
 
-export async function toApiSkill(db: ScopedDb, skill: ISkill): Promise<ApiSkill> {
+const textOf = ({ name, description, files }: ISkillVersion) => ({
+  name,
+  description,
+  files: files.map(({ path, text }) => ({ path, text })),
+});
+
+export async function toApiSkill(db: ScopedDb, skill: ISkill, withPrevious = false): Promise<ApiSkill> {
   const names = await editorNames(db, [skill]);
   return {
     _id: String(skill._id),
@@ -81,8 +87,11 @@ export async function toApiSkill(db: ScopedDb, skill: ISkill): Promise<ApiSkill>
     editedAt: skill.editedAt.toISOString(),
     files: skill.files.map(({ path, text }) => ({ path, text, bytes: textBytes(text) })),
     bytes: filesBytes(skill.files),
+    ...(withPrevious ? { previous: skill.previous && textOf(skill.previous) } : {}),
   };
 }
+
+export const installedSkills = (db: ScopedDb): Promise<ISkill[]> => db.Skill.find({ "source.kind": "github" }).sort({ name: 1 }).lean<ISkill[]>();
 
 export async function findSkill(db: ScopedDb, skillId: string): Promise<ISkill | null> {
   if (!isValidObjectId(skillId)) return null;
@@ -201,6 +210,15 @@ export async function updateSkill(
     }
   }
   return { ok: true, skill: saved, changes };
+}
+
+/** Puts the version before this one back, with the source it had. The two change places, so it can be undone. */
+export async function restoreSkill(db: ScopedDb, skillId: string, editor: Types.ObjectId, revision: number): Promise<SkillWrite> {
+  const current = await findSkill(db, skillId);
+  if (!current) return NOT_FOUND;
+  if (!current.previous) return { ok: false, status: 409, error: "There is no previous version" };
+  const written = await updateSkill(db, skillId, editor, revision, textOf(current.previous), current.previous.source);
+  return written.ok ? { ...written, changes: ["Previous version restored", ...written.changes] } : written;
 }
 
 export async function deleteSkill(

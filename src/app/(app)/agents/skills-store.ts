@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import type { SkillDraft } from "@/lib/skill-rules";
-import type { ApiSkill, ApiSkillSummary, FoundSkills, SkillAddResult } from "@/types";
+import type { ApiSkill, ApiSkillSummary, FoundSkills, SkillAddResult, SkillCheck, SkillUpdate } from "@/types";
 
 // Apart from the catalog's own store, which the task page and Project Settings read too
 export function useSkills(active: boolean) {
@@ -72,7 +72,17 @@ export function useSkills(active: boolean) {
     return ((await request) as { results: SkillAddResult[] }).results;
   };
 
+  const checkSkills = async (): Promise<SkillCheck[]> =>
+    ((await api.post("/api/skills/updates", {}, { relayed: true })) as { checks: SkillCheck[] }).checks;
+
+  const readUpdate = useCallback((id: string): Promise<SkillUpdate> => api.get(`/api/skills/${id}/update`, { relayed: true }), [api]);
+
   return {
+    checkSkills,
+    readUpdate,
+    takeUpdate: (id: string, { revision, commit, files }: SkillUpdate) =>
+      write(api.post(`/api/skills/${id}/update`, { revision, commit, files }, { relayed: true })),
+    restoreSkill: (id: string, revision: number) => write(api.post(`/api/skills/${id}/restore`, { revision })),
     findSkills,
     readFoundFile,
     addSkills,

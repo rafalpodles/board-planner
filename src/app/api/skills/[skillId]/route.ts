@@ -11,10 +11,10 @@ const notFound = () => NextResponse.json({ error: "Skill not found" }, { status:
 const revisionRequired = () =>
   NextResponse.json({ error: "revision is required: the one the skill had when it was read" }, { status: 400 });
 
-export const GET = withAuth(async (_request, { params, db }) => {
+export const GET = withAuth(async (_request, { params, user, db }) => {
   await connectDB();
   const skill = await findSkill(db, (await params).skillId);
-  return skill ? NextResponse.json(await toApiSkill(db, skill)) : notFound();
+  return skill ? NextResponse.json(await toApiSkill(db, skill, user.role === "admin")) : notFound();
 });
 
 export const PUT = withAdmin(async (request, { params, user, db }) => {

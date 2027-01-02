@@ -25,12 +25,12 @@ export const MAX_FOUND_SKILLS = 100;
 const LISTED_LEFT_OUT = 50;
 const AT_ONCE = 8;
 const TIMEOUT_MS = 15_000;
-const LOOK_MS = 30_000;
+export const LOOK_MS = 30_000;
 const HOUR_MS = 60 * 60 * 1000;
 // GitHub gives the whole server 60 requests an hour, so where organisations share one each has a part of them.
 // Adding goes on for longer than looking: nobody is refused what they have just read.
-const LOOKS_STOP_AT = 20;
-const ADDS_STOP_AT = 30;
+export const LOOKS_STOP_AT = 20;
+export const ADDS_STOP_AT = 30;
 const MAX_OVERRUN = 10;
 // Some 60,000 files
 const TREE_MAX_BYTES = 16 * 1024 * 1024;
@@ -43,7 +43,8 @@ const SCRIPT_TYPES = /\.(?:sh|bash|zsh|fish|ps1|bat|cmd|py|ipynb|rb|pl|php|lua|r
 // order mark at the start are ordinary text.
 const UNSEEN =
   /[\0-\x08\v\x0E-\x1F\x7F-\x9F\u00AD\u034F\u061C\u115F\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0D\uFFA0\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]|(?<!^)\uFEFF/u;
-const TOO_LARGE = "That is too large to read whole. Paste the address of one folder.";
+export const NO_FOLDER = "There is no such folder there.";
+export const TOO_LARGE = "That is too large to read whole. Paste the address of one folder.";
 
 /** A refusal in words for the person, with the status it is answered with */
 export class SkillSourceRefused extends Error {
@@ -55,7 +56,7 @@ export class SkillSourceRefused extends Error {
   }
 }
 
-const refuse = (message: string, status = 400) => new SkillSourceRefused(status, message);
+export const refuse = (message: string, status = 400) => new SkillSourceRefused(status, message);
 
 function minutesUntil(until: Date, now: number): string {
   const minutes = Math.max(1, Math.ceil((until.getTime() - now) / 60_000));
@@ -72,7 +73,7 @@ export function sourceFailure(error: unknown, now = Date.now()): { status: numbe
   return spokeForGitHub(error) ? { status: 502, error: "GitHub could not be read. Try again." } : null;
 }
 
-interface Repository extends Pick<SkillAddress, "owner" | "repo"> {
+export interface Repository extends Pick<SkillAddress, "owner" | "repo"> {
   /** Ends every request made for it together, however many there are */
   deadline?: AbortSignal;
   /** Counts one request to the API against the organisation that asked */
@@ -81,7 +82,7 @@ interface Repository extends Pick<SkillAddress, "owner" | "repo"> {
 
 const tooMany = (resetAt: Date) => refuse(`Too many look-ups. Try again in ${minutesUntil(resetAt, Date.now())}.`, 429);
 
-async function counterFor(organisation: unknown, stopAt: number): Promise<Repository["count"]> {
+export async function counterFor(organisation: unknown, stopAt: number): Promise<Repository["count"]> {
   if (organisationDomain() === null) return undefined;
   const key = `skills-github:${organisation}`;
   const spent = await liveWindow(key);
@@ -196,28 +197,49 @@ interface TreeEntry {
 const isTreeEntry = (entry: Partial<TreeEntry> | null): entry is TreeEntry =>
   typeof entry?.path === "string" && typeof entry.mode === "string" && isCommit(entry.sha) && (entry.type === "commit" || typeof entry.size === "number");
 
-async function filesAt(repository: Repository, commit: string, folder: string): Promise<TreeEntry[]> {
-  let tree = commit;
-  if (folder) {
-    const at = await orElse(
-      askApi<{ type?: unknown; sha?: unknown }>(repository, `/contents/${encodedPath(folder)}?ref=${commit}`, "application/vnd.github.object+json"),
-      [404],
-      () => null
-    );
-    if (at?.type !== "dir" || !isCommit(at.sha)) throw refuse("There is no such folder there.");
-    tree = at.sha;
-  }
-  const listed = await askApi<{ truncated?: boolean; tree?: unknown[] }>(
+/** Every file under a tree, asked for by its hash or by a whole ref, which answers with that ref's commit */
+export async function treeAt(repository: Repository, tree: string): Promise<{ sha: unknown; entries: TreeEntry[] }> {
+  const listed = await askApi<{ sha?: unknown; truncated?: boolean; tree?: unknown[] }>(
     repository,
-    `/git/trees/${tree}?recursive=1`,
+    `/git/trees/${encodeURIComponent(tree)}?recursive=1`,
     undefined,
     TREE_MAX_BYTES
   );
   if (listed.truncated || !Array.isArray(listed.tree)) throw refuse(TOO_LARGE);
-  return (listed.tree as Partial<TreeEntry>[])
-    .filter((entry) => entry?.type !== "tree")
-    .filter(isTreeEntry)
-    .map((entry) => ({ ...entry, path: folder ? `${folder}/${entry.path}` : entry.path }));
+  return { sha: listed.sha, entries: (listed.tree as Partial<TreeEntry>[]).filter((entry) => entry?.type !== "tree").filter(isTreeEntry) };
+}
+
+export async function filesAt(repository: Repository, commit: string, folder: string): Promise<TreeEntry[]> {
+  if (!folder) return (await treeAt(repository, commit)).entries;
+  const at = await orElse(
+    askApi<{ type?: unknown; sha?: unknown }>(repository, `/contents/${encodedPath(folder)}?ref=${commit}`, "application/vnd.github.object+json"),
+    [404],
+    () => null
+  );
+  if (at?.type !== "dir" || !isCommit(at.sha)) throw refuse(NO_FOLDER);
+  return (await treeAt(repository, at.sha)).entries.map((entry) => ({ ...entry, path: `${folder}/${entry.path}` }));
+}
+
+/** The commit of a branch or tag by its whole name, where its tree is too large to ask for */
+export async function commitOf(repository: Repository, ref: string): Promise<string> {
+  const wanted = ref.split("/");
+  const found = (await namedRevision(repository, "heads", wanted)) ?? (await namedRevision(repository, "tags", wanted));
+  if (found?.ref !== ref) throw refuse(`${ref} is no longer there.`, 404);
+  return found.commit;
+}
+
+const GONE = [401, 403, 404, 409, 451];
+
+/** What a branch or tag holds now, in one request while it is still there */
+export async function latestOf(repository: Repository, ref: string): Promise<{ commit: string; entries: TreeEntry[] }> {
+  for (const kind of ["heads", "tags"]) {
+    const found = await orElse(treeAt(repository, `refs/${kind}/${ref}`), GONE, () => null);
+    if (!found) continue;
+    if (!isCommit(found.sha)) throw new SyntaxError("GitHub answered without the commit");
+    return { commit: found.sha, entries: found.entries };
+  }
+  const there = await orElse(askApi<object>(repository, ""), GONE, () => null);
+  throw refuse(there ? `${ref} is no longer there.` : "Repository deleted or private.", 404);
 }
 
 const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
@@ -230,7 +252,7 @@ function leftOutReason({ path, mode, type }: TreeEntry): string | null {
   return pathProblem(path) ? "Name not allowed" : null;
 }
 
-type Folder = Pick<FoundSkill, "path" | "files" | "bytes" | "leftOut" | "leftOutMore">;
+export type Folder = Pick<FoundSkill, "path" | "files" | "bytes" | "leftOut" | "leftOutMore">;
 
 /** Every folder with a SKILL.md of its own, each file going to the nearest one above it */
 export function skillFolders(entries: readonly TreeEntry[]): Folder[] {
@@ -261,7 +283,7 @@ export function skillFolders(entries: readonly TreeEntry[]): Folder[] {
 
 const UNREADABLE = "Could not be read";
 
-const blobHash = (bytes: Uint8Array, length: number) =>
+export const blobHash = (bytes: Uint8Array, length: number) =>
   createHash(length === 64 ? "sha256" : "sha1").update(`blob ${bytes.byteLength}\0`).update(bytes).digest("hex");
 
 /** One file's text, checked against the hash the commit's tree gave for it */
@@ -290,7 +312,7 @@ export async function readSourceFile(repository: Repository, commit: string, pat
   return text;
 }
 
-async function inBatches<T, U>(items: readonly T[], work: (item: T) => Promise<U>): Promise<U[]> {
+export async function inBatches<T, U>(items: readonly T[], work: (item: T) => Promise<U>): Promise<U[]> {
   const done: U[] = [];
   for (let at = 0; at < items.length; at += AT_ONCE) done.push(...(await Promise.all(items.slice(at, at + AT_ONCE).map(work))));
   return done;
@@ -392,16 +414,21 @@ export async function skillsAt(
   return async (path) => {
     const skill = folders.get(path);
     if (!skill) throw refuse("There is no such skill there");
-    const tooMuch = sizesProblem(skill.files);
-    if (tooMuch) throw refuse(inShort(tooMuch));
-    const files = await inBatches(skill.files, async (file) => ({
-      path: file.path,
-      text: await readSourceFile(repository, commit, pathIn(path, file.path), file.sha),
-    }));
-    const { name: given, description } = frontmatterOf(files[0].text);
-    const name = given || nameFrom(repository, path);
-    const problem = problemIn(name, description, skill.files);
-    if (problem) throw refuse(problem);
-    return { name, description, files };
+    return readFolder(repository, commit, skill);
   };
+}
+
+/** A whole skill under the rules for adding one: what breaks them is refused */
+export async function readFolder(repository: Repository, commit: string, { path, files: listed }: Folder): Promise<SkillDraft> {
+  const tooMuch = sizesProblem(listed);
+  if (tooMuch) throw refuse(inShort(tooMuch));
+  const files = await inBatches(listed, async (file) => ({
+    path: file.path,
+    text: await readSourceFile(repository, commit, pathIn(path, file.path), file.sha),
+  }));
+  const { name: given, description } = frontmatterOf(files[0].text);
+  const name = given || nameFrom(repository, path);
+  const problem = problemIn(name, description, listed);
+  if (problem) throw refuse(problem);
+  return { name, description, files };
 }

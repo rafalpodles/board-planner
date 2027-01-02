@@ -17,6 +17,7 @@ import {
   type SkillDraft,
 } from "@/lib/skill-rules";
 import { Footer } from "./dialogs";
+import { SkillChanges } from "./skill-changes";
 import type { ApiSkill, ApiSkillSummary, SkillSource } from "@/types";
 
 interface FileRow {
@@ -40,8 +41,10 @@ function SkillFields({
   onBusy,
   onCancel,
   onSubmit,
+  onRestore,
 }: {
   skill?: ApiSkill;
+  onRestore?: () => void;
   readOnly?: boolean;
   busy: boolean;
   onBusy: (busy: boolean) => void;
@@ -101,6 +104,11 @@ function SkillFields({
             </>
           )}
         </p>
+      )}
+      {onRestore && (
+        <Button variant="secondary" size="sm" className="self-start" disabled={busy} onClick={onRestore}>
+          Restore Previous Version
+        </Button>
       )}
       <Input
         label="Name"
@@ -194,6 +202,9 @@ function SkillFields({
               + Add File
             </Button>
           )}
+          {skill?.source.kind === "github" && (
+            <p className="text-meta text-text-muted">Saving a change ends its updates from GitHub.</p>
+          )}
           <Footer
             onCancel={onCancel}
             busy={busy}
@@ -230,17 +241,20 @@ export function EditSkillDialog({
   readOnly,
   onRead,
   onSave,
+  onRestore,
   onClose,
 }: {
   skill: ApiSkillSummary;
   readOnly: boolean;
   onRead: (id: string) => Promise<ApiSkill>;
   onSave: (id: string, draft: SkillDraft, revision: number) => Promise<void>;
+  onRestore: (id: string, revision: number) => Promise<void>;
   onClose: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [stored, setStored] = useState<ApiSkill | null>(null);
   const [failure, setFailure] = useState("");
+  const [restoring, setRestoring] = useState(false);
   const { _id } = skill;
 
   const read = useCallback(async () => {
@@ -259,17 +273,40 @@ export function EditSkillDialog({
   return (
     <Modal open onClose={onClose} closeDisabled={busy} title={skill.name} size="lg">
       {stored ? (
-        <SkillFields
-          skill={stored}
-          readOnly={readOnly}
-          busy={busy}
-          onBusy={setBusy}
-          onCancel={onClose}
-          onSubmit={async (draft) => {
-            await onSave(_id, draft, stored.revision);
-            onClose();
-          }}
-        />
+        <>
+          {/* Kept while the previous version is read, so what was typed is still there after Cancel */}
+          <div hidden={restoring}>
+            <SkillFields
+              skill={stored}
+              readOnly={readOnly}
+              busy={busy}
+              onBusy={setBusy}
+              onCancel={onClose}
+              onRestore={!readOnly && stored.previous ? () => setRestoring(true) : undefined}
+              onSubmit={async (draft) => {
+                await onSave(_id, draft, stored.revision);
+                onClose();
+              }}
+            />
+          </div>
+          {restoring && stored.previous && (
+            <div className="flex flex-col gap-4">
+              <SkillChanges heading="Restore Previous Version" before={stored} after={stored.previous} />
+              <Footer
+                onCancel={() => setRestoring(false)}
+                busy={busy}
+                onBusy={setBusy}
+                disabled={false}
+                onCreate={async () => {
+                  await onRestore(_id, stored.revision);
+                  onClose();
+                }}
+                label="Restore"
+                busyLabel="Restoring…"
+              />
+            </div>
+          )}
+        </>
       ) : failure ? (
         <LoadFailed testId="skill-error" message={failure} onRetry={read} />
       ) : (
