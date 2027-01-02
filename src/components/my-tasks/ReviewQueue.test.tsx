@@ -203,6 +203,33 @@ describe("a question", () => {
     expect(rowOf(1).textContent).toContain("The first");
   });
 
+  it("of an agent session is answered in its row too, with nothing said of a run to continue", async () => {
+    const ofSession = { ...question, askedBy: { kind: "session", stepName: "" } };
+    api.get.mockResolvedValue(task({ question: ofSession }));
+    api.post.mockResolvedValue(task({ question: ofSession }));
+    show([row(1, { waitsFor: "question", status: "asked", question: ofSession as never, linkedPRs: undefined }), row(2)]);
+    expect(rowOf(1).textContent).toContain("Question");
+    expect(rowOf(1).textContent).toContain("Which one?");
+
+    await press("Answer ONE-1", 1);
+    expect(within(rowOf(1)).getByTestId("question-panel").textContent).toContain("An agent needs an answer");
+    expect(within(rowOf(1)).queryByRole("button", { name: "Answer and Continue" })).toBeNull();
+    await write("The first");
+    await press("Answer", 1);
+    expect(api.post).toHaveBeenCalledWith("/api/projects/p1/tasks/t1/answer", { question: "q1", text: "The first" });
+    expect(titles()).toEqual(["Task 2"]);
+  });
+
+  it("of an agent session that has gone says so once the row is opened, and takes no answer", async () => {
+    const ofSession = { ...question, askedBy: { kind: "session", stepName: "" } };
+    api.get.mockResolvedValue(task({ question: { ...ofSession, state: "closed", canAnswer: false } }));
+    show([row(1, { waitsFor: "question", status: "asked", question: ofSession as never, linkedPRs: undefined })]);
+
+    await press("Answer ONE-1", 1);
+    expect(within(rowOf(1)).getByTestId("question-panel").textContent).toContain("Not answered: the agent stopped waiting");
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
   it("says that it did not load, and stays closed", async () => {
     api.get.mockRejectedValue(new Error("boom"));
     show([asks(1)]);
