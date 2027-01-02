@@ -24,6 +24,7 @@ import { releaseUploads, uploadIdsIn } from "@/lib/upload-cleanup";
 import { ITask, ITaskExecution, IUser } from "@/types";
 import { withApiExecution } from "@/lib/task-execution-view";
 import { handoverVerdict } from "@/lib/handover-verdict";
+import { columnIdsWithRole } from "@/lib/columns";
 import {
   mayDecide,
   toApiDecision,
@@ -104,6 +105,9 @@ export const GET = withProjectPermission("project.read", async (_request, { para
   );
   taskObj.question = task.question && toApiQuestion(task.question, await mayAnswer(db, user, projectId, task));
   taskObj.earlierQuestions = task.earlierQuestions?.map((question) => toApiQuestion(question));
+  if (await waitsForTheRunThatReadsTheAnswer(db, projectId, task)) {
+    taskObj.handover = await handoverVerdict(db, projectId, task);
+  }
 
   return NextResponse.json(taskObj);
 });
@@ -118,6 +122,14 @@ async function deciderOf(db: ScopedDb, workerId: string | undefined) {
   return db.Worker.findById(workerId)
     .select("name lastSeenAt owner")
     .lean<{ name?: string; lastSeenAt?: Date | null; owner?: unknown } | null>();
+}
+
+async function waitsForTheRunThatReadsTheAnswer(db: ScopedDb, projectId: string, task: ITask): Promise<boolean> {
+  const { question, execution } = task;
+  if (question?.state !== "answered" || task.archivedAt || execution?.runId) return false;
+  if (question.askedBy.kind === "worker" && execution?.lastRunId !== question.askedBy.runId) return false;
+  const project = await db.Project.findById(projectId, "columns").lean();
+  return columnIdsWithRole(project, "approved").includes(String(task.status));
 }
 
 async function mayAnswer(db: ScopedDb, user: IUser, projectId: string, task: ITask): Promise<boolean> {

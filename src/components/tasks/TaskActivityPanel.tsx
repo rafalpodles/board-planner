@@ -5,6 +5,7 @@ import { Comments } from "./Comments";
 import { ActivityTimeline } from "./ActivityTimeline";
 import { useMentionablePeople, type Person } from "@/hooks/use-editor-triggers";
 import type { ReferenceScope } from "@/lib/task-references";
+import type { ApiTaskQuestion } from "@/types";
 import { Tabs, TabPanel } from "@/components/ui/Tabs";
 
 interface TaskActivityPanelProps {
@@ -18,6 +19,8 @@ interface TaskActivityPanelProps {
   // The board's people, when the caller already holds them, so they are not fetched again
   people?: Person[];
   canComment?: boolean;
+  /** What agents asked on this task, shown above and so not printed again in a comment */
+  questions?: ApiTaskQuestion[];
 }
 
 type Tab = "comments" | "history";
@@ -30,6 +33,7 @@ export function TaskActivityPanel({
   historyRefreshKey = 0,
   people: knownPeople,
   canComment = true,
+  questions,
 }: TaskActivityPanelProps) {
   const fetchedPeople = useMentionablePeople(knownPeople ? null : projectId);
   const people = knownPeople ?? fetchedPeople;
@@ -63,6 +67,7 @@ export function TaskActivityPanel({
           scope={scope}
           people={people}
           canComment={canComment}
+          questions={questions}
           refreshKey={commentRefreshKey}
           hideHeading
           onCountChange={setCommentCount}

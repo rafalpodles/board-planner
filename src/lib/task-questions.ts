@@ -4,6 +4,8 @@ import type { ScopedDb } from "@/lib/db-scope";
 import { logActivities, logActivity } from "@/lib/activity";
 import { columnIdsWithRole, getProjectColumns } from "@/lib/columns";
 import { escalationColumnId } from "@/lib/escalation";
+import { assigneeIdOf, collectRecipients, createNotifications } from "@/lib/in-app-notifications";
+import { pillToneForRole } from "@/lib/email-template";
 import { judgeHold, liveHold, refuseHold, UNATTENDED, WITH_HOLD, type HoldActor } from "@/lib/task-hold";
 import { taskKeyOf } from "@/lib/task-key";
 import {
@@ -18,7 +20,7 @@ import {
   UNSET_RUN,
 } from "@/lib/task-service";
 import { MOVED_SINCE, whyUnanswerable } from "@/lib/task-question-record";
-import type { ApiTaskHold, ITask, ITaskQuestion, TaskQuestionKind } from "@/types";
+import type { ApiTaskHold, IProject, ITask, ITaskQuestion, TaskQuestionKind } from "@/types";
 
 /** Answered questions kept on a task once newer ones take their place. */
 export const EARLIER_QUESTIONS_KEPT = 20;
@@ -67,7 +69,7 @@ export async function askQuestion(
   if (task.execution.runId !== runId) return { ok: false, error: NOT_HELD_BY_THE_RUN, status: 412 };
 
   const projectId = String(task.project);
-  const project = await db.Project.findById(projectId, "columns key").lean();
+  const project = await db.Project.findById(projectId, "columns key name").lean();
   const askedIn = escalationColumnId(getProjectColumns(project));
   if (!askedIn) return { ok: false, error: NO_COLUMN_TO_ASK_IN, status: 422 };
   const hold = judgeHold(task, { status: askedIn }, UNATTENDED, project);
@@ -99,7 +101,8 @@ export async function askQuestion(
   if (!moved) return { ok: false, error: "The task changed while its run was asking.", status: 409 };
 
   await logActivity(db, projectId, taskId, actorId, "status_changed", "status", task.status, askedIn);
-  await announceStatusChange(db, { projectId, taskId, oldTask: task, task: moved, actorId, project });
+  await announceStatusChange(db, { projectId, taskId, oldTask: task, task: moved, actorId, project, tellFollowers: false });
+  announceQuestion(db, { task: moved as ITask, question, actorId, project });
   return { ok: true };
 }
 
@@ -107,6 +110,39 @@ export async function askQuestion(
 async function refuseAnswer(db: ScopedDb, task: ITask, why: string, taskKey: string, holdActor: HoldActor): Promise<Refused> {
   const hold = why === MOVED_SINCE ? liveHold(task) : null;
   return hold ? refuseHold(db, hold, taskKey, holdActor, "answered") : { ok: false, error: why, status: 409 };
+}
+
+const EXCERPT_CHARS = 300;
+
+function announceQuestion(
+  db: ScopedDb,
+  { task, question, actorId, project }: { task: ITask; question: ITaskQuestion; actorId: string; project: IProject | null }
+) {
+  const taskKey = taskKeyOf(project?.key, task.taskNumber);
+  const column = getProjectColumns(project).find((c) => c.id === question.askedIn);
+  const line = question.text.replace(/\s+/g, " ");
+  const excerpt = line.length > EXCERPT_CHARS ? `${line.slice(0, EXCERPT_CHARS - 1).trimEnd()}…` : line;
+  createNotifications(db, {
+    type: "agent_asks",
+    taskId: String(task._id),
+    projectId: String(task.project),
+    actorId,
+    title: `An agent needs an answer on ${taskKey}`,
+    digestTitle: "An agent needs an answer",
+    body: excerpt,
+    recipientIds: collectRecipients(task),
+    email: {
+      kicker: "An agent asks",
+      taskKey,
+      taskTitle: task.title,
+      taskPills: [{ label: column?.label ?? question.askedIn, tone: pillToneForRole(column?.role) }],
+      taskMeta: [project?.name, question.askedBy.stepName && `asked at ${question.askedBy.stepName}`].filter(Boolean).join(" · "),
+      quote: { who: "The agent", text: excerpt },
+      projectRef: project?.key,
+      taskNumber: task.taskNumber,
+      assigneeId: assigneeIdOf(task),
+    },
+  });
 }
 
 /**

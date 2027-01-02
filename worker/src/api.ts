@@ -84,7 +84,7 @@ export interface ApiClient {
     unrunnable?: UnrunnableGates
   ): Promise<ClaimedTask | null>;
   setStatus(projectId: string, taskId: string, status: string, options?: StatusOptions): Promise<void>;
-  comment(projectId: string, taskId: string, body: string): Promise<void>;
+  comment(projectId: string, taskId: string, body: string, options?: CommentOptions): Promise<void>;
   release(projectId: string, taskId: string, options?: { refund?: boolean }): Promise<void>;
   statusIds(projectId: string): Promise<StatusIds>;
   /**
@@ -108,6 +108,11 @@ export interface ApiClient {
   askQuestion(request: QuestionRequest): Promise<void>;
   /** What came of the verdict. Only the machine holding the record may say. */
   settleDecision(settlement: DecisionSettlement): Promise<void>;
+}
+
+export interface CommentOptions {
+  /** The question follows and is announced by itself, so this comment is not; an older board ignores it */
+  repeatsQuestion?: boolean;
 }
 
 export interface QuestionRequest {
@@ -579,8 +584,8 @@ export function createApiClient(
       });
     },
 
-    async comment(projectId, taskId, body) {
-      await send(projectId, `/tasks/${taskId}/comments`, "POST", { body });
+    async comment(projectId, taskId, body, options) {
+      await send(projectId, `/tasks/${taskId}/comments`, "POST", { body, ...options });
     },
 
     async release(projectId, taskId, options) {

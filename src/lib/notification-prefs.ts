@@ -68,8 +68,15 @@ function legacyMatrix(emailNotifications: boolean): NotificationMatrix {
  */
 function answered(stored: NotificationMatrix): NotificationMatrix {
   return Object.fromEntries(
-    NOTIFICATION_TYPES.map((type) => [type, stored[type] ?? unanswered(type, false)])
+    NOTIFICATION_TYPES.map((type) => [type, stored[type] ?? (type === "agent_asks" ? asksAsBefore(stored) : unanswered(type, false))])
   ) as NotificationMatrix;
+}
+
+/** agent_asks took over what used to arrive as a comment and a status change, so it goes wherever
+ *  either of those was sent, and always to the bell. */
+function asksAsBefore(stored: NotificationMatrix): NotificationChannels {
+  const before = [stored.comment_added, stored.status_changed];
+  return { inApp: true, email: before.some((row) => row?.email), chat: before.some((row) => row?.chat) };
 }
 
 export function defaultMatrix(user: PrefsSource | null | undefined): NotificationMatrix {

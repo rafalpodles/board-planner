@@ -1,4 +1,4 @@
-import { ApiClient, StatusIds, StatusOptions } from "./api.js";
+import { ApiClient, CommentOptions, StatusIds, StatusOptions } from "./api.js";
 import { Outbox, OutboxOp } from "./outbox.js";
 import { QueuedMerges } from "./queued-merges.js";
 import { AskedByStep, askOrMove, besideTheQuestion, literally, questionText } from "./question.js";
@@ -80,14 +80,16 @@ export function createReporter(
     if (outbox) outbox.add(op);
   }
 
-  async function comment(task: ClaimedTask, body: string): Promise<boolean> {
+  async function comment(task: ClaimedTask, body: string, options?: CommentOptions): Promise<boolean> {
     try {
-      await api.comment(task.projectId, task.taskId, body);
+      await (options
+        ? api.comment(task.projectId, task.taskId, body, options)
+        : api.comment(task.projectId, task.taskId, body));
       return true;
     } catch (error) {
       queue(
         task,
-        { kind: "comment", projectId: task.projectId, taskId: task.taskId, body },
+        { kind: "comment", projectId: task.projectId, taskId: task.taskId, body, ...options },
         "post the board comment",
         error
       );
@@ -146,13 +148,14 @@ export function createReporter(
       );
     },
 
-    // The comment stays with a board that keeps the question too: it is where a person reads it until the
-    // task screen shows it, and all there is on a board from before the record
+    // The comment stays with a board that keeps the question too: it says what becomes of the files,
+    // the PM reads it, and it is all there is on a board from before the record
     async asked(task, question, files) {
       lastRelease.delete(task.taskId);
       const commented = await comment(
         task,
-        `The execution worker stopped: the agent needs an answer before it can finish.\n\n${literally(questionText(question))}\n\n${safeText(besideTheQuestion(question, files))}`
+        `The execution worker stopped: the agent needs an answer before it can finish.\n\n${literally(questionText(question))}\n\n${safeText(besideTheQuestion(question, files))}`,
+        { repeatsQuestion: true }
       );
       const op = { projectId: task.projectId, taskId: task.taskId, runId: task.runId, review: statusIds.review, question, commented };
       try {

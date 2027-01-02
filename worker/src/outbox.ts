@@ -7,7 +7,7 @@ import { RunRecord } from "./run-record.js";
 // main also redeploys the app, which makes the report right after a merge the one most likely to
 // fail — so it has to survive the process, not just the request.
 export type OutboxOp =
-  | { kind: "comment"; projectId: string; taskId: string; body: string }
+  | { kind: "comment"; projectId: string; taskId: string; body: string; repeatsQuestion?: boolean }
   | { kind: "status"; projectId: string; taskId: string; status: string; refundAttempt?: boolean; endedWithQuestion?: boolean; from?: string; fromRun?: string }
   | ({ kind: "question" } & QuestionReport)
   | { kind: "release"; projectId: string; taskId: string; refund: boolean }
@@ -124,7 +124,11 @@ function taskOf(op: OutboxOp): string | undefined {
 }
 
 async function deliver(api: ApiClient, op: OutboxOp): Promise<void> {
-  if (op.kind === "comment") return api.comment(op.projectId, op.taskId, op.body);
+  if (op.kind === "comment") {
+    return op.repeatsQuestion
+      ? api.comment(op.projectId, op.taskId, op.body, { repeatsQuestion: true })
+      : api.comment(op.projectId, op.taskId, op.body);
+  }
   if (op.kind === "status") {
     if (op.from) {
       return api.setStatus(op.projectId, op.taskId, op.status, { from: op.from, ...(op.fromRun ? { fromRun: op.fromRun } : {}) });

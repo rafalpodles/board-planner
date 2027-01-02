@@ -1174,6 +1174,8 @@ export interface ApiTaskQuestion {
   answer: { option: string; text: string; by: { _id: string; username: string; fullName: string } | null; at: string } | null;
 }
 
+export type ApiHandoverVerdict = { willRun: true } | { willRun: false; why: string };
+
 export interface ApiTaskDecision {
   gate: string;
   /**
@@ -1892,6 +1894,8 @@ export interface ApiTask {
   /** GET task only */
   question?: ApiTaskQuestion;
   earlierQuestions?: ApiTaskQuestion[];
+  /** Set only while an answered question waits for the run that will read it */
+  handover?: ApiHandoverVerdict;
   triage?: ApiTaskTriage;
   /** Machines have spent every attempt on it; no claim takes it again (GET task only) */
   attemptsExhausted?: boolean;
@@ -2307,7 +2311,8 @@ export type NotificationType =
   | "task_created"
   | "task_linked"
   | "board_access"
-  | "token_expiring";
+  | "token_expiring"
+  | "agent_asks";
 
 // The order the settings grid renders them in. task_created is last because it is the only row
 // that selects its recipients by the tick itself; board_access has exactly one, the person whose
@@ -2315,6 +2320,7 @@ export type NotificationType =
 export const NOTIFICATION_TYPES: NotificationType[] = [
   "task_assigned",
   "mentioned",
+  "agent_asks",
   "status_changed",
   "comment_added",
   "task_linked",

@@ -1276,6 +1276,8 @@ interface StatusChangeAnnouncement {
   actorId: string;
   // The project document, not its columns array: roleOf reads `.columns` itself
   project: Parameters<typeof roleOf>[0];
+  /** False where the move has a personal notification of its own */
+  tellFollowers?: boolean;
 }
 
 function capitalise(value: string): string {
@@ -1313,7 +1315,7 @@ export async function announceStatusChange(db: ScopedDb, a: StatusChangeAnnounce
   const from = columns.find((c) => c.id === String(a.oldTask.status));
   const to = columns.find((c) => c.id === status);
   const toLabel = to?.label ?? status;
-  createNotifications(db, {
+  if (a.tellFollowers !== false) createNotifications(db, {
     type: "status_changed",
     taskId: a.taskId,
     projectId: a.projectId,
@@ -2056,7 +2058,9 @@ export async function addComment(
   projectId: string,
   taskId: string,
   bodyText: string,
-  actor: { id: string; username: string }
+  actor: { id: string; username: string },
+  // A run's comment that repeats the question it is about to leave, which is announced by itself
+  { repeatsQuestion = false }: { repeatsQuestion?: boolean } = {}
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): Promise<TaskServiceResult<any>> {
   await connectDB();
@@ -2130,7 +2134,8 @@ export async function addComment(
   // mention is the one that says why they were wanted, so it wins and the other skips them.
   const mentioned = new Set(mentionedIds);
   const commentRecipients = collectRecipients(task).filter((id) => !mentioned.has(id));
-  if (commentRecipients.length > 0) {
+  const announcedByTheQuestion = repeatsQuestion && !!task.execution?.runId;
+  if (commentRecipients.length > 0 && !announcedByTheQuestion) {
     createNotifications(db, {
       type: "comment_added",
       taskId,

@@ -15,6 +15,7 @@ import { Loading } from "@/components/ui/Spinner";
 
 const TYPE_LABELS: Record<NotificationType, string> = {
   task_assigned: "Assigned",
+  agent_asks: "An agent asks",
   status_changed: "Status changed",
   comment_added: "Comment",
   mentioned: "Mentioned",

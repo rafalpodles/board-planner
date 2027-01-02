@@ -30,12 +30,16 @@ export const POST = withProjectAccessOrWorker("task.comment", async (request, { 
 
   const read = await readAuthenticatedJsonBody(request);
   if (!read.ok) return read.response;
-  const { body } = read.value;
+  const { body, repeatsQuestion } = read.value;
 
-  const result = await addComment(db, projectId, taskId, body, {
-    id: String(user._id),
-    username: user.username,
-  });
+  const result = await addComment(
+    db,
+    projectId,
+    taskId,
+    body,
+    { id: String(user._id), username: user.username },
+    { repeatsQuestion: repeatsQuestion === true && user.kind === "machine" }
+  );
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }

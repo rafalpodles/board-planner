@@ -22,6 +22,7 @@ export interface PersonalChatRecipient {
 const HEADLINE: Record<NotificationType, string> = {
   task_assigned: "Assigned to you",
   mentioned: "You were mentioned",
+  agent_asks: "An agent needs an answer",
   status_changed: "A task you follow moved",
   comment_added: "New comment on a task you follow",
   task_linked: "A dependency changed on a task you follow",
