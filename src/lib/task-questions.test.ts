@@ -296,6 +296,14 @@ describe("an answer", () => {
     expect(logActivities).not.toHaveBeenCalled();
   });
 
+  it("is refused to a session's question while a run holds the task", async () => {
+    const held = { workerId: "w1", runId: "r2", lastRunId: "r2", attempts: 1 };
+    const { db, task } = board(waiting({}, { askedBy: { kind: "session" } }), { beforeWrite: (doc) => put(doc, "execution", held) });
+
+    expect(await answer(db)).toEqual({ ok: false, error: RUN_SINCE, status: 409 });
+    expect(task().execution).toEqual(held);
+  });
+
   it("is refused on a task that was deleted", async () => {
     const gone = board(waiting());
     gone.remove();
