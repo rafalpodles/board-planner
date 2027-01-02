@@ -141,6 +141,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
       },
     };
     const judged: DiffStats[] = [];
+    const recordRun = vi.fn<NonNullable<PipelineDeps["recordRun"]>>();
     const executor: Executor = {
       execute: async ({ worktreePath, repositories }) => {
         const path = repositories?.[over.into ?? 0].path ?? worktreePath;
@@ -173,7 +174,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
       })) as PipelineDeps["gateFor"],
       runner,
       gitPath,
-      recordRun: () => {},
+      recordRun,
     };
     const base = claimedTask({ projectId: "p1", taskKey: "BP-1", taskNumber: 1 });
     const task: ClaimedTask = { ...base, agent: { ...base.agent, sequence: over.sequence ?? [IMPLEMENT, SIZE, PUSH, PR] } };
@@ -205,7 +206,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     }
     const refused = reporter.gateRejected.mock.calls[0];
     const failure = reporter.failed.mock.calls[0]?.[1] ?? reporter.startUnavailable.mock.calls[0]?.[1] ?? [refused?.[2], refused?.[5]].filter(Boolean).join("\n\n");
-    return { disposition, reporter, pushes, judged, failure, notes: reporter.noted.mock.calls.map((call) => call[1]), pr: existsSync(join(dir, "gh.log")) ? readFileSync(join(dir, "gh.log"), "utf8") : "" };
+    return { disposition, reporter, pushes, judged, failure, pullRequests: recordRun.mock.calls[0]?.[1].pullRequests, notes: reporter.noted.mock.calls.map((call) => call[1]), pr: existsSync(join(dir, "gh.log")) ? readFileSync(join(dir, "gh.log"), "utf8") : "" };
   }
   const forces = (pushes: string[][]) => pushes.flat().filter((arg) => arg.startsWith("--force") || arg === "-f" || arg.startsWith("+"));
 
@@ -371,6 +372,19 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
 
     expect(done.failure).toBe("");
     expect(remoteHead()).toBe(made);
+  });
+
+  it.each([
+    ["delivered", undefined],
+    ["refused by a gate after its pull request", "too big"],
+  ])("records the commit it continued from as the one delivered when the agent added none and the run was %s", async (_, gateSays) => {
+    await run();
+    const made = git(clone(), "rev-parse", BRANCH);
+    git(origin(), "update-ref", "-d", `refs/heads/${BRANCH}`);
+
+    const done = await run({ startFrom: made, writes: {}, sequence: [IMPLEMENT, PUSH, PR, SIZE], gateSays });
+
+    expect(done.pullRequests).toEqual([{ url: "https://github.com/acme/api/pull/7", commit: made, checks: [{ name: SIZE.name, result: gateSays === undefined ? "passed" : "refused" }] }]);
   });
 
   it("judges what an earlier run never pushed by the rule on what no agent may push", async () => {
