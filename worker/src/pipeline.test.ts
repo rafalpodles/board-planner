@@ -1085,7 +1085,7 @@ describe("runTask", () => {
 
     expect(runner.run).toHaveBeenCalledWith(
       GIT_PATH,
-      gitArgs(["status", "--porcelain", "--ignore-submodules=dirty"]),
+      gitArgs(["status", "--porcelain", "--ignore-submodules=dirty", "--untracked-files=normal"]),
       expect.objectContaining({
         cwd: "/wt",
         env: expect.objectContaining({ GIT_CONFIG_NOSYSTEM: "1" }),
@@ -3232,7 +3232,8 @@ describe("the checks a pull request lists", () => {
 
   // Which gate changed the tree does not matter, and a status git could not give is no proof of a clean one
   const changing = (key: string, status: CommandResult, refuses?: string) => {
-    const run = committing("implement", "build", "diff-size", "test-run", "push", "pull-request");
+    const last = key === "build" ? "test-run" : "build";
+    const run = committing("implement", key, "diff-size", last, "push", "pull-request");
     let changed = false;
     const clean = run.over.runner.run.getMockImplementation()!;
     run.over.runner.run.mockImplementation(async (command, args, options) =>
@@ -3254,25 +3255,27 @@ describe("the checks a pull request lists", () => {
   };
 
   it.each([
-    ["holds a changed file", shell(" M package-lock.json\n")],
-    ["holds a new file", shell("?? src/generated.ts\n")],
-    ["cannot be compared", { ...shell(), code: 128, stderr: "fatal: index file corrupt" }],
-  ])("lists no pass of a gate that ran over a tree that %s, and delivers as before", async (_what, status) => {
-    const { h, run, logError } = changing("build", status);
+    ["test-run", "holds a changed file", "build", shell(" M package-lock.json\n")],
+    ["build", "holds a changed file", "test-run", shell(" M package-lock.json\n")],
+    ["test-run", "holds a new file", "build", shell("?? src/generated.ts\n")],
+    ["test-run", "cannot be compared", "build", { ...shell(), code: 128, stderr: "fatal: index file corrupt" }],
+    ["test-run", "takes too long to compare", "build", { ...shell(), timedOut: true }],
+  ])("lists no pass of %s over a tree that %s after %s, and delivers as before", async (gate, _what, earlier, status) => {
+    const { h, run, logError } = changing(earlier, status);
 
     await runTask(h.deps, run.task);
 
     expect(recorded(h)).toMatchObject({ outcome: "delivered" });
     expect(recorded(h).pullRequests?.[0].checks).toEqual([
-      { name: "build", result: "passed" },
+      { name: earlier, result: "passed" },
       { name: "diff-size", result: "passed" },
     ]);
     expect(vi.mocked(h.delivery.openPr).mock.calls[0][4]?.map(({ name, result }) => [name, result])).toEqual([
-      ["build", "passed"],
+      [earlier, "passed"],
       ["diff-size", "passed"],
-      ["test-run", "files-changed"],
+      [gate, "files-changed"],
     ]);
-    expect(logError.mock.calls.flat().filter((line) => line.includes(`the ${running("test-run").agent.sequence[0].name} gate runs on files`))).toHaveLength(1);
+    expect(logError.mock.calls.flat().filter((line) => line.includes(`the ${running(gate).agent.sequence[0].name} gate runs on files`))).toHaveLength(1);
   });
 
   it("still records a refusal of a gate that ran over changed files", async () => {

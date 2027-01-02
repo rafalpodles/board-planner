@@ -89,8 +89,11 @@ function gitIn(runner: Runner, gitPath: string, worktreePath: string): Git {
  * in `lib`; `=untracked` and `=none` run it; `=all` runs nothing and prints nothing for any pointer
  * change either, so a change that was only a bump was never committed and never reached
  * protected-paths. The flag outranks a `.gitmodules` `ignore =` in both directions.
+ *
+ * `--untracked-files` outranks a checkout's own `status.showUntrackedFiles=no`, which hid new files: a
+ * step that only added some was read as having changed nothing (BP-1257).
  */
-export const PORCELAIN_STATUS = ["status", "--porcelain", "--ignore-submodules=dirty"];
+export const PORCELAIN_STATUS = ["status", "--porcelain", "--ignore-submodules=dirty", "--untracked-files=normal"];
 
 /**
  * A git repository inside the worktree that git would treat as a submodule (BP-803).

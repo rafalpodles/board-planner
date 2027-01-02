@@ -78,8 +78,10 @@ because Codex reads and edits the repository through its own shell (BP-1138).
 The run's record sends the board the same by name and result, with the address of each pull request
 and the commit pushed to it. Only a gate with a result for exactly that commit is listed, and a gate
 that is not listed has not passed: it ran before a later commit, could not run, was never reached, or
-is a `build` or `test-run` that passed after an earlier gate had changed files in the worktree. The
-last of these is named in the pull request, and in the worker's log with the files (BP-1257).
+is a `build` or `test-run` that passed on files the worker could not show to be the commit's, because
+an earlier gate had changed them or `git status` failed. The last of these is named in the pull
+request, and in the worker's log with the reason. A gate that passed started on the commit's files;
+what it changed while it ran, and files git ignores, are not checked (BP-1257).
 
 ## Configuration
 

@@ -1,7 +1,7 @@
 import { CLAUDE_SIGNED_OUT } from "./agents/claude.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ApiClient } from "./api.js";
@@ -738,36 +738,48 @@ describe("a run across several repositories", () => {
     expect(listed("web")).toEqual(["Size"]);
   });
 
-  it("records no pass of tests that ran over a file an earlier gate rewrote", async () => {
-    const TREE: SnapshotEntry = { key: "build", kind: "gate", name: "Build", gateKind: "build" };
-    const readme = (path: string) => readFileSync(join(path, "README.md"), "utf8");
-    const tested: string[] = [];
+  const BUILD: SnapshotEntry = { key: "build", kind: "gate", name: "Build", gateKind: "build" };
+
+  it.each([
+    { what: "Tests over a file Build rewrote", first: BUILD, second: TESTS, change: (path: string) => write(path, "README.md", "repaired\n") },
+    { what: "Build over a file Tests rewrote", first: TESTS, second: BUILD, change: (path: string) => write(path, "README.md", "repaired\n") },
+    {
+      what: "Tests over a new file the checkout's config hides",
+      first: BUILD,
+      second: TESTS,
+      change: (path: string) => write(path, "README.new", "n\n"),
+      config: ["status.showUntrackedFiles", "no"],
+    },
+    {
+      what: "Tests over a changed mode the checkout's config hides",
+      first: BUILD,
+      second: TESTS,
+      change: (path: string) => chmodSync(join(path, "README.md"), 0o755),
+      config: ["core.fileMode", "false"],
+    },
+  ])("records no pass of $what", async ({ first, second, change, config }) => {
+    if (config) git(clones.api, "config", ...config);
     const run = build({
-      write: (w) => { write(w.api, "README.md", "broken\n"); write(w.web, "web.txt", "w\n"); },
+      write: (w) => { write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); },
       gates: {
-        build: async ({ worktreePath }) => {
-          if (readme(worktreePath) === "broken\n") write(worktreePath, "README.md", "repaired\n");
-          return { ok: true, reason: "" };
-        },
-        "test-run": async ({ worktreePath }) => {
-          tested.push(readme(worktreePath));
+        [first.key]: async ({ worktreePath }) => {
+          if (existsSync(join(worktreePath, "api.txt"))) change(worktreePath);
           return { ok: true, reason: "" };
         },
       },
     });
 
-    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, TREE, TESTS, GATE, PUSH, PR));
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, first, second, GATE, PUSH, PR));
 
-    expect(tested).toEqual(["repaired\n", "# web\n"]);
     const record = vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1];
-    const passed = (name: string) => ({ name, result: "passed" });
+    const passed = ({ name }: SnapshotEntry) => ({ name, result: "passed" });
     expect(record).toMatchObject({ outcome: "delivered" });
     expect(record.pullRequests?.map(({ checks }) => checks)).toEqual([
-      [passed("Build"), passed("Size")],
-      [passed("Build"), passed("Tests"), passed("Size")],
+      [passed(first), passed(GATE)],
+      [passed(first), passed(second), passed(GATE)],
     ]);
-    expect(vi.mocked(run.deliveries.api.openPr).mock.calls[0][4]?.[1]).toMatchObject({ name: "Tests", result: "files-changed" });
-    expect(vi.mocked(run.deps.logError!).mock.calls.flat().filter((line) => line.includes("README.md"))).toHaveLength(1);
+    expect(vi.mocked(run.deliveries.api.openPr).mock.calls[0][4]?.[1]).toMatchObject({ name: second.name, result: "files-changed" });
+    expect(vi.mocked(run.deps.logError!).mock.calls.flat().filter((line) => line.includes("README"))).toHaveLength(1);
   });
 
   it("does not say it stopped at the merge when the second pull request could not be opened", async () => {

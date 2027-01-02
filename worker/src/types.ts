@@ -207,7 +207,7 @@ export interface PassedCheck {
 
 /**
  * A gate's verdict on one commit. A gate this machine could not run gave none. `files-changed` is a
- * pass over files that were no longer the commit's, which says nothing of the commit.
+ * pass over files that could not be shown to be the commit's, which says nothing of the commit.
  */
 export interface JudgedCheck extends PassedCheck {
   result: "passed" | "refused" | "files-changed";

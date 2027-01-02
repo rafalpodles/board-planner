@@ -131,8 +131,8 @@ export function refuseOptionShapedPositionals(args: string[]): string[] {
   return args;
 }
 
-export function gitArgs(args: string[]): string[] {
-  return withConfig(SAFE_CONFIG, refuseOptionShapedPositionals(args));
+export function gitArgs(args: string[], alsoConfig: string[] = []): string[] {
+  return withConfig([...alsoConfig, ...SAFE_CONFIG], refuseOptionShapedPositionals(args));
 }
 
 // The rationale, and the rule for gh, claude and npm, are in tool-path.ts (BP-641, BP-733).

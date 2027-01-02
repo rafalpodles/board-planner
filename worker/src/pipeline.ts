@@ -290,8 +290,13 @@ export function keptWorktree(path: string): string {
 }
 
 /** What the tree holds that its commit does not, or why git could not say. Null when they match. */
-async function differsFromCommit(runner: Runner, gitPath: string, worktreePath: string): Promise<string | null> {
-  const result = await runner.run(requireGitPath(gitPath), gitArgs(PORCELAIN_STATUS), {
+async function differsFromCommit(
+  runner: Runner,
+  gitPath: string,
+  worktreePath: string,
+  alsoConfig: string[] = [],
+): Promise<string | null> {
+  const result = await runner.run(requireGitPath(gitPath), gitArgs(PORCELAIN_STATUS, alsoConfig), {
     cwd: worktreePath,
     timeoutMs: GIT_TIMEOUT_MS,
     env: localGitEnv(),
@@ -315,9 +320,10 @@ export async function passOver(
   log: (message: string) => void,
 ): Promise<"passed" | "files-changed"> {
   if (!COMMAND_GATES.includes(entry.gateKind ?? "")) return "passed";
-  const changed = await differsFromCommit(runner, gitPath, worktreePath);
+  // Here alone: a commit leaves out the modes a checkout ignores, so after an edit step they are no fault
+  const changed = await differsFromCommit(runner, gitPath, worktreePath, ["core.fileMode=true"]);
   if (!changed) return "passed";
-  log(`the ${entry.name} gate runs on files that are not the commit's, so a pass is not recorded for it: ${changed.slice(0, 500)}`);
+  log(`the ${entry.name} gate runs on files that could not be shown to be the commit's, so a pass is not recorded for it: ${changed.slice(0, 500)}`);
   return "files-changed";
 }
 

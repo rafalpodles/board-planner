@@ -879,7 +879,7 @@ describe("the checks listed on a pull request", () => {
     );
   });
 
-  it("says why a gate that ran over changed files has no result, and never what it ran", () => {
+  it("says why a gate that ran over files not shown to be the commit's has no result, and never what it ran", () => {
     const body = prBody("done", [
       { name: "build", commands: ["npm run build"], durationMs: 1000, result: "passed" },
       { name: "test-run", commands: ["npm test"], durationMs: 1000, result: "files-changed" },
@@ -887,7 +887,7 @@ describe("the checks listed on a pull request", () => {
 
     expect(body.split("\n").slice(-2)).toEqual([
       "- **build**: `npm run build` (1 s)",
-      "- **test-run**: no result for this commit, because files had changed since it was made",
+      "- **test-run**: no result for this commit, because the files it ran on could not be shown to be the commit's",
     ]);
   });
 

@@ -172,7 +172,7 @@ function checksSection(checks: DescribedCheck[]): string {
   if (checks.length === 0) return "";
   const lines = checks.map((check) => {
     if (check.result === "files-changed") {
-      return `- **${check.name}**: no result for this commit, because files had changed since it was made`;
+      return `- **${check.name}**: no result for this commit, because the files it ran on could not be shown to be the commit's`;
     }
     const ran = check.commands.length
       ? `: ${check.commands.map((command) => `\`${scrub(command)}\``).join(", ")}`
