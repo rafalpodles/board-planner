@@ -63,7 +63,7 @@ function acceptWarning(machine: string): string {
    * record of who owns the machine does not decide it.
    */
   return [
-    "Accepting pushes this commit and opens a pull request.",
+    "Accepting pushes this commit to the task's pull request, or opens one.",
     `The push goes out as whichever GitHub account ${machine} pushes as, not necessarily yours.`,
     "It runs this repository's CI on the change, and does not merge it.",
   ].join(" ");

@@ -13,6 +13,7 @@ const taskFind = vi.fn();
 const taskDeleteMany = vi.fn();
 const commentDeleteMany = vi.fn();
 const activityLogDeleteMany = vi.fn();
+const runJournalDeleteMany = vi.fn();
 const projectFindOneAndDelete = vi.fn();
 const sprintDeleteMany = vi.fn();
 const notificationDeleteMany = vi.fn();
@@ -102,6 +103,7 @@ vi.mock("@/models/activityLog", () => ({
     deleteMany: activityLogDeleteMany,
   },
 }));
+vi.mock("@/models/runJournal", () => ({ RunJournal: { deleteMany: runJournalDeleteMany } }));
 vi.mock("@/models/sprint", () => ({
   Sprint: { deleteMany: sprintDeleteMany },
 }));
@@ -238,6 +240,16 @@ describe("DELETE /api/projects/[projectId]", () => {
     expect(response.status).toBe(404);
     expect(grantDeleteMany).not.toHaveBeenCalled();
     expect(dropProjectReferences).not.toHaveBeenCalled();
+  });
+
+  it("drops the journals of its tasks' runs (BP-1288)", async () => {
+    check.mockResolvedValue(true);
+    taskFind.mockReturnValue({ distinct: () => Promise.resolve(["t1", "t2"]) });
+
+    await DELETE(request(), ctx());
+
+    expect(runJournalDeleteMany).toHaveBeenCalledWith({ task: { $in: ["t1", "t2"] }, organisation: DEFAULT_ORGANISATION_ID });
+    expect(runJournalDeleteMany.mock.invocationCallOrder[0]).toBeGreaterThan(taskDeleteMany.mock.invocationCallOrder[0]);
   });
 
   it("drops the project's deployments", async () => {

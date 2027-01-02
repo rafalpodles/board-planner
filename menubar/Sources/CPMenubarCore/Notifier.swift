@@ -49,6 +49,10 @@ private func wording(for event: TelemetryEvent) -> NotificationRequest? {
             return NotificationRequest(
                 title: "\(outcome.taskKey) is ready for review",
                 body: outcome.detail ?? "A pull request is open; the worker did not merge it.")
+        case "unchanged":
+            return NotificationRequest(
+                title: "\(outcome.taskKey): the agent changed nothing",
+                body: outcome.detail ?? "The pull request is as it was.")
         case "gateRejected":
             return NotificationRequest(
                 title: "\(outcome.taskKey) rejected by the \(outcome.detail ?? "unknown") gate",

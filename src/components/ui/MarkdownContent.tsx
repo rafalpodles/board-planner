@@ -125,6 +125,8 @@ export function MarkdownContent({
   // One line inside a row of other things — an acceptance criterion next to its checkbox — where a
   // block-level paragraph would break the row onto its own line
   inline = false,
+  // A worker's comment: what it quotes stands in code blocks, which cost the parser nothing
+  quotesInBlocks = false,
   // The board this content belongs to. Without it a key stays plain text rather than becoming a
   // link to whichever project happens to share the prefix.
   scope,
@@ -137,6 +139,7 @@ export function MarkdownContent({
   mentions?: readonly MentionablePerson[];
   reader?: string;
   inline?: boolean;
+  quotesInBlocks?: boolean;
   scope?: ReferenceScope | null;
   spellOutLinks?: boolean;
   headingsFrom?: number;
@@ -159,7 +162,7 @@ export function MarkdownContent({
   );
 
   const body = typeof children === "string" ? children : "";
-  const raw = useMemo(() => tooCostlyToParse(body), [body]);
+  const raw = useMemo(() => tooCostlyToParse(body, { quotesInBlocks }), [body, quotesInBlocks]);
   if (raw) return <RawText inline={inline}>{body}</RawText>;
 
   return (

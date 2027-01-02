@@ -68,6 +68,7 @@ describe("recordFor", () => {
     const accepted = [
       "delivered",
       "merged",
+      "unchanged",
       "refused",
       "blocked",
       "failed",
@@ -81,6 +82,7 @@ describe("recordFor", () => {
     const kinds = Object.keys({
       delivered: true,
       merged: true,
+      unchanged: true,
       gateRejected: true,
       blocked: true,
       failed: true,

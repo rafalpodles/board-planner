@@ -16,7 +16,7 @@ export const MAX_RUNS_READ = 200;
 type Link = Pick<ILinkedPR, "url" | "state"> & Partial<Omit<ILinkedPR, "url" | "state">>;
 type RunRecord = Pick<
   IAgentRun,
-  "_id" | "worker" | "runId" | "outcome" | "refusedBy" | "startedAt" | "finishedAt" | "pullRequests" | "pushedCommits" | "stoppedAtMerge"
+  "_id" | "worker" | "runId" | "outcome" | "refusedBy" | "startedAt" | "finishedAt" | "endedAt" | "pullRequests" | "pushedCommits" | "stoppedAtMerge"
 > & { detail?: string };
 type Machine = { name: string; owner: string | null };
 export type ProofBoard = { _id: unknown } & RepositoryFields & Partial<Pick<IProject, "githubConnection">>;
@@ -28,6 +28,13 @@ interface Records {
   more: boolean;
   machines: Map<string, Machine>;
   board: ProofBoard | null;
+}
+
+/** By the board's clock where it has the time; `finishedAt` is the machine's own. */
+const endOf = ({ endedAt, finishedAt }: Pick<IAgentRun, "finishedAt" | "endedAt">) => endedAt ?? finishedAt;
+
+export function lastToEnd<T extends Pick<IAgentRun, "finishedAt" | "endedAt">>(runs: T[]): T | undefined {
+  return runs.reduce<T | undefined>((last, run) => (last && endOf(last) >= endOf(run) ? last : run), undefined);
 }
 
 const sameText = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -191,7 +198,7 @@ function proofFrom(links: Link[], records: Records): ApiTaskProof {
     if (!unread.has(addressOf(url)) && ofThisBoard(url, board)) unread.set(addressOf(url), url);
   }
 
-  const last = runs[0];
+  const last = lastToEnd(runs);
   const listed = last?.pullRequests?.some((delivered) => onLink(delivered) || unread.has(addressOf(delivered.url)));
   const rejectedAt = board?.githubConnection?.rejectedAt;
   return {
@@ -209,6 +216,7 @@ function proofFrom(links: Link[], records: Records): ApiTaskProof {
             refusedBy: last.refusedBy ?? "",
             mergeRefused: mergeWasRefused({ ...last, detail: last.detail ?? "" }),
             ...senderOf(last, machines),
+            at: endOf(last).toISOString(),
           }
         : null,
   };
@@ -224,7 +232,7 @@ async function machinesOf(db: ScopedDb, runs: RunRecord[]): Promise<Map<string, 
   return new Map(workers.map(({ _id, name, owner }) => [String(_id), { name, owner: owner?.username ?? null }]));
 }
 
-const RUN_FIELDS = "worker runId outcome refusedBy startedAt finishedAt pullRequests pushedCommits stoppedAtMerge";
+const RUN_FIELDS = "worker runId outcome refusedBy startedAt finishedAt endedAt pullRequests pushedCommits stoppedAtMerge";
 
 // A query for each task, so that one with many runs cannot use up the limit of the others
 const runsOf = (db: ScopedDb, projectId: string, task: Types.ObjectId | string) =>
@@ -277,7 +285,7 @@ async function proofsFrom(db: ScopedDb, shown: Found[], boardOf: (id: string) =>
   const [machines, boards] = await Promise.all([
     machinesOf(db, shown.flatMap(({ runs }) => runs)),
     Promise.all(shown.map(({ id }) => boardOf(id))),
-    addDetailWhereItDecides(db, shown.flatMap(({ runs }) => runs.slice(0, 1))),
+    addDetailWhereItDecides(db, shown.flatMap(({ runs }) => lastToEnd(runs.slice(0, MAX_RUNS_READ)) ?? [])),
   ]);
   return new Map(
     shown.map(({ id, links, runs }, at) => [

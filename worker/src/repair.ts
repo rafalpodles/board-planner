@@ -1,6 +1,8 @@
 import type { BaseTestsAnswer } from "./base-tests.js";
 import { fingerprintOfFailure, MAX_PRINTED_CHARS } from "./gates/printed.js";
+import { LITERAL } from "./question.js";
 import { cleanUntrusted, inCode, quoteCleaned, quoteLine, quoteName, quoteUntrusted } from "./quote.js";
+import { scrub } from "./scrub.js";
 import type { DiffStats, GateResult, PrintedText, SnapshotEntry } from "./types.js";
 
 export const MAX_REPAIRS = 2;
@@ -98,7 +100,16 @@ export function inOneLine(refused: Named & { verdict: GateResult }): string {
 function shortReason(verdict: GateResult): string {
   const tests = [...new Set(verdict.suite?.tests ?? [])].filter(cleanUntrusted);
   const named = tests.length ? `: ${tests.slice(0, MAX_NAMED_TESTS).map((name) => inCode(cutTo(MAX_LINE_CHARS, name))).join(", ")}${tests.length > MAX_NAMED_TESTS ? ` and ${tests.length - MAX_NAMED_TESTS} more` : ""}` : "";
-  return `${cutTo(MAX_LINE_CHARS, verdict.reason.split("\n")[0].replace(/:$/, ""))}${named}`;
+  return `${firstLine(cutTo(MAX_LINE_CHARS, verdict.reason.split("\n")[0].replace(/:$/, "")))}${named}`;
+}
+
+const PLAIN = /^(?:[\p{L}\p{N} ,()'-]|\.(?= |$))*$/u;
+
+/** The worker's own words as text, and as code what it quotes after them or whatever could be Markdown. */
+function firstLine(line: string): string {
+  const [own, ...quoted] = line.split(": ");
+  if (!PLAIN.test(own)) return inCode(line);
+  return quoted.length ? `${own}: ${inCode(quoted.join(": "))}` : own;
 }
 
 /** Said under a question that ended the run in the middle of a repair. */
@@ -118,7 +129,7 @@ const gatesOf = (refusals: Named[]): string => refusals.map((refused) => `after 
 /** Said beside a refusal that ends the run. Empty where nothing was sent back and nothing needs saying. */
 export function sentBackBefore(answered: Named[], more = ""): string {
   const before = answered.length ? `The worker had already sent this change back to the agent ${answered.length === 1 ? "once" : "twice"}, ${gatesOf(answered)}.` : "";
-  return [before, more].filter(Boolean).join(" ");
+  return scrub([before, more].filter(Boolean).join(" "));
 }
 
 /** The same of a repair that came to nothing. `quoted` is set apart, being the agent's own words. */
@@ -141,5 +152,5 @@ export const inBrief = (text: string): string => cutTo(MAX_BRIEF_CHARS, text);
 
 /** An agent's own words, which may be any text at all. */
 export function inItsWords(reason: string): string {
-  return cleanUntrusted(reason) ? quoteUntrusted(reason, { limit: MAX_ANSWER_CHARS, keep: "start" }) : "It gave no reason.";
+  return cleanUntrusted(reason) ? quoteUntrusted(reason, { limit: MAX_ANSWER_CHARS, keep: "start", tag: LITERAL }) : "It gave no reason.";
 }

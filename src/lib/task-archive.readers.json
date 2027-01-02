@@ -78,6 +78,7 @@
     "src/lib/run-end.ts": "by id: when a run of the task was claimed, whose record can arrive after the task was archived",
     "src/lib/task-plan.ts": "the plan of a task a machine has just claimed, by id",
     "src/lib/task-questions.ts": "by id: an archived task is read so that its question can be refused with the reason",
+    "src/lib/task-send-back.ts": "by id, so that sending back an archived task's work can be refused with the reason; what a claim steps over leaves archived tasks out",
     "src/lib/task-decisions.ts": "a refused change waits on a person whether or not its task was archived since",
     "src/lib/task-pictures.ts": "the files one task names, for a run that already holds it: an archived task is never claimed",
     "src/lib/task-picture-route.ts": "by id, and only while a run holds the task",
@@ -87,6 +88,7 @@
     "src/app/api/workers/[workerId]/route.ts": "the tasks a run holds, before the worker is deleted: an archived task is never held, and a held one cannot be archived without force",
     "src/migrations/0002-legacy-fields.ts": "a data migration carries every task over, archived ones included, so restoring one loses nothing",
     "src/migrations/0004-upload-projects.ts": "an archived task still owns the files it embeds, and restoring it must find them readable",
-    "src/lib/run-stop.ts": "by id, and the tasks a run holds: an archived task is never held, and a held one cannot be archived without force"
+    "src/lib/run-stop.ts": "by id, and the tasks a run holds: an archived task is never held, and a held one cannot be archived without force",
+    "src/lib/run-journal.ts": "by id: an archived task keeps the journal of its last run"
   }
 }

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { scoped, type ScopedDb } from "@/lib/db-scope";
 import { pullRequestKey } from "@/lib/approval";
 import { MAX_REVIEW_ROWS, reviewQueue } from "@/lib/review-queue";
+import { SENT_BACK_FIELDS, sendBackView } from "@/lib/task-send-back";
 import { PROOF_BOARD_PATHS, proofsAcrossBoards, taskProofs } from "@/lib/task-proof";
 import type { ApiReviewRow, IUser } from "@/types";
 
@@ -430,12 +431,74 @@ describe.skipIf(!uri)("reviewQueue against a real mongod", () => {
     expect(executionStats.totalDocsExamined).toBeLessThan(500);
   });
 
+  describe("offers to send back", () => {
+    const AGENT = new Types.ObjectId();
+    const pull = (over = {}, rest = {}) => ({ agent: AGENT, linkedPRs: [link(7, over)], ...rest });
+    const run = (task: unknown, url: string, over = {}) =>
+      db.AgentRun.create({ project: mine, task, taskKey: "X-1", worker: machine, outcome: "delivered", startedAt: day(1), finishedAt: day(1), pullRequests: [{ url, commit: HEAD }], ...over } as never);
+
+    it.each<[string, Record<string, unknown>, true | undefined]>([
+      ["an open pull request of a task with an agent", pull(), true],
+      ["no agent to correct it", pull({}, { agent: null }), undefined],
+      ["a merged one the done column still asks about", pull({ state: "merged" }), undefined],
+      ["one from a fork", pull({ headRepository: "stranger/board" }), undefined],
+      ["one into another branch than the board's", pull({ baseBranch: "release" }), undefined],
+      ["a change accepted and under way", pull({}, { decision: { gate: "review", files: [], commit: HEAD, workerId: "x", state: "accepted", createdAt: day(3) } }), undefined],
+    ])("as the task's page does: %s", async (_, over, offered) => {
+      await db.Project.updateOne({ _id: mine }, { $set: { "worker.policy.baseBranch": "main", columnRules: [{ column: "done", rule: "approved", categories: ["feature"] }] } });
+      const id = await task("one", over);
+      const row = (await reviewQueue(db, ann)).rows.find(({ _id }) => _id === String(id));
+      const page = await sendBackView(db, ann, mine, (await db.Task.findById(id).select(SENT_BACK_FIELDS).lean()) as never);
+      expect(row?.sendBack).toBe(offered);
+      expect(page?.canSend).toBe(offered);
+    });
+
+    it("of two open ones only when the last run says which", async () => {
+      const two = { agent: AGENT, linkedPRs: [link(7), link(8)] };
+      const unknown = await task("unknown", two);
+      const known = await task("known", two);
+      await run(known, `${REPO}/pull/8`);
+      await run(unknown, `${REPO}/pull/8`, { held: false });
+      const { rows } = await reviewQueue(db, ann);
+      expect(rows.map(({ _id, sendBack }) => [_id, sendBack])).toEqual(expect.arrayContaining([[String(known), true], [String(unknown), undefined]]));
+    });
+
+    it("and the page names the one of the newest delivery", async () => {
+      const id = await task("one", { agent: AGENT, linkedPRs: [link(7), link(8)] });
+      await run(id, `${REPO}/pull/7`);
+      await run(id, "", { pullRequests: [7, 8].map((n) => ({ url: `${REPO}/pull/${n}`, commit: HEAD })) });
+      const page = await sendBackView(db, ann, mine, (await db.Task.findById(id).lean()) as never);
+      expect(page?.pullRequest?.number).toBe(8);
+      expect((await only()).sendBack).toBe(true);
+    });
+
+    it("neither to a machine nor to somebody who may not move the task", async () => {
+      await task("one", pull());
+      expect((await only({ ...ann, viaMachineCredential: true } as IUser)).sendBack).toBeUndefined();
+      const reader = await person("reader");
+      await grant(reader, mine, "viewer");
+      await db.Task.updateMany({}, { $set: { assignee: reader._id } });
+      const row = await only(reader);
+      expect([row.may.move, row.sendBack]).toEqual([false, undefined]);
+    });
+
+    it.each([["task.edit"], ["task.move"]])("nor to somebody whose role has only %s", async (right) => {
+      const id = new Types.ObjectId();
+      const role = await db.Role.create({ name: `Half ${id}`, nameKey: `half-${id}`, permissions: ["project.read", right], basedOn: "viewer", createdBy: null } as never);
+      const half = await person("half");
+      await grant(half, mine, String(role._id));
+      await task("one", pull({}, { assignee: half._id }));
+      const row = await only(half);
+      expect([row.may.edit, row.may.move, row.sendBack]).toEqual([right === "task.edit", right === "task.move", undefined]);
+    });
+  });
+
   it("asks the database as often for 200 tasks as for a few, and answers no more than that many", async () => {
     const asked: string[] = [];
     const fill = async (from: number, to: number) => {
       const made = Array.from({ length: to - from }, (_, at) => ({
         _id: new Types.ObjectId(), project: (from + at) % 2 ? mine : theirs, taskNumber: 1000 + from + at, title: `task ${from + at}`, category: "feature",
-        status: "checking", assignee: ann._id, createdBy: bob._id, linkedPRs: [link(100 + from + at)],
+        status: "checking", assignee: ann._id, createdBy: bob._id, agent: machine, linkedPRs: [link(100 + from + at)],
       }));
       await db.Task.insertMany(made as never);
       await db.ActivityLog.insertMany(made.map((each) => ({ task: each._id, project: each.project, user: bob._id, action: "created", newValue: "checking", createdAt: day(5) })) as never);
@@ -458,7 +521,7 @@ describe.skipIf(!uri)("reviewQueue against a real mongod", () => {
     await fill(2, 205);
     const queue = await counted();
     expect(asked.sort()).toEqual(few);
-    expect(few.length).toBeLessThanOrEqual(18);
+    expect(few.length).toBeLessThanOrEqual(19);
     expect(queue.rows).toHaveLength(MAX_REVIEW_ROWS);
     expect(queue.omitted).toBe(7);
   });

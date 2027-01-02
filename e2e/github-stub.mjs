@@ -21,6 +21,8 @@ import { readBody, serve } from "./stub-guard.mjs";
  *   rulesRefusedWith — the status both of those answer: 403 for a token that may not read them, 502 for a bad moment
  *   workflowRuns — keyed by head sha, which workflow each of its suites belongs to
  *   checksForbidden — answer every commit's checks 403, as a token without that permission gets (BP-1289)
+ *   comments — what `POST /graphql` answers for a pull request, `{ reviewThreads, reviews, comments }` in GitHub's
+ *              own shape, or `"forbidden"` for a token that may not read them, which GitHub says with status 200 (BP-1286)
  *   deployments — `[{ id, sha, ref, environment, created_at, statuses: [...] }]`, what the
  *                  deployments listing and each deployment's statuses answer (BP-878)
  *   deploymentsLimited — answer the deployments listing with GitHub's primary rate limit
@@ -63,6 +65,7 @@ let rules = {};
 let protection = {};
 let rulesRefusedWith = null;
 let workflowRuns = {};
+let comments = {};
 let deployments = [];
 let deploymentsLimited = false;
 let deploymentsRefused = false;
@@ -188,6 +191,7 @@ serve({
       protection = body.protection ?? {};
       rulesRefusedWith = body.rulesRefusedWith ?? null;
       workflowRuns = body.workflowRuns ?? {};
+      comments = body.comments ?? {};
       deployments = body.deployments ?? [];
       deploymentsLimited = body.deploymentsLimited === true;
       deploymentsRefused = body.deploymentsRefused === true;
@@ -266,6 +270,7 @@ serve({
       rules = {};
       protection = {};
       rulesRefusedWith = null;
+      comments = {};
       deployments = [];
       deploymentsLimited = false;
       deploymentsRefused = false;
@@ -315,6 +320,21 @@ serve({
 
     asked.push(pathname);
     bearers.push(req.headers.authorization ?? null);
+
+    if (req.method === "POST" && pathname === "/graphql") {
+      const { variables = {} } = JSON.parse((await readBody(req)) || "{}");
+      if (`${variables.owner}/${variables.name}` !== repository) {
+        json(res, { data: { repository: null }, errors: [{ type: "NOT_FOUND", message: "Could not resolve to a Repository" }] });
+        return;
+      }
+      if (comments === "forbidden") {
+        json(res, { data: { repository: { pullRequest: null } }, errors: [{ type: "FORBIDDEN", message: "Resource not accessible by personal access token" }] });
+        return;
+      }
+      const none = { pageInfo: { hasPreviousPage: false, hasNextPage: false }, nodes: [] };
+      json(res, { data: { repository: { pullRequest: { reviewThreads: none, reviews: none, comments: none, ...comments } } } });
+      return;
+    }
 
     // Anything not addressed to the repository the spec named is a mis-parsed owner or repo, and
     // answering it would let a spec matching on a commit sha pass against `/repos/undefined/...`

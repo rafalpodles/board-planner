@@ -1,6 +1,6 @@
 import { escapeRegex } from "./escape-regex";
 import { safeUrl } from "./email-template";
-import { githubApiBase } from "./github-host";
+import { githubApiBase, githubGraphqlUrl } from "./github-host";
 import { BlockedDestinationError, MAX_RESPONSE_BYTES, readBoundedJson, readBoundedText, safeFetch } from "@/lib/safe-fetch";
 import { type RequiredChecks, requiredChecksReader } from "./required-checks";
 import { isRunOf, type Run, withoutReplaced } from "./workflow-reruns";
@@ -177,6 +177,7 @@ export interface ParsedPR {
   draft: boolean;
   /** `owner/name` the head came from. Null is "unknown or deleted", never "the same repository". */
   headRepository: string | null;
+  headBranch: string | null;
 }
 
 /**
@@ -392,7 +393,34 @@ export class GitHubRateLimited extends Error {
   }
 }
 
+export class GitHubAnswerTooLong extends Error {}
+
 const RATE_LIMIT_FALLBACK_MS = 60_000;
+
+/** One GraphQL question. A refusal comes with status 200, so what GitHub refused is in `errors`, by its type. */
+export async function askGraphql<T>(query: string, variables: Record<string, unknown>, token: string): Promise<{ data: T | null; errors: string[] }> {
+  const res = await safeFetch(
+    githubGraphqlUrl(),
+    {
+      method: "POST",
+      headers: { ...headersFor(token), "Content-Type": "application/json" },
+      body: JSON.stringify({ query, variables }),
+      signal: AbortSignal.timeout(15000),
+    },
+    GITHUB_DESTINATION
+  );
+  if (!res.ok) throw await refusal(res);
+  const text = await readBoundedText(res, MAX_RESPONSE_BYTES);
+  // A cut inside a character leaves up to three of its bytes out
+  if (Buffer.byteLength(text) > MAX_RESPONSE_BYTES - 4) throw new GitHubAnswerTooLong(`GitHub answered with over ${MAX_RESPONSE_BYTES} bytes`);
+  const body = JSON.parse(text) as { data?: T | null; errors?: { type?: unknown }[] };
+  const errors = (Array.isArray(body.errors) ? body.errors : []).map(({ type }) => String(type ?? "UNKNOWN"));
+  if (errors.length > 0) console.warn(`GitHub GraphQL: ${[...new Set(errors)].join(", ").slice(0, 200)}`);
+  if (errors.some((type) => type.startsWith("RATE_LIMIT")) || (errors.length > 0 && res.headers.get("x-ratelimit-remaining") === "0")) {
+    throw new GitHubRateLimited("GitHub rate limit reached for this GitHub account", rateLimitedUntil(res));
+  }
+  return { data: body.data ?? null, errors };
+}
 
 function rateLimitedUntil(res: Response, now = Date.now()): Date {
   const retryAfter = res.headers.get("retry-after")?.trim();
@@ -474,6 +502,7 @@ function described(pr: GitHubPR): Omit<ParsedPR, "matchedTaskNumbers"> {
     baseBranch: pr.base?.ref ?? null,
     draft: pr.draft === true,
     headRepository: pr.head.repo?.full_name ?? null,
+    headBranch: pr.head.ref ?? null,
   };
 }
 

@@ -482,7 +482,7 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
         await expect(unreachable.create("BP-1", "worker", { startFrom: theirs })).rejects.toThrow(RemoteUnavailableError);
       });
 
-      it("says so of a merge commit, and continues from a commit on top of one", async () => {
+      it("continues from a merge of the base branch, and from a commit on top of one", async () => {
         git(clone, "checkout", "--quiet", "-b", "feature");
         commit(clone, "feature.txt", "feature\n");
         const moved = personMovesMain("moved\n");
@@ -492,7 +492,7 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
         const onTop = commit(clone, "on-top.txt", "on top\n");
         git(clone, "checkout", "--quiet", "main");
 
-        expect(await refused(merge)).toContain("it is a merge commit");
+        expect((await create({ startFrom: merge })).baseSha).toBe(moved);
         expect((await create({ startFrom: onTop })).baseSha).toBe(moved);
       });
 

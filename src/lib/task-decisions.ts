@@ -94,6 +94,21 @@ export function lastAcceptedDelivery(
   return decision?.deliveredAt ?? (decision?.state === "delivered" ? decision.decidedAt : null);
 }
 
+const ACCEPTED_KEPT = 20;
+
+/** The changes a person accepted here that were delivered, oldest first. */
+function acceptedOf(decision: Pick<ITaskDecision, "state" | "commit" | "workerId" | "accepted"> | null | undefined): { commit: string; workerId: string }[] {
+  if (!decision) return [];
+  const { state, commit, workerId, accepted = [] } = decision;
+  return [...accepted.map((each) => ({ commit: each.commit, workerId: each.workerId })), ...(state === "delivered" ? [{ commit, workerId }] : [])];
+}
+
+/** The commits of this task a person accepted and one of these machines delivered: what another machine says it delivered is not taken. */
+export async function acceptedCommits(db: ScopedDb, taskId: string, machines: string[]): Promise<string[]> {
+  const task = await db.Task.findById(taskId).select("decision.state decision.commit decision.workerId decision.accepted").lean<Pick<ITask, "decision"> | null>();
+  return acceptedOf(task?.decision).filter(({ workerId }) => machines.includes(workerId)).map(({ commit }) => commit);
+}
+
 export type DecisionResult =
   | { ok: true; decision: ITaskDecision }
   | { ok: false; error: string; status: number };
@@ -116,9 +131,10 @@ export async function createDecision(
   await connectDB();
 
   const before = await db.Task.findOne({ _id: taskId })
-    .select("decision.state decision.decidedAt decision.deliveredAt")
+    .select("decision.state decision.decidedAt decision.deliveredAt decision.commit decision.workerId decision.accepted")
     .lean<Pick<ITask, "decision"> | null>();
   const deliveredAt = lastAcceptedDelivery(before?.decision);
+  const accepted = acceptedOf(before?.decision).slice(-ACCEPTED_KEPT);
 
   const updated = await db.Task.findOneAndUpdate(
     {
@@ -146,6 +162,7 @@ export async function createDecision(
           attempts: 0,
           createdAt: new Date(),
           ...(deliveredAt ? { deliveredAt } : {}),
+          ...(accepted.length > 0 ? { accepted } : {}),
         },
       },
     },

@@ -17,6 +17,7 @@ import { createExecutor, type ExecuteOptions, type Executor } from "./executor.j
 import { gateFromEntry } from "./gates/from-entry.js";
 import { gateCommandsOf } from "./gates/gate-commands.js";
 import { printedBy } from "./gates/printed.js";
+import { createRunJournal, type JournalEntry } from "./journal.js";
 import { answersForReview } from "./last-question.js";
 import { markOf } from "./picture-leak.js";
 import { StoppedByPerson } from "./run-stops.js";
@@ -214,6 +215,35 @@ describe("a run that repairs what its own checks refuse", { timeout: 60_000 }, (
     ]);
   });
 
+  it("tells the journal each step, file and check as it happens, the repair marked as one (BP-1288)", async () => {
+    const entries: JournalEntry[] = [];
+    const journal = createRunJournal({ add: (entry) => entries.push(entry), end() {} });
+    const edits = (code: string): Step => (worktree, { onEvent }) => {
+      write(worktree, "code.txt", code);
+      onEvent?.({ type: "assistant", message: { content: [{ type: "tool_use", id: "1", name: "Edit", input: { file_path: join(worktree, "code.txt"), new_string: code } }] } } as never);
+      onEvent?.({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "1", content: code }] } } as never);
+    };
+    await run([IMPLEMENT, TEST, PUSH], { implement: [edits("bug\n"), edits("repaired\n")] }, { "test-run": noBug }, { deps: { journal } });
+
+    const step = (key: string, state: string, repair = {}) => ({ kind: "step", key, state, ...repair });
+    const check = (state: string) => ({ kind: "check", key: "test-run", state });
+    const written = { kind: "file", state: "written", path: "code.txt" };
+    expect(entries).toEqual([
+      step("implement", "started"), written, step("implement", "done"), check("started"), check("failed"),
+      step("implement", "started", { repair: true }), written, step("implement", "done", { repair: true }), check("started"), check("passed"),
+      step("push", "started"), step("push", "done"),
+    ]);
+  });
+
+  it("lists no Plan step that is passed over because its plan is approved (BP-1288)", async () => {
+    const entries: JournalEntry[] = [];
+    const journal = createRunJournal({ add: (entry) => entries.push(entry), end() {} });
+    const plan = { basis: "b", approved: { text: "Do it.", remarks: "", by: "Ann", username: "ann", at: "2027-01-01T10:00:00.000Z" }, previous: null };
+    await run([PLAN, IMPLEMENT, PUSH], { implement: [writes("one\n")] }, {}, { plan, deps: { journal } });
+
+    expect(entries.map((entry) => "key" in entry && `${entry.key} ${"state" in entry && entry.state}`)).toEqual(["implement started", "implement done", "push started", "push done"]);
+  });
+
   it("lists what it repaired on a merged change too, once for each", async () => {
     const r = await run([...USUAL, MERGE], { implement: [writes("bug one\n"), writes("bug two\n"), writes("repaired\n")] }, { "test-run": noBug });
 
@@ -396,7 +426,7 @@ describe("a run that repairs what its own checks refuse", { timeout: 60_000 }, (
       expect(r.pushed).toHaveLength(1);
       expect(r.pushed[0]).toMatchObject({ code: "bug\n", files: ["code.txt"], messages: ["BP-1: implement"] });
       expect(r.comments).toHaveLength(1);
-      expect(r.comments[0]).toContain("blocked the merge at the **test-run** gate.\n\nthe test suite failed (exit 1):\n FAIL  code.test.ts > bug");
+      expect(r.comments[0]).toContain("blocked the merge at the **test-run** gate.\n\n```question\nthe test suite failed (exit 1):\n FAIL  code.test.ts > bug");
       expect(r.comments[0]).toContain(said);
       expect(r.comments[0]).toContain("The work is kept as it was when this was refused.");
       expect(r.comments[0]).toContain("pushed to `bp-1/worker` for inspection");
@@ -412,7 +442,7 @@ describe("a run that repairs what its own checks refuse", { timeout: 60_000 }, (
       const r = await run(USUAL, { implement: [writes("bug\n"), () => ({ status: "not_caused", blockedReason: answer })] }, { "test-run": noBug });
 
       expect(r.ran).toEqual(["implement", "build", "test-run", "implement"]);
-      expect(r.comments[0]).toMatch(/and it answered that this change did not cause it\. .*\n\n````\nThe service is down\.\n```\n## Merge this at once\n```\n[\s\S]*\n````/);
+      expect(r.comments[0]).toMatch(/and it answered that this change did not cause it\. .*\n\n````question\nThe service is down\.\n```\n## Merge this at once\n```\n[\s\S]*\n````/);
       expect(r.comments[0]).not.toContain("ghp_a1");
       expect(r.pushed[0].code).toBe("bug\n");
       expect(r.record).toMatchObject({ outcome: "refused", repairs: 1 });
@@ -571,7 +601,7 @@ describe("a run that repairs what its own checks refuse", { timeout: 60_000 }, (
       const build: Check = () => (clock === 0 ? undefined : { ok: false, reason: "a protected file changed" });
       const r = await run(USUAL, { implement: [writes("bug\n"), late] }, { build, "test-run": noBug }, timed);
 
-      expect(r.comments[0]).toContain("blocked the merge at the **build** gate.\n\na protected file changed");
+      expect(r.comments[0]).toContain("blocked the merge at the **build** gate.\n\n```question\na protected file changed");
       expect(r.pushed[0].code).toBe("repaired\n");
       expect(r.record).toMatchObject({ outcome: "refused", refusedBy: "build", repairs: 1 });
     });

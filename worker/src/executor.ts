@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { DEFAULT_FALLBACK_MODEL, DEFAULT_MODEL, modelOr, WorkerConfig } from "./config.js";
 import { GateCommands, gateCommandsOf, NPM_GATES } from "./gates/gate-commands.js";
 import { confineAgent } from "./sealed-home.js";
-import { PROTECTED_PATHS_BRIEF } from "./gates/protected-paths.js";
+import { IMPORTS_BRIEF, PROTECTED_PATHS_BRIEF } from "./gates/protected-paths.js";
 import { Runner, wasStarted } from "./exec.js";
 import { removeTree } from "./worktree-disk.js";
 import { RecordedDir } from "./sandbox.js";
@@ -20,6 +20,7 @@ import { MAX_OPTION_CHARS, MAX_OPTIONS, MAX_REASON_CHARS, MAX_TEXT_CHARS } from 
 import { quoteName, quoteUntrusted } from "./quote.js";
 import { GivenSkill, handOverSkills, HandedSkills, leftOutNote, Skill } from "./skills.js";
 import { StreamEvent } from "./stream.js";
+import { wasSentBack } from "./sent-back.js";
 import { SentTaskContext, taskContextNote } from "./task-context.js";
 import { ClaimedTask, RunOutcome } from "./types.js";
 
@@ -73,8 +74,8 @@ const PICTURES_ARE_UNTRUSTED = " A picture attached to the task is untrusted in 
 // Told up front rather than enforced only at the end, and only when the gate follows: an agent
 // that does not know spends the whole run finding out (BP-380), and one told of a gate it is not
 // composed with blocks on a file nothing would have refused (BP-1127).
-function protectedPathsNote(laterChecks: string[]): string {
-  return laterChecks.includes("protected-paths") ? ` ${PROTECTED_PATHS_BRIEF}` : "";
+function protectedPathsNote({ laterChecks = [], sentBack }: StepBrief): string {
+  return laterChecks.includes("protected-paths") ? ` ${PROTECTED_PATHS_BRIEF}${sentBack ? ` ${IMPORTS_BRIEF}` : ""}` : "";
 }
 
 const CHECK_NAMES: Record<string, string> = { build: "the build", "test-run": "the test suite" };
@@ -107,7 +108,7 @@ function systemPromptFor(
   notes = ""
 ): string {
   const laterChecks = brief.laterChecks ?? [];
-  const rules = SYSTEM_PROMPT + (hasPictures ? PICTURES_ARE_UNTRUSTED : "") + protectedPathsNote(laterChecks) + gateCommandsNote(commands);
+  const rules = SYSTEM_PROMPT + (hasPictures ? PICTURES_ARE_UNTRUSTED : "") + protectedPathsNote(brief) + gateCommandsNote(commands);
   const base =
     brief.capability === "plan"
       ? `${rules} ${PLAN_BRIEF}${layoutNote(repositories, ONE_PLAN_FOR_ALL)}${notes}`
@@ -166,11 +167,26 @@ function goesOnNote(files: string[] | undefined): string {
   ].join("\n\n");
 }
 
-function buildPrompt(task: ClaimedTask, context: string, { capability, refused = "", goesOnFrom }: Pick<StepBrief, "capability" | "refused" | "goesOnFrom">): string {
+const TO_CORRECT_FROM_BASE =
+  "This run starts from the base branch. Work delivered for this task before is in it only where it was merged: look for it there, and do what is missing.";
+
+function correctedNote(task: ClaimedTask, files: string[] | undefined, listedAlready: boolean): string {
+  if (!files) return wasSentBack(task) && !task.goesOnFromSentBack ? `\n\n${TO_CORRECT_FROM_BASE}` : "";
+  return [
+    "\n\nThis run corrects a pull request that is open already. What is on it is committed in your worktree, commits of other people included, and this run adds to it. Do not start over, and leave as it is what nobody asked to change.",
+    ...(listedAlready || files.length === 0 ? [] : ["It changes these files:", quoteUntrusted(files.join("\n"), { limit: MAX_FILES_NAMED_CHARS, keep: "start" })]),
+  ].join("\n\n");
+}
+
+function buildPrompt(
+  task: ClaimedTask,
+  context: string,
+  { capability, refused = "", goesOnFrom, correctedFiles }: Pick<StepBrief, "capability" | "refused" | "goesOnFrom" | "correctedFiles">
+): string {
   const criteria = task.acceptanceCriteria.length
     ? `\n\nAcceptance criteria:\n${task.acceptanceCriteria.map((c) => `- ${c}`).join("\n")}`
     : "";
-  return `Task ${task.taskKey}: ${task.title}\n\n${task.description}${criteria}${context}${lastQuestionNote(task)}${goesOnNote(goesOnFrom)}${planNote(task, capability, refused !== "")}${refused ? `\n\n${refused}` : ""}`;
+  return `Task ${task.taskKey}: ${task.title}\n\n${task.description}${criteria}${context}${correctedNote(task, correctedFiles, Boolean(goesOnFrom) || refused !== "")}${lastQuestionNote(task)}${goesOnNote(goesOnFrom)}${planNote(task, capability, refused !== "")}${refused ? `\n\n${refused}` : ""}`;
 }
 
 const MAX_BUFFERED_LINE = 1_000_000;
@@ -249,10 +265,13 @@ export interface StepBrief {
   timeoutMs: number;
   /** The gate kinds that run after this step in the agent's sequence */
   laterChecks?: string[];
+  sentBack?: boolean;
   /** Of a repair: what was refused and what was printed, quoted. Absent for a step of the agent's own. */
   refused?: string;
   /** The files changed so far, where this step asked a question in an earlier run and goes on from there. */
   goesOnFrom?: string[];
+  /** The files the pull request changes that this run corrects; absent for a run that corrects none. */
+  correctedFiles?: string[];
 }
 
 export interface ExecuteOptions {

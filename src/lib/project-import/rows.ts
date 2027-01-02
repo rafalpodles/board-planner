@@ -166,7 +166,7 @@ function importedTask(source: Row, row: Row, ctx: RowContext): Row {
   const assignee = idIf(ctx, source.assignee, (person) => person.canWork);
   const sprint = hexOf(source.sprint);
   const parent = hexOf(source.recurringParentId);
-  const { execution: _execution, hold: _hold, holdTakenBack: _holdTakenBack, triage: _triage, question: _question, earlierQuestions: _earlier, ...kept } = row;
+  const { execution: _execution, hold: _hold, holdTakenBack: _holdTakenBack, triage: _triage, question: _question, earlierQuestions: _earlier, sentBack: _sentBack, ...kept } = row;
   return {
     ...kept,
     assignee,

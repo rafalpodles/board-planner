@@ -135,6 +135,10 @@ describe("what a repair is told", () => {
 });
 
 describe("what the task is told", () => {
+  it("holds no secret in what it says of the worktree, and leaves the agent's block as it is (BP-1317)", () => {
+    expect(unrepaired([], "but it failed", "a block", `Look at ${TOKEN}.`)).toBe("The worker sent this back to the agent, but it failed. Look at [redacted].\n\na block");
+  });
+
   it("is nothing where nothing was sent back", () => {
     expect(sentBackBefore([])).toBe("");
   });
@@ -158,11 +162,13 @@ describe("a repaired refusal in the comment on the delivered change", () => {
   const suite = (tests: string[]) => ({ code: 1, tests, lines: null, fingerprint: "", lastLines: [] });
 
   it.each<[string, GateResult, string]>([
-    ["a reviewer's", { ok: false, reason: "the reviewer rejected the change: it drops the key\nand more" }, "**g**: the reviewer rejected the change: it drops the key"],
+    ["a reviewer's", { ok: false, reason: "the reviewer rejected the change: it drops the key\nand more" }, "**g**: the reviewer rejected the change: ` it drops the key `"],
+    ["a reviewer's that is Markdown", { ok: false, reason: "the reviewer rejected the change: ![x](https://a.example/p.png) `b`" }, "**g**: the reviewer rejected the change: `` ![x](https://a.example/p.png) `b` ``"],
+    ["one that is not the worker's from its first word", { ok: false, reason: "[x](https://a.example): no" }, "**g**: ` [x](https://a.example): no `"],
     ["tests by name", { ok: false, reason: "the test suite failed (exit 1):\nFAIL", suite: suite(["a", "a", "b", "c"]) }, "**g**: the test suite failed (exit 1): ` a `, ` b ` and 1 more"],
     ["a name that is Markdown", { ok: false, reason: "the test suite failed (exit 1)", suite: suite(["![x](https://a.example/p.png)\nb", "`c` [d](https://a.example)"]) }, "**g**: the test suite failed (exit 1): ` ![x](https://a.example/p.png) b `, `` `c` [d](https://a.example) ``"],
-    ["a token", { ok: false, reason: `x ${TOKEN}` }, "**g**: x [redacted]"],
-    ["a long one", { ok: false, reason: "w".repeat(500) }, `**g**: ${"w".repeat(160)}…`],
+    ["a token", { ok: false, reason: `x ${TOKEN}` }, "**g**: ` x [redacted] `"],
+    ["a long one", { ok: false, reason: "w".repeat(500) }, `**g**: \` ${"w".repeat(160)}… \``],
   ])("is one short line: %s", (_what, verdict, said) => {
     expect(inOneLine({ gate: "g", verdict })).toBe(said);
   });

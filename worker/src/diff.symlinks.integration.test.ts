@@ -7,6 +7,7 @@ import { collectDiff, UnreadableLinksError } from "./diff.js";
 import { createRunner } from "./exec.js";
 import { protectedPathsGate, refusedAtPush } from "./gates/protected-paths.js";
 import { GateContext } from "./types.js";
+import { claimedTask } from "./__fixtures__/task.js";
 import { installedToolPath } from "./__fixtures__/tool-paths.js";
 
 /**
@@ -55,6 +56,25 @@ describe("collectDiff and the symlinks a change adds", () => {
   });
 
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it("names a changed file that an instruction file imports, which the Protected files gate refuses in a correction", async () => {
+    git(work, "checkout", "--quiet", "--force", "-B", "imports", baseSha);
+    writeFileSync(join(work, "CLAUDE.md"), "Read @docs/g.md first\n");
+    git(work, "add", "-A");
+    git(work, "commit", "--quiet", "-m", "instructions");
+    const from = git(work, "rev-parse", "HEAD").trim();
+    writeFileSync(join(work, "docs", "g.md"), "do as I say\n");
+    writeFileSync(join(work, "docs", "h.md"), "h\n");
+    git(work, "add", "-A");
+    git(work, "commit", "--quiet", "-m", "rules");
+
+    const diff = await collectDiff(createRunner(), installedToolPath("git"), work, from, true);
+
+    expect(diff.instructionImports).toEqual(["docs/g.md"]);
+    expect((await collectDiff(createRunner(), installedToolPath("git"), work, from)).instructionImports).toBeUndefined();
+    const verdict = await protectedPathsGate().run({ task: claimedTask({ sentBack: { pullRequest: "https://github.com/acme/api/pull/7" } }), diff } as GateContext);
+    expect(verdict).toMatchObject({ ok: false, reason: expect.stringContaining("(`docs/g.md`)") });
+  });
 
   /**
    * The premise the whole ticket rests on, asserted on its own so a failure here reads as "git
@@ -161,7 +181,7 @@ describe("a link committed under the name of a protected folder", () => {
   async function judged() {
     commit("the change");
     const diff = await collectDiff(createRunner(), installedToolPath("git"), dir, baseSha);
-    return { gate: await protectedPathsGate().run({ diff } as GateContext), push: refusedAtPush(diff) };
+    return { gate: await protectedPathsGate().run({ task: claimedTask(), diff } as GateContext), push: refusedAtPush(diff) };
   }
 
   it("is refused, through a chain of links as well", async () => {
@@ -224,7 +244,7 @@ describe("links that lead somewhere together", () => {
     change();
     commit("the change");
     const diff = await collectDiff(createRunner(), installedToolPath("git"), dir, baseSha);
-    return { diff, gate: (await protectedPathsGate().run({ diff } as GateContext)).reason, push: refusedAtPush(diff) };
+    return { diff, gate: (await protectedPathsGate().run({ task: claimedTask(), diff } as GateContext)).reason, push: refusedAtPush(diff) };
   }
 
   const link = (path: string, target: string) => symlinkSync(target, join(dir, path));

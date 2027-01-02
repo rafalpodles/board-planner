@@ -1203,6 +1203,8 @@ export interface ITaskDecision {
   attempts: number;
   /** When the machine last delivered a change a person accepted here, this one or one before it. */
   deliveredAt?: Date;
+  /** The accepted changes delivered before this one, each with the machine that did it. */
+  accepted?: { commit: string; workerId: string }[];
   createdAt: Date;
 }
 
@@ -1260,6 +1262,74 @@ export interface ITaskQuestion {
   basis?: string;
   /** For a plan, `verdict`, with the remarks or the reason in `text` and the task text it was judged against in `basis` */
   answer?: { option: string; text: string; by: Types.ObjectId | IUser; at: Date; verdict?: PlanVerdict; basis?: string };
+}
+
+/** What sent delivered work back: so far only a person, with remarks */
+export const SEND_BACK_REASONS = ["remarks"] as const;
+
+/** Delivered work sent back, to be corrected on the pull request it is on (BP-1269) */
+export interface ITaskSentBack {
+  _id: Types.ObjectId;
+  reason: (typeof SEND_BACK_REASONS)[number];
+  remarks: string;
+  by: Types.ObjectId | IUser;
+  at: Date;
+  pullRequest: string;
+  /** Comments on the pull request that the person picked, with the text they saw (BP-1286) */
+  comments?: PickedComment[];
+  /** The last run before it, whose record may arrive later */
+  afterRun: string;
+}
+
+/** A comment on a pull request. Anybody may have written it, so it is data wherever it goes. */
+export interface PickedComment {
+  author: string;
+  bot: boolean;
+  /** `path:line`, or empty for one on the whole pull request */
+  place: string;
+  resolved: boolean;
+  /** Written on lines the pull request has changed since */
+  outdated: boolean;
+  text: string;
+  at: string;
+  /** Empty where GitHub gave none on its own site */
+  url: string;
+}
+
+export interface ApiPullRequestComment extends PickedComment {
+  id: string;
+  /** Names all a person is shown of it, so that what is sent is what was shown */
+  version: string;
+  /** Only the start of it is here, and it cannot be picked */
+  tooLong: boolean;
+}
+
+export interface ApiPullRequestComments {
+  comments: ApiPullRequestComment[];
+  /** There are more than these on GitHub */
+  incomplete: boolean;
+  /** GitHub failed to answer for some, so one that is not here may still be there */
+  partial?: true;
+}
+
+export interface ApiSendBack {
+  /** The open pull request the work is on */
+  pullRequest?: { url: string; number: number; title: string; branch?: string };
+  /** Whether this reader could send it back now: a person in the app who may edit and move the task */
+  canSend: boolean;
+  /** Whether the board has a token to read the pull request's comments with; only where this reader can send */
+  canPick?: true;
+  /** Set while the task waits for the run that corrects it, or that run is under way */
+  sent?: {
+    remarks: string;
+    comments?: PickedComment[];
+    by: { _id: string; username: string; fullName: string } | null;
+    at: string;
+    /** Absent while a run has it */
+    handover?: ApiHandoverVerdict;
+    /** Every machine that could take it has a worker from before it could continue a pull request */
+    machineNeedsUpdate?: true;
+  };
 }
 
 export interface ApiTaskQuestion {
@@ -1564,6 +1634,7 @@ export interface ILinkedPR {
   draft?: boolean;
   /** `owner/name` the head came from. Null or absent is "unknown or deleted", never "the same repository". */
   headRepository?: string | null;
+  headBranch?: string | null;
 }
 
 /** A person's approval of one pull request as it stood at one commit, given on the board (BP-1290). One for each pull request of a board. */
@@ -1621,6 +1692,7 @@ export interface ApiLinkedPR {
   draft?: boolean;
   /** `owner/name` the head came from. Null or absent is "unknown or deleted", never "the same repository". */
   headRepository?: string | null;
+  headBranch?: string | null;
 }
 
 export interface IChecklistItem {
@@ -1724,6 +1796,8 @@ export interface ITask {
   question?: ITaskQuestion;
   /** Answered ones a newer question took the place of, oldest first */
   earlierQuestions?: ITaskQuestion[];
+  /** Oldest first; never selected unless asked for */
+  sentBack?: ITaskSentBack[];
   // Absent on a task created while its board's triage was off
   triage?: ITaskTriage;
   // Absent or null on a task nobody archived, which is nearly all of them
@@ -2044,6 +2118,8 @@ export interface ApiTask {
   execution?: ApiTaskExecution;
   /** Of the linked pull requests a person has approved (GET task only) */
   approvals?: ApiPullRequestApproval[];
+  /** When the last run began, where it left a journal; only while none is under way (GET task). Then `proof.lastRunWithoutPullRequest` is of the same run */
+  lastRunJournal?: string;
   /** The agent session working on it, live or expired (GET task and the hold route) */
   hold?: ApiTaskHold;
   decision?: ApiTaskDecision;
@@ -2052,6 +2128,8 @@ export interface ApiTask {
   earlierQuestions?: ApiTaskQuestion[];
   /** Set only while an answered question waits for the run that will read it */
   handover?: ApiHandoverVerdict;
+  /** GET task only, and only where there is something to send back or something was sent */
+  sendBack?: ApiSendBack;
   triage?: ApiTaskTriage;
   /** Machines have spent every attempt on it; no claim takes it again (GET task only) */
   attemptsExhausted?: boolean;
@@ -2070,7 +2148,7 @@ export interface ApiBoardRelation {
 
 export type ApiBoardLinkedPR = Omit<
   ApiLinkedPR,
-  "_id" | "updatedAt" | "headSha" | "ciUrl" | "ciReadAt" | "baseBranch" | "draft" | "headRepository"
+  "_id" | "updatedAt" | "headSha" | "ciUrl" | "ciReadAt" | "baseBranch" | "draft" | "headRepository" | "headBranch"
 > & {
   /** Whether CI was read, not when: the time would make every read a changed list */
   ciRead?: boolean;
@@ -2104,6 +2182,8 @@ export interface ApiReviewRow {
   approvalAsked?: string[];
   /** With the few reports a row shows; the others are counted in `omitted` */
   proof?: Omit<ApiTaskProof, "lastRunWithoutPullRequest">;
+  /** The task's page offers this reader to send the work back; what goes with it is read from the task */
+  sendBack?: true;
   question?: ApiTaskQuestion;
 }
 
@@ -2313,6 +2393,7 @@ export type ActivityAction =
   | "stop_asked"
   | "plan_approved"
   | "plan_rejected"
+  | "sent_back"
   // `field` holds the criterion's id, so an edit is folded per criterion rather than per list
   | CriterionAction;
 
@@ -3001,6 +3082,8 @@ export const AGENT_RUN_OUTCOMES = [
   "machineFault",
   // A person ended it from the task, so it says nothing about the work or the machine (BP-1278)
   "stopped",
+  // Sent back to correct its pull request, the agent added nothing to it (BP-1269)
+  "unchanged",
 ] as const;
 export type AgentRunOutcome = (typeof AGENT_RUN_OUTCOMES)[number];
 
@@ -3021,6 +3104,12 @@ export interface DeliveredPullRequest {
    * the commit's files; what it changed while it ran, and files git ignores, are not checked.
    */
   checks?: RunCheck[];
+}
+
+/** The pull request a run was sent back to had been merged or closed before it began */
+export interface PullRequestGone {
+  url: string;
+  state: "merged" | "closed";
 }
 
 /** What a run pushed to the task's branch without a pull request of its own. Never a delivery. */
@@ -3170,8 +3259,58 @@ export interface IAgentRun {
   skillsLeftOut?: Withheld["skillsLeftOut"];
   rulesUnsupported?: Withheld["rulesUnsupported"];
   rulesLeftOut?: Withheld["rulesLeftOut"];
+  pullRequestGone?: PullRequestGone;
+  /** False on a machine's record of a task it was not given last; absent before this was kept. */
+  held?: boolean;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export const RUN_JOURNAL_KINDS = ["step", "check", "file", "command", "limit"] as const;
+export const RUN_JOURNAL_STATES_OF = {
+  step: ["started", "done", "failed", "stopped", "asked", "timed-out", "unfinished"],
+  check: ["started", "passed", "failed", "stopped", "unfinished"],
+  file: ["read", "written"],
+} as const;
+export const RUN_JOURNAL_STATES = [...new Set(Object.values(RUN_JOURNAL_STATES_OF).flat())];
+export type RunJournalState = (typeof RUN_JOURNAL_STATES)[number];
+
+/** One thing a run did. Its words are the board's own, but for a path inside the repository and a program's name. */
+export interface RunJournalEntry {
+  seq: number;
+  at: Date;
+  kind: (typeof RUN_JOURNAL_KINDS)[number];
+  state?: RunJournalState;
+  /** A step's, a check's or a program's. */
+  name?: string;
+  repair?: boolean;
+  path?: string;
+  /** A file in none of the run's repositories, which is all that is said of it. */
+  outside?: boolean;
+  /** Where the project has several. */
+  repository?: string;
+}
+
+export interface IRunJournal {
+  _id: Types.ObjectId;
+  project: Types.ObjectId;
+  task: Types.ObjectId;
+  worker: Types.ObjectId;
+  runId: string;
+  startedAt: Date;
+  first: number;
+  last: number;
+  entries: RunJournalEntry[];
+}
+
+export type ApiRunJournalEntry = Omit<RunJournalEntry, "at"> & { at: string };
+
+export interface ApiRunJournal {
+  /** Null when no run holds the task. */
+  runningSince: string | null;
+  /** Which run the entries are of: the one under way, or the last that left any. */
+  startedAt: string | null;
+  entries: ApiRunJournalEntry[];
 }
 
 export interface ApiAgentRun {

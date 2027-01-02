@@ -40,6 +40,19 @@ export interface Answer {
   body: string;
   /** ISO time, or empty where the server sent none this worker can read */
   writtenAt: string;
+  /** Comments on the pull request this person picked as changes to make. Anybody may have written one. */
+  picked?: PickedComment[];
+}
+
+export interface PickedComment {
+  author: string;
+  bot: boolean;
+  /** `path:line`, or empty for one on the whole pull request */
+  place: string;
+  resolved: boolean;
+  outdated: boolean;
+  text: string;
+  writtenAt: string;
 }
 
 /** What last stopped this task for a person, and the comments people wrote since, oldest first. */
@@ -59,6 +72,8 @@ export interface LastQuestion {
   runId?: string;
   /** Its machine kept what it had done, for the next run to go on from. */
   workKept?: boolean;
+  /** Nobody asked: delivered work was sent back to be corrected, and the answer says what to change. */
+  sentBack?: boolean;
 }
 
 /** A task linked to the claimed one, by a kind read from the claimed one. */
@@ -122,6 +137,11 @@ export interface ClaimedTask {
   plan: TaskPlan | null;
   /** What people of the board want of everything an agent writes, each on one line. Empty on a server from before BP-1277. Every step that writes or plans gets them, and the reviewer. */
   boardRules: string[];
+  /** The open pull request this run adds commits to. Null for a run from base, and on a server from before BP-1269. Its address is empty where the worker could not read it. */
+  /** `accepted`: the commits of this task a person accepted, in which an instruction file may differ from base. */
+  sentBack: { pullRequest: string; accepted?: string[] } | null;
+  /** This worker's own finding, never the board's: the run goes on from work of one that was told remarks. */
+  goesOnFromSentBack?: true;
   // Resolved by the server at claim time and sent whole, not by reference: the agent can be edited
   // or deleted while this run holds the task, and a run has to mean what it meant when it started.
   agent: AgentSnapshot;
@@ -180,6 +200,8 @@ export interface DiffStats {
   faultyLinks: FaultyLink[];
   /** The links the change leaves as they were: what it edits may be read through one (BP-1305). */
   unchangedLinks: PlacedLink[];
+  /** The changed files that an instruction file pulls in with `@`, which no rule about names can tell. Null where they could not all be followed, and absent in a run that was told no remarks. */
+  instructionImports?: string[] | null;
   /**
    * The changed files whose contents the patch does NOT carry, whatever the reason.
    *

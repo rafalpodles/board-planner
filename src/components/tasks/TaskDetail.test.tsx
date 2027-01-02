@@ -1031,6 +1031,29 @@ describe("TaskDetail for a role that may act only on the tasks assigned to it (B
   });
 });
 
+describe("TaskDetail, delivered work sent back (BP-1269)", () => {
+  const PULL_REQUEST = { url: "https://github.com/acme/api/pull/12", number: 12, title: "Export them" };
+
+  it("shows the task as it is once it was sent back, on the board and in History too", async () => {
+    let now: object = { sendBack: { pullRequest: PULL_REQUEST, canSend: true } };
+    const base = api.get.getMockImplementation()!;
+    api.get.mockImplementation((url: string) => (url === "/api/projects/TP/tasks/6" ? Promise.resolve({ ...task, ...now }) : base(url)));
+    renderDetail();
+    await loaded();
+    const history = screen.getByTestId("activity-panel").dataset.historyKey;
+    const reply = { status: "todo", sendBack: { pullRequest: PULL_REQUEST, canSend: false, sent: { remarks: "Use the helper", by: null, at: "2027-01-01T10:00:00Z" } } };
+    api.post.mockImplementation(async () => ({ ...task, ...(now = reply) }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Send Back With Remarks" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "What to Change" }), { target: { value: "Use the helper" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send Back" })));
+
+    await waitFor(() => expect(screen.getByTestId("sent-back-remarks").textContent).toBe("Use the helper"));
+    expect(emitBoardRefresh).toHaveBeenCalledWith("TP");
+    expect(screen.getByTestId("activity-panel").dataset.historyKey).not.toBe(history);
+  });
+});
+
 describe("TaskDetail, a question an agent asked (BP-1285)", () => {
   const COLUMNS = [
     { id: "todo", label: "To Do", role: "approved", order: 0 },
@@ -2357,5 +2380,38 @@ describe("taking a task back from an agent session (BP-1281)", () => {
     await waitFor(() => expect(screen.getByTestId("activity-panel").getAttribute("data-history-key")).not.toBe(history));
     expect(api.get.mock.calls.length).toBeGreaterThan(reads);
     expect(emitBoardRefresh).toHaveBeenCalledWith("TP");
+  });
+});
+
+describe("TaskDetail and the run's journal (BP-1288)", () => {
+  const asked = () => api.get.mock.calls.filter(([url]) => String(url).includes("/journal")).length;
+  async function open(taskOver: Record<string, unknown>, worker: Record<string, unknown> | undefined = { enabled: true }) {
+    api.get.mockClear();
+    api.get.mockImplementation((url: string) => {
+      if (url.includes("/journal")) return Promise.resolve({ runningSince: null, startedAt: null, entries: [] });
+      if (url.includes("/assignable-users") || url.startsWith("/api/agent") || url.includes("/sprints")) return Promise.resolve([]);
+      return Promise.resolve(url.includes("/tasks/") ? { ...task, ...taskOver } : { ...project, worker });
+    });
+    renderDetail();
+    await loaded();
+    await act(async () => {});
+    const times = asked();
+    cleanup();
+    return times;
+  }
+
+  it("looks for a run only where a machine may begin one", async () => {
+    expect(await open({ agent: "ag1" })).toBe(1);
+    expect(await open({ agent: null })).toBe(0);
+    expect(await open({ agent: "ag1", status: "planned" })).toBe(0);
+    expect(await open({ agent: "ag1", archivedAt: "2026-08-02T00:00:00Z" })).toBe(0);
+    expect(await open({ agent: "ag1" }, { enabled: false })).toBe(0);
+    expect(await open({ agent: "ag1" }, { enabled: true, lockedByInstance: true })).toBe(0);
+  });
+
+  it("keeps the last run's journal on the page", async () => {
+    await open({ lastRunJournal: "2027-01-02T10:00:00.000Z" });
+    renderDetail();
+    expect(await screen.findByRole("button", { name: "Show Journal" })).toBeTruthy();
   });
 });

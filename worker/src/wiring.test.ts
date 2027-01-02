@@ -17,6 +17,7 @@ import { CLAUDE_LIMIT_REACHED, CLAUDE_LOGIN_REFUSED, CLAUDE_MISSING, PreflightRe
 import { GatesRefused, Heartbeat, HeartbeatDeps } from "./registration.js";
 import { createTelemetry } from "./telemetry.js";
 import { ClaimedTask } from "./types.js";
+import { agentHash } from "./kept-work.js";
 import { createWorker, WorkerDeps } from "./wiring.js";
 import { scopedConfigListZ } from "./config-list.fixtures.js";
 import { stubWorktree } from "./__fixtures__/stub-worktree.js";
@@ -326,7 +327,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     attempts: 1,
     previousRejectionReason: "",
     lastQuestion: null,
-    answeredBefore: [],
+    answeredBefore: [], sentBack: null,
     taskContext: null,
     namedFiles: null,
     plan: null,
@@ -665,6 +666,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       outbox?: string;
       // How many comments fail before the board takes one
       commentsRefused?: number;
+      postJournal?: ApiClient["postJournal"];
       prView?: string;
       mergeSettings?: string;
       // What pushed-commits.json holds, and what the remote answers for the task's branch (BP-1292)
@@ -749,6 +751,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         posted.push(event);
         return postEvent(event);
       },
+      postJournal: vi.fn<ApiClient["postJournal"]>(opts.postJournal ?? (async () => ({ full: false }))),
     };
 
     const inner = streamingRunner(
@@ -2468,6 +2471,31 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       expect(pushedCommits()).toEqual([entry]);
     });
 
+    it.each([
+      ["was told remarks on delivered work", { sentBack: true }, undefined, true],
+      ["goes on from the work of one that was", { runId: "run-0" }, true, true],
+      ["goes on from the work of one that was not", { runId: "run-0" }, false, undefined],
+      ["was told none", {}, undefined, undefined],
+    ])("marks the commits of a run that %s, and reads what the instruction files import: %s", async (_, over, afterSendBack, expected) => {
+      const task = { ...THROUGH_EVERY_TOOL, lastQuestion: { refused: false, text: "Sent back", askedAt: "", answers: [], olderLeftOut: false, ...over } };
+      const kept = { taskId: "t1", runId: "run-0", agent: agentHash(task.agent), position: 0, commit: "", pushedCommit: "", prUrl: "", summary: "", checks: [], repaired: [], keptAt: Date.now(), afterSendBack };
+      const read: string[] = [];
+      const { pushedCommits } = await runOneTask(undefined, undefined, {
+        tasks: [task],
+        deliverable: true,
+        keptWork: JSON.stringify([kept]),
+        answerRun: (_command, args) => {
+          if (args.includes("cat-file")) read.push("imports");
+          const stdout = args.includes("ls-tree") ? `100644 blob ${BASE_SHA}\tCLAUDE.md\0` : args.includes("cat-file") ? `${BASE_SHA} blob 0\n\n` : "";
+          return stdout ? { code: 0, stdout, stderr: "", timedOut: false } : undefined;
+        },
+      });
+
+      const [{ commits, made }] = pushedCommits() as unknown as { commits: { afterSendBack?: true }[]; made: { afterSendBack?: true }[] }[];
+      expect([...commits, ...made].map((each) => each.afterSendBack)).toEqual([expected, expected]);
+      expect(read.length > 0).toBe(Boolean(expected));
+    });
+
     it("leaves the branch alone when what it holds is in no record", async () => {
       const { everyCall, api } = await runOneTask(undefined, undefined, {
         tasks: [THROUGH_EVERY_TOOL],
@@ -3133,6 +3161,24 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     expect(telemetry.recent().at(-1)).toBeDefined();
   });
 
+  it("sends the run's journal by its own way, for that run and with nothing else of the task (BP-1288)", async () => {
+    const { api } = await runOneTask();
+    await vi.waitFor(() => expect(api.postJournal.mock.calls.flatMap(([batch]) => batch.entries).at(-1)).toMatchObject({ kind: "check", key: "test-presence", state: "failed" }));
+
+    const batches = api.postJournal.mock.calls.map(([batch]) => batch);
+    for (const batch of batches) expect(batch).toEqual({ taskId: "t1", runId: SERVER_RUN_ID, entries: expect.any(Array) });
+    const entries = batches.flatMap((batch) => batch.entries);
+    expect(entries.map(({ seq }) => seq)).toEqual(entries.map((_, index) => index + 1));
+    expect(entries[0]).toMatchObject({ kind: "step", key: "implement", state: "started" });
+  });
+
+  it("finishes the run as ever when the board never answers for the journal, or refuses it", async () => {
+    for (const postJournal of [() => new Promise<never>(() => {}), () => Promise.reject(new Error("offline"))]) {
+      const { api } = await runOneTask(undefined, undefined, { postJournal });
+      expect(api.setStatus).toHaveBeenCalledWith("p1", "t1", "in_review");
+    }
+  });
+
   it("posts nothing once the run is over, when the worker no longer holds the task", async () => {
     const { posted, telemetry } = await runOneTask();
 
@@ -3578,6 +3624,28 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       expect(run.api.postRun.mock.calls[0]?.[1]).toMatchObject({ pushedCommits: [{ repositoryId: "r-demo" }, { repositoryId: "r-other" }] });
     });
 
+    it.each([[true], [undefined]])("reads what the instruction files import only in a run that was told remarks: %s", async (sentBack) => {
+      const sequence = [
+        { key: "implement", kind: "step", name: "Implement", prompt: "p", capability: "edit" },
+        { key: "protected-paths", kind: "gate", name: "Protected files", gateKind: "protected-paths" },
+      ] as ClaimedTask["agent"]["sequence"];
+      const lastQuestion = { refused: false, text: "Sent back", askedAt: "", answers: [], olderLeftOut: false, sentBack };
+      const read: string[] = [];
+      await runOneTask(undefined, undefined, {
+        repos: [REPO, OTHER_REPO],
+        assignments: several(),
+        deliverable: true,
+        tasks: [{ ...CLAIMED, lastQuestion, agent: { agentId: "a1", name: "Guards", sequence } }],
+        answerRun: (_command, args) => {
+          if (args.includes("cat-file")) read.push("imports");
+          const stdout = args.includes("ls-tree") ? `100644 blob ${BASE_SHA}\tCLAUDE.md\0` : args.includes("cat-file") ? `${BASE_SHA} blob 0\n\n` : "";
+          return stdout ? { code: 0, stdout, stderr: "", timedOut: false } : undefined;
+        },
+      });
+
+      expect(read.length > 0).toBe(Boolean(sentBack));
+    });
+
     it("reaps what an earlier run left in every checkout, not only the primary's", async () => {
       const several = await runOneTask(undefined, undefined, { tasks: [], repos: [REPO, OTHER_REPO], assignments: [{ project: "p1", remote: REMOTE, repositories: BOTH }] });
       const one = await runOneTask(undefined, undefined, { tasks: [] });
@@ -3778,7 +3846,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       });
 
       expect(seen.length).toBeGreaterThan(0);
-      expect(seen.every((headers) => headers["X-CP-Capabilities"] === "gate-commands,stop-run,plan-step,board-rules,skills,multi-repository,agent-claude")).toBe(true);
+      expect(seen.every((headers) => headers["X-CP-Capabilities"] === "gate-commands,stop-run,plan-step,continue-pull-request,board-rules,skills,multi-repository,agent-claude")).toBe(true);
     });
 
     // BP-688. The third site of the same class: a server this worker cannot reach at all (as

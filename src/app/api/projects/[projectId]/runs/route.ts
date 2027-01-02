@@ -7,7 +7,7 @@ import { toApiRun } from "@/lib/agent-service";
 import { runEndedAt } from "@/lib/run-end";
 import { projectRepositories } from "@/lib/repositories";
 import { Types } from "mongoose";
-import { AGENT_RUN_OUTCOMES, AgentRunOutcome, DeliveredPullRequest, IAgentRun, PushedCommit, RUN_CHECK_RESULTS, RUN_SKILL_SOURCES, RunCheck, RunSkill, SentTaskContext } from "@/types";
+import { AGENT_RUN_OUTCOMES, AgentRunOutcome, DeliveredPullRequest, IAgentRun, PullRequestGone, PushedCommit, RUN_CHECK_RESULTS, RUN_SKILL_SOURCES, RunCheck, RunSkill, SentTaskContext } from "@/types";
 
 const MAX_DETAIL = 2000;
 // A key and an agent's name, both of which a member can post directly. Far past anything the
@@ -114,6 +114,12 @@ function skillsIn(value: unknown): RunSkill[] | undefined {
   return orNotReported(skills, value);
 }
 
+function goneIn(value: unknown): PullRequestGone | undefined {
+  const { url, state } = (value ?? {}) as Record<string, unknown>;
+  if (typeof url !== "string" || url.length > MAX_URL || !/^https?:\/\//.test(url)) return undefined;
+  return state === "merged" || state === "closed" ? { url, state } : undefined;
+}
+
 export const GET = withProjectAccessOrWorker("project.read", async (request, { params, user, workerId, db }) => {
   const { projectId } = await params;
   await connectDB();
@@ -200,6 +206,12 @@ export const POST = withProjectAccessOrWorker("run.manage", async (request, { pa
 
   const withheld = runId ? task.execution?.withheld?.find((each) => each.runId === runId) : undefined;
 
+  const gone = runId ? goneIn(body.pullRequestGone) : undefined;
+  // A delivery or a settled pull request ends what a person asked for, so it counts only from the run the task was given to
+  const held = workerId
+    ? !!(await db.Task.exists({ _id: body.taskId, project: projectId, "execution.workerId": workerId, ...(runId ? { "execution.lastRunId": runId } : {}) }))
+    : undefined;
+
   const record = {
     project: projectId,
     task: body.taskId,
@@ -227,6 +239,8 @@ export const POST = withProjectAccessOrWorker("run.manage", async (request, { pa
     skillsLeftOut: withheld?.skillsLeftOut,
     rulesUnsupported: withheld?.rulesUnsupported,
     rulesLeftOut: withheld?.rulesLeftOut,
+    held,
+    pullRequestGone: held ? gone : undefined,
   };
 
   try {

@@ -241,7 +241,7 @@ describe.skipIf(process.platform !== "darwin")("a worktree whose .git file a con
       attempts: 1,
       previousRejectionReason: "",
       lastQuestion: null,
-      answeredBefore: [],
+      answeredBefore: [], sentBack: null,
       taskContext: null,
       namedFiles: null,
       plan: null,
@@ -264,6 +264,7 @@ describe.skipIf(process.platform !== "darwin")("a worktree whose .git file a con
         settingsFault: vi.fn<Reporter["settingsFault"]>(async () => {}),
         redOnBase: vi.fn<Reporter["redOnBase"]>(async () => {}),
         startUnavailable: vi.fn<Reporter["startUnavailable"]>(async () => {}),
+        unchanged: vi.fn<Reporter["unchanged"]>(async () => {}),
         stopped: vi.fn<Reporter["stopped"]>(async () => {}),
         noted: vi.fn<Reporter["noted"]>(async () => {}),
       };
@@ -282,6 +283,8 @@ describe.skipIf(process.platform !== "darwin")("a worktree whose .git file a con
         linkRelated: vi.fn<Delivery["linkRelated"]>(async () => {}),
         noteBaseMoved: vi.fn<Delivery["noteBaseMoved"]>(async () => {}),
         pullRequestState: vi.fn<Delivery["pullRequestState"]>(async () => "open"),
+        pullRequest: vi.fn<Delivery["pullRequest"]>(async () => null),
+        turnOffAutoMerge: vi.fn<Delivery["turnOffAutoMerge"]>(async () => {}),
       };
       const recordRun = vi.fn<PipelineDeps["recordRun"]>();
       const gate = { name: "Size", run: vi.fn(async () => ({ ok: true, reason: "" })) };

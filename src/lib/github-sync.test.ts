@@ -745,6 +745,7 @@ describe("a pull request that names several tasks (BP-635)", () => {
     ci: "none",
     ciLabel: null,
     headSha: "abc123",
+    headBranch: "bp-5/family",
     ciReadAt: new Date("2026-08-01T00:05:00Z"),
   };
 
@@ -948,6 +949,17 @@ describe("what a round of the window may say about a link", () => {
     expect(linkArgs()[0].seen?.slice().sort() ?? null).toEqual([prUrl(1), prUrl(77)].sort());
   });
 
+  it("writes the branch of an open pull request once, and of a settled one not at all", async () => {
+    const stored = { provider: "github", number: 1, title: "Some change", url: prUrl(1), updatedAt: new Date("2026-08-01T00:00:00Z"), ci: "none", ciLabel: null };
+    const open = { ...stored, state: "open", mergedAt: null, headSha: "abc123", ciReadAt: new Date("2026-08-01T00:05:00Z") };
+    const merged = { ...stored, state: "merged", mergedAt: new Date("2026-08-02T00:00:00Z"), headSha: null };
+    for (const [pull, was, tasksWritten] of [[openPR, open, 1], [openPR, { ...open, headBranch: "bp-5/x" }, 0], [mergedPR, merged, 0]] as const) {
+      fetchPullRequests.mockResolvedValue([pull]);
+      taskFindOne.mockResolvedValue({ _id: "t1", taskNumber: 5, status: "done", linkedPRs: [was] });
+      expect(await syncGithubPullRequests(db, project(), "u1"), JSON.stringify(was)).toMatchObject({ tasksWritten });
+    }
+  });
+
   it("does not write a task whose only change would be keeping a link out of the window", async () => {
     // Task 5 holds 1 (this round's match, unchanged) and 9 (merged last quarter, out of window)
     taskFindOne.mockResolvedValue({
@@ -965,6 +977,7 @@ describe("what a round of the window may say about a link", () => {
           updatedAt: new Date("2026-08-01T00:00:00Z"),
           ci: "none",
           ciLabel: null,
+          headBranch: "bp-5/x",
           headSha: "abc123",
           ciReadAt: new Date("2026-08-01T00:05:00Z"),
         },

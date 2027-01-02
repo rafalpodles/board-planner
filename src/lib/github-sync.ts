@@ -358,6 +358,7 @@ type Signable = {
   baseBranch?: string | null;
   draft?: boolean;
   headRepository?: string | null;
+  headBranch?: string | null;
 };
 
 /**
@@ -400,6 +401,8 @@ function signature(link: Signable): string {
     link.baseBranch ?? null,
     link.draft ?? false,
     link.headRepository ?? null,
+    // Read of an open one only, so that learning it rewrites no task that is done
+    link.state === "open" ? (link.headBranch ?? null) : null,
   ]);
 }
 
@@ -747,6 +750,7 @@ async function storeRound(
       baseBranch: pr.baseBranch,
       draft: pr.draft,
       headRepository: pr.headRepository,
+      headBranch: pr.headBranch,
     }));
 
     // Replaced in the database rather than in JS, because two syncs of the same task overlap

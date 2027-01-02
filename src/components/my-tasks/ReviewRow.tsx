@@ -6,6 +6,7 @@ import { useApi } from "@/hooks/use-api";
 import { HELD_LOOK } from "@/hooks/use-seen";
 import { DecisionPanel } from "@/components/tasks/DecisionPanel";
 import { QuestionPanel } from "@/components/tasks/QuestionPanel";
+import { SendBackPanel } from "@/components/tasks/SendBackPanel";
 import { LinkedPullRequests } from "@/components/tasks/detail/LinkedPullRequests";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -36,15 +37,20 @@ interface ReviewRowProps {
   /** Answers whether nothing is left to approve, and the row has gone */
   onApproved: () => boolean;
   onAnswered: (verdict?: PlanVerdict) => void;
+  onSentBack: () => void;
+  /** Somebody is writing what to change, and the row stays for them until they stop */
+  onWriting: (writing: boolean) => void;
 }
 
-export function ReviewRow({ row, board, viewerId, known, held, titleRef, onShown, onApprovals, onRead, onApproved, onAnswered }: ReviewRowProps) {
+export function ReviewRow({ row, board, viewerId, known, held, titleRef, onShown, onApprovals, onRead, onApproved, onAnswered, onSentBack, onWriting }: ReviewRowProps) {
   const api = useApi();
   const [task, setTask] = useState<ApiTask | null>(null);
   const [open, setOpen] = useState(false);
   const [reading, setReading] = useState(false);
   const [failed, setFailed] = useState("");
   const [approvedOne, setApprovedOne] = useState(false);
+  const [sending, setSending] = useState<"form" | "gone" | null>(null);
+  const [form, setForm] = useState("");
   const done = useRef(false);
   const item = useRef<HTMLLIElement>(null);
   const panel = useId();
@@ -58,7 +64,7 @@ export function ReviewRow({ row, board, viewerId, known, held, titleRef, onShown
   const asks = row.waitsFor === "question" && row.question?.kind === "plan" ? "plan" : row.waitsFor;
   const { question, decision } = task ?? {};
   const what = JSON.stringify([
-    open, failed, links, approvals, proof, task?.status, task?.execution?.phase,
+    open, sending, form, failed, links, approvals, proof, task?.status, task?.execution?.phase,
     question?.id, question?.state, decision?.commit, decision?.createdAt, decision?.state, decision?.error,
   ]);
   useLayoutEffect(() => onShown(row._id, what), [onShown, row._id, what]);
@@ -70,6 +76,14 @@ export function ReviewRow({ row, board, viewerId, known, held, titleRef, onShown
     if (document.activeElement === document.body) item.current?.querySelector<HTMLElement>("[data-waits]")?.focus({ preventScroll: true });
   }, [approvedOne]);
 
+  const focusTitleWhereLost = () => {
+    if (document.activeElement === document.body) item.current?.querySelector<HTMLElement>("a")?.focus({ preventScroll: true });
+  };
+
+  useEffect(() => {
+    if (sending === "gone") focusTitleWhereLost();
+  }, [sending]);
+
   function answered(verdict?: PlanVerdict) {
     done.current = true;
     onAnswered(verdict);
@@ -80,10 +94,11 @@ export function ReviewRow({ row, board, viewerId, known, held, titleRef, onShown
     const now = (await api.get(route)) as ApiTask;
     setTask(now);
     onRead(now.linkedPRs ?? [], now.approvals ?? []);
+    return now;
   }
 
   // The row says already what was refused: a reading that fails adds nothing to it
-  const readAgain = () => read().catch(() => {});
+  const readAgain = () => read().then(() => {}, () => {});
 
   async function toggle() {
     setFailed("");
@@ -97,6 +112,28 @@ export function ReviewRow({ row, board, viewerId, known, held, titleRef, onShown
     } finally {
       setReading(false);
     }
+  }
+
+  async function openSendBack() {
+    setFailed("");
+    setReading(true);
+    try {
+      const now = await read();
+      if (!now) return;
+      const offered = !!now.sendBack?.canSend;
+      setSending(offered ? "form" : "gone");
+      if (!offered) setFailed("The task has changed.");
+    } catch {
+      setFailed("Not loaded. Try again.");
+    } finally {
+      setReading(false);
+    }
+  }
+
+  function formShown(writing: boolean, what: string) {
+    setForm(`${writing} ${what}`);
+    if (!writing) focusTitleWhereLost();
+    onWriting(writing);
   }
 
   async function moveBack(status: string) {
@@ -139,22 +176,54 @@ export function ReviewRow({ row, board, viewerId, known, held, titleRef, onShown
       </div>
 
       {asks === "review" ? (
-        // TODO(BP-1269): Send Back goes under the pull requests
-        <LinkedPullRequests
-          projectId={row.project}
-          taskId={row._id}
-          prs={links}
-          approvals={approvals}
-          proof={proof && { ...proof, pullRequests: proof.pullRequests.filter(({ state }) => state !== null), omitted: undefined }}
-          approvalAsked={row.approvalAsked}
-          mayApprove={row.may.approve}
-          onApprovals={(url, now) => {
-            links.filter((link) => link.url === url).forEach((link) => onApprovals(link, now));
-            setApprovedOne(now.some((approval) => approval.url === url && !approval.outOfDate));
-          }}
-          onChanged={() => (onApproved() ? undefined : readAgain())}
-          held={held}
-        />
+        <>
+          <LinkedPullRequests
+            projectId={row.project}
+            taskId={row._id}
+            prs={links}
+            approvals={approvals}
+            proof={proof && { ...proof, pullRequests: proof.pullRequests.filter(({ state }) => state !== null), omitted: undefined }}
+            approvalAsked={row.approvalAsked}
+            mayApprove={row.may.approve}
+            onApprovals={(url, now) => {
+              links.filter((link) => link.url === url).forEach((link) => onApprovals(link, now));
+              setApprovedOne(now.some((approval) => approval.url === url && !approval.outOfDate));
+            }}
+            onChanged={() => (onApproved() ? undefined : readAgain())}
+            held={held}
+          />
+          {sending === "form" && task ? (
+            <SendBackPanel
+              projectId={row.project}
+              task={task}
+              onSent={async () => {
+                done.current = true;
+                onSentBack();
+              }}
+              onReload={readAgain}
+              inRow={key}
+              held={held}
+              onShown={formShown}
+            />
+          ) : (
+            row.sendBack &&
+            sending !== "gone" && (
+              <div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  aria-label={`${reading ? "Loading…" : "Send Back"} ${key}`}
+                  className={HELD_LOOK}
+                  aria-disabled={reading || held}
+                  onClick={reading || held ? undefined : openSendBack}
+                >
+                  {reading ? "Loading…" : "Send Back"}
+                </Button>
+              </div>
+            )
+          )}
+        </>
       ) : (
         <>
           {row.question && !open && (

@@ -397,7 +397,7 @@ body {
   box-decoration-break: clone;
 }
 
-/* An agent's question is read to its end, unlike code. The worker tags the block (worker/src/question.ts) */
+/* What an agent asked or was refused for is read to its end, unlike code. The worker tags the block (worker/src/question.ts) */
 .prose pre > code.language-question {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

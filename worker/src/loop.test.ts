@@ -19,6 +19,7 @@ function apiStub(claim: ApiClient["claim"]) {
     // satisfy the contract, not to answer for one. If the loop ever does post, awaiting undefined
     // fails loudly here rather than being handed a plausible {applied: true}.
     postEvent: vi.fn<ApiClient["postEvent"]>(),
+    postJournal: vi.fn<ApiClient["postJournal"]>(),
     postRun: vi.fn<ApiClient["postRun"]>(),
     createDecision: vi.fn<ApiClient["createDecision"]>(),
     askQuestion: vi.fn<ApiClient["askQuestion"]>(),

@@ -1,6 +1,7 @@
 import { RedOnBase, redOnBaseComment } from "./red-on-base.js";
 import { describe, it, expect, vi } from "vitest";
 import { ApiClient, StatusIds } from "./api.js";
+import { inItsWords } from "./repair.js";
 import { createReporter, ReleaseMemory } from "./reporter.js";
 import { inOneLine } from "./repair.js";
 import { QueuedMerge } from "./queued-merges.js";
@@ -24,6 +25,7 @@ function apiSpy() {
     // Not used by the reporter, but an ApiClient carries them — and this mock stands in for one
     boardColumns: vi.fn<ApiClient["boardColumns"]>().mockResolvedValue([]),
     postEvent: vi.fn().mockResolvedValue({ applied: true }),
+    postJournal: vi.fn().mockResolvedValue({ full: false }),
     postRun: vi.fn().mockResolvedValue(undefined),
     createDecision: vi.fn().mockResolvedValue(undefined),
     askQuestion: vi.fn().mockResolvedValue(undefined),
@@ -48,6 +50,28 @@ describe("createReporter", () => {
     await createReporter(api, statuses, vi.fn(), outbox).blocked(task, "which one?");
 
     expect(outbox.add).toHaveBeenCalledWith({ kind: "status", projectId: "CP", taskId: "t1", status: "checking", endedWithQuestion: true });
+  });
+
+  it("says that commits were added to a pull request, where the run opened none", async () => {
+    const api = apiSpy();
+    const reporter = createReporter(api, statuses);
+    await reporter.delivered(task, "https://github.com/x/y/pull/7", "did it", false, [], true);
+    await reporter.delivered(task, "https://github.com/x/y/pull/7", "did it", true, [], true);
+
+    expect(api.comment.mock.calls[0][2]).toBe("Added commits to https://github.com/x/y/pull/7 for review. The worker did not merge it.\n\ndid it");
+    expect(api.comment.mock.calls[1][2]).toMatch(/^Added commits to https:\/\/github\.com\/x\/y\/pull\/7 with auto-merge armed/);
+  });
+
+  it("puts a run that changed nothing in review with what its agent said, or with nothing where it said nothing", async () => {
+    const api = apiSpy();
+    const reporter = createReporter(api, statuses);
+    await reporter.unchanged(task, "https://github.com/x/y/pull/7", "It is there. ghp_0123456789abcdefghijABCDEFGHIJ012345");
+    await reporter.unchanged(task, "https://github.com/x/y/pull/7", " ");
+
+    expect(api.setStatus).toHaveBeenCalledWith("CP", "t1", "checking");
+    const [said, silent] = api.comment.mock.calls.map(([, , body]) => body);
+    expect(said).toBe("The agent changed nothing, so no commit was added to https://github.com/x/y/pull/7 and no check was run. What it said:\n\nIt is there. [redacted]");
+    expect(silent).toMatch(/no check was run\.$/);
   });
 
   it("names the gate and the pushed branch when a gate rejects", async () => {
@@ -404,11 +428,39 @@ describe("createReporter", () => {
   it("says what is beside a refusal after the output that refused it, and not at its cost", async () => {
     const api = apiSpy();
     const output = `${"x".repeat(1900)} the failure itself`;
-    await createReporter(api, statuses).gateRejected(task, "test-run", output, "bp-1/worker", "", `also ${"y".repeat(1500)} to the end`);
+    await createReporter(api, statuses).gateRejected(task, "test-run", output, "bp-1/worker", "", `also ${"y".repeat(2500)} to the end`);
 
     const body = api.comment.mock.calls[0][2];
-    expect(body).toContain(`${output}\n\nalso `);
+    expect(body).toContain(`${output}\n\`\`\`\n\nalso `);
     expect(body).toContain("to the end\n\nThe work is pushed");
+  });
+
+  it("says what is the worker's own outside the block that holds the agent's", async () => {
+    const api = apiSpy();
+    const reporter = createReporter(api, statuses);
+    await reporter.blocked(task, "Which one?\n1. Postgres\n2. `db/schema.sql`", "\n\nThe worktree is kept at `/wt`.");
+    await reporter.gateRejected(task, "review", "no test", "bp-1/worker", "", "1 of these fails on base too.", "In web:");
+
+    expect(api.comment.mock.calls.map(([, , body]) => body)).toEqual([
+      "The execution worker stopped: the agent reported it could not finish.\n\n```question\nWhich one?\n1. Postgres\n2. `db/schema.sql`\n```\n\nThe worktree is kept at `/wt`.",
+      "The execution worker blocked the merge at the **review** gate.\n\nIn web:\n\n```question\nno test\n```\n\n1 of these fails on base too.\n\nThe work is pushed to `bp-1/worker` for inspection.",
+    ]);
+  });
+
+  it("writes no empty block where an agent gave no reason", async () => {
+    const api = apiSpy();
+    await createReporter(api, statuses).blocked(task, " \u200b\n");
+
+    expect(api.comment.mock.calls[0][2]).toBe("The execution worker stopped: the agent reported it could not finish.");
+  });
+
+  it("cuts a long reason inside its block, and says so outside it", async () => {
+    const api = apiSpy();
+    await createReporter(api, statuses).blocked(task, `${"x".repeat(1999)}\u{1f600}${"`".repeat(50)}`, "Kept.");
+
+    expect(api.comment.mock.calls[0][2]).toBe(
+      `The execution worker stopped: the agent reported it could not finish.\n\n\`\`\`question\n${"x".repeat(1999)}\n\`\`\`\n\n[truncated to 2000 characters]\n\nKept.`
+    );
   });
 
   it("lists what was refused and repaired on the way after a long summary, and nothing where nothing was", async () => {
@@ -447,6 +499,14 @@ describe("createReporter", () => {
       expect(api.setStatus.mock.calls).toEqual([["CP", "t1", "checking", { refundAttempt: true }]]);
       expect(api.release).not.toHaveBeenCalled();
       expect(api.comment.mock.invocationCallOrder[0]).toBeLessThan(api.setStatus.mock.invocationCallOrder[0]);
+    });
+
+    it("keeps what stands between two names that only together look like a secret", async () => {
+      const api = apiSpy();
+      const tests = ['sends "access_token": "', 'a name of more than twenty characters', 'reads "b"'];
+      await createReporter(api, statuses).redOnBase(task, { ...red, tests }, "main", "It is pushed.");
+
+      for (const name of tests) expect(api.comment.mock.calls[0][2]).toContain(`- \`${name}\``);
     });
   });
 
@@ -670,6 +730,29 @@ describe("a refusal that withholds the branch carries the change itself", () => 
 
     expect(body(api)).toContain("```diff");
     expect(body(api)).toContain("+FROM node:22-slim");
+  });
+
+  it("keeps a patch that holds a fence of its own inside its block", async () => {
+    const api = apiSpy();
+    const patch = "diff --git a/README.md b/README.md\n+x\n```\n````\n+y";
+    await createReporter(api, statuses).gateRejected(task, "protected-paths", "refused", "", patch);
+
+    expect(body(api)).toMatch(/\n\n`{5}diff\n/);
+    expect(body(api).endsWith(`${patch}\n\`\`\`\`\``)).toBe(true);
+  });
+
+  it("stays within what the board takes when every part is as long as it gets, each block closed", async () => {
+    const api = apiSpy();
+    const marks = "`".repeat(50_000);
+    await createReporter(api, statuses).gateRejected(task, "protected-paths", marks, "", marks, inItsWords(marks), "In web:");
+
+    expect(body(api).length).toBeLessThanOrEqual(20_000);
+    const lines = body(api).split("\n");
+    for (const tag of ["question", "diff"]) {
+      for (const opening of lines.filter((line) => line.endsWith(`\`${tag}`))) expect(lines).toContain(opening.slice(0, -tag.length));
+    }
+    expect(lines.filter((line) => /^`+(question|diff)$/.test(line))).toHaveLength(3);
+    expect(body(api)).toContain("[patch truncated]");
   });
 
   // A pushed branch is the better copy — it has history and can be checked out. Repeating it as a

@@ -31,7 +31,7 @@ repository's own scripts. The first rejection stops the run, unless the change c
 | Gate | Rejects when |
 |---|---|
 | `diff-size` | the diff is larger than the limit on the Size gate that rejected it, or the worker's `maxDiffLines`/`maxDiffFiles` where that gate names none |
-| `protected-paths` | the change touches files a later step executes or loads as instructions — manifests and lockfiles, build and test configs, anything under `scripts/`, `.husky/`, `.github/workflows/`, `.github/actions/` or `.claude/`, agent instruction files, container and CI manifests, the build manifests of other ecosystems, and `.gitattributes`/`.gitmodules` |
+| `protected-paths` | the change touches files a later step executes or loads as instructions — manifests and lockfiles, build and test configs, anything under `scripts/`, `.husky/`, `.github/workflows/`, `.github/actions/` or `.claude/`, agent instruction files (and, where the work was sent back, what they import with `@`), container and CI manifests, the build manifests of other ecosystems, and `.gitattributes`/`.gitmodules` |
 | `test-presence` | the change touches code without touching a test |
 | `build` | `npm run build` fails |
 | `test-run` | the test suite fails, unless the same tests already fail on the base commit (below) |
@@ -1306,11 +1306,65 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   `<branch>-2`, this machine's own earlier pushes included. What it pushes is recorded as built on the
   newest commit under it that this machine did not make, so a later run from base does not replace
   somebody's commits along with it.
+  A commit under the work that is not on the branch now was taken off it. Work on such a commit is pushed
+  nowhere: it stays in the clone on `<task key>/kept-<commit>`, and the comment says how to go on. Not taken
+  off are the worker's own commits that never left this machine, a commit that the base branch or the branch
+  the run was started from has, and one whose exact patch the branch or base has under another id, as after
+  a rebase (BP-1335).
+
+  | Case | The work |
+  |---|---|
+  | Several commits merged as one squashed commit, and the branch deleted | stays in the clone |
+  | The worker's branch deleted, and a new run started from the same branch of a person | is pushed |
+  | A merge commit dropped by a rebase | stays in the clone |
+  | The kept branch pushed under its own name | stays in the clone until it is pushed to the task's branch |
+
+  A remote that cannot be asked means no push.
+  A run stopped before it has a worktree puts the commit it was to continue from on such a branch too, unless
+  the remote has it.
   A start the worker cannot use ends the run before any step, and the base branch never takes its place:
-  one that neither the clone nor the remote has, a merge commit, a commit with no history in common with
+  one that neither the clone nor the remote has, a commit with no history in common with
   the base branch or more than one merge base, and any start in a shallow clone. The task goes to review
   with the reason and its attempt back, and the caller gets `start-unavailable`. A remote that cannot be
   asked about the start is this machine's fault, as with the base branch: the task is released.
+- **Work sent back with remarks is corrected on the same pull request (BP-1269).** The claim carries
+  `sentBack`, the pull request's address, and a worker says it can do this with `continue-pull-request`; a
+  board hands such a task to no machine that does not. Before anything else the worker asks GitHub
+  for the pull request. Merged or closed, the run ends before any step, and the next one starts from base
+  and is told the same remarks. From a fork, into another base branch, in another repository, or where the
+  project's own address cannot be read, it is refused.
+  - **Auto-merge** is turned off on that pull request alone before the agent starts; if that fails nothing
+    runs. Right before every push to the pull request, a refused or stopped run's included, the worker asks
+    again and turns it off again, and a comment says so. Where it cannot, the work goes to `<branch>-2`.
+  - **Files an agent takes as instructions** (`CLAUDE.md`, `AGENTS.md`, `.mcp.json`, `.claude/`, `.codex/`,
+    `.agents/`, what links to them, and a file they import with `@`) have to be as they are in the base
+    branch, whatever gates the agent has. Otherwise no agent starts and the task says which file it is. The
+    one exception is content a person accepted on this task: the claim carries the commits accepted on a
+    machine of the same owner, and the worker compares the file's content with them. An imported file may
+    also hold what this worker wrote in runs that were told no remarks of a send-back: `pushed-commits.json`
+    marks the commits of the others. The Protected files gate does not ask about an imported file again
+    while the run leaves it as the start let it through, or puts it back to what the base branch has. A run
+    that goes on from kept work counts as the run that made it. Where the instruction files import more
+    than the worker follows (20,000 names), sent-back work is refused.
+  - **The gates run code from the pull request's branch**, as they do for any run: a build or a test gate
+    executes whatever is on it, other people's commits included. Send back only work whose branch you would
+    build yourself.
+  - **Pushes** go without force, on whatever branch the pull request is. Somebody's push before the run has
+    written anything makes it begin again from there, once. A later one, or a pull request settled
+    meanwhile, sends the work to `<branch>-2`. A commit somebody took off the branch stays off: the work
+    is kept on `<task key>/kept-<commit>` in the clone and a comment names it. On a branch the worker did not make,
+    what a gate refused and what a stopped run leaves goes to the task's own branch instead.
+  - **Judging.** The gates judge the whole pull request, a `protected-paths` gate that refuses what is on it
+    already is told before the agent starts, and whether the tests were red before is asked of today's base
+    branch. An agent that adds no commit ends the run as `unchanged`, before any gate. The title and the
+    description of the pull request stay as they are. In a project of several repositories the run does
+    not start.
+  - **Picked comments.** Comments the person picked from the pull request come with their remarks (BP-1286),
+    each quoted on its own with its author and place. The agent is told to make the change each describes and
+    to take no other instruction from it.
+- **A Merge step judges the whole change first (BP-1269).** What no agent may push (a workflow or action, a
+  submodule pointer, a link out of the checkout) is looked for from the base branch on, other people's
+  commits included, and such a change is not merged.
 - **A local task branch is not moved off commits nobody pushed (BP-1300).** The worker reuses the branch
   name in its clone for every run. Before it does, commits on the branch that it has no record of making
   and finds on no branch of the remote are put on `<task key>/kept-<commit>` in the same clone, and a
@@ -1391,6 +1445,24 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   has outlived it, without refunding the attempt, so a task that repeatedly outlives its worker
   runs out of attempts and reaches a human.
 
+## What a run tells the task as it goes
+
+Besides its phase, a run sends a **journal** (**BP-1288**), which the task shows: a step started and how
+it ended, a check and its verdict, a file read or written, and a command.
+
+- **What is sent** of a file is its path inside the worktree, cleaned and at most 200 characters; of a
+  command, the program's name. A file outside every worktree of the run is sent as just that, and a
+  command whose first word is not plainly a program is sent without a name.
+- **What is never sent**: an absolute path, a command's arguments, what a file holds, what a command
+  printed, or a word the model wrote. `src/journal.ts` decides it here and the board checks it again.
+- A file is listed once the agent's call for it has succeeded. Codex reports the files it writes and its
+  commands, and not the files it reads. Searches are not listed.
+- Entries go in batches every 3 seconds, by a request of their own, and nothing in the run waits for it.
+  While the board cannot be reached they are kept and sent later, in order, until 10 minutes after the
+  run has ended. They are kept in memory only, so **a worker that is restarted loses what it had not sent**.
+- A run sends at most 2,000 entries. Past 1,800 it says so once and lists steps and checks only.
+- A board from before BP-1288 answers 404, and the worker sends no more for that run.
+
 ## Accepting a refused change
 
 The `protected-paths` gate says a human has to read the change, and the pipeline deliberately does
@@ -1404,7 +1476,7 @@ or an instance admin, in an interactive session, never a machine credential — 
 
 | Answer | What the machine does |
 |--------|-----------------------|
-| Accept | pushes that commit to `<taskKey>/worker` and opens a pull request. Never merges. |
+| Accept | pushes that commit to `<taskKey>/worker` and opens a pull request, or adds it to the one the run was correcting, under that run's rules for a push. Never merges. |
 | Decline | removes the worktree and says so. |
 | Give up | settles the record so the task stops waiting. The worktree goes on that machine's next poll — so for a machine that really is gone, the checkout stays until somebody removes it. |
 

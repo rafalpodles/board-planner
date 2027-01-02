@@ -3,11 +3,13 @@ import { capabilityHeaders } from "./capabilities.js";
 import { existsSync, readFileSync, statSync } from "fs";
 import { join } from "path";
 import { Bootstrap } from "./config.js";
+import { OBJECT_ID, PR_URL_EXACT } from "./delivery.js";
+import type { JournalBatch } from "./journal.js";
 import { Identity, loadIdentity, PROTOCOL_VERSION, Store } from "./registration.js";
 import { parseLibrarySkills } from "./library-skills.js";
 import { RunRecord } from "./run-record.js";
 import { parseStops, RunStop } from "./run-stops.js";
-import { AgentSnapshot, ClaimedTask, LastQuestion, NamedFile, SnapshotEntry, TaskContext, TaskPlan } from "./types.js";
+import { AgentSnapshot, ClaimedTask, LastQuestion, NamedFile, PickedComment, SnapshotEntry, TaskContext, TaskPlan } from "./types.js";
 
 type Fetch = typeof globalThis.fetch;
 
@@ -99,6 +101,8 @@ export interface ApiClient {
   // `applied` is the server's answer to "did this land": false when it wrote nothing, because the
   // run no longer holds the task or a newer event got there first
   postEvent(event: PhaseEvent): Promise<{ applied: boolean; stops?: RunStop[] }>;
+  /** Entries of a run's journal. `full` is the board taking no more for that run. */
+  postJournal(batch: JournalBatch, signal: AbortSignal): Promise<{ full: boolean }>;
   /** What a run leaves behind once execution.runId is cleared and nothing else remembers it. */
   postRun(projectId: string, record: RunRecord): Promise<void>;
   /**
@@ -194,6 +198,7 @@ interface RawTask {
   previousRejectionReason?: unknown;
   lastQuestion?: unknown;
   answeredBefore?: unknown;
+  sentBack?: unknown;
   taskContext?: unknown;
   namedFiles?: unknown;
   plan?: unknown;
@@ -203,6 +208,14 @@ interface RawTask {
 function momentOf(value: unknown): string {
   const moment = new Date(typeof value === "string" ? value : NaN);
   return Number.isNaN(moment.valueOf()) ? "" : moment.toISOString();
+}
+
+// Kept where it cannot be read: a run that took it for absent would start over from base
+function parseSentBack(value: unknown): ClaimedTask["sentBack"] {
+  if (value === undefined || value === null) return null;
+  const { pullRequest: named, accepted } = (typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const commits = Array.isArray(accepted) ? accepted.filter((each): each is string => typeof each === "string" && OBJECT_ID.test(each)) : [];
+  return { pullRequest: typeof named === "string" && PR_URL_EXACT.test(named) ? named : "", ...(commits.length > 0 ? { accepted: commits } : {}) };
 }
 
 const WHY_NOT_CARRIED_OUT = ["rejected", "outdated", "finished", "unanswered"] as const;
@@ -226,6 +239,14 @@ function parsePlan(value: unknown): TaskPlan | null {
   };
 }
 
+function parsePicked(value: unknown): PickedComment[] {
+  return entriesOf(value).flatMap(({ author, bot, place, resolved, outdated, text, at }) =>
+    typeof text === "string"
+      ? [{ author: textOr(author), bot: bot === true, place: textOr(place), resolved: resolved === true, outdated: outdated === true, text, writtenAt: momentOf(at) }]
+      : []
+  );
+}
+
 function parseLastQuestion(value: unknown): LastQuestion | null {
   if (typeof value !== "object" || value === null) return null;
   const raw = value as Record<string, unknown>;
@@ -243,6 +264,7 @@ function parseLastQuestion(value: unknown): LastQuestion | null {
           username: comment.username,
           body: comment.body,
           writtenAt: momentOf(comment.createdAt),
+          ...(Array.isArray(comment.picked) ? { picked: parsePicked(comment.picked) } : {}),
         },
       ];
     }),
@@ -251,6 +273,7 @@ function parseLastQuestion(value: unknown): LastQuestion | null {
     ...(raw.answerNoLongerCounts === true ? { answerNoLongerCounts: true } : {}),
     ...(typeof raw.runId === "string" && raw.runId ? { runId: raw.runId } : {}),
     ...(raw.workKept === true ? { workKept: true } : {}),
+    ...(raw.sentBack === true ? { sentBack: true } : {}),
   };
 }
 
@@ -645,6 +668,7 @@ export function createApiClient(
           typeof raw.previousRejectionReason === "string" ? raw.previousRejectionReason : "",
         lastQuestion: parseLastQuestion(raw.lastQuestion),
         answeredBefore: entriesOf(raw.answeredBefore).flatMap((entry) => parseLastQuestion(entry) ?? []),
+        sentBack: parseSentBack(raw.sentBack),
         taskContext: parseTaskContext(raw.taskContext),
         namedFiles: parseNamedFiles(raw.namedFiles),
         plan: parsePlan(raw.plan),
@@ -738,6 +762,13 @@ export function createApiClient(
         { ...event, seq: eventSeq }
       );
       return eventAnswer(response);
+    },
+
+    async postJournal(batch, signal) {
+      const { workerId } = identityOrThrow();
+      const response = await request(`/api/workers/${workerId}/journal`, "POST", batch, signal);
+      const answer = (await response.json().catch(() => null)) as { full?: unknown } | null;
+      return { full: answer?.full === true };
     },
   };
 }

@@ -35,6 +35,8 @@ export interface QuoteLimits {
   keep: "start" | "end";
   /** Part of it is missing already, so the quotation says so even when the rest fits. */
   alreadyCut?: boolean;
+  /** The language of the block, for one a person reads in a comment. */
+  tag?: string;
 }
 
 /** Text somebody else wrote, as a block the agent can tell from its own instructions and the text cannot close. */
@@ -43,20 +45,20 @@ export function quoteUntrusted(text: string, limits: QuoteLimits): string {
 }
 
 /** The same for a text that went through cleanUntrusted. */
-export function quoteCleaned(clean: string, { limit, keep, alreadyCut = false }: QuoteLimits): string {
+export function quoteCleaned(clean: string, { limit, keep, alreadyCut = false, tag }: QuoteLimits): string {
   const over = clean.length > limit;
   const kept = over ? withoutUnprinted(keep === "start" ? clean.slice(0, limit) : clean.slice(-limit)) : clean;
   const note = over || alreadyCut ? `\n(Cut: only the ${keep === "start" ? "first" : "last"} ${Math.min(limit, clean.length)} characters are quoted.)` : "";
-  return `${fenced(kept)}${note}`;
+  return `${fenced(kept, tag)}${note}`;
 }
 
 const fenceFor = (text: string, shortest: number): string =>
   "`".repeat(Math.max(shortest, 1 + Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length))));
 
-/** Text already cleaned, between more backticks than it holds. */
-export function fenced(text: string): string {
+/** Text already cleaned, between more backticks than it holds. `tag` is the language of the block. */
+export function fenced(text: string, tag = ""): string {
   const fence = fenceFor(text, 3);
-  return `${fence}\n${text}\n${fence}`;
+  return `${fence}${tag}\n${text}\n${fence}`;
 }
 
 /** Text already cleaned, on one line of a comment as code, which nothing in it can close. */

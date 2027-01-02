@@ -29,8 +29,8 @@ export async function accountExport(db: ScopedDb, user: IdentifiedSubject) {
     db.ApiToken.find({ user: userId }).select("name prefix createdAt lastUsedAt").lean(),
     db.Task.find({ createdBy: userId }).select("project taskNumber title description status createdAt").lean(),
     db.Comment.find({ author: userId }).select("task body createdAt").lean(),
-    db.Task.find({ $or: [{ "question.answer.by": userId }, { "earlierQuestions.answer.by": userId }] })
-      .select("project taskNumber question earlierQuestions")
+    db.Task.find({ $or: [{ "question.answer.by": userId }, { "earlierQuestions.answer.by": userId }, { "sentBack.by": userId }] })
+      .select("project taskNumber question earlierQuestions sentBack")
       .lean(),
     db.PmMessage.find({ triggeredBy: userId }).select("project role content createdAt").sort({ createdAt: 1 }).lean(),
     db.Notification.find({ recipient: userId }).select("type title body createdAt").sort({ createdAt: 1 }).lean(),
@@ -121,6 +121,11 @@ export async function accountExport(db: ScopedDb, user: IdentifiedSubject) {
       (project.boardRules ?? [])
         .filter(({ author, editedBy, editedAt }) => String(editedAt ? editedBy : author) === String(userId))
         .map(({ text, createdAt, editedAt }) => ({ board: project.key, createdAt: editedAt ?? createdAt, text }))
+    ),
+    remarksToAgents: questioned.flatMap((t) =>
+      (t.sentBack ?? []).flatMap(({ by, at, remarks, pullRequest, comments }) =>
+        String(by) === String(userId) ? [{ task: taskKey(t), createdAt: at, pullRequest, text: remarks, ...(comments?.length ? { pickedComments: comments.length } : {}) }] : []
+      )
     ),
     // A board the person no longer reaches shows them only that they made the task: what it says now
     // is other people's work, and an export is not a way back in

@@ -565,6 +565,32 @@ describe("a rerun and the commits somebody else pushed to its branch", () => {
       expect(remoteHead("api", `${BRANCH}-2`)).toBe(second);
     });
 
+    it.each(["ls-remote", "fetch"])("pushes nothing and keeps no branch when the remote cannot be asked for somebody's commit by %s", async (refused) => {
+      const theirs = personPushes("api", "person", "Jan");
+      git(checkout, "Worker", "fetch", "--quiet", "origin");
+      git(checkout, "Worker", "checkout", "--quiet", theirs);
+      writeFileSync(join(checkout, "last.txt"), "last\n");
+      git(checkout, "Worker", "add", ".");
+      git(checkout, "Worker", "commit", "--quiet", "-m", "last");
+      const last = git(checkout, "Worker", "rev-parse", "HEAD");
+      git(join(dir, "api.git"), "x", "update-ref", `refs/heads/${BRANCH}`, first);
+      const real = createRunner();
+      const silent: Runner = {
+        run: (command, args, options) =>
+          args[0] === refused && (refused === "fetch" || args.includes("refs/heads/main"))
+            ? Promise.resolve({ code: 128, stdout: "", stderr: "fatal: unable to connect", timedOut: false })
+            : real.run(command, args, options),
+      };
+      const unheard = createDelivery(silent, gitPath, GH_PATH, "main", undefined, createPushedCommits(file)("acme/api")).continuing(theirs);
+
+      await expect(unheard.push(checkout, BRANCH, last, base(checkout))).rejects.toThrow(/unable to connect/);
+      await expect(unheard.pushAside(checkout, BRANCH, last, base(checkout))).rejects.toThrow(/unable to connect/);
+
+      expect(remoteHead("api", BRANCH)).toBe(first);
+      expect(remoteHead("api", `${BRANCH}-2`)).toBe("");
+      expect(git(checkout, "x", "for-each-ref", "refs/heads/bp-1/kept-*")).toBe("");
+    });
+
     it("is refused when somebody rewrites the branch after it was read", async () => {
       const real = createRunner();
       let theirs = "";

@@ -104,6 +104,7 @@ const MAY_READ_THE_OPERATORS_CONFIG = ["commit.ts"];
  */
 const FILES_THAT_RUN_GIT = [
   "commit.ts",
+  "correction.ts",
   "decisions.ts",
   // The push, through its own helper — exempt from the rule below and not from this one: a file
   // that stops spawning git is as much a change as one that starts.

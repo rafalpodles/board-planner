@@ -228,7 +228,7 @@ describe("importedRow", () => {
 
   it("writes nothing for the rows an import leaves out", () => {
     const w = world();
-    for (const collection of ["Agent", "AgentRun", "PmMessage", "Role", "User", "Grant"]) {
+    for (const collection of ["Agent", "AgentRun", "RunJournal", "PmMessage", "Role", "User", "Grant"]) {
       expect(importedRow(collection, { _id: id(), project: w.sourceProject }, w.ctx, w.files)).toBeNull();
     }
   });

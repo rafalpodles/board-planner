@@ -20,6 +20,7 @@ import { BoardCannotClaim, ROLES_A_RUN_NEEDS } from "@/lib/claim-refusal";
 import { escalationColumnId } from "@/lib/escalation";
 import { isRunnable, normaliseComposition } from "@/lib/agent-rules";
 import { taskKeyOf } from "@/lib/task-key";
+import { withoutBlockMarks } from "@/lib/question-in-comment";
 import { displayNameOf, plainName } from "@/lib/usernames";
 import { logActivities, logActivity } from "@/lib/activity";
 import { dispatchWebhooks } from "@/lib/webhooks";
@@ -86,7 +87,7 @@ import { logProjectAudit } from "@/lib/projectAudit";
 import { withAiMark } from "@/lib/pm/username";
 import { nameMentions } from "@/lib/mention-names";
 import { currentGeneratedBy } from "@/lib/ai-generated";
-import { actingThrough, provenanceFields } from "@/lib/activity-source";
+import { actingThrough, currentProvenance, provenanceFields } from "@/lib/activity-source";
 
 export const MAX_EXECUTION_ATTEMPTS = 3;
 export const FREE_QUESTIONS = 5;
@@ -2133,13 +2134,15 @@ export async function addComment(
 
   const [project, mentionedPeople] = await Promise.all([
     db.Project.findById(projectId, "key name columns").lean(),
-    resolveMentions(db, bodyText),
+    // A name in a worker's comment is an agent's or a program's, and calls nobody
+    currentProvenance().source === "worker" ? [] : resolveMentions(db, bodyText),
   ]);
   const taskKey = taskKeyOf(project?.key, task.taskNumber);
+  const plain = withoutBlockMarks(bodyText.trim());
   const eventPayload = {
     project: { key: project?.key ?? "", name: project?.name ?? "" },
     task: { taskKey, title: task.title, status: task.status },
-    data: { commentBody: bodyText.trim().substring(0, 200), author: actor.username },
+    data: { commentBody: plain.substring(0, 200), author: actor.username },
   };
   dispatchWebhooks(db, projectId, "comment_added", eventPayload);
   dispatchNotifications(db, projectId, "comment_added", eventPayload);
@@ -2148,7 +2151,7 @@ export async function addComment(
   // Named only where the comment's own pill names them, so a watcher is not told the name of
   // somebody outside the board
   const nameable = await onBoard(db, projectId, mentionedIds).catch(() => new Set<string>());
-  const excerpt = nameMentions(bodyText.trim(), mentionedPeople.filter((p) => nameable.has(p.id))).substring(0, 120);
+  const excerpt = nameMentions(plain, mentionedPeople.filter((p) => nameable.has(p.id))).substring(0, 120);
   const authorName = (populated?.author as { fullName?: string } | undefined)?.fullName?.trim() || actor.username;
   const author = withAiMark(authorName, actor.username);
   const sharedEmail = {
@@ -2552,7 +2555,9 @@ export async function claimNextTask(
   excludedAgents: string[] = [],
   // The owner's other machines that would take this project's work now. One that kept what an answered
   // run had done is offered the task before this machine is (BP-1268)
-  otherMachines: string[] = []
+  otherMachines: string[] = [],
+  // Tasks sent back to a pull request this machine's worker could not continue (tasksToContinue)
+  excludedTasks: Types.ObjectId[] = []
   // A document, not a plain ITask: the caller has to know, because spreading one silently yields
   // Mongoose internals with every real field a level down.
 ): Promise<HydratedDocument<ITask> | null> {
@@ -2610,6 +2615,7 @@ export async function claimNextTask(
       organisation: db.organisation,
       project: projectId,
       status: { $in: approved },
+      ...(excludedTasks.length > 0 ? { _id: { $nin: excludedTasks } } : {}),
       ...NOT_ARCHIVED,
       ...notHeldAgainst(UNATTENDED),
       // Assigned to the owner, by the owner or by the PM. A *person* assigning you work is a

@@ -6,14 +6,16 @@ import { claimNextTask, releaseExpiredTasks } from "@/lib/task-service";
 import { BoardCannotClaim } from "@/lib/claim-refusal";
 import { liveMachinesFor, ownerReachableProjectIds, verdictFor } from "@/lib/worker-service";
 import { claimedRules } from "@/lib/board-rules";
-import { BOARD_RULES, capabilitiesOf, PLAN_STEP, SKILLS } from "@/lib/worker-capabilities";
+import { BOARD_RULES, capabilitiesOf, CONTINUE_PULL_REQUEST, PLAN_STEP, SKILLS } from "@/lib/worker-capabilities";
 import { snapshotFor } from "@/lib/agent-snapshot";
 import { keepWithheld } from "@/lib/agent-skills";
 import { agentsBeyond, lackedBy } from "@/lib/agent-providers";
 import { agentsWithGates, commandGatesFrom, gateAmong, GATES_STEPPED_OVER_HEADER } from "@/lib/command-gates";
 import { AGENTS_HELD_HEADER, agentsStillHeld, heldAgentsFrom } from "@/lib/held-agents";
 import { releaseTask } from "@/lib/task-service";
-import { answeredBeforeOf, lastQuestionOf, stopsSinceDelivery } from "@/lib/last-question";
+import { answeredBeforeOf, lastQuestionOf, openSendBack, stopsSinceDelivery } from "@/lib/last-question";
+import { acceptedCommits } from "@/lib/task-decisions";
+import { everSentBack, tasksToContinue } from "@/lib/task-send-back";
 import { taskContextOf } from "@/lib/task-context";
 import { filesNamedBy } from "@/lib/task-pictures";
 import { agentsThatPlan, asLastQuestion, claimedPlanOf, plans, withRemarksInPlace, withRemarksOnAPlan, type ClaimedPlan } from "@/lib/task-plan";
@@ -122,7 +124,8 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
       // What this machine says it can run, read from this request and never from a stored heartbeat,
       // and what a project's own commands stopped it running
       [...(await agentsBeyond(db, capabilities)), ...(await agentsWithGates(db, unrunnableGates)), ...(knowsPlans ? [] : await agentsThatPlan(db)), ...stillHeld],
-      otherMachines
+      otherMachines,
+      capabilities.includes(CONTINUE_PULL_REQUEST) ? [] : await tasksToContinue(db, projectId)
     );
   } catch (error) {
     // 409 with the reason, never 204: 204 is what an empty queue answers, and a board with no
@@ -218,6 +221,22 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
     (hasPlanStep && !knowsPlans ? PLAN_STEP : null);
   if (lacking) return handBack(`needs ${lacking}, which this machine cannot run here`);
 
+  let sentBack: ReturnType<typeof openSendBack>;
+  try {
+    sentBack = openSendBack(await stopped);
+  } catch {
+    // Claimed without it, a run would start from base and replace the pull request's commits
+    if (await everSentBack(db, String(task._id))) return handBack("was sent back, and to which pull request could not be read", false);
+    sentBack = null;
+  }
+  if (sentBack && !capabilities.includes(CONTINUE_PULL_REQUEST)) return handBack("was sent back to correct its pull request, which this machine's worker cannot do yet");
+  const accepted = sentBack
+    ? await acceptedCommits(db, String(task._id), [String(worker._id), ...sameOwner.map((other) => String(other._id))]).catch((error) => {
+        console.error(`Could not read what was accepted on ${projectId}/${String(task._id)}; claimed without it`, error);
+        return [];
+      })
+    : [];
+
   let standing: ClaimedPlan;
   try {
     standing = await claimedPlanOf(db, projectId, task);
@@ -250,5 +269,5 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
   // read taskNumber as undefined, refused the key "BP-undefined", and left the task held for the
   // full lease. This route used to hand the document straight to NextResponse.json, which called
   // toJSON itself; adding a field alongside it is what removed that.
-  return answer(NextResponse.json({ ...task.toJSON(), agent, previousRejectionReason, ...told, taskContext, namedFiles, ...(plan ? { plan } : {}), ...(takesRules ? { boardRules } : {}) }));
+  return answer(NextResponse.json({ ...task.toJSON(), agent, previousRejectionReason, ...told, taskContext, namedFiles, ...(plan ? { plan } : {}), ...(sentBack ? { sentBack: { pullRequest: sentBack.pullRequest, ...(accepted.length > 0 ? { accepted } : {}) } } : {}), ...(takesRules ? { boardRules } : {}) }));
 });

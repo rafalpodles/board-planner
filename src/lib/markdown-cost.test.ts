@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { tooCostlyToParse } from "./markdown-cost";
+import { unified } from "unified";
+import remarkGfm from "remark-gfm";
+import remarkParse from "remark-parse";
+import { closedCodeBlocks, tooCostlyToParse } from "./markdown-cost";
 
 const repeat = (text: string, chars: number) => text.repeat(Math.ceil(chars / text.length)).slice(0, chars);
 
@@ -70,5 +73,46 @@ describe("a body too costly to parse (BP-1107)", () => {
     ],
   ])("is not flagged for %s", (_label, body) => {
     expect(tooCostlyToParse(body)).toBe(false);
+  });
+});
+
+describe("the code blocks of a worker's comment", () => {
+  const deep = ">".repeat(600);
+
+  it("are not counted, and everything else in it is", () => {
+    for (const fence of ["```", "`````", "~~~"]) {
+      const body = `It said:\n\n${fence}question\n${deep}\n${fence}\n\nkept`;
+      expect(tooCostlyToParse(body, { quotesInBlocks: true })).toBe(false);
+      expect(tooCostlyToParse(body)).toBe(true);
+      expect(tooCostlyToParse(`${body}\n${deep}`, { quotesInBlocks: true })).toBe(true);
+    }
+  });
+
+  it.each([
+    ["never closed", `\`\`\`\n${deep}`],
+    ["closed by fewer marks", `\`\`\`\`\n${deep}\n\`\`\``],
+    ["closed by the other mark", `\`\`\`\n${deep}\n~~~`],
+    ["closed before it", `\`\`\`\n  \`\`\`\n${deep}\n\`\`\``],
+    ["after an indented one", ` \`\`\`\n\`\`\`\n${deep}\n\`\`\``],
+    ["after a byte order mark", `\uFEFF\`\`\`\n\`\`\`\n${deep}\n\`\`\``],
+    ["inside HTML", `<pre>\n\`\`\`\n</pre>\n${deep}\n\`\`\``],
+  ])("are counted where the block is %s", (_what, body) => {
+    expect(tooCostlyToParse(body, { quotesInBlocks: true })).toBe(true);
+  });
+
+  it("are where the parser sees them, for any mix of lines", () => {
+    const parser = unified().use(remarkParse).use(remarkGfm);
+    const parts = ["```", "````", "~~~", "~~~~", "``` a", "``` `b`", "~~~ `", " ```", "   ```", "    ```", "```  ", "- a", "- ```", "  ```", "> q", "> ```", "1. x", "x", "", "<pre>", "</pre>", "<!--", "-->", "<b>", "---", "| a |", "|---|", "[^1]: n", "[a]: b", "`", "\t```", "# h"];
+    let seed = 1317;
+    const next = (below: number) => (seed = (seed * 48_271) % 2_147_483_647) % below;
+    let found = 0;
+    for (let round = 0; round < 3_000; round++) {
+      const lines = Array.from({ length: 1 + next(9) }, () => parts[next(parts.length)]);
+      const code = parser.parse(lines.join("\n")).children.flatMap(({ type, position }) => (type === "code" ? [`${position!.start.line}-${position!.end.line}`] : []));
+      const blocks = closedCodeBlocks(lines).map(([from, to]) => `${from + 1}-${to + 1}`);
+      found += blocks.length;
+      expect(code, JSON.stringify(lines)).toEqual(expect.arrayContaining(blocks));
+    }
+    expect(found).toBeGreaterThan(300);
   });
 });

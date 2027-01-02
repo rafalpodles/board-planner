@@ -5243,6 +5243,14 @@ describe("a comment mentioning a watcher", () => {
   const notificationsByType = (): Record<string, Record<string, unknown>> =>
     Object.fromEntries(createNotificationsMock.mock.calls.map(([, n]) => [n.type, n]));
 
+  it("tells the watchers of a worker's comment and nobody as mentioned, whoever it names (BP-1341)", async () => {
+    setup(["w1", "outsider"], ["w1", "w2"]);
+    await actingThrough({ source: "worker", detail: "a-mac" }, () => addComment(db, "p1", "t1", "Opened a pull request.\n\nAsk @bob", { id: "actor", username: "owner" }));
+
+    expect(Object.keys(notificationsByType())).toEqual(["comment_added"]);
+    expect(notificationsByType().comment_added).toMatchObject({ recipientIds: ["w1", "w2"], body: expect.stringContaining("Ask @bob") });
+  });
+
   it("records the comment under the project it was made in", async () => {
     setup([], []);
     await addComment(db, "p1", "t1", "a plain comment", { id: "actor", username: "owner" });
@@ -5348,6 +5356,17 @@ describe("a comment mentioning a watcher", () => {
     expect((byType.mentioned.email as { quote: { who: string } }).quote.who).toBe("Olga Owner");
     const webhook = (dispatchWebhooks as ReturnType<typeof vi.fn>).mock.calls.find((c) => c[2] === "comment_added");
     expect(webhook?.[3].data).toMatchObject({ commentBody: "@bob look at this, and @stranger too", author: "owner" });
+  });
+
+  // BP-1317: a worker's comment holds an agent's words in a block, whose marks say nothing in a line
+  it("quotes the words of a block and not its marks in the mail, the bell and the chat", async () => {
+    setup([], [WATCHER]);
+    await addComment(db, "p1", "t1", "It stopped.\n\n````question\nWhich ``` one?\n````\n\nKept.", { id: "actor", username: "owner" });
+
+    const quoted = "It stopped.\n\nWhich ``` one?\n\nKept.";
+    expect(notificationsByType().comment_added.body).toBe(quoted);
+    const webhook = (dispatchWebhooks as ReturnType<typeof vi.fn>).mock.calls.find((c) => c[2] === "comment_added");
+    expect(webhook?.[3].data.commentBody).toBe(quoted);
   });
 
   it("leaves the handle of a mentioned person the board does not know, as the comment's pill does", async () => {

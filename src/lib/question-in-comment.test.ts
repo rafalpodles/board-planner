@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ApiTaskQuestion } from "@/types";
-import { withoutRepeatedQuestion as shown } from "./question-in-comment";
+import { withoutBlockMarks, withoutRepeatedQuestion as shown } from "./question-in-comment";
 
 // By names tsc does not follow: the worker is compiled under settings of its own
 const [WORKER, REPORTER, API] = ["question", "reporter", "api"].map((file) => `../../worker/src/${file}`);
@@ -100,5 +100,12 @@ describe("a comment that repeats the question the page shows", () => {
     const { comments, record } = await worker(ASKED, { kept: false });
     expect(withoutRepeatedQuestion(comments[1], [record()])).toBe(ABOVE_NOT_KEPT);
     expect(withoutRepeatedQuestion(`${NOT_KEPT_ON_THE_TASK}\n\n${comments[0]}`, [record()])).toContain(NOT_KEPT_ON_THE_TASK);
+  });
+});
+
+describe("a comment in a line of a mail", () => {
+  it("shows the words of every block and none of its marks", () => {
+    const body = "It was refused:\n\n```question\nno test\n```\n\nIt answered:\n\n````question\nsee ``` b\n````\n\nKept.";
+    expect(withoutBlockMarks(body)).toBe("It was refused:\n\nno test\n\nIt answered:\n\nsee ``` b\n\nKept.");
   });
 });

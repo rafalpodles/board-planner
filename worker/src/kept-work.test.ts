@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { agentHash, createKeptWorks, KeptWork, workFor } from "./kept-work.js";
+import { agentHash, createKeptWorks, KeptWork, withKeptWork, workFor } from "./kept-work.js";
+import { claimedTask } from "./__fixtures__/task.js";
 import { ClaimedTask } from "./types.js";
 
 const NOW = Date.UTC(2027, 0, 10);
@@ -125,6 +126,16 @@ describe("whether a run goes on from a question (BP-1268)", () => {
     expect(workFor(task(true), kept(1), NOW).work).not.toBeNull();
     expect(workFor(task(false), kept(1), NOW)).toEqual({ work: null, why: "the plan it followed is no longer approved" });
     expect(workFor(task(false), kept(0), NOW).work).not.toBeNull();
+  });
+
+  it.each([
+    ["was told remarks", { afterSendBack: true }, true],
+    ["says nothing of them", {}, true],
+    ["was told none", { afterSendBack: false }, undefined],
+    ["was told remarks, but is not gone on from", { afterSendBack: true, runId: "run-9" }, undefined],
+  ])("judges a run that goes on from work of one that %s as such", (_, over, expected) => {
+    const task = claimedTask({ agent, lastQuestion: { refused: false, text: "", askedAt: "", answers: [], olderLeftOut: false, runId: "run-0" } });
+    expect(withKeptWork(task, work(over), NOW).goesOnFromSentBack).toBe(expected);
   });
 
   it("starts over without a word when nobody was promised the work", () => {

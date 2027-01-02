@@ -1,6 +1,6 @@
 import { TamperedCheckoutError } from "./commit.js";
 import { StoppedByPerson } from "./run-stops.js";
-import { Delivery, isUndeliverable, pushFault, STOPPED_BEFORE_MERGE, UnansweredPushError } from "./delivery.js";
+import { Delivery, isUndeliverable, KeptHereError, pushFault, STOPPED_BEFORE_MERGE, UnansweredPushError } from "./delivery.js";
 import { Executor, WorktreeRef } from "./executor.js";
 import { Runner } from "./exec.js";
 import { unexpectedHistory } from "./provenance.js";
@@ -14,6 +14,7 @@ import { GivenPicture } from "./pictures.js";
 import { describedOnPushedCommit } from "./run-record.js";
 import { SentTaskContext } from "./task-context.js";
 import { REPAIR_PROMPT } from "./repair.js";
+import { wasSentBack } from "./sent-back.js";
 import { ClaimedTask, ExecutionResult, JudgedCheck, SnapshotEntry } from "./types.js";
 
 export type StepOutcome =
@@ -53,6 +54,8 @@ export interface RunState {
   commits: string[];
   /** What has already reached the remote, so an interrupted run can say where the work is. */
   pushed: boolean;
+  /** Somebody has taken what this run pushed off the branch since. */
+  overtaken?: boolean;
   /**
    * The commit the last push sent, which is what a pull request of this run carries. Null when that
    * push got no answer and reading the remote did not settle it.
@@ -95,6 +98,10 @@ export interface StepContext {
   baseSha: string;
   /** The commit a continued run goes on from, or null for a run from base. */
   continuedFrom: string | null;
+  /** The address of the pull request this run adds commits to. */
+  corrects?: string;
+  /** The files that pull request changed when the run began. */
+  correctedFiles?: string[];
   runner: Runner;
   gitPath: string;
   /** Where this entry sits in the agent's sequence — two identical steps are not the same step */
@@ -105,6 +112,8 @@ export interface StepContext {
   goesOnFrom?: string[];
   /** What the change carries that no agent may push, read just before the push. */
   refusedAtPush: () => Promise<string | null>;
+  /** The same of the whole change, other people's commits included: a merge brings in all of it. */
+  refusedAtMerge: () => Promise<string | null>;
 }
 
 /** The earlier work a continued run delivers beside its own: none when its start is in the base already. */
@@ -208,14 +217,19 @@ async function deliver(
         await ctx.delivery.push(ctx.worktreePath, ctx.branch, commit, ctx.baseSha);
       } catch (error) {
         if (error instanceof UnansweredPushError) ctx.state.pushedCommit = null;
+        if (error instanceof KeptHereError) ctx.state.overtaken = ctx.state.pushed;
         throw error;
       }
       ctx.state.pushed = true;
       ctx.state.pushedCommit = commit;
+      if (ctx.corrects) ctx.state.prUrl = ctx.corrects;
       return { kind: "ok" };
     }
 
     case "pull-request":
+      if (ctx.corrects) {
+        return ctx.state.pushed ? { kind: "ok" } : { kind: "error", message: `no step before this one pushed to ${ctx.corrects}` };
+      }
       ctx.state.prUrl = await ctx.delivery.openPr(
         ctx.worktreePath,
         ctx.branch,
@@ -234,6 +248,8 @@ async function deliver(
           message: "the merge step ran with no pull request to merge",
         };
       }
+      const refused = await ctx.refusedAtMerge();
+      if (refused) return { kind: "error", message: `refusing to merge: ${refused}` };
       const pushed = newestCommit(ctx.state.commits, ctx);
       if ((await ctx.delivery.merge(ctx.worktreePath, ctx.state.prUrl, pushed, ctx.signal)) === "queued") {
         ctx.state.mergeQueued = true;
@@ -277,7 +293,7 @@ export const STOPPED_IN_STEP: StepOutcome = { kind: "error", message: "the run w
 export interface ModelCall
   extends Pick<
     StepContext,
-    "worktreePath" | "worktreeDir" | "checkoutGitDirs" | "skills" | "noted" | "task" | "executor" | "timeoutMs" | "signal" | "onEvent" | "onCost" | "onContext" | "onPictures" | "onSkills" | "position" | "refused" | "goesOnFrom"
+    "worktreePath" | "worktreeDir" | "checkoutGitDirs" | "skills" | "noted" | "task" | "executor" | "timeoutMs" | "signal" | "onEvent" | "onCost" | "onContext" | "onPictures" | "onSkills" | "position" | "refused" | "goesOnFrom" | "correctedFiles"
   > {
   repositories?: readonly WorktreeRef[];
 }
@@ -306,8 +322,10 @@ export async function callModel(entry: SnapshotEntry, ctx: ModelCall, states: Ru
       fallbackModel: entry.fallbackModel ?? "",
       timeoutMs: ctx.timeoutMs,
       laterChecks: laterGateKinds(ctx, entry),
+      ...(wasSentBack(ctx.task) ? { sentBack: true } : {}),
       ...(ctx.refused ? { refused: ctx.refused } : {}),
       ...(ctx.goesOnFrom ? { goesOnFrom: ctx.goesOnFrom } : {}),
+      ...(ctx.correctedFiles ? { correctedFiles: ctx.correctedFiles } : {}),
     },
   });
 

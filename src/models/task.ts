@@ -1,5 +1,5 @@
 import mongoose, { Schema, Model } from "mongoose";
-import { ITask, ITaskHold, ITaskHoldTakenBack, ITaskQuestion, PRIORITIES, DEFAULT_PRIORITY, PLAN_VERDICTS, RECURRENCE_FREQUENCIES, TASK_DECISION_STATES, TASK_QUESTION_ASKERS, TASK_QUESTION_KINDS, TASK_QUESTION_STATES, TRIAGE_MODES, TRIAGE_OUTCOMES, TRIAGE_STATES } from "@/types";
+import { ITask, ITaskHold, ITaskHoldTakenBack, ITaskQuestion, ITaskSentBack, PickedComment, PRIORITIES, DEFAULT_PRIORITY, PLAN_VERDICTS, RECURRENCE_FREQUENCIES, SEND_BACK_REASONS, TASK_DECISION_STATES, TASK_QUESTION_ASKERS, TASK_QUESTION_KINDS, TASK_QUESTION_STATES, TRIAGE_MODES, TRIAGE_OUTCOMES, TRIAGE_STATES } from "@/types";
 import { withOrganisation } from "@/lib/organisation-field";
 import { externalRefSchema } from "@/lib/import/external-ref";
 import { generatedBySchema } from "@/lib/ai-generated";
@@ -70,6 +70,30 @@ const questionSchema = new Schema<ITaskQuestion>({
     ),
     default: undefined,
   },
+});
+
+const pickedCommentSchema = new Schema<PickedComment>(
+  {
+    author: { type: String, required: true },
+    bot: { type: Boolean, default: false },
+    place: { type: String, default: "" },
+    resolved: { type: Boolean, default: false },
+    outdated: { type: Boolean, default: false },
+    text: { type: String, required: true },
+    at: { type: String, default: "" },
+    url: { type: String, default: "" },
+  },
+  { _id: false }
+);
+
+const sentBackSchema = new Schema<ITaskSentBack>({
+  reason: { type: String, enum: SEND_BACK_REASONS, required: true },
+  remarks: { type: String, default: "" },
+  by: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  at: { type: Date, required: true },
+  pullRequest: { type: String, required: true },
+  comments: { type: [pickedCommentSchema], default: undefined },
+  afterRun: { type: String, default: "" },
 });
 
 const taskSchema = new Schema<ITask>(
@@ -171,6 +195,7 @@ const taskSchema = new Schema<ITask>(
         draft: { type: Boolean, default: false },
         // Null is "unknown or deleted", never "the same repository"
         headRepository: { type: String, default: null },
+        headBranch: { type: String, default: null },
       }],
       default: [],
     },
@@ -357,6 +382,7 @@ const taskSchema = new Schema<ITask>(
         // Bookkeeping, like the digest above: how many times the machine has tried to settle this.
         attempts: { type: Number, default: 0, select: false },
         deliveredAt: { type: Date },
+        accepted: { type: [new Schema({ commit: { type: String, required: true }, workerId: { type: String, required: true } }, { _id: false })], default: undefined, select: false },
         createdAt: { type: Date, default: Date.now },
       },
       default: null,
@@ -365,6 +391,7 @@ const taskSchema = new Schema<ITask>(
     // Not selected, so that no list and no echoed task carries what a model wrote
     question: { type: questionSchema, default: undefined, select: false },
     earlierQuestions: { type: [questionSchema], default: undefined, select: false },
+    sentBack: { type: [sentBackSchema], default: undefined, select: false },
     archivedAt: {
       type: Date,
       default: null,

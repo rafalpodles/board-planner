@@ -1,6 +1,6 @@
 import { ApiClient, ApiError } from "./api.js";
 import { KEPT_DAYS } from "./kept-work.js";
-import { cleanUntrusted } from "./quote.js";
+import { cleanUntrusted, fenced } from "./quote.js";
 import { AgentQuestion, ExecutionResult, SnapshotEntry } from "./types.js";
 
 // Together under MAX_REASON_CHARS and a run record's detail, so that neither the comment, the record
@@ -116,12 +116,13 @@ export function questionText({ text, reason, options, recommended }: AgentQuesti
   return [text, reason && `Why it matters: ${reason}`, listed.length > 0 && `Options:\n${listed.join("\n")}`].filter(Boolean).join("\n\n");
 }
 
-/** Shown in a comment as it was written, never as Markdown. `question` is the tag globals.css wraps. */
+/** The tag of a block a comment shows as it was written, which globals.css wraps. */
+export const LITERAL = "question";
+
+/** Shown in a comment as it was written, never as Markdown. */
 export function literally(text: string): string {
   const lines = text.split("\n").flatMap((line) => line.match(new RegExp(`.{1,${COMMENT_WIDTH}}(?:\\s+|$)|.{${COMMENT_WIDTH}}`, "gu")) ?? [""]);
-  const longestRun = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
-  const fence = "`".repeat(Math.max(3, longestRun + 1));
-  return `${fence}question\n${lines.map((line) => line.trimEnd()).join("\n")}\n${fence}`;
+  return fenced(lines.map((line) => line.trimEnd()).join("\n"), LITERAL);
 }
 
 /** The worker's own words under a question: what is not among the options, and what becomes of the files. */

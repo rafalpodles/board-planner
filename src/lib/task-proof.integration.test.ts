@@ -120,6 +120,16 @@ describe.skipIf(!uri)("taskProofs against a real mongod", () => {
     expect((await proof([])).pullRequests.map((pull) => pull.url)).toEqual([url]);
   });
 
+  const at = (minute: number) => new Date(Date.UTC(2027, 0, 2, 10, minute));
+  it.each([
+    ["the record of an earlier run comes late, its machine having slept", at(50), at(30)],
+    ["its machine's clock is behind", at(10), at(5)],
+  ])("names the run that ended last where %s", async (_what, earlier, its) => {
+    await record({ runId: "r1", outcome: "refused", refusedBy: "review", finishedAt: earlier, endedAt: at(10) });
+    await record({ runId: "r2", outcome: "failed", detail: "gh pr merge failed: private text", finishedAt: its, endedAt: at(30) });
+    expect((await proof()).lastRunWithoutPullRequest).toMatchObject({ outcome: "failed", mergeRefused: true, at: at(30).toISOString() });
+  });
+
   it("expects a report once an agent has run on the task, and reads since when GitHub refuses the board", async () => {
     await board({ "worker.enabled": true, "githubConnection.rejectedAt": CHANGED });
     expect(await proof()).toMatchObject({ expectsReports: false, githubRejectedAt: CHANGED.toISOString() });

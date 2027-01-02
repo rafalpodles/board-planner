@@ -5,7 +5,7 @@ import { childEnv } from "./env.js";
 import { CommandResult, Runner } from "./exec.js";
 import { GIT_SAFE_ENV, refuseOptionShapedPositionals, NO_GLOBAL_CONFIG, requireGitPath } from "./git-safety.js";
 import { nestedRepositories } from "./hidden-files.js";
-import { builtOn, NOTHING_PUSHED, Pushed, PushedCommits } from "./pushed-commits.js";
+import { builtOn, keptBranch, NOTHING_PUSHED, Pushed, PushedCommits } from "./pushed-commits.js";
 import { plantedConfig } from "./repos.js";
 import { ClaimedTask, JudgedCheck, PassedCheck } from "./types.js";
 import { scrub, scrubbedTail } from "./scrub.js";
@@ -19,7 +19,7 @@ const MAX_OUTPUT_CHARS = 2000;
 const PR_URL = /https?:\/\/[^\s"'<>]*\/pull\/\d+/g;
 // A whole url and nothing else: what is written into a description is checked against this, not
 // against whatever a caller thought was one.
-const PR_URL_EXACT = /^https?:\/\/[^\s"'<>@]+\/pull\/\d+$/;
+export const PR_URL_EXACT = /^https?:\/\/[^\s"'<>@]+\/pull\/\d+$/;
 
 export type DescribedCheck = PassedCheck & Partial<Pick<JudgedCheck, "result">>;
 
@@ -43,6 +43,35 @@ export class BranchTakenError extends Error {
   }
 }
 
+/** As above for a run that was to add to a pull request, which is left without this run's work. */
+export class NotOnPullRequestError extends BranchTakenError {
+  constructor(prUrl: string, why: string, savedTo: string, notSaved = "", declined = false) {
+    super(why, savedTo, notSaved, declined);
+    this.message = savedTo
+      ? `This run's work is on \`${savedTo}\` and not on ${prUrl}: ${why}`
+      : `This run's work could not be pushed to ${prUrl}: ${why}. Another branch name did not work either (${notSaved})`;
+    this.name = "NotOnPullRequestError";
+  }
+}
+
+/**
+ * Under the run's work is a commit that the branch does not have now: taken off it, or never there.
+ * A push would put it there, so the work is on `keptOn`, in this clone alone (BP-1335).
+ */
+export class KeptHereError extends BranchTakenError {
+  constructor(
+    why: string,
+    readonly keptOn: string,
+    branch: string,
+  ) {
+    super(why, "");
+    this.message = `This run's work was not pushed and is kept on \`${keptOn}\`, in the clone on this worker's machine: ${why}. ${toGoOnFrom(branch)}`;
+    this.name = "KeptHereError";
+  }
+}
+
+export const toGoOnFrom = (branch: string): string => `To go on from it, push what you want of it to \`${branch}\``;
+
 /** The push got no answer and reading the remote did not settle it, so the commit may be there. */
 export class UnansweredPushError extends Error {}
 
@@ -57,7 +86,8 @@ export interface Delivery {
    * Replaces on the remote only a commit this machine pushed there itself. Anything else stays where
    * it is, the commit goes to another branch and this throws `BranchTakenError` (BP-1292). `baseSha`
    * is what the run was built on: a branch already in it has nothing to lose, and it is recorded with
-   * the commit, so that a run built on something else does not replace the two together.
+   * the commit, so that a run built on something else does not replace the two together. Throws
+   * `KeptHereError`, as `pushAside` does, where a push would publish somebody else's commit.
    */
   push(worktreePath: string, branch: string, commit: string, baseSha: string): Promise<void>;
   /** Why `push` would leave the branch alone, or null. For a run that must ask of every repository before it pushes to any. */
@@ -67,8 +97,9 @@ export interface Delivery {
   /**
    * The delivery of a run that continued from `commit`. It replaces nothing at all, this machine's
    * own commits included: a push is a plain fast-forward or it goes to another branch (BP-1293).
+   * `startBranch` is the branch the task took the commit from: what that one has now, nobody took off.
    */
-  continuing(commit: string): Delivery;
+  continuing(commit: string, from?: Continued): Delivery;
   /** Whether the remote's branch already holds the commit, so that pushing it would deliver nothing. */
   onRemote(worktreePath: string, branch: string, commit: string): Promise<boolean>;
   /** Whether the commit, or one under it, is this machine's own and was never on the remote, so that only the clone has it. */
@@ -99,11 +130,59 @@ export interface Delivery {
   linkRelated(worktreePath: string, prUrl: string, related: string[]): Promise<void>;
   /** Replaces what an earlier run said of the base branch, and only removes it where `files` is empty. */
   noteBaseMoved(worktreePath: string, prUrl: string, moved: BaseMoved): Promise<void>;
+  /** A pull request as GitHub has it now, or null where gh could not be asked or did not answer. */
+  pullRequest(cwd: string, prUrl: string): Promise<PullRequestNow | null>;
+  /** Throws where GitHub did not turn it off. */
+  turnOffAutoMerge(cwd: string, prUrl: string): Promise<void>;
   /** What GitHub says of a pull request now; "unknown" when gh could not be asked or did not answer. */
   pullRequestState(cwd: string, prUrl: string): Promise<PullRequestState>;
 }
 
 export type PullRequestState = "open" | "merged" | "closed" | "unknown";
+
+export interface PullRequestNow {
+  state: Exclude<PullRequestState, "unknown">;
+  /** Its newest commit. */
+  head: string;
+  branch: string;
+  base: string;
+  fromFork: boolean;
+  autoMerge: boolean;
+}
+
+const STATES: Record<string, PullRequestNow["state"]> = { OPEN: "open", MERGED: "merged", CLOSED: "closed" };
+
+function pullRequestIn(stdout: string): PullRequestNow | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stdout);
+  } catch {
+    return null;
+  }
+  if (!isRecord(parsed)) return null;
+  const { headRefOid: head, headRefName: branch, baseRefName: base, isCrossRepository: fromFork, autoMergeRequest } = parsed;
+  const state = STATES[String(parsed.state)];
+  if (!state || typeof head !== "string" || !OBJECT_ID.test(head) || typeof branch !== "string" || !isGitRefName(branch)) return null;
+  if (typeof base !== "string" || typeof fromFork !== "boolean" || autoMergeRequest === undefined) return null;
+  return { state, head, branch, base, fromFork, autoMerge: autoMergeRequest !== null };
+}
+
+/** The pull request a run adds to: pushed to only while it is open and holds what the run read there when it began. */
+export interface Corrected {
+  /** What the branch is named after that keeps work in the clone. The pull request's own branch may be called anything. */
+  taskKey: string;
+  prUrl: string;
+  head: string;
+  /** Somebody else's branch, which a merge leaves in place. */
+  keepsBranch?: boolean;
+  /** Set for work that goes on another branch than the pull request's: that one's name, whose taken off commits stay off. */
+  aside?: string;
+  /** Told when a push found auto-merge on and turned it off. */
+  autoMergeTurnedOff?: () => Promise<void>;
+}
+
+/** What a run continued from, besides the commit. */
+export type Continued = { startBranch?: string } | (Corrected & { startBranch?: string });
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -280,11 +359,18 @@ function pullRequestRepository(prUrl: string): { host: string; owner: string; re
   return { host: url.host, owner, repo };
 }
 
+/** In the words of `repositoryOf`, or null where the address is not a pull request's. */
+export function repositoryOfPullRequest(prUrl: string): string | null {
+  const repository = PR_URL_EXACT.test(prUrl) ? pullRequestRepository(prUrl) : null;
+  return repository && named(repository);
+}
+
+const named = ({ host, owner, repo }: { host: string; owner: string; repo: string }): string =>
+  `${host === "github.com" ? "" : `${host}/`}${owner}/${repo}`;
+
 function repoArgs(prUrl: string): string[] {
   const repository = pullRequestRepository(prUrl);
-  if (!repository) return [];
-  const host = repository.host === "github.com" ? "" : `${repository.host}/`;
-  return ["--repo", `${host}${repository.owner}/${repository.repo}`];
+  return repository ? ["--repo", named(repository)] : [];
 }
 
 type MergeState = "merged" | "unmerged" | "unknown";
@@ -360,7 +446,8 @@ const REF_REFUSED = /\[(?:remote )?rejected\]/;
 // Git's own status line: what a hook prints reaches stderr too, behind `remote: `
 const DECLINED = /^ ! \[remote rejected\] .*\((?:[^()]*\bdeclined\b|refusing to allow\b).*\)\s*$/m;
 const NOT_PUSHED_SAYS_GH = /must first push the current branch/;
-const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+export const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+const SHORT = 10;
 const AUTHORS_READ = 50;
 const AUTHORS_NAMED = 3;
 const MAX_AUTHOR_CHARS = 60;
@@ -387,15 +474,22 @@ export class RefusedRefError extends Error {
 
 /** Whether pushing the same commits again would end the same way, or has nothing left to do. */
 export function isUndeliverable(error: unknown): boolean {
+  if (error instanceof KeptHereError) return true;
   if (error instanceof BranchTakenError) return error.savedTo !== "" || error.declined;
   return error instanceof RefusedRefError && error.declined;
 }
 
 interface Next extends Pushed {
   forwardOnly: boolean;
+  baseSha: string;
 }
 
-type Standing = { kind: "free" } | { kind: "already-there" } | { kind: "taken"; why: string };
+interface Missing {
+  commit: string;
+  why: string;
+}
+
+type Standing = { kind: "free" } | { kind: "already-there" } | { kind: "taken"; why: string } | ({ kind: "not-ours" } & Missing);
 
 // `core.gitProxy` is the receivepack quirk a second time: git keeps the **first** proxy entry it
 // finds, so the repository's outranks anything the list above could say. Measured on git 2.50.1 —
@@ -437,6 +531,8 @@ export function createDelivery(
   githubToken?: string,
   pushedCommits: PushedCommits = NOTHING_PUSHED,
   continuedFrom: string | null = null,
+  startBranch = "",
+  corrects: Corrected | null = null,
 ): Delivery {
   // The second sink baseBranch reaches, after `git diff`. applyPolicy already refuses anything
   // that is not a ref name; dropping the flag here rather than passing it on means the worst a
@@ -526,6 +622,58 @@ export function createDelivery(
     } catch {
       return "unknown";
     }
+  }
+
+  async function pullRequest(cwd: string, prUrl: string): Promise<PullRequestNow | null> {
+    const fields = "state,headRefOid,headRefName,baseRefName,isCrossRepository,autoMergeRequest";
+    const result = await run(requireToolPath("gh", ghPath), ["pr", "view", prUrl, "--json", fields, ...repoArgs(prUrl)], cwd);
+    return result.code === 0 ? pullRequestIn(result.stdout) : null;
+  }
+
+  /** What GitHub shows afterwards. Throws where that is still on. */
+  async function disableAutoMerge(cwd: string, prUrl: string): Promise<PullRequestNow> {
+    const repo = repoArgs(prUrl);
+    if (repo.length === 0) throw new Error(`refusing to change ${prUrl}: it names no repository`);
+    const result = await run(requireToolPath("gh", ghPath), ["pr", "merge", prUrl, "--disable-auto", ...repo], cwd);
+    const now = await pullRequest(cwd, prUrl);
+    if (now && (now.state !== "open" || !now.autoMerge)) return now;
+    throw result.code === 0 ? new Error(now ? "GitHub still shows auto-merge as on" : "GitHub did not say that it is off") : failure("gh pr merge --disable-auto", result);
+  }
+
+  const settledMeanwhile = ({ state }: PullRequestNow): string => (state === "open" ? "" : `it was ${state} meanwhile`);
+
+  /** Asked last before a push to a pull request: with auto-merge on, a commit no check has judged yet, or one refused, could merge itself. */
+  async function notReadyForAPush(worktreePath: string): Promise<string> {
+    if (!corrects) return "";
+    const now = await pullRequest(worktreePath, corrects.prUrl);
+    if (!now) throw new Error(`GitHub did not say whether auto-merge is on for ${corrects.prUrl}, so nothing was pushed to it`);
+    if (now.state !== "open" || !now.autoMerge) return settledMeanwhile(now);
+    try {
+      const after = await disableAutoMerge(worktreePath, corrects.prUrl);
+      if (after.state === "open") await corrects.autoMergeTurnedOff?.();
+      return settledMeanwhile(after);
+    } catch (error) {
+      return `auto-merge is on for it and could not be turned off (${(error as Error).message})`;
+    }
+  }
+
+  /** The newest commit of the pull request that this run began from or added to it. */
+  let onPullRequest = corrects?.head ?? "";
+
+  /** Why what corrects a pull request does not go to its branch any more, or null. */
+  async function correctedMeanwhile(worktreePath: string, address: string, branch: string, head: string | undefined, commit: string): Promise<Standing | null> {
+    if (!corrects) return null;
+    const now = await pullRequest(worktreePath, corrects.prUrl);
+    if (!now) throw new Error(`GitHub did not say whether ${corrects.prUrl} is still open, so nothing was pushed to it`);
+    if (now.state === "open" && head === undefined) return { kind: "taken", why: `\`${branch}\` is no longer on the remote` };
+    // A merge often deletes the branch, and GitHub goes on naming the commit it was at
+    const at = head ?? now.head;
+    if (at !== onPullRequest) await fetchRefs(worktreePath, address, head === undefined ? `refs/pull/${corrects.prUrl.split("/").at(-1)}/head` : `refs/heads/${branch}`);
+    if (now.state !== "open" && (await holds(worktreePath, at, commit))) return { kind: "already-there" };
+    if (at !== onPullRequest && !(await holds(worktreePath, at, onPullRequest))) {
+      return { kind: "not-ours", commit: onPullRequest, why: `${head === undefined ? corrects.prUrl : `\`${branch}\` on the remote`} is at \`${at.slice(0, SHORT)}\` and no longer holds \`${onPullRequest.slice(0, SHORT)}\`, which a push would put back` };
+    }
+    return now.state === "open" ? null : { kind: "taken", why: settledMeanwhile(now) };
   }
 
   async function mergeState(
@@ -644,11 +792,13 @@ export function createDelivery(
   }
 
   /** The commits at `branch` and at every `<branch>-…`, read from the remote and never from the clone's refs. */
-  async function remoteHeads(worktreePath: string, address: string, branch: string): Promise<Map<string, string>> {
+  const remoteHeads = (worktreePath: string, address: string, branch: string) => readHeads(worktreePath, address, [branch, `${branch}-*`]);
+
+  async function readHeads(worktreePath: string, address: string, names: string[]): Promise<Map<string, string>> {
     const prefix = "refs/heads/";
     const result = await run(
       requireGitPath(gitPath),
-      ["ls-remote", UPLOAD_PACK, "--", address, `${prefix}${branch}`, `${prefix}${branch}-*`],
+      ["ls-remote", UPLOAD_PACK, "--", address, ...names.map((name) => `${prefix}${name}`)],
       worktreePath,
     );
     if (result.code !== 0) throw failure("git ls-remote", result);
@@ -662,8 +812,8 @@ export function createDelivery(
 
   const nextFor = (branch: string, commit: string, baseSha: string): Next =>
     continuedFrom
-      ? { commit, base: builtOn(pushedCommits, branch, continuedFrom), forwardOnly: true }
-      : { commit, base: baseSha, forwardOnly: false };
+      ? { commit, base: builtOn(pushedCommits, branch, continuedFrom), forwardOnly: true, baseSha }
+      : { commit, base: baseSha, forwardOnly: false, baseSha };
 
   const ownPush = (branch: string, head: string) => pushedCommits.ours(branch).find((each) => each.commit === head);
 
@@ -723,12 +873,93 @@ export function createDelivery(
   }
 
   // --refmap= leaves the checkout's own tracking refs where the person's last fetch put them
-  const fetchBranch = (worktreePath: string, address: string, branch: string): Promise<CommandResult> =>
+  const fetchRefs = (worktreePath: string, address: string, ...refs: string[]): Promise<CommandResult> =>
     run(
       requireGitPath(gitPath),
-      ["fetch", "--no-tags", "--no-write-fetch-head", "--refmap=", UPLOAD_PACK, "--", address, `refs/heads/${branch}`],
+      ["fetch", "--no-tags", "--no-write-fetch-head", "--refmap=", UPLOAD_PACK, "--", address, ...refs],
       worktreePath,
     );
+  const fetchBranch = (worktreePath: string, address: string, ...branches: string[]) => fetchRefs(worktreePath, address, ...branches.map((branch) => `refs/heads/${branch}`));
+
+  /**
+   * What no branch may get the commit for, or null: a commit under it that a push would put back, since none of
+   * the branch, the base branch and the branch the run was started from has it now. Commits are compared and not
+   * what is in files: content tells nobody who took what off (BP-1335). The work's own commits that never left
+   * this machine are no reason, and neither is one of which the branch or base has an exact copy, as after a rebase.
+   */
+  async function standsOnTakenOff(worktreePath: string, address: string, branch: string, next: Next): Promise<Missing | null> {
+    if (!next.forwardOnly) return null;
+    const own = await ownCommits(worktreePath, branch, next);
+    const published = pushedCommits.published(branch).filter((each) => OBJECT_ID.test(each));
+    const everThere = new Set(published.length > 0 ? await beyond(worktreePath, published, [next.baseSha]) : []);
+    let missing = (await beyond(worktreePath, [next.commit], [next.baseSha])).filter((each) => everThere.has(each) || !own.has(each));
+    for (const from of new Set([address, "origin"])) {
+      if (missing.length === 0) return null;
+      const names = [...new Set([branch, trimmedBase, startBranch])].filter(isGitRefName);
+      const heads = await readHeads(worktreePath, from, names);
+      const there = names.filter((name) => heads.has(name));
+      if (there.length === 0) continue;
+      const fetched = await fetchBranch(worktreePath, from, ...there);
+      if (fetched.code !== 0) throw failure("git fetch", fetched, `to look for ${missing[0].slice(0, 10)} on the remote`);
+      const left = new Set(await beyond(worktreePath, [next.commit], there.map((name) => heads.get(name)!)));
+      for (const name of there.filter((each) => each === branch || each === trimmedBase)) {
+        for (const copied of await copiedOn(worktreePath, heads.get(name)!, next.commit)) left.delete(copied);
+      }
+      missing = missing.filter((each) => left.has(each));
+    }
+    if (missing.length === 0) return null;
+    const [commit] = missing;
+    const by = own.has(commit) ? "" : await authorsOf(worktreePath, commit, [`${commit}^@`]);
+    return { commit, why: `it stands on \`${commit.slice(0, 10)}\`${by ? ` by ${by}` : ""}, which is not on \`${branch}\` now` };
+  }
+
+  /** The commits of this machine's own up to `next`, pushed or not. */
+  async function ownCommits(worktreePath: string, branch: string, next: Next): Promise<Set<string>> {
+    const own = new Set(continuedFrom ? await beyond(worktreePath, [next.commit], [continuedFrom]) : []);
+    for (const { commit, base } of pushedCommits.made(branch)) {
+      if (!(await holds(worktreePath, commit, base))) continue;
+      for (const each of await beyond(worktreePath, [commit], [base])) own.add(each);
+    }
+    return own;
+  }
+
+  /** The commits under `tips` and under none of `bases`, newest first. */
+  async function beyond(worktreePath: string, tips: string[], bases: string[]): Promise<string[]> {
+    const listed = await run(requireGitPath(gitPath), ["rev-list", "--topo-order", "--ignore-missing", ...tips, "--not", ...bases, "--"], worktreePath);
+    if (listed.code !== 0) throw failure("git rev-list", listed);
+    return listed.stdout.split("\n").filter(Boolean);
+  }
+
+  /** The commits up to `commit` whose very patch `head` has under another id. A merge or an empty commit has no patch to go by. */
+  async function copiedOn(worktreePath: string, head: string, commit: string): Promise<string[]> {
+    const marked = await run(
+      requireGitPath(gitPath),
+      ["rev-list", "--cherry-mark", "--right-only", "--no-merges", "--full-history", `${head}...${commit}`, "--", "."],
+      worktreePath,
+    );
+    if (marked.code !== 0) throw failure("git rev-list", marked);
+    return marked.stdout.split("\n").filter((line) => line.startsWith("=")).map((line) => line.slice(1));
+  }
+
+  /**
+   * One branch for everything on `missing`, or each attempt at the task would leave one more: it moves on
+   * from the worker's own earlier work, and never from a commit of somebody else's.
+   */
+  async function keepHere(worktreePath: string, branch: string, next: Next, { commit: missing, why }: Missing): Promise<KeptHereError> {
+    const own = await ownCommits(worktreePath, branch, next);
+    const git = (...args: string[]) => run(requireGitPath(gitPath), args, worktreePath);
+    let refused: CommandResult | null = null;
+    for (const on of [missing, next.commit]) {
+      const kept = keptBranch(corrects?.taskKey ?? branch.split("/")[0], on);
+      const made = await git("branch", "--no-track", "--", kept, next.commit);
+      if (made.code === 0 || (await isAncestor(worktreePath, next.commit, `refs/heads/${kept}`))) return new KeptHereError(why, kept, branch);
+      refused = made;
+      const tip = (await git("rev-parse", "--verify", "--quiet", `refs/heads/${kept}^{commit}`)).stdout.trim();
+      if (!OBJECT_ID.test(tip) || !(await beyond(worktreePath, [tip], [missing, next.commit])).every((each) => own.has(each))) continue;
+      if ((await git("branch", "--force", "--no-track", "--", kept, next.commit)).code === 0) return new KeptHereError(why, kept, branch);
+    }
+    throw failure("git branch", refused!, why);
+  }
 
   async function standingOf(
     worktreePath: string,
@@ -738,6 +969,13 @@ export function createDelivery(
     heads: Map<string, string>,
   ): Promise<Standing> {
     const head = heads.get(branch);
+    if (corrects) {
+      const left = await correctedMeanwhile(worktreePath, address, branch, head, next.commit);
+      if (left) return left;
+    } else {
+      const missing = await standsOnTakenOff(worktreePath, address, branch, next);
+      if (missing) return { kind: "not-ours", ...missing };
+    }
     if (head === undefined || (await mayReplace(worktreePath, branch, head, next))) return { kind: "free" };
 
     await fetchBranch(worktreePath, address, branch);
@@ -794,15 +1032,25 @@ export function createDelivery(
 
   return {
     async push(worktreePath, branch, commit, baseSha) {
+      if (corrects?.aside) {
+        const address = await pushAddress(worktreePath);
+        const standing = await correctedMeanwhile(worktreePath, address, corrects.aside, (await remoteHeads(worktreePath, address, corrects.aside)).get(corrects.aside), commit);
+        if (standing?.kind === "not-ours") throw await keepHere(worktreePath, corrects.aside, nextFor(branch, commit, baseSha), standing);
+        return createDelivery(runner, gitPath, ghPath, baseBranch, githubToken, pushedCommits, continuedFrom, startBranch).push(worktreePath, branch, commit, baseSha);
+      }
       const next = nextFor(branch, commit, baseSha);
       await refuseUnpushable(worktreePath, branch, commit);
       const address = await pushAddress(worktreePath);
       const heads = await remoteHeads(worktreePath, address, branch);
       const standing = await standingOf(worktreePath, address, branch, next, heads);
       if (standing.kind === "already-there") return;
-      if (standing.kind === "free") {
+      if (standing.kind === "not-ours") throw await keepHere(worktreePath, branch, next, standing);
+      const unready = standing.kind === "free" ? await notReadyForAPush(worktreePath) : "";
+      if (standing.kind === "free" && !unready) {
         try {
-          return await pushOver(worktreePath, branch, next, heads.get(branch));
+          await pushOver(worktreePath, branch, next, heads.get(branch));
+          onPullRequest = commit;
+          return;
         } catch (error) {
           if (error instanceof RefusedRefError) throw error;
           const after = await remoteHeads(worktreePath, address, branch).catch(() => null);
@@ -814,6 +1062,7 @@ export function createDelivery(
         }
       }
 
+      const why = standing.kind === "free" ? unready : standing.why;
       let savedTo = "";
       let notSaved = "";
       let declined = false;
@@ -823,7 +1072,9 @@ export function createDelivery(
         notSaved = String(error);
         declined = isUndeliverable(error);
       }
-      throw new BranchTakenError(standing.why, savedTo, notSaved, declined);
+      throw corrects
+        ? new NotOnPullRequestError(corrects.prUrl, why, savedTo, notSaved, declined)
+        : new BranchTakenError(why, savedTo, notSaved, declined);
     },
 
     async takenBy(worktreePath, branch, commit, baseSha) {
@@ -831,16 +1082,21 @@ export function createDelivery(
       const address = await pushAddress(worktreePath);
       const heads = await remoteHeads(worktreePath, address, branch);
       const standing = await standingOf(worktreePath, address, branch, nextFor(branch, commit, baseSha), heads);
-      return standing.kind === "taken" ? standing.why : null;
+      return standing.kind === "taken" || standing.kind === "not-ours" ? standing.why : null;
     },
 
     async pushAside(worktreePath, branch, commit, baseSha) {
       await refuseUnpushable(worktreePath, branch, commit);
       const next = nextFor(branch, commit, baseSha);
-      return aside(worktreePath, branch, next, await remoteHeads(worktreePath, await pushAddress(worktreePath), branch));
+      const address = await pushAddress(worktreePath);
+      const heads = await remoteHeads(worktreePath, address, branch);
+      const missing = await standsOnTakenOff(worktreePath, address, branch, next);
+      if (missing) throw await keepHere(worktreePath, branch, next, missing);
+      return aside(worktreePath, branch, next, heads);
     },
 
-    continuing: (from) => createDelivery(runner, gitPath, ghPath, baseBranch, githubToken, pushedCommits, from),
+    continuing: (from, { startBranch: branch, ...corrected } = {}) =>
+      createDelivery(runner, gitPath, ghPath, baseBranch, githubToken, pushedCommits, from, branch, "prUrl" in corrected ? corrected : null),
 
     async onRemote(worktreePath, branch, commit) {
       await refuseUnpushable(worktreePath, branch, commit);
@@ -853,18 +1109,12 @@ export function createDelivery(
 
     async holdsUnpublished(worktreePath, branch, commit, baseSha) {
       await refuseUnpushable(worktreePath, branch, commit);
-      const made: string[] = [];
-      for (const { commit: each } of pushedCommits.made(branch)) {
-        if (await holds(worktreePath, commit, each)) made.push(each);
-      }
+      const made = pushedCommits.made(branch);
       if (made.length === 0) return false;
       const heads = await remoteHeads(worktreePath, await pushAddress(worktreePath), branch);
-      const published = [baseSha, ...pushedCommits.published(branch), ...heads.values()];
-      for (const each of made) {
-        const found = await Promise.all(published.map((by) => holds(worktreePath, by, each)));
-        if (!found.includes(true)) return true;
-      }
-      return false;
+      const published = [baseSha, ...pushedCommits.published(branch), ...heads.values()].filter((each) => OBJECT_ID.test(each));
+      const onlyHere = new Set(await beyond(worktreePath, [commit], published));
+      return made.some((each) => onlyHere.has(each.commit));
     },
 
     async openPr(worktreePath, branch, task, summary, checks = []) {
@@ -933,6 +1183,12 @@ export function createDelivery(
 
     pullRequestState,
 
+    pullRequest,
+
+    async turnOffAutoMerge(cwd, prUrl) {
+      await disableAutoMerge(cwd, prUrl);
+    },
+
     async merge(worktreePath, prUrl, headSha, signal) {
       // --repo keeps gh out of the local checkout: --delete-branch otherwise switches the worktree
       // to the base branch first, which git refuses while the main clone has it checked out — and
@@ -957,7 +1213,7 @@ export function createDelivery(
             ...(auto ? ["--auto"] : []),
             "--match-head-commit",
             headSha,
-            "--delete-branch",
+            ...(corrects?.keepsBranch ? [] : ["--delete-branch"]),
             ...repo,
           ],
           worktreePath,

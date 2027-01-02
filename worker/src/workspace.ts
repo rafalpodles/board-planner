@@ -16,7 +16,7 @@ import { gitArgs, localGitEnv, requireGitPath } from "./git-safety.js";
 import { dirReplaced, RecordedDir, recordDir } from "./sandbox.js";
 import { GitPin, nodePointerFiles, pinTampering, PointerFiles, recordPin } from "./worktree-pin.js";
 import { DISCARDED, nodeWorktreeDisk, WorktreeDisk } from "./worktree-disk.js";
-import { builtOn, NOTHING_PUSHED, PushedCommits } from "./pushed-commits.js";
+import { builtOn, keptBranch, NOTHING_PUSHED, PushedCommits } from "./pushed-commits.js";
 
 export { nodeWorktreeDisk, type WorktreeDisk };
 
@@ -119,6 +119,8 @@ export interface KeptCommits {
 export interface CreateOptions {
   /** The full id of the commit to continue from. Left out, the run starts from base. */
   startFrom?: string;
+  /** The branch on the remote that holds the start, where it is not the run's own: of a pull request somebody else opened, or one whose work went aside. */
+  remoteBranch?: string;
   /** Told once, when the kept branch is made and before the other is moved, so that the commits are not lost track of. */
   onKept?: (kept: KeptCommits) => Promise<void>;
 }
@@ -189,6 +191,11 @@ export function startOf(worktree: Pick<Worktree, "baseSha" | "continuedFrom">): 
 export interface Workspace {
   create(taskKey: string, slug: string, options?: CreateOptions): Promise<Worktree>;
   destroy(taskKey: string): Promise<void>;
+  /**
+   * For a run that ends before it has a worktree to push from: keeps the commit it was to continue from
+   * on a branch of its own in the clone, and names it. Null when the remote has the commit, or no clone does.
+   */
+  keepStart(taskKey: string, commit: string): Promise<Pick<KeptCommits, "branch" | "remoteAnswered"> | null>;
   listWorktrees(): Promise<string[]>;
 }
 
@@ -465,7 +472,7 @@ export function createWorkspace(
     pushJudgedFrom: string;
   }
 
-  async function resolveStart(commit: string, baseHead: string, branch: string): Promise<Start> {
+  async function resolveStart(commit: string, baseHead: string, branch: string, remoteBranch: string): Promise<Start> {
     const refuse = (why: string) => new StartUnavailableError(commit, why);
     if (!OBJECT_ID.test(commit)) throw refuse("what it was given is not the full id of a commit");
 
@@ -490,12 +497,6 @@ export function createWorkspace(
     if (type === "tag") throw refuse("that is the id of an annotated tag. Name the commit the tag points to");
     if (type !== "commit") throw refuse(`that is the id of a ${type}, not of a commit`);
 
-    const parents = await ask(["rev-list", "--parents", "--max-count=1", commit]);
-    if (parents.code !== 0) throw refuse("git could not read its parents");
-    if (parents.stdout.trim().split(/\s+/).length > 2) {
-      throw refuse("it is a merge commit, and a run continues one line of work. Add a commit on top of it, or start over from the base branch");
-    }
-
     const common = await ask(["merge-base", "--all", baseHead, commit]);
     if (common.code !== 0 && common.code !== 1) {
       throw refuse("git could not read the history under it");
@@ -508,24 +509,26 @@ export function createWorkspace(
 
     const [mergeBase] = bases;
     const under = builtOn(record, branch, commit);
-    const judgedAlready = !(await isAncestor(under, mergeBase)) && (await isOnRemoteBranch(under, branch));
+    const head = await remoteBranchHead(remoteBranch);
+    if (head) record.seen(remoteBranch, head);
+    const judgedAlready = head !== "" && !(await isAncestor(under, mergeBase)) && (await isAncestor(under, head));
     return { mergeBase, pushJudgedFrom: judgedAlready ? under : mergeBase };
   }
 
-  async function isOnRemoteBranch(commit: string, branch: string): Promise<boolean> {
-    if (!remoteEnv || !remoteUrl) return false;
+  /** Where the branch is on the remote now, with its commits in the clone, or empty where there is no such branch. */
+  async function remoteBranchHead(branch: string): Promise<string> {
+    if (!remoteEnv || !remoteUrl) return "";
     const ref = `refs/heads/${branch}`;
     const unread = (said: CommandResult | null) =>
       new RemoteUnavailableError(`could not read ${ref} from ${remoteUrl} (${said?.stderr || said?.stdout || "no answer"})`);
     const listed = await lsRemoteRefs(remoteEnv, remoteUrl, ref);
     if (listed.code !== 0) throw unread(listed);
     const head = shaForExactRef(listed.stdout, ref);
-    if (!head) return false;
-    if (!(await isCommit(head))) {
+    if (head && !(await isCommit(head))) {
       const fetched = await fetchObjects(ref);
       if (!(await isCommit(head))) throw unread(fetched);
     }
-    return isAncestor(commit, head);
+    return head;
   }
 
   /** The commits under `tip` and under none of `bases`, or null when git could not walk them. */
@@ -578,6 +581,10 @@ export function createWorkspace(
     return { left, remoteAnswered: fetched?.code === 0 };
   }
 
+  /** The kept branch of the task that has the commit already. */
+  const keptWith = async (taskKey: string, commit: string): Promise<string> =>
+    (await ask(["for-each-ref", "--count=1", `--contains=${commit}`, "--format=%(refname:short)", `refs/heads/${taskKey.toLowerCase()}/kept-*`])).stdout.trim();
+
   const tipOf = async (branch: string): Promise<string> =>
     (await git(["for-each-ref", "--format=%(objectname)", `refs/heads/${branch}`])).trim();
 
@@ -594,14 +601,14 @@ export function createWorkspace(
     // Git will not move a branch somebody has checked out, so there is nothing to save it from
     if ((await git(["worktree", "list", "--porcelain"])).split("\n").includes(`branch refs/heads/${branch}`)) return;
 
-    const kept = `${taskKey.toLowerCase()}/kept-${tip.slice(0, SHORT)}`;
-    const made = await ask(["branch", "--no-track", "--", kept, tip]);
-    if (made.code !== 0 && !(await isAncestor(tip, `refs/heads/${kept}`))) {
+    if (await keptWith(taskKey, tip)) return;
+    const kept = keptBranch(taskKey, tip);
+    if ((await ask(["branch", "--no-track", "--", kept, tip])).code !== 0) {
       throw new Error(
         `\`${branch}\` in this machine's clone holds commits that may be nowhere else, and git could not put them on \`${kept}\`, so it was not moved`
       );
     }
-    if (made.code === 0) await onKept?.({ from: branch, branch: kept, commits: left.size, remoteAnswered });
+    await onKept?.({ from: branch, branch: kept, commits: left.size, remoteAnswered });
   }
 
   async function dropKeptInBase(baseHead: string): Promise<void> {
@@ -759,7 +766,7 @@ export function createWorkspace(
   }
 
   return {
-    async create(taskKey, slug, { startFrom, onKept } = {}) {
+    async create(taskKey, slug, { startFrom, remoteBranch, onKept } = {}) {
       const path = `${pathFor(taskKey)}.${disk.nonce()}`;
       const branch = `${taskKey.toLowerCase()}/${slug}`;
 
@@ -801,7 +808,7 @@ export function createWorkspace(
         );
       }
 
-      const start = startFrom === undefined ? null : await resolveStart(startFrom, baseSha, branch);
+      const start = startFrom === undefined ? null : await resolveStart(startFrom, baseSha, branch, remoteBranch ?? branch);
       const startSha = startFrom ?? baseSha;
 
       await clear(taskKey);
@@ -864,6 +871,15 @@ export function createWorkspace(
 
     async destroy(taskKey) {
       await clear(taskKey);
+    },
+
+    async keepStart(taskKey, commit) {
+      if (!OBJECT_ID.test(commit) || !(await isCommit(commit))) return null;
+      const heads = await remoteHeads();
+      if (heads && (await beyond(commit, heads.map((head) => head.sha), true))?.length === 0) return null;
+      const already = await keptWith(taskKey, commit);
+      const kept = already || keptBranch(taskKey, commit);
+      return already || (await ask(["branch", "--no-track", "--", kept, commit])).code === 0 ? { branch: kept, remoteAnswered: heads !== null } : null;
     },
 
     remote: remoteUrl ?? "",

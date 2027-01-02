@@ -28,6 +28,7 @@ const pr = (over: Partial<ParsedPR> = {}): ParsedPR => ({
   baseBranch: "main",
   draft: false,
   headRepository: "o/r",
+  headBranch: "cp-5/change",
   ...over,
 });
 

@@ -55,6 +55,22 @@ describe("the record of what this machine pushed", () => {
     expect(createPushedCommits(store)("acme/web").published("bp-1/worker")).toEqual([]);
   });
 
+  it("remembers where a branch was seen, and a push for longer than that this machine made the commit", () => {
+    const record = createPushedCommits(memory())("acme/api");
+    record.making("bp-1/worker", on("a"));
+    record.pushed("bp-1/worker", on("a"));
+    for (let n = 0; n < 101; n++) {
+      record.seen("bp-1/worker", `theirs-${n}`);
+      record.seen("bp-1/worker", `theirs-${n}`);
+      record.making("bp-1/worker", on(`b${n}`));
+      record.pushed("bp-1/worker", on(`b${n}`));
+    }
+
+    expect(record.made("bp-1/worker")).not.toContainEqual(on("a"));
+    expect(record.published("bp-1/worker")).toHaveLength(203);
+    expect(record.published("bp-1/worker")).toContain("a");
+  });
+
   it("tells repositories and branches apart, and outlives the process", () => {
     const store = memory();
     createPushedCommits(store)("acme/api").pushed("bp-1/worker", on("a"));
@@ -98,14 +114,27 @@ describe("the record of what this machine made, pushed or not (BP-1293)", () => 
     expect(record.ours(branch)).toEqual([on("landed")]);
   });
 
-  it("keeps the last ten, and a commit made again only once", () => {
+  it("keeps the last hundred, and a commit made again only once", () => {
     const record = createPushedCommits(memory())("acme/api");
-    for (let n = 1; n <= 12; n++) record.making(branch, on(`made-${n}`));
+    for (let n = 1; n <= 102; n++) record.making(branch, on(`made-${n}`));
     record.making(branch, on("made-5", "other"));
 
     const made = record.made(branch);
-    expect(made).toHaveLength(10);
+    expect(made).toHaveLength(100);
     expect(made.filter((each) => each.commit === "made-5")).toEqual([on("made-5", "other")]);
+  });
+
+  it("marks what a run made after a send-back, for good, and nothing of any other run", () => {
+    const store = memory();
+    const [ordinary, told] = [false, true].map((afterSendBack) => createPushedCommits(store)("acme/api", afterSendBack));
+    ordinary.making(branch, on("first"));
+    told.making(branch, on("second"));
+    told.pushing(branch, on("third"));
+    ordinary.pushed(branch, on("second"));
+    ordinary.making(branch, on("second"));
+
+    const marks = ordinary.made(branch).map(({ commit, afterSendBack = false }) => [commit, afterSendBack]);
+    expect(marks).toEqual([["first", false], ["second", true], ["second", true]]);
   });
 
   it("reads what a worker from before it wrote", () => {
