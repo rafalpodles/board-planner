@@ -309,6 +309,11 @@ describe("a run that stopped with a question", () => {
     expect(proof.reports[0]).not.toHaveProperty("refusedBy");
   });
 
+  it("leaves a green pull request proven when it stopped before pushing anything", async () => {
+    runs = [asking({ pullRequests: [], pushedCommits: [] })];
+    expect(await first([link(1)])).toMatchObject({ verdict: "proven", against: [] });
+  });
+
   it("withholds the proof when it pushed a commit the board has not seen", async () => {
     runs = [asking({ pullRequests: [], pushedCommits: [{ commit: OLDER, checks: [passed] }] })];
     expect(await first([link(1)])).toMatchObject({ verdict: "notProven", against: ["newerCommit"] });

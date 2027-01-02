@@ -64,11 +64,11 @@ describe("the first line", () => {
 
   it.each([
     [["checkRefused"], "✕ Not Proven: CI passed on a1b2c3d, but a check refused it"],
-    [["runRefused"], "✕ Not Proven: CI passed on a1b2c3d, but its run was refused"],
+    [["runRefused"], "✕ Not Proven: CI passed on a1b2c3d, but the agent's run was refused"],
     [["newerCommit"], "Not Proven: CI passed on a1b2c3d, but a run has a newer commit"],
     [["laterRunRefused"], "Not Proven: CI passed on a1b2c3d, but a later run was refused"],
     [["fork"], "Not Proven: CI passed on a1b2c3d, but it is from a fork"],
-    [["headRepositoryGone"], "Not Proven: CI passed on a1b2c3d, but its repository is gone"],
+    [["headRepositoryGone"], "Not Proven: CI passed on a1b2c3d, but its fork is gone"],
     [["tooManyRuns"], "Not Proven: CI passed on a1b2c3d, but there are too many runs to check"],
     [["nothingRan"], "Not Proven: nothing ran in CI on a1b2c3d"],
     [["ciIncomplete"], "Not Proven: no full pass from CI on a1b2c3d"],
@@ -99,7 +99,7 @@ describe("the first line", () => {
 
   it("blames no one for what GitLab does not tell the board", () => {
     show({ verdict: "notProven", ci: null, commit: null }, "gitlab");
-    expect(firstLine()).toBe("Not Proven: no CI from GitLab");
+    expect(firstLine()).toBe("Not Proven: GitLab CI is not read");
   });
 });
 
@@ -174,6 +174,14 @@ describe("the checks", () => {
     show({ verdict: "notProven", ci: "none", reports: [report({ checks })] });
     expect(reports()[0].textContent).toContain(said);
     expect(reports()[0].textContent).not.toMatch(/✓|passed/);
+  });
+
+  it("say passed to a screen reader, where the tick says it to the eye", () => {
+    show({ reports: [report()] });
+    const word = screen.getByText("passed", { selector: "li span" });
+    expect(word.className).toBe("sr-only");
+    expect(word.closest("[aria-hidden], [hidden]")).toBeNull();
+    expect(screen.getByText("✓", { selector: "li span" }).getAttribute("aria-hidden")).toBe("true");
   });
 
   it("colours a pass only when a machine reported it for the current commit", () => {

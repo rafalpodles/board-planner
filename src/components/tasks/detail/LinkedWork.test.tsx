@@ -218,7 +218,7 @@ describe("what is proven about a pull request (BP-1291)", () => {
     const [link] = task().linkedPRs;
     const proofs = { pullRequests: [proof({ url: link.url, verdict: "notProven", ci: null })] };
     withProof(proofs, [{ ...link, provider: "gitlab" }]);
-    expect(screen.getByTestId("pr-proof").textContent).toContain("no CI from GitLab");
+    expect(screen.getByTestId("pr-proof").textContent).toContain("GitLab CI is not read");
   });
 
   it("says nobody reported only where somebody would have", () => {

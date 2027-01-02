@@ -19,11 +19,11 @@ const refusedIn = ({ checks, refusedBy }: ApiCheckReport) =>
 
 const AGAINST: Partial<Record<ProofObjection, string>> = {
   checkRefused: "a check refused it",
-  runRefused: "its run was refused",
+  runRefused: "the agent's run was refused",
   newerCommit: "a run has a newer commit",
   laterRunRefused: "a later run was refused",
   fork: "it is from a fork",
-  headRepositoryGone: "its repository is gone",
+  headRepositoryGone: "its fork is gone",
   tooManyRuns: "there are too many runs to check",
 };
 
@@ -54,7 +54,7 @@ function CiLink({ href, children }: { href: string | null; children: string }) {
 function WhatCiSaid({ proof, provider }: { proof: ApiPullRequestProof; provider: ApiLinkedPR["provider"] }) {
   const { state, commit, ci, ciUrl, failedCheck, waitingFor, against } = proof;
   if (state === null) return "the board has not read it yet";
-  if (provider === "gitlab") return "no CI from GitLab";
+  if (provider === "gitlab") return "GitLab CI is not read";
   if (!commit || !ci) return "latest commit unknown";
   if (ci === "none") return `no CI result for ${short(commit)}`;
   if (ci === "unknown") return `CI not read for ${short(commit)}`;
