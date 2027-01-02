@@ -16,7 +16,7 @@ import type { IGithubReread } from "@/models/githubReread";
 export const JOIN_WINDOW_MS = 3_000;
 /** Longer than a reread takes, so only a process that died loses its commit to another one. */
 export const REREAD_LEASE_MS = 2 * 60 * 1000;
-/** One reread is two to five requests, out of 5,000 an hour that the account's other boards share. */
+/** Pull requests read, each up to five requests, out of 5,000 an hour that the account's other boards share. */
 export const REREADS_PER_HOUR = 300;
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -25,6 +25,7 @@ const MAX_PULLS = 10;
 /** Numbers a row keeps, repeated ones included, so that a busy commit cannot grow it */
 const KEPT_NUMBERS = 50;
 const DUPLICATE_KEY = 11000;
+const UNREAD = new Set<GithubDeliveryResult>(["failed", "paused", "capped", "no_token", "token_rejected"]);
 
 const PROJECT_FIELDS =
   "key formerKeys githubRepo repositoryUrl repositories gitlabRepo gitlabHost githubToken githubConnection columns";
@@ -119,10 +120,10 @@ export async function rereadWhenQuiet(db: ScopedDb, projectId: string, { reposit
     const { result, detail } = await reread(db, row);
     await recordDeliveryResult(db, row.project, key, result, detail);
     const released = { leaseId: "", leaseUntil: null };
-    // Nothing came meanwhile, so the numbers are answered too; otherwise they stay for the next round
+    // The numbers stay for the next round when more came meanwhile, and for the next delivery when GitHub was not read
     const answered = await db.GithubReread.updateOne(
       { ...key, leaseId, asked: row.asked },
-      { $set: { ...released, asked: 0, pulls: [], mentioned: [] } }
+      { $set: { ...released, asked: 0, ...(UNREAD.has(result) ? {} : { pulls: [], mentioned: [] }) } }
     );
     if (answered.matchedCount === 1) return;
     const left = await db.GithubReread.findOneAndUpdate(
@@ -163,7 +164,11 @@ async function askGitHub(db: ScopedDb, project: RereadProject, row: IGithubRerea
       return null;
     } catch (err) {
       if (err instanceof GitHubRateLimited) {
-        await db.Project.updateOne({ _id: project._id }, { $set: { "githubConnection.pausedUntil": err.until } }, { timestamps: false });
+        await db.Project.updateOne(
+          { _id: project._id, githubToken: project.githubToken },
+          { $set: { "githubConnection.pausedUntil": err.until } },
+          { timestamps: false }
+        );
         return { result: "paused" };
       }
       if (!(err instanceof GitHubRefused)) throw err;

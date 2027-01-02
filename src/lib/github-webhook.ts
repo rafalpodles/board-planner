@@ -141,7 +141,7 @@ export async function recordDelivery(
 
 /**
  * Onto the last delivery while it is about this commit, whichever of the commit's deliveries that is:
- * two processes can record theirs in either order. Rereads of a commit never overlap, so the latest wins.
+ * two processes can record theirs in either order. Rereads of a commit do not overlap while the first one's lease holds, so the latest wins.
  */
 export async function recordDeliveryResult(
   db: ScopedDb,

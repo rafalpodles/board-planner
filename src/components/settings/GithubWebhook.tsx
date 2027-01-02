@@ -26,12 +26,13 @@ const RESULTS: Record<GithubDeliveryResult, string> = {
 
 const MISSED = new Set<GithubDeliveryResult>(["paused", "capped", "failed"]);
 
-function resultOf({ result, detail }: NonNullable<ApiGithubWebhook["lastDelivery"]>, syncs: boolean): string {
-  const catchUp = syncs ? "The regular sync will catch up." : "Press Sync Pull Requests Now to catch up.";
+function resultOf({ result, detail }: NonNullable<ApiGithubWebhook["lastDelivery"]>, syncs: boolean, maySync: boolean): string {
+  const byHand = maySync ? "Press Sync Pull Requests Now to catch up." : "The board catches up when somebody syncs its pull requests.";
+  const catchUp = syncs ? "The regular sync will catch up." : byHand;
   return [RESULTS[result], detail && `${detail}.`, MISSED.has(result) && catchUp].filter(Boolean).join(" ");
 }
 
-export function GithubWebhook({ projectId, hasToken }: { projectId: string; hasToken: boolean }) {
+export function GithubWebhook({ projectId, hasToken, maySync }: { projectId: string; hasToken: boolean; maySync: boolean }) {
   const api = useApi();
   const { toast } = useToast();
   const url = `/api/projects/${projectId}/github/webhook-secret`;
@@ -97,8 +98,8 @@ export function GithubWebhook({ projectId, hasToken }: { projectId: string; hasT
 
       {webhook.unreadable && (
         <p role="alert" className="text-sm text-danger">
-          The stored secret can no longer be read, so every delivery is refused. Replace it and paste the new one into
-          GitHub.
+          The stored secret can no longer be read, so every delivery is refused.
+          {webhook.address && " Replace it and paste the new one into GitHub."}
         </p>
       )}
 
@@ -115,7 +116,7 @@ export function GithubWebhook({ projectId, hasToken }: { projectId: string; hasT
           )}
           <p role="status" className="text-sm">
             <span className="font-medium">Last delivery: </span>
-            {last ? `${formatMoment(new Date(last.at))} (${last.event}). ${resultOf(last, webhook.syncs)}` : "never"}
+            {last ? `${formatMoment(new Date(last.at))} (${last.event}). ${resultOf(last, webhook.syncs, maySync)}` : "never"}
           </p>
           <p className="text-xs text-text-muted">
             A delivery with the wrong secret is refused and not shown here. GitHub lists it under Recent Deliveries.

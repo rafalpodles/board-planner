@@ -757,7 +757,7 @@ export function IntegrationsSection({
                       )
                     )}
                   </div>
-                  <GithubWebhook projectId={projectId} hasToken={project.githubTokenSet} />
+                  <GithubWebhook projectId={projectId} hasToken={project.githubTokenSet} maySync={maySync} />
                 </>
               );
             case "gitlab":

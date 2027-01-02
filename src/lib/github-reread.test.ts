@@ -233,7 +233,7 @@ describe("what a reread asks GitHub (BP-1256)", () => {
     rereadPullRequest.mockRejectedValueOnce(new GitHubRateLimited("slow down", until));
     expect(await settle()).toBe("paused");
     expect(rereadPullRequest).toHaveBeenCalledTimes(1);
-    expect(projectUpdateOne).toHaveBeenCalledWith({ _id: BOARD }, { $set: { "githubConnection.pausedUntil": until } }, { timestamps: false });
+    expect(projectUpdateOne).toHaveBeenCalledWith({ _id: BOARD, githubToken: "sealed" }, { $set: { "githubConnection.pausedUntil": until } }, { timestamps: false });
   });
 
   it("marks a token GitHub no longer takes", async () => {
@@ -289,6 +289,26 @@ describe("what a reread asks GitHub (BP-1256)", () => {
     expect(await settle({ pulls: [80] })).toBe("stored");
     expect(syncGithubPullRequest.mock.calls.map(([, , , n]) => n)).toEqual([80, 79, 78, 77, 76, 75, 74, 73, 72, 71]);
     expect(rows[0]).toMatchObject({ asked: 0, pulls: [], mentioned: [] });
+  });
+
+  const held = { pulls: [1], mentioned: [2] };
+  it.each([
+    ["failed", () => syncGithubPullRequest.mockRejectedValueOnce(new GitHubRefused(502))],
+    ["paused", () => syncGithubPullRequest.mockRejectedValueOnce(new GitHubRateLimited("slow down", new Date()))],
+    ["capped", () => countInWindow.mockResolvedValueOnce({ count: REREADS_PER_HOUR + 1 })],
+    ["token_rejected", () => syncGithubPullRequest.mockRejectedValueOnce(new GitHubRefused(401))],
+    ["no_token", () => (project = { ...project, githubToken: "" })],
+  ])("keeps the numbers of a delivery that was %s, for the next one", async (said, go) => {
+    links = [];
+    go();
+    expect(await settle(held)).toBe(said);
+    expect(rows[0]).toMatchObject({ asked: 0, ...held });
+
+    project = { ...project, githubToken: "sealed" };
+    syncGithubPullRequest.mockClear();
+    expect(await settle()).toBe("stored");
+    expect(syncGithubPullRequest).toHaveBeenCalledExactlyOnceWith(db, project, "https://github.com/Owner/Board", 1);
+    expect(rows[0]).toMatchObject({ pulls: [], mentioned: [] });
   });
 
   it("keeps the number of one that came while GitHub was being asked", async () => {

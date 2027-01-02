@@ -26,6 +26,7 @@ describe.skipIf(!uri)("a delivery from GitHub, on a real database (BP-1256)", ()
   let asked: string[];
   let slow: number;
   let ciStatus: number;
+  let pullStatus: number;
 
   const pull = () => ({
     number: 1, title: "fix: it", state: "open", html_url: `${REPOSITORY}/pull/1`, merged_at: null, draft: false,
@@ -90,6 +91,7 @@ describe.skipIf(!uri)("a delivery from GitHub, on a real database (BP-1256)", ()
     asked = [];
     slow = 0;
     ciStatus = 200;
+    pullStatus = 200;
     const createdBy = new Types.ObjectId();
     const project = await db.Project.create({
       name: "Webhooks", key: `W${Date.now().toString(36).slice(-6).toUpperCase()}`, formerKeys: ["WH"], createdBy, repositoryUrl: REPOSITORY,
@@ -107,7 +109,7 @@ describe.skipIf(!uri)("a delivery from GitHub, on a real database (BP-1256)", ()
         const answer = pathname.endsWith("/check-runs")
           ? { total_count: 1, check_runs: [{ name: "e2e", status: conclusion ? "completed" : "in_progress", conclusion }] }
           : pathname.endsWith("/status") ? { state: "pending", statuses: [] } : pull();
-        return new Response(JSON.stringify(answer), { status: /\/(check-runs|status)$/.test(pathname) ? ciStatus : 200 });
+        return new Response(JSON.stringify(answer), { status: /\/(check-runs|status)$/.test(pathname) ? ciStatus : pullStatus });
       })
     );
   });
@@ -171,6 +173,20 @@ describe.skipIf(!uri)("a delivery from GitHub, on a real database (BP-1256)", ()
     await followedUp();
     expect((await task()).linkedPRs).toMatchObject([{ state: "open", ci: "unknown" }]);
     expect(await webhook()).toMatchObject({ lastDelivery: { result: "ci_unread" } });
+  }, 40_000);
+
+  it("remembers a pull request GitHub could not be asked about, and links it on the next delivery for its commit", async () => {
+    pullStatus = 502;
+    await deliver("pull_request", { action: "opened", repository: { html_url: REPOSITORY }, pull_request: pull() });
+    await followedUp();
+    expect((await task()).linkedPRs ?? []).toEqual([]);
+    expect(await webhook()).toMatchObject({ lastDelivery: { result: "failed" } });
+
+    pullStatus = 200;
+    await deliver("check_run", checkRun());
+    await followedUp();
+    expect((await task()).linkedPRs).toMatchObject([{ number: 1, ci: "success" }]);
+    expect(await webhook()).toMatchObject({ lastDelivery: { event: "check_run", result: "stored" } });
   }, 40_000);
 
   it("finishes the last delivery in whichever order two of them were recorded", async () => {

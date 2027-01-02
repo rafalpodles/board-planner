@@ -17,9 +17,9 @@ const NONE = { address: ADDRESS, configured: false, unreadable: false, syncs: tr
 const SET = { ...NONE, configured: true, createdAt: "2027-01-02T10:00:00Z" };
 const delivered = (result: string, over = {}) => ({ ...SET, lastDelivery: { at: "2027-01-02T10:00:00Z", event: "check_run", result, detail: "", ...over } });
 
-const show = (answer: unknown = NONE, hasToken = true) => {
+const show = (answer: unknown = NONE, hasToken = true, maySync = true) => {
   api.get.mockResolvedValue(answer);
-  return render(<GithubWebhook projectId="TEST" hasToken={hasToken} />);
+  return render(<GithubWebhook projectId="TEST" hasToken={hasToken} maySync={maySync} />);
 };
 const shown = (label: string) => screen.queryByRole("group", { name: label })?.querySelector("code")?.textContent;
 const lastDelivery = async () => (await screen.findByText("Last delivery:")).closest("p")!.textContent;
@@ -116,9 +116,19 @@ describe("Settings → GitHub → Webhook (BP-1256)", () => {
     expect(screen.queryByText(/regular sync/)).toBeNull();
   });
 
+  it("names no button to somebody who may not sync", async () => {
+    show({ ...delivered("paused"), syncs: false }, true, false);
+    expect(await lastDelivery()).toMatch(/rate limit is reached\. The board catches up when somebody syncs its pull requests\.$/);
+  });
+
   it("says that a stored secret can no longer be read", async () => {
     show({ ...SET, unreadable: true });
-    expect((await screen.findByRole("alert")).textContent).toContain("every delivery is refused");
+    expect((await screen.findByRole("alert")).textContent).toContain("every delivery is refused. Replace it");
+  });
+
+  it("does not say to replace an unreadable one where that cannot be done", async () => {
+    show({ ...SET, unreadable: true, address: null });
+    expect((await screen.findByRole("alert")).textContent).not.toContain("Replace");
   });
 
   it("tells a screen reader what was copied", async () => {
@@ -132,7 +142,7 @@ describe("Settings → GitHub → Webhook (BP-1256)", () => {
 
   it("offers the read again when it failed, and says why a secret could not be made", async () => {
     api.get.mockRejectedValueOnce(new Error("offline"));
-    render(<GithubWebhook projectId="TEST" hasToken />);
+    render(<GithubWebhook projectId="TEST" hasToken maySync />);
     api.get.mockResolvedValue(NONE);
     fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
 
