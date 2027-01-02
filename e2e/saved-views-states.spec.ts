@@ -41,6 +41,8 @@ test("the Views menu opens from the keyboard, holds focus inside, and Escape giv
 
   await expect(menu(page).getByRole("button", { name: "Keyboard view" })).toBeVisible();
   await page.keyboard.press("Tab");
+  await expect(menu(page).getByRole("button", { name: "Now", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(menu(page).getByRole("button", { name: "Keyboard view" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(menu(page).getByRole("button", { name: "Copy link" })).toBeFocused();
