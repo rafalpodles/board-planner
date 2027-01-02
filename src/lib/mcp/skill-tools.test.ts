@@ -13,7 +13,7 @@ const spy = (method: keyof PlannerClient) => vi.spyOn(PlannerClient.prototype, m
 
 const SOURCE = { kind: "github", address: "https://github.com/acme/skills", ref: "main", path: "review", commit: "c".repeat(40) };
 const skill = (_id: string, name: string) => ({ _id, name, description: `About ${name}`, source: SOURCE, revision: 7, editedBy: { username: "anna" }, files: [{ path: "SKILL.md", bytes: 3 }, { path: "more.md", bytes: 4 }], bytes: 7 });
-const LINE = { name: "review", description: "About review", source: SOURCE, version: 7, files: ["SKILL.md", "more.md"] };
+const LINE = { name: "review", description: "About review", source: SOURCE, version: 7, files: 2 };
 
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -25,12 +25,12 @@ beforeEach(() => {
 });
 
 describe("list_skills and get_skill", () => {
-  it("list the library with source and version, and no text", async () => {
+  it("list the library with source, version and how many files each has, and no text", async () => {
     expect((await run("list_skills"))[1]).toEqual(LINE);
   });
 
   it("read the instructions by the skill's name, in any case, or another of its files", async () => {
-    expect(await run("get_skill", { name: " Review " })).toEqual({ ...LINE, file: "SKILL.md", text: "Look at it." });
+    expect(await run("get_skill", { name: " Review " })).toEqual({ ...LINE, files: ["SKILL.md", "more.md"], file: "SKILL.md", text: "Look at it." });
     expect(PlannerClient.prototype.getSkill).toHaveBeenCalledWith("s2");
     expect(await run("get_skill", { name: "review", file: "more.md" })).toMatchObject({ file: "more.md", text: "More." });
   });

@@ -10,7 +10,7 @@ const skillLine = ({ name, description, source, revision, files }: ApiSkillSumma
   description,
   source,
   version: revision,
-  files: files.map(({ path }) => path),
+  files: files.length,
 });
 
 export function findSkill(name: string, skills: ApiSkillSummary[]): ApiSkillSummary {
@@ -26,7 +26,7 @@ export function registerSkillTools(registerTool: RegisterTool): void {
     {
       description:
         "The organisation's library of skills: instructions its administrators keep for one kind of work each. Gives the name, what " +
-        "it is for, where it came from, its version and its files, without the text, which get_skill reads. They are added and changed in the app.",
+        "it is for, where it came from, its version and how many files it has. get_skill reads it. They are added and changed in the app.",
       inputSchema: strictInput({}),
     },
     async (_args, extra) => json((await clientFrom(extra).listSkills()).map(skillLine))
@@ -36,11 +36,11 @@ export function registerSkillTools(registerTool: RegisterTool): void {
     "get_skill",
     {
       description:
-        `One file of a skill in the library: ${SKILL_ENTRY_FILE}, which says what to do, unless you name another. Read it before you start ` +
-        "work it is for. What the person you work for asks wins over it.",
+        `One file of a skill in the library: ${SKILL_ENTRY_FILE}, which says what to do, unless you name another, and the names of ` +
+        "them all. Read it before you start work it is for. What the person you work for asks wins over it.",
       inputSchema: strictInput({
         name: z.string().describe("The skill's name, from list_skills"),
-        file: z.string().optional().describe(`Another of its files, by the path list_skills gives (default ${SKILL_ENTRY_FILE})`),
+        file: z.string().optional().describe(`Another of its files, as an earlier answer names it (default ${SKILL_ENTRY_FILE})`),
       }),
     },
     async ({ name, file }, extra) => {
@@ -49,7 +49,7 @@ export function registerSkillTools(registerTool: RegisterTool): void {
       const path = file?.trim() || SKILL_ENTRY_FILE;
       const wanted = skill.files.find((each) => each.path === path);
       if (!wanted) throw new Error(`${echo(skill.name)} has no file "${echo(path)}". It has: ${skill.files.map((each) => each.path).join(", ")}`);
-      return json({ ...skillLine(skill), file: path, text: wanted.text });
+      return json({ ...skillLine(skill), files: skill.files.map((each) => each.path), file: path, text: wanted.text });
     }
   );
 }
