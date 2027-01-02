@@ -20,10 +20,15 @@ const COPIED = [
   "customFieldValues",
   "order",
   "execution",
+  "waitingFor",
+  "activeSince",
   "archivedAt",
   "createdAt",
   "updatedAt",
 ] as const satisfies readonly (keyof ApiBoardTask)[];
+
+// Put on the row by the route, from other collections
+const WORKED_OUT = ["parent", "progress", "waitingFor", "activeSince"] as const satisfies readonly (typeof COPIED)[number][];
 
 const LINK_COPIED = [
   "provider",
@@ -56,11 +61,17 @@ const LINK_DEFAULTS = { provider: "github", state: "open", mergedAt: null, ci: "
 const RECURRENCE_DEFAULTS = { endDate: null };
 
 export const BOARD_TASK_SELECT = [
-  ...COPIED.filter((field) => field !== "parent" && field !== "progress"),
+  ...COPIED.filter((field) => !(WORKED_OUT as readonly string[]).includes(field)),
   "checklist.done",
   "linkedPRs",
   "recurrence",
   "relations",
+  // Read to work out what the task waits for; none of them is answered
+  "agent",
+  "assignedBy",
+  "pmAssignedFor",
+  "decision.state",
+  "decision.createdAt",
   ...["user", "client", "takenAt", "renewedAt", "sessionHash"].map((field) => `hold.${field}`),
 ].join(" ");
 
@@ -104,7 +115,16 @@ export async function holdersOf(db: ScopedDb, tasks: { hold?: ITaskHold | null }
 
 function toBoardHold(hold: ITaskHold | null | undefined, holders: Holders): ApiBoardHold | undefined {
   const shown = toApiHold(hold, holders.get(String(hold?.user)) ?? null);
-  return shown && { user: shown.user, client: shown.client, session: shown.session, since: shown.since, quiet: shown.quiet };
+  return (
+    shown && {
+      user: shown.user,
+      client: shown.client,
+      session: shown.session,
+      since: shown.since,
+      quiet: shown.quiet,
+      ...(shown.quiet && { lastHeardAt: shown.renewedAt }),
+    }
+  );
 }
 
 export function toBoardTask(task: Row, linked: ReadonlySet<string>, holders: Holders = new Map()): Row {

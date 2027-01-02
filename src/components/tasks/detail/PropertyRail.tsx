@@ -36,6 +36,7 @@ import {
 import type { TaskDraft } from "./useTaskEditor";
 import type { ApiAgent, ApiTask, WorkerHaltSource } from "@/types";
 import {
+  ACCEPTING_SETTLES,
   awaitingClaim,
   handoverOf,
   finalProblem,
@@ -367,12 +368,6 @@ function SignInCommands({ providers }: { providers: string[] }) {
   );
 }
 
-const ACCEPTABLE = new Set<string>([
-  "assigned-by-someone-else",
-  "pm-assigned-for-someone-else",
-  "assigner-unrecorded",
-]);
-
 function AcceptHandover({ onAccept }: { onAccept: () => Promise<void> }) {
   const [accepting, setAccepting] = useState(false);
   return (
@@ -464,7 +459,7 @@ function HandoverNotice({
     assigneeName: assignee ? assignee.fullName || assignee.username : "its assignee",
   };
   const accept =
-    viewerIsAssignee && blockers.some((b) => ACCEPTABLE.has(b.reason)) ? (
+    viewerIsAssignee && blockers.some((b) => ACCEPTING_SETTLES.has(b.reason)) ? (
       <AcceptHandover onAccept={onAccept} />
     ) : null;
 

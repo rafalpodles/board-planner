@@ -118,6 +118,13 @@ function assigneeProblem(task: Judged): HandoverProblem | null {
   return null;
 }
 
+/** What the assignee accepting the hand-over puts right */
+export const ACCEPTING_SETTLES: ReadonlySet<string> = new Set<HandoverReason>([
+  "assigned-by-someone-else",
+  "pm-assigned-for-someone-else",
+  "assigner-unrecorded",
+]);
+
 const FINAL: HandoverReason[] = ["no-agent", "attempts-exhausted"];
 
 /** The reason that stands alone, if there is one: with it, nothing about the board is worth listing */

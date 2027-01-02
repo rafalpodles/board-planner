@@ -1054,7 +1054,10 @@ export interface ApiTaskHold {
 }
 
 /** What a card or a row shows of a hold. No `renewedAt`: every call of the session would change the board's answer. */
-export type ApiBoardHold = Pick<ApiTaskHold, "user" | "client" | "session" | "since" | "quiet">;
+export type ApiBoardHold = Pick<ApiTaskHold, "user" | "client" | "session" | "since" | "quiet"> & {
+  /** When the session was last heard from; only once it has gone quiet, when that no longer changes */
+  lastHeardAt?: string;
+};
 
 /**
  * How far a refused change has got. `pending` waits on a person; `accepted` and `declined` wait on
@@ -1855,6 +1858,15 @@ export type ApiBoardLinkedPR = Omit<
   "_id" | "updatedAt" | "headSha" | "ciPassed" | "ciReadAt" | "baseBranch" | "draft" | "headRepository"
 >;
 
+export type WaitingReason = "verdict" | "handover" | "blocked" | "escalated";
+
+/** What a task waits for a person for. Worked out when the board is read, never stored */
+export interface ApiWaitingFor {
+  reason: WaitingReason;
+  /** When a refused change was offered, else when the task entered its column; absent when that is not known */
+  since?: string;
+}
+
 /** What `GET /tasks?view=board` answers: a task without what no card, row or filter reads */
 export interface ApiBoardTask
   extends Pick<
@@ -1885,6 +1897,9 @@ export interface ApiBoardTask
   blockedBy: { _id: string }[];
   relations: ApiBoardRelation[];
   hold?: ApiBoardHold;
+  waitingFor?: ApiWaitingFor;
+  /** When a task a person works on entered its active column; absent when the history does not show it */
+  activeSince?: string;
   /** Derived in the browser from the other tasks on the board */
   relatedFrom?: ApiBoardRelation[];
 }

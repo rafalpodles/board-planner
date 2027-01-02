@@ -47,6 +47,11 @@ const VERDICT_FROM: Record<Verdict, TaskDecisionState[]> = {
   abandon: ABANDONABLE_FROM,
 };
 
+/** Whether a person still has something to say about a refused change */
+export function waitsForAnAnswer(decision: Pick<ITaskDecision, "state"> | null | undefined): boolean {
+  return !!decision && ACCEPTABLE_FROM.includes(decision.state);
+}
+
 export function isSettled(state: TaskDecisionState): boolean {
   return SETTLED.includes(state);
 }
