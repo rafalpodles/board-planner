@@ -432,9 +432,6 @@
     "project",
     "automation"
   ],
-  "src/app/api/projects/[projectId]/tasks/[taskId]/pictures/[fileId]/route.ts": [
-    "automation"
-  ],
   "src/app/api/projects/[projectId]/tasks/[taskId]/release/route.ts": [
     "automation"
   ],
@@ -565,6 +562,9 @@
   "src/app/api/task-leaf/comment/[...ids]/route.ts": [
     "tasks",
     "project",
+    "automation"
+  ],
+  "src/app/api/task-leaf/picture/[...ids]/route.ts": [
     "automation"
   ],
   "src/app/api/tasks/mine/route.ts": [

@@ -71,7 +71,7 @@
     "src/lib/task-questions.ts": "by id: an archived task is read so that its question can be refused with the reason",
     "src/lib/task-decisions.ts": "a refused change waits on a person whether or not its task was archived since",
     "src/lib/task-pictures.ts": "the files one task names, for a run that already holds it: an archived task is never claimed",
-    "src/app/api/projects/[projectId]/tasks/[taskId]/pictures/[fileId]/route.ts": "by id, and only while a run holds the task",
+    "src/lib/task-picture-route.ts": "by id, and only while a run holds the task",
     "src/lib/upload-cleanup.ts": "a file is kept while any task still names it, archived or not: an archived task is restored with its images",
     "src/lib/task-links.ts": "dependency and parent graphs span the whole board, so a cycle through an archived task is still a cycle",
     "src/lib/task-parents.ts": "a card names its parent whatever the parent's state",

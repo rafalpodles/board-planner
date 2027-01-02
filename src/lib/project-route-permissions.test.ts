@@ -6,7 +6,7 @@ import { isPermission, TASK_ACTION_PERMISSIONS } from "./permissions";
 
 const ROOT = join(__dirname, "..", "..");
 const PROJECT_ROUTES = join(ROOT, "src/app/api/projects/[projectId]");
-const PROJECT_ROUTE_FACTORIES = ["src/lib/task-comment-route.ts", "src/lib/checklist-item-route.ts"];
+const PROJECT_ROUTE_FACTORIES = ["src/lib/task-comment-route.ts", "src/lib/checklist-item-route.ts", "src/lib/task-picture-route.ts"];
 
 const HTTP_METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
 const GUARDS = new Set(["withProjectPermission", "withProjectAccessOrWorker", "withTaskPermission"]);
@@ -17,7 +17,7 @@ const GUARDED_BY_HAND: Record<string, RegExp> = {
   "src/app/api/projects/[projectId]/github/webhook/route.ts POST": /await secretThatSigned\(db, projectId, signature, read\.value\);\n\s*if \(!sealed\) return refused\(\);/,
   "src/app/api/projects/[projectId]/pm/chat/route.ts POST": /await check\(db, user, projectId, "pm\.chat"\)/,
   "src/app/api/projects/[projectId]/tasks/claim/route.ts POST": /^export const POST = withWorker\(/m,
-  "src/app/api/projects/[projectId]/tasks/[taskId]/pictures/[fileId]/route.ts GET":
+  "src/lib/task-picture-route.ts GET":
     /^export const GET = withWorker\([\s\S]*"execution\.runId": runId[\s\S]*await check\(db, owner, projectId, "project\.read"\)/m,
 };
 

@@ -19,7 +19,7 @@ vi.mock("@/lib/worker-service", async (importOriginal) => ({
 }));
 vi.mock("@/lib/task-pictures", () => ({ filesNamedBy, readPicture, MAX_PICTURE_BYTES: 5 * 1024 * 1024 }));
 
-const route = await import("./route");
+const route = await import("./task-picture-route");
 
 const WORKER = "69a52e3b399b27d3cbb2c5a5";
 const OWNER = "69a52e3b399b27d3cbb2c5b6";
