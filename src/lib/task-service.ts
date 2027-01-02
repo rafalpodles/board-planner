@@ -873,6 +873,10 @@ interface RuleAnswer extends Asking {
   waits: boolean;
   /** GitHub was asked about everything there is to ask it before a refusal */
   askedAll: boolean;
+  /** The column the task was in before GitHub was asked, which may take seconds */
+  askedIn?: string;
+  /** What the request sent back as it was read before GitHub was asked, with the value of then */
+  sentBack?: Record<string, string>;
 }
 
 export interface RuleOptions {
@@ -901,7 +905,7 @@ const ruleAnswer = ({ override = null, reread = "full", repeated = false }: Rule
 async function meetRules(
   db: ScopedDb,
   projectId: string,
-  task: Pick<ITask, "_id" | "taskNumber" | "linkedPRs">,
+  task: Pick<ITask, "_id" | "taskNumber" | "linkedPRs" | "status">,
   board: RuleBoard | null,
   column: string,
   verdict: HoldVerdict["rules"],
@@ -912,11 +916,13 @@ async function meetRules(
   if (answer.override) return null;
   if (verdict.missing.length === 0) {
     if (!verdict.toAsk || answer.reread === "none") return null;
+    answer.askedIn ??= task.status;
     await rereadOne(db, projectId, task, verdict.toAsk, answer);
     return "again";
   }
   if (!answer.askedAll && needsPullRequest(verdict.missing)) {
     answer.askedAll = true;
+    answer.askedIn ??= task.status;
     await rereadForRules(db, projectId, task, answer);
     return "again";
   }
@@ -924,6 +930,10 @@ async function meetRules(
   await recordRuleRefusal(db, { projectId, taskId: String(task._id), actorId, missing: verdict.missing, column, unread, repeated, waits });
   return ruleRefusal(board, column, verdict.missing, `${key} was not moved to`, unread);
 }
+
+/** Only a person's move is judged again from wherever somebody has put the task while GitHub was asked */
+const movedWhileAsking = (task: { status: string }, { askedIn }: RuleAnswer, actor: HoldActor): boolean =>
+  actor.kind !== "person" && askedIn !== undefined && task.status !== askedIn;
 
 export interface StatusChangeOptions {
   rules?: RuleOptions;
@@ -1038,6 +1048,11 @@ async function writeStatus(
     return refuseHeldRun(db, conflict, key);
   }
   if (hold.conflict) return refuseHold(db, hold.conflict, key, holdActor, "moved");
+  const back = hold.guarded ? takenBackFrom(oldTask, holdActor) : null;
+  if (back) return refuseTakenBack(db, taskId, back, holdActor, key, "moved");
+  if (movedWhileAsking(oldTask, answer, holdActor)) {
+    return lostTo(db, projectId, taskId, hold, { holdActor, whileAssignedTo }, key, { status }, "moved", answer.askedIn!);
+  }
 
   // The run ends with the first delivery of a report, so one from a worker with no run may be the second
   if (callerWorkerId && !byItsHolder) answer.repeated = true;
@@ -1367,6 +1382,31 @@ export async function updateTask(
   });
 }
 
+const valueAt = (task: object, path: string): unknown =>
+  path.split(".").reduce<unknown>((value, key) => (value as Record<string, unknown> | null | undefined)?.[key], task);
+
+const storedAs = (task: object, path: string): string => JSON.stringify(valueAt(task, path) ?? null);
+
+const whenOf = (at: unknown) => (at ? new Date(at as string).getTime() : null);
+/** What tells one value of a field from another, where the sent and the stored one are not written alike */
+const COMPARED: Record<string, (value: unknown) => unknown> = {
+  assignee: refId,
+  dueDate: whenOf,
+  checklist: (items) => ((items ?? []) as ChecklistInput[]).map((item) => [item.text, asStored([item])[0].done]),
+  recurrence: (value) => {
+    const rhythm = value as Partial<NormalisedRecurrence> | null | undefined;
+    return rhythm ? [rhythm.frequency, rhythm.interval, whenOf(rhythm.endDate)] : null;
+  },
+};
+
+/** Whether a request sends a field back as it is stored, rather than changes it */
+function sendsBack(path: string, sent: unknown, task: object, fields: ICustomField[]): boolean {
+  const stored = valueAt(task, path);
+  if (path === "customFieldValues") return customFieldActivityChanges(stored as ITask["customFieldValues"], sent as ITask["customFieldValues"], fields).length === 0;
+  const compared = COMPARED[path] ?? ((value: unknown) => value ?? null);
+  return JSON.stringify(compared(sent)) === JSON.stringify(compared(stored));
+}
+
 async function writeTask(
   db: ScopedDb,
   projectId: string,
@@ -1510,11 +1550,6 @@ async function writeTask(
     return { ok: false, error: "Task not found", status: 404 };
   }
 
-  if (updates.category !== undefined && holdActor.kind !== "person") {
-    const left = leavesRules(categoryRules, oldTask.category, String(updates.category));
-    if (left) return { ok: false, error: left, status: 403 };
-  }
-
   if (changes !== undefined) {
     const project = await db.Project.findById(projectId, "customFields").lean();
     fieldDefs = project?.customFields || [];
@@ -1525,6 +1560,16 @@ async function writeTask(
       return { ok: false, error: result.error ?? "Invalid custom field values", status: 400 };
     }
     for (const id of Object.keys(known)) updates[`customFieldValues.${id}`] = values[id];
+  }
+
+  // Written back, it would undo what somebody changed while GitHub was asked
+  for (const [path, was] of Object.entries(answer.sentBack ?? {})) {
+    if (storedAs(oldTask, path) !== was) delete updates[path];
+  }
+
+  if (updates.category !== undefined && holdActor.kind !== "person") {
+    const left = leavesRules(categoryRules, oldTask.category, String(updates.category));
+    if (left) return { ok: false, error: left, status: 403 };
   }
 
   // Which day a monthly series falls on, once a short month has clamped it (BP-486). Two rules, and
@@ -1648,8 +1693,16 @@ async function writeTask(
   const hold = judgeHold({ ...oldTask, confirmed: answer.confirmed, asked: answer.asked }, write, holdActor, keyAndColumns);
   const undone = leavesColumn || !(handsOver || renamesAgent) ? "moved" : "reassigned";
   if (hold.conflict) return refuseHold(db, hold.conflict, taskKey, holdActor, undone);
+  const back = hold.guarded ? takenBackFrom(oldTask, holdActor) : null;
+  if (back) return refuseTakenBack(db, taskId, back, holdActor, taskKey, undone);
+  if (movedWhileAsking(oldTask, answer, holdActor)) {
+    return lostTo(db, projectId, taskId, hold, { holdActor, whileAssignedTo }, taskKey, { status: String(updates.status) }, undone, answer.askedIn!);
+  }
   const ruled = await meetRules(db, projectId, oldTask, keyAndColumns, String(updates.status), hold.rules, answer, actorId, taskKey);
   if (ruled === "again") {
+    answer.sentBack ??= Object.fromEntries(
+      Object.keys(updates).filter((path) => sendsBack(path, updates[path], oldTask, fieldDefs)).map((path) => [path, storedAs(oldTask, path)])
+    );
     return writeTask(db, projectId, taskId, body, actorId, force, onWhoseInstruction, { whileAssignedTo, holdActor }, answer);
   }
   if (ruled) return ruled;

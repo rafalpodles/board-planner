@@ -585,6 +585,144 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
     });
   });
 
+  describe("a task that was taken back from a session", () => {
+    const session = { kind: "connection", overMcp: true, user: "", credential: "token:1", session: "s1", client: "an agent" } as const;
+    const STOP = /took B\d+-1 back from this session at .* Stop working on it/;
+
+    it.each(["changeStatus", "updateTask"] as const)("tells it to stop rather than what the rules miss: %s", async (writer) => {
+      const { changeStatus, updateTask } = await import("./task-service");
+      const { releaseHold } = await import("./task-hold-service");
+      const holdActor = { ...session, user: adminId };
+      const id = await task({ status: "todo" });
+      expect(await changeStatus(db, projectId, id, "doing", adminId, { holdActor })).toMatchObject({ ok: true });
+      expect(await releaseHold(db, projectId, id, adminId, { kind: "person" })).toMatchObject({ ok: true });
+
+      const answer = writer === "changeStatus"
+        ? await changeStatus(db, projectId, id, "done", adminId, { holdActor })
+        : await updateTask(db, projectId, id, { title: "Done by me", status: "done" }, adminId, false, null, { holdActor });
+      expect(answer).toMatchObject({ ok: false, status: 409, error: expect.stringMatching(STOP) });
+      expect(answer).not.toHaveProperty("ruleConflict");
+      expect(github.calls).toEqual([]);
+      expect(await rows(id)).toEqual([]);
+      const after = await db.Task.findById(id, "+holdTakenBack").lean();
+      expect(after).toMatchObject({ title: "A task", status: "todo", holdTakenBack: { told: true } });
+    });
+
+    it("tells it so through both routes", async () => {
+      const { getAuthUser } = await import("./auth");
+      const caller = (await getAuthUser(new Request("https://board.example/api", { headers: headers.adminToken })))!;
+      const holdTakenBack = { by: new Types.ObjectId(adminId), user: new Types.ObjectId(adminId), at: new Date(), sessionHash: null, credentialHash: caller.agentCredential! };
+      for (const write of [(id: string) => move(id, "adminToken"), (id: string) => save(id, "adminToken", { status: "done" })]) {
+        await board([MERGED, CI]);
+        const id = await task({ holdTakenBack });
+        const { status, body } = await write(id);
+        expect({ status, reason: body.reason }).toEqual({ status: 409, reason: undefined });
+        expect(body.error).toMatch(STOP);
+        expect(await rows(id)).toEqual([]);
+      }
+      expect(github.calls).toEqual([]);
+    });
+  });
+
+  describe("what somebody else does while GitHub is asked", () => {
+    const whileAsked = (change: () => Promise<unknown>) => {
+      github.reading = async () => {
+        github.reading = null;
+        await change();
+      };
+    };
+    const set = (id: string, fields: object) => db.Task.updateOne({ _id: id }, { $set: fields });
+    const mergedSince = async (over: Record<string, unknown> = {}) => {
+      github.pulls.set(7, { number: 7, merged: true });
+      return task({ linkedPRs: [link({ state: "open" })], ...over });
+    };
+
+    it.each([
+      ["a move", (id: string) => move(id, "adminToken")],
+      ["a save", (id: string) => save(id, "adminToken", { title: "Mine", status: "done" })],
+      ["a worker's report", (id: string) => move(id, "worker")],
+    ] as const)("leaves the task where a person has put it: %s of a machine's", async (_name, write) => {
+      const id = await mergedSince();
+      whileAsked(() => set(id, { status: "todo" }));
+      expect(await write(id)).toMatchObject({ status: 200, body: { status: "todo" } });
+      expect(await stored(id)).toMatchObject({ status: "todo", title: "A task" });
+      expect(await rows(id, "status_changed")).toEqual([]);
+    });
+
+    it("tells an agent over MCP where the task is instead", async () => {
+      const { changeStatus } = await import("./task-service");
+      const holdActor = { kind: "connection", overMcp: true, user: adminId, credential: "token:1", session: "s1", client: "an agent" } as const;
+      const id = await mergedSince();
+      whileAsked(() => set(id, { status: "todo" }));
+      const answer = await changeStatus(db, projectId, id, "done", adminId, { holdActor });
+      expect(answer).toMatchObject({ ok: false, status: 409, error: expect.stringContaining("is in To Do now, so it was not moved") });
+      expect((await stored(id)).status).toBe("todo");
+    });
+
+    it.each([
+      ["a move", (id: string) => move(id, "admin")],
+      ["a save", (id: string) => save(id, "admin", { status: "done" })],
+    ] as const)("judges a person's own again from where the task is now: %s", async (_name, write) => {
+      const id = await mergedSince();
+      whileAsked(() => set(id, { status: "todo" }));
+      expect(await write(id)).toMatchObject({ status: 200, body: { status: "done" } });
+      expect(github.reading).toBeNull();
+      expect(await rows(id, "status_changed")).toMatchObject([{ oldValue: "todo", newValue: "done" }]);
+    });
+
+    it("leaves the task where a person has put it when an open green one was asked about", async () => {
+      await board([CI]);
+      github.pulls.set(7, { number: 7 });
+      const id = await task({ linkedPRs: [link({ state: "open" })] });
+      whileAsked(() => set(id, { status: "todo" }));
+      expect(await move(id, "adminToken")).toMatchObject({ status: 200, body: { status: "todo" } });
+    });
+
+    it.each(["admin", "adminToken"] as Who[])("is not undone by what %s sent back as it was", async (who) => {
+      const member = (await db.User.findOne({ username: "member" }).lean())!._id;
+      const [sprint, other] = [new Types.ObjectId(), new Types.ObjectId()];
+      await db.Sprint.create([sprint, other].map((_id, i) => ({ _id, project: projectId, name: `S${i}`, startDate: new Date(), endDate: new Date(), createdBy: adminId })) as never);
+      const [field, second] = [new Types.ObjectId(), new Types.ObjectId()];
+      await db.Project.updateOne({ _id: projectId }, { $set: { customFields: [{ _id: field, name: "Team", fieldType: "text" }, { _id: second, name: "Area", fieldType: "text" }] } });
+      const dueDate = new Date("2027-02-01T00:00:00Z");
+      const recurrence = { frequency: "weekly", interval: 1, endDate: null };
+      const before = {
+        title: "A task", description: "As it was", priority: "medium", category: "feature", sprint, dueDate, order: 3, recurrence,
+        checklist: [{ text: "One", done: true }], customFieldValues: { [String(field)]: "red", [String(second)]: "north" }, assignee: new Types.ObjectId(adminId), assignedBy: new Types.ObjectId(adminId),
+      };
+      const id = await mergedSince(before);
+      const page = JSON.parse(JSON.stringify(await db.Task.findById(id).lean()));
+      const sent = Object.fromEntries(Object.keys(before).filter((name) => name !== "assignedBy").map((name) => [name, page[name]]));
+      const theirs = {
+        title: "Theirs", description: "Theirs", priority: "high", category: "docs", sprint: other, dueDate: new Date("2027-03-01T00:00:00Z"), order: 9,
+        recurrence: { frequency: "monthly", interval: 2, endDate: null }, checklist: [{ _id: new Types.ObjectId(), text: "One", done: false }],
+        customFieldValues: { [String(field)]: "blue" }, assignee: member, assignedBy: member,
+      };
+      whileAsked(() => set(id, theirs));
+      const answer = await save(id, who, {
+        ...sent, assignee: "admin", status: "done", dueDate: "2027-02-01", customFieldValues: { [String(second)]: "north", [String(field)]: "red" },
+      });
+      expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+      expect(JSON.parse(JSON.stringify(await stored(id)))).toMatchObject(JSON.parse(JSON.stringify({ ...theirs, status: "done" })));
+    });
+
+    it("does not count a criterion unticked meanwhile as ticked because the form sent it so", async () => {
+      await board([MERGED, CHECKLIST]);
+      const id = await mergedSince({ checklist: [{ text: "One", done: true }] });
+      whileAsked(() => set(id, { "checklist.0.done": false }));
+      refusedFor(await save(id, "adminToken", { status: "done", checklist: [{ text: "One", done: true }] }), "checklist:unticked");
+      expect((await stored(id)).checklist).toMatchObject([{ done: false }]);
+    });
+
+    it("still loses to what the request changes, and leaves an agent chosen meanwhile", async () => {
+      const agent = (await db.Agent.findOne({}).lean())?._id ?? new Types.ObjectId();
+      const id = await mergedSince({ priority: "low" });
+      whileAsked(() => set(id, { priority: "high", agent }));
+      expect((await save(id, "admin", { status: "done", priority: "urgent", agent: null })).status).toBe(200);
+      expect(await stored(id)).toMatchObject({ status: "done", priority: "urgent", agent });
+    });
+  });
+
   describe("a race between the reading and the write", () => {
     const meanwhile = async (change: () => Promise<unknown>, times = 1) => {
       const { Task } = await import("@/models/task");
@@ -846,6 +984,14 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       expect(made).toMatchObject({ status: 201, body: { status: "done" } });
       expect(await rows(made.body._id, "rule_overridden")).toHaveLength(1);
       expect(github.calls).toEqual([]);
+    });
+
+    it("asks GitHub nothing when an open pull request is green already", async () => {
+      await board([CI]);
+      const id = await task({ linkedPRs: [link({ state: "open" })] });
+      expect((await move(id, "admin", { overrideReason })).status).toBe(200);
+      expect(github.calls).toEqual([]);
+      expect(await rows(id, "rule_overridden")).toEqual([]);
     });
 
     it("stores nothing when there was nothing to pass", async () => {

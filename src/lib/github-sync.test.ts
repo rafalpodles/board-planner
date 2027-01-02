@@ -184,6 +184,17 @@ describe("who asked, and what that earns", () => {
   });
 });
 
+describe("a task that came to hold something newer about the pull request (BP-1253)", () => {
+  it("records no link the write was refused, and still moves the merged task", async () => {
+    taskUpdateOne.mockImplementation(async (_filter: unknown, update: unknown) => ({ matchedCount: Array.isArray(update) ? 0 : 1, modifiedCount: Array.isArray(update) ? 0 : 1 }));
+    const result = await syncGithubPullRequests(db, project(), "u1");
+
+    expect(rowsOf("pr_linked")).toEqual([]);
+    expect(actionsLogged()).toEqual(["status_changed"]);
+    expect(result).toMatchObject({ tasksWritten: 0, prsLinked: 1, autoTransitioned: 1 });
+  });
+});
+
 describe("what the sync refuses before it reaches the network", () => {
   it("refuses a project with no token", async () => {
     expect(await syncGithubPullRequests(db, project({ githubToken: "" }), "u1")).toMatchObject({
