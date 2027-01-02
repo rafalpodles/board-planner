@@ -1,7 +1,7 @@
 {
   "checks": {
     "src/app/api/projects/[projectId]/tasks/[taskId]/route.ts#DELETE": 1,
-    "src/lib/github-sync.ts#syncGithubRepository": 1,
+    "src/lib/github-sync.ts#storeRound": 1,
     "src/lib/gitlab-sync.ts#syncGitlabRepository": 1,
     "src/lib/import/engine.ts#writeChunk": 2,
     "src/lib/task-archive-service.ts#archiveTask": 1,
