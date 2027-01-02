@@ -1,6 +1,7 @@
 import { escapeRegex } from "./escape-regex";
 import { githubApiBase } from "./github-host";
 import { MAX_RESPONSE_BYTES, readBoundedJson, readBoundedText, safeFetch } from "@/lib/safe-fetch";
+import { type RequiredCheck, requiredChecksReader } from "./required-checks";
 
 /**
  * Every GitHub call goes through `safeFetch`, which re-checks the destination at each redirect hop
@@ -55,6 +56,7 @@ export interface PullRequestChecks {
   /**
    * Something ran and passed, and nothing else is open. The badge calls a commit whose every check was
    * skipped a `success`, because nothing blocks it; that is not evidence of a pass, and this says so.
+   * Where the base branch requires checks, only those are counted.
    */
   ciPassed: boolean;
 }
@@ -74,11 +76,13 @@ interface CheckRun {
   status: "queued" | "in_progress" | "completed" | string;
   conclusion: string | null;
   completed_at?: string | null;
+  app?: { id?: number } | null;
 }
 
 interface CommitStatus {
   state: "success" | "pending" | "failure" | "error" | string;
   statuses: { context: string; state: string }[];
+  total_count?: number;
 }
 
 // A conclusion that means the commit did not pass. `cancelled` and `timed_out` belong here rather
@@ -508,6 +512,45 @@ export function reduceChecks(
 }
 
 /**
+ * The same reduction over the checks the base branch requires and no others, a required one that has
+ * not reported counting as running. Null when the evidence cannot say whether they passed.
+ *
+ * Every run of a required name has to pass, not the newest: two workflows can each have a job of that
+ * name, and a check run does not say which workflow it belongs to.
+ */
+export function reduceRequired(
+  required: RequiredCheck[],
+  runs: CheckRun[],
+  status: CommitStatus | null
+): PullRequestChecks | null {
+  const found = required.map((check) => ({
+    ...check,
+    runs: runs.filter((run) => run.name === check.name && (check.appId === null || run.app?.id === check.appId)),
+    statuses: (status?.statuses ?? []).filter((s) => s.context === check.name),
+  }));
+  const ownRuns = [...new Set(found.flatMap((check) => check.runs))];
+  const statuses = [...new Set(found.flatMap((check) => check.statuses))];
+  const failed = statuses.some((s) => s.state === "failure" || s.state === "error");
+  const open = statuses.find((s) => s.state !== "success");
+  const reduced = reduceChecks(
+    ownRuns,
+    statuses.length > 0 ? { state: failed ? "failure" : open ? "pending" : "success", statuses } : null
+  );
+  if (reduced.ci === "failure" || reduced.ci === "running") return reduced;
+
+  const waitingFor = (name: string): PullRequestChecks => ({ ...reduceChecks([], null), ci: "running", ciLabel: name });
+  const undecided = ownRuns.find((run) => !ACCEPTED.has(run.conclusion ?? ""))?.name ?? open?.context;
+  if (undecided !== undefined) return waitingFor(undecided);
+  // `/status` lists one page of contexts, so a required one may be on the next
+  if (status && (status.total_count ?? 0) > status.statuses.length) return null;
+  const missing = found.find((check) => check.runs.length === 0 && check.statuses.length === 0);
+  if (missing) return waitingFor(missing.name);
+  // A commit status does not say which app posted it
+  if (found.some((check) => check.appId !== null && check.runs.length === 0)) return null;
+  return reduced;
+}
+
+/**
  * What CI says about one commit, or `unknown` when GitHub could not be asked.
  *
  * Swallowed rather than thrown: the pull request's own state is worth storing even when the checks
@@ -518,7 +561,8 @@ export async function fetchChecks(
   owner: string,
   repo: string,
   sha: string,
-  token: string
+  token: string,
+  required: RequiredCheck[] = []
 ): Promise<CommitChecks> {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
@@ -543,10 +587,10 @@ export async function fetchChecks(
 
   const checks = runs.status === "fulfilled" ? runs.value : { runs: [], complete: false, refusal: runs.reason };
   const wholeStory = checks.complete && status.status === "fulfilled";
-  const reduced = reduceChecks(
-    checks.runs,
-    status.status === "fulfilled" ? status.value : null
-  );
+  const statuses = status.status === "fulfilled" ? status.value : null;
+  const reduced =
+    (required.length > 0 ? reduceRequired(required, checks.runs, statuses) : null) ??
+    reduceChecks(checks.runs, statuses);
 
   // One rule where there were two special cases, and it is the only one that survives thinking
   // about what a partial read can and cannot establish.
@@ -572,6 +616,11 @@ export async function fetchChecks(
     ciReadAt: answer.ci === "unknown" && lacking.length > 0 ? null : new Date(),
     missingAccess: lacking.length > 0 || wholeStory ? lacking : undefined,
   };
+}
+
+/** The checks a base branch of this repository requires, asked about once per branch for as long as the reader is kept. */
+export function requiredChecksOf(owner: string, repo: string, token: string) {
+  return requiredChecksReader((path) => fetchJson(`${API_BASE()}/repos/${owner}/${repo}/${path}`, headersFor(token)));
 }
 
 // A rate limit is a 403 too, and `refusal` has already told it apart
@@ -639,7 +688,8 @@ async function fetchJson<T>(url: string, headers: Record<string, string>): Promi
  * How many pull requests one sync will ask GitHub about.
  *
  * Each one costs two to four requests — one commit-status call plus up to `MAX_CHECK_RUN_PAGES`
- * pages of check runs — and a busy board syncing every five minutes would otherwise scale its bill
+ * pages of check runs — plus two for each base branch among them (its rulesets and its classic
+ * protection), and a busy board syncing every five minutes would otherwise scale its bill
  * with the number of open branches. The most recently updated are asked about first, so what the
  * cap drops is the stalest.
  */
@@ -692,11 +742,14 @@ export async function withChecks(
       .slice(0, MAX_CHECKED_PULL_REQUESTS),
   ];
 
+  const requiredBy = requiredChecksOf(owner, repo, token);
   const checks = new Map<ParsedPR, CommitChecks>();
   for (let i = 0; i < askable.length; i += CHECK_CONCURRENCY) {
     const batch = askable.slice(i, i + CHECK_CONCURRENCY);
     const answers = await Promise.all(
-      batch.map((pr) => fetchChecks(owner, repo, pr.headSha as string, token))
+      batch.map(async (pr) =>
+        fetchChecks(owner, repo, pr.headSha as string, token, await requiredBy(pr.baseBranch))
+      )
     );
     batch.forEach((pr, index) => checks.set(pr, answers[index]));
   }

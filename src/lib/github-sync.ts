@@ -15,6 +15,7 @@ import {
   matchPRsToTasks,
   type ParsedPR,
   parseRepoString,
+  requiredChecksOf,
   withChecks,
 } from "@/lib/github";
 import { recordSyncSucceeded, recordTokenRejected } from "@/lib/repository-connection";
@@ -790,7 +791,13 @@ export async function rereadPullRequest(
     if (!named && pull.url !== link.url) continue;
 
     const { missingAccess: _missingAccess, ...checks } = pull.headSha
-      ? await fetchChecks(parsed.owner, parsed.repo, pull.headSha, token)
+      ? await fetchChecks(
+          parsed.owner,
+          parsed.repo,
+          pull.headSha,
+          token,
+          await requiredChecksOf(parsed.owner, parsed.repo, token)(pull.baseBranch)
+        )
       : { ci: "unknown" as const, ciLabel: null, ciPassed: false, ciReadAt: null };
     const fresh = { ...pull, ...checks };
     const stored = { ...fresh, ...carryForward({ ...fresh, url: link.url }, [link]), url: link.url };
@@ -811,15 +818,17 @@ export async function rereadPullRequest(
  * The rate-limit arithmetic, for ONE repository: a project that lists several is read in a round
  * each (BP-1068), so multiply by how many of them are GitHub's. One tick costs two requests for the pull-request listing, plus **two
  * to four** per pull request asked about, open or just merged, up to `MAX_CHECKED_PULL_REQUESTS` — one commit-status call and up
- * to `MAX_CHECK_RUN_PAGES` pages of check runs. So at most 2 + 20 × 4 = **82** per project, about
- * 1,000 an hour at the default interval; the ordinary case, one page of check runs, is 42 and about
- * 500. The first version of this comment said 42 was the worst case, which was true until check
+ * to `MAX_CHECK_RUN_PAGES` pages of check runs, plus **two per base branch** those pull requests
+ * target, for the checks it requires (BP-1311). So at most 2 + 20 × 4 + 20 × 2 = **122** per project,
+ * about 1,500 an hour at the default interval, when every pull request has a base branch of its own;
+ * with one base branch at most 84, and the ordinary case, one page of check runs, is 44 and about
+ * 530. The first version of this comment said 42 was the worst case, which was true until check
  * runs were paged and then quietly was not.
  *
  * What that is a tenth of is worth stating precisely, because the first version of this comment got
  * it wrong: GitHub's 5,000 an hour is **per account**, not per token and not per project. Ten
  * boards configured with the same person's token share one budget, and nothing in the product warns
- * that a token has been pasted twice. So the honest claim is 500 an hour per project, and an
+ * that a token has been pasted twice. So the honest claim is 530 an hour per project, and an
  * operator running many boards off one account should raise `GITHUB_SYNC_TICK_MS` or give each
  * board a token of its own.
  *

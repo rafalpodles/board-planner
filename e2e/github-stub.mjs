@@ -16,6 +16,9 @@ import { readBody, serve } from "./stub-guard.mjs";
  *   repositories — `{ "owner/repo": pulls[] }` for a project that lists several: each answers its own
  *                  listing and any other repository is a 404 (BP-1068)
  *   checks — `{ [sha]: { check_runs: [...], status: {...} } }`, what each commit's checks say
+ *   rules — `{ [branch]: [...] }`, the active ruleset rules of a base branch, `[]` for one not named (BP-1311)
+ *   protection — `{ [branch]: { contexts, checks } }`, the status checks its classic protection requires
+ *   rulesForbidden — answer both of those 403, as a token that may not read them gets
  *   checksForbidden — answer every commit's checks 403, as a token without that permission gets (BP-1289)
  *   deployments — `[{ id, sha, ref, environment, created_at, statuses: [...] }]`, what the
  *                  deployments listing and each deployment's statuses answer (BP-878)
@@ -52,6 +55,9 @@ const PORT = Number(process.env.GITHUB_STUB_PORT ?? 3995);
 let pulls = [];
 let checks = {};
 let checksForbidden = false;
+let rules = {};
+let protection = {};
+let rulesForbidden = false;
 let deployments = [];
 let deploymentsLimited = false;
 let deploymentsRefused = false;
@@ -107,6 +113,9 @@ serve({
       pulls = body.pulls ?? [];
       checks = body.checks ?? {};
       checksForbidden = body.checksForbidden === true;
+      rules = body.rules ?? {};
+      protection = body.protection ?? {};
+      rulesForbidden = body.rulesForbidden === true;
       deployments = body.deployments ?? [];
       deploymentsLimited = body.deploymentsLimited === true;
       deploymentsRefused = body.deploymentsRefused === true;
@@ -181,6 +190,9 @@ serve({
       pulls = [];
       checks = {};
       checksForbidden = false;
+      rules = {};
+      protection = {};
+      rulesForbidden = false;
       deployments = [];
       deploymentsLimited = false;
       deploymentsRefused = false;
@@ -298,6 +310,34 @@ serve({
       const own = repositories ? repositories[addressed[1]] : pulls;
       const pull = own.find((candidate) => String(candidate.number) === single[1]);
       json(res, pull ?? { message: "Not Found" }, pull ? 200 : 404);
+      return;
+    }
+
+    const baseBranch = /^\/repos\/[^/]+\/[^/]+\/(rules\/branches|branches)\/([^/]+)$/.exec(pathname);
+    if (baseBranch) {
+      if (rulesForbidden) {
+        json(res, { message: "Resource not accessible by personal access token" }, 403);
+        return;
+      }
+      const name = decodeURIComponent(baseBranch[2]);
+      const classic = protection[name];
+      json(
+        res,
+        baseBranch[1] === "branches"
+          ? {
+              name,
+              protected: !!classic,
+              protection: {
+                enabled: !!classic,
+                required_status_checks: {
+                  enforcement_level: classic ? "non_admins" : "off",
+                  contexts: classic?.contexts ?? [],
+                  checks: classic?.checks ?? [],
+                },
+              },
+            }
+          : (rules[name] ?? [])
+      );
       return;
     }
 
