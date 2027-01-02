@@ -800,6 +800,46 @@ describe("a skill from before take_task, which moves the task and then assigns i
   });
 });
 
+describe("what a move or an edit over MCP does with the hold", () => {
+  const nameless = agent(null);
+  const edit = (body: Doc, who: typeof nameless = first) => updateTask(db, P, T, body, who.user, false, null, { holdActor: who });
+
+  it("lets a client with no session id move its own task to another active column, and keeps its hold", async () => {
+    await take(nameless);
+    const { takenAt } = hold()!;
+    expect(await changeStatus(db, P, T, "pairing", nameless.user, { holdActor: nameless })).toMatchObject({ ok: true });
+    expect(hold()).toMatchObject({ sessionHash: null, takenAt });
+  });
+
+  it("holds nothing when the same edit takes the assignee off", async () => {
+    expect(await edit({ status: "doing", assignee: "" })).toMatchObject({ ok: true, notice: expect.stringContaining("is assigned to nobody") });
+    expect(task()).toMatchObject({ status: "doing", assignee: null });
+    expect(hold()).toBeUndefined();
+  });
+
+  it("is not in the way of another session that sends back the assignee of a held task", async () => {
+    await take(first);
+    task().assignee = OLA;
+    expect(await edit({ title: "b", assignee: "ola" }, olas)).toMatchObject({ ok: true });
+    expect(hold()).toMatchObject({ sessionHash: "session-1" });
+  });
+
+  it("gives a started task two agents on one nameless connection start at once to the first", async () => {
+    Object.assign(task(), { status: "doing", assignee: MAYA });
+    let since: unknown;
+    store.beforeWrite = () => { takenBy(nameless); since = hold()!.takenAt = new Date(Date.now() - 1000); };
+    expect(await changeStatus(db, P, T, "doing", nameless.user, { holdActor: nameless })).toMatchObject({ ok: false, status: 409 });
+    expect(hold()!.takenAt).toEqual(since);
+  });
+
+  it.each([["todo"], ["backlog"]])("gives the task back to whoever had it when its session moves it to %s", async (column) => {
+    await take();
+    expect(await changeStatus(db, P, T, column, String(MAYA), { holdActor: first })).toMatchObject({ ok: true });
+    expect(String(task().assignee)).toBe(String(OLA));
+    expect(hold()).toBeUndefined();
+  });
+});
+
 describe("an agent sent back unchanged while somebody names another", () => {
   it("stays as it was named, and is nobody else's entry in the history", async () => {
     const named = new Types.ObjectId();
