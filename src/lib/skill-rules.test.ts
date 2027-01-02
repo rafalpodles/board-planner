@@ -103,16 +103,115 @@ describe("what a skill may not hold", () => {
     expect(errorOf(withFile(path))).toBeNull();
   });
 
-  it("a character nobody would see, in any file, with its line", () => {
-    expect(errorOf(withFile("run.sh", "#!/bin/sh\necho a\u202Eb\n"))).toBe("run.sh has hidden characters on line 2");
-    expect(errorOf(withFile("run.sh", "\uFEFFecho \u{1F469}\u200D\u{1F4BB}\r\n\f"))).toBeNull();
+  it.each([
+    ["a control character", "a\x1Bb"],
+    ["a next line", "a\x85b"],
+    ["a line separator", "# a\u2028b"],
+    ["a paragraph separator", "# a\u2029b"],
+    ["a carriage return alone", "# a\rb"],
+    ["a carriage return before a line end", "# a\r\r\nb"],
+    ["a mark that turns text round", "a\u202Eb"],
+    ["a soft hyphen", "a\u00ADb"],
+    ["a space of no width", "a\u200Bb"],
+    ["a filler letter", "a\u3164b"],
+    ["a Khmer vowel nobody draws", "a\u17B4b"],
+    ["a mark of musical notation", "a\u{1D173}b"],
+    ["a reserved one", "a\uFFF0b"],
+    ["an annotation mark", "a\uFFF9b"],
+    ["a tag", "\u{1F3F4}\u{E0067}"],
+    ["a selector of another shape", "\u8FBB\u{E0100}"],
+    ["a byte order mark inside", "a\uFEFFb"],
+    ["an emoji's mark without an emoji", "a\uFE0Fb"],
+    ["an emoji's mark after a bare digit", "1\uFE0Fb"],
+    ["a second mark", "\u2764\uFE0F\uFE0F"],
+    ["a joiner between letters", "a\u200Db"],
+    ["a joiner with nothing to join", "\u{1F469}\u200D b"],
+    ["a joiner after no emoji", "a\u200D\u{1F4BB}"],
+    ["a mark that keeps letters apart", "\u0645\u200C\u062E"],
+  ])("%s, in any file, with its line", (_what, hidden) => {
+    expect(errorOf(withFile("run.sh", `#!/bin/sh\r\n${hidden}\n`))).toBe("run.sh has hidden characters on line 2");
+  });
+
+  it("a hidden character in the description", () => {
+    expect(errorOf(skill({ description: "a\u{E0041}b" }))).toBe("The description has hidden characters");
+  });
+
+  it("is not an emoji, a line end, a tab, a form feed or a byte order mark at the start", () => {
+    const emoji = "\u{1F469}\u{1F3FD}\u200D\u{1F4BB} \u2764\uFE0F\u200D\u{1F525} \u2764\uFE0E 1\uFE0F\u20E3 #\uFE0F\u20E3 \u{1F3F4}\u200D\u2620\uFE0F \u{1F1F5}\u{1F1F1} \u00A9\uFE0F";
+    expect(errorOf(withFile("run.sh", `\uFEFF${emoji}\r\n\n\ta\f\u0645\u06CC z\u0301\u00A0`))).toBeNull();
+    expect(errorOf(skill({ description: emoji }))).toBeNull();
+  });
+});
+
+describe("what an agent would run as it loads a skill", () => {
+  const at = (text: string) => errorOf(skill({ files: [entry(text)] }));
+  const header = (...lines: string[]) => at(["---", ...lines, "---", "Do it."].join("\n"));
+
+  it.each([
+    ["at the start", "!`date`"],
+    ["after a word", "Today: !`date`"],
+    ["after a tab", "-\t!`date`"],
+    ["over two lines", "x !`date\n-u`"],
+    ["with something filled in between", "!$ARGUMENTS`date`"],
+    ["with something filled in before", "$1!`date`"],
+    ["with several filled in", "!${CLAUDE_EFFORT}$ARGUMENTS[0]$name`date`"],
+    ["as a block", "```!\ndate\n```"],
+    ["as a block on a line", "a ```! date ```"],
+    ["as a longer block", "````!\ndate\n````"],
+    ["as a block with something filled in", "``$1`!\ndate\n```"],
+    ["as a block with something filled in earlier", "`$1``!\ndate\n```"],
+    ["as a block with something filled in last", "```$1!\ndate\n```"],
+  ])("is refused with its line: a command %s", (_what, command) => {
+    expect(at(`# Title\r\n\r\n${command}\n`)).toBe("SKILL.md runs a command as it loads, on line 3");
+    expect(header("name: x", `note: x ${command.split("\n")[0]}`)).toBe("SKILL.md runs a command as it loads, on line 3");
+  });
+
+  it.each(["KEY=!`date`", "`!`", "Stop! `date`", "a ! `date`", "```sh\n! date\n```", "`$name!`", "if (!done) `x`", "```\n!x\n```", "![picture](a.md)"])("is not %j", (text) => {
+    expect(at(text)).toBeNull();
+  });
+
+  it("is refused in the description too, which an agent gets in the header", () => {
+    expect(errorOf(skill({ description: "Does it --- !`date`" }))).toBe("The description runs a command as it loads");
+    expect(frontmatterOf('---\ndescription: "\\u0021`date`"\n---\n').description).toBe("!`date`");
+  });
+
+  it("is only looked for in SKILL.md, the one file that is filled in", () => {
+    expect(errorOf(withFile("more.md", "!`date`"))).toBeNull();
+  });
+
+  it.each([
+    ["plain", ["name: x", "hooks:", "  PreToolUse: []"], "SKILL.md sets up hooks on line 3"],
+    ["with a space", ["hooks : {}"], "SKILL.md sets up hooks on line 2"],
+    ["in capitals", ["Hooks: {}"], "SKILL.md sets up hooks on line 2"],
+    ["after a comment and an empty line", ["# a", "", "hooks:"], "SKILL.md sets up hooks on line 4"],
+    ["in quotes", ["name: x", '"hooks": {}'], "SKILL.md has an unclear header on line 3"],
+    ["as an escape", ["name: x", '"\\x68ooks": {}'], "SKILL.md has an unclear header on line 3"],
+    ["as a complex key", ["? hooks", ": {}"], "SKILL.md has an unclear header on line 2"],
+    ["in braces", ["{name: x, hooks: {}}"], "SKILL.md has an unclear header on line 2"],
+    ["merged in", ["metadata: &m", "  hooks: {}", "<<: *m"], "SKILL.md has an unclear header on line 4"],
+    ["after a dash that is no list", ["name: x", "-hooks: {}"], "SKILL.md has an unclear header on line 3"],
+    ["after a form feed", ["name: x", "\fhooks: {}"], "SKILL.md has an unclear header on line 3"],
+    ["all indented", ["  name: x", "  hooks: {}"], "SKILL.md has an unclear header on line 2"],
+  ])("is refused: hooks %s", (_what, lines, error) => {
+    expect(header(...lines)).toBe(error);
+    expect(at(["\uFEFF---  ", ...lines, "--- ", "Do it."].join("\r\n"))).toBe(error);
+  });
+
+  it.each(["---\nname: x\nhooks: {}\n", "---\nhooks: {} ---\n", "\n---\nhooks: {}\n---\n"])("is refused with a header that has no clear end or start: %j", (text) => {
+    expect(at(text)).toBe("SKILL.md has an unclear header on line 1");
+  });
+
+  it("is not in any other field, which stays as it was written", () => {
+    const fields = ["name: x", "description: >", "  Uses hooks: many.", "", "  More.", "allowed-tools: Read", "metadata:", "  hooks: 3", "tags:", "- hooks: a", "license: MIT # hooks:"];
+    expect(header(...fields)).toBeNull();
+    expect(at("No header.\n\nhooks: {}\n\n---\n")).toBeNull();
   });
 });
 
 it("tells a script by its name or its first line", () => {
-  const scripts = ["a.py", "x/b.SH", "Makefile", "c.tsx"].map((path) => isScript(path));
-  expect([...scripts, isScript("tool", "#!/usr/bin/env node")]).toEqual(Array(5).fill(true));
-  expect([isScript("a.md"), isScript("part.xsd"), isScript("py"), isScript("tool", "text #!")]).toEqual(Array(4).fill(false));
+  const scripts = ["a.py", "x/b.SH", "Makefile", "c.tsx", "Open.command", "a.bats", "x/Dockerfile", "Dockerfile.dev"].map((path) => isScript(path));
+  expect([...scripts, isScript("tool", "#!/usr/bin/env node")]).toEqual(Array(9).fill(true));
+  expect([isScript("a.md"), isScript("part.xsd"), isScript("py"), isScript("Dockerfile/a.md"), isScript("tool", "text #!")]).toEqual(Array(5).fill(false));
 });
 
 describe("the limits", () => {

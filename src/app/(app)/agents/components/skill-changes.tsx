@@ -7,7 +7,7 @@ import { LoadFailed } from "@/components/ui/LoadFailed";
 import { Modal } from "@/components/ui/Modal";
 import { Loading } from "@/components/ui/Spinner";
 import { Tag } from "@/components/ui/Tag";
-import { aroundChanges, lineDiff, lineEndsChanged } from "@/lib/line-diff";
+import { aroundChanges, asRanges, lineDiff, lineEndsChanged } from "@/lib/line-diff";
 import { isScript, SKILL_ENTRY_FILE } from "@/lib/skill-rules";
 import { Footer } from "./dialogs";
 import { LeftOut } from "./github-skills";
@@ -60,7 +60,11 @@ function Difference({ before, after, label }: { before: string; after: string; l
   const box = useRef<HTMLDivElement>(null);
   return (
     <>
-      {otherEnds && <p className="mt-1 text-dense text-text-muted">Line ends changed</p>}
+      {otherEnds.length > 0 && (
+        <p className="mt-1 text-dense text-text-muted">
+          Line ends changed on {otherEnds.length === 1 ? "line" : "lines"} {asRanges(otherEnds)}
+        </p>
+      )}
       {parts.length > 0 && (
         <div
           ref={box}

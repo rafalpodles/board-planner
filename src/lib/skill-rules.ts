@@ -28,18 +28,51 @@ const LOADED_ANYWHERE = new Set(["claude.md", "claude.local.md", "agents.md", "a
 const LOADED_AT_THE_TOP = new Set(["agents/openai.yaml", "hooks/hooks.json", "monitors/monitors.json"]);
 
 const SCRIPT_TYPES =
-  /\.(?:sh|bash|zsh|ksh|csh|fish|ps1|psm1|bat|cmd|vbs|applescript|awk|tcl|py|pyw|ipynb|rb|pl|pm|php|lua|r|jl|jsx?|mjs|cjs|tsx?|mts|cts|go|rs|java|kts?|groovy|gradle|scala|swift|dart|exs?|c|cc|cpp|h|hpp|cs|mk)$|(?:^|\/)(?:Makefile|Rakefile|Justfile)$/i;
-// Marks that turn text round on the screen and characters no screen draws: the reader would not see what is saved.
-// The joiners U+200C and U+200D, the emoji marks U+FE0E and U+FE0F, a form feed, as licences have, and a byte
-// order mark at the start are ordinary text.
+  /\.(?:sh|bash|zsh|ksh|csh|fish|ps1|psm1|bat|cmd|vbs|applescript|awk|tcl|py|pyw|ipynb|rb|pl|pm|php|lua|r|jl|jsx?|mjs|cjs|tsx?|mts|cts|go|rs|java|kts?|groovy|gradle|scala|swift|dart|exs?|c|cc|cpp|h|hpp|cs|mk|command|bats)$|(?:^|\/)(?:(?:Make|Rake|Just)file|Dockerfile(?:\.[\w-]+)?)$/i;
+// What no screen draws, what turns text round, and what ends a line for an interpreter but not for the reader: nobody
+// would see what is saved. An emoji may have its own marks, and a joiner to the next one; a file may begin with a
+// byte order mark; a form feed, as licences have, ends no line.
 const UNSEEN =
-  /[\0-\x08\v\x0E-\x1F\x7F-\x9F\u00AD\u034F\u061C\u115F\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0D\uFFA0\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]|(?<!^)\uFEFF/u;
+  /[\0-\x08\v\x0E-\x1F\x7F-\x9F\u2028\u2029\uFFF9-\uFFFB]|\r(?!\n)|(?<!^)\uFEFF|(?<!\p{Extended_Pictographic}|[#*\d](?=\uFE0F\u20E3))[\uFE0E\uFE0F]|(?<![\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D|\u200D(?!\p{Extended_Pictographic})|(?![\u200D\uFE0E\uFE0F\uFEFF])\p{Default_Ignorable_Code_Point}/u;
+
+// Claude Code runs these while it loads a skill, before anybody is asked: a command in backticks after a `!` that
+// begins a word, and a block opened with three backticks and a `!`. What it fills in (`$1`, `${NAME}`) may be empty.
+const FILLED_IN = String.raw`(?:\$(?:\{[^{}$\n]*\}|\w+(?:\[[^\[\]$\n]*\])?))*`;
+const RUNS_AT_LOAD = new RegExp(`(?<!\\S)${FILLED_IN}!${FILLED_IN}\`|\`${FILLED_IN}\`${FILLED_IN}\`${FILLED_IN}!`);
+const HEADER = /^\uFEFF?---[^\S\n]*\n([\s\S]*?)\n---[^\S\n]*(?:\n|$)/;
+const HEADER_BEGINS = /^\uFEFF?\s*---[^\S\n]*(?:\n|$)/;
+const HEADER_FIELD = /^([A-Za-z_][\w.-]*)\s*:(?:\s|$)/;
 
 export const isScript = (path: string, text = "") => SCRIPT_TYPES.test(path) || text.startsWith("#!");
 
 export function unseenProblem(path: string, text: string): string | null {
   const at = text.search(UNSEEN);
   return at === -1 ? null : `${path} has hidden characters on line ${text.slice(0, at).split("\n").length}`;
+}
+
+// Only `name: value` lines and what is indented under them, so that no other way to write a field goes unseen
+function headerProblem(text: string): string | null {
+  if (!HEADER_BEGINS.test(text)) return null;
+  const unclear = (line: number) => `${SKILL_ENTRY_FILE} has an unclear header on line ${line}`;
+  const block = HEADER.exec(text)?.[1];
+  if (block === undefined) return unclear(1);
+  let inField = false;
+  for (const [at, line] of block.split("\n").entries()) {
+    if (/^\s*(?:#.*)?$/.test(line)) continue;
+    const field = HEADER_FIELD.exec(line)?.[1];
+    if (field?.toLowerCase() === "hooks") return `${SKILL_ENTRY_FILE} sets up hooks on line ${at + 2}`;
+    if (!field && !(inField && /^(?:[ \t]|-\s)/.test(line))) return unclear(at + 2);
+    inField = true;
+  }
+  return null;
+}
+
+/** What an agent would run as it loads the skill, and not by its own decision */
+export function entryProblem(text: string): string | null {
+  const unix = text.replace(/\r\n/g, "\n");
+  const found = RUNS_AT_LOAD.exec(unix);
+  const command = found && `${SKILL_ENTRY_FILE} runs a command as it loads, on line ${unix.slice(0, found.index).split("\n").length}`;
+  return headerProblem(unix) ?? command;
 }
 
 const PATH_SEGMENT = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
@@ -115,12 +148,13 @@ export function sizesProblem(files: readonly { path: string; bytes: number }[]):
 }
 
 function filesProblem(files: readonly SkillFile[]): string | null {
+  const instructions = files.find((file) => file.path === SKILL_ENTRY_FILE)?.text ?? "";
   const binary = files.find((file) => file.text.includes("\0"));
   return (
     sizesProblem(files.map(({ path, text }) => ({ path, bytes: textBytes(text) }))) ??
     (binary ? `${binary.path} is not a text file` : null) ??
     files.reduce<string | null>((found, { path, text }) => found ?? unseenProblem(path, text), null) ??
-    (files.find((file) => file.path === SKILL_ENTRY_FILE)?.text.trim() ? null : `A skill needs instructions, in ${SKILL_ENTRY_FILE}`)
+    (instructions.trim() ? entryProblem(instructions) : `A skill needs instructions, in ${SKILL_ENTRY_FILE}`)
   );
 }
 
@@ -128,6 +162,9 @@ const oneLine = (description: string) => stripControlCharacters(description.repl
 
 export function descriptionProblem(description: string): string | null {
   if (!description) return "A skill needs a description";
+  // An escape in the front matter is plain text in the file and a hidden character once it is read
+  if (unseenProblem("", description)) return "The description has hidden characters";
+  if (RUNS_AT_LOAD.test(description)) return "The description runs a command as it loads";
   return description.length > SKILL_DESCRIPTION_MAX ? `The description may have at most ${SKILL_DESCRIPTION_MAX} characters` : null;
 }
 
@@ -192,6 +229,6 @@ function scalar(block: string, key: string): string {
 }
 
 export function frontmatterOf(text: string): { name: string; description: string } {
-  const block = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)?.[1].replace(/\r/g, "") ?? "";
+  const block = HEADER.exec(text.replace(/\r\n/g, "\n"))?.[1] ?? "";
   return { name: scalar(block, "name"), description: scalar(block, "description") };
 }

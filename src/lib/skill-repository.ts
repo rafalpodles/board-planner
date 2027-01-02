@@ -9,6 +9,7 @@ import { MAX_RESPONSE_BYTES, safeFetch } from "./safe-fetch";
 import { encodedPath, isCommit, isRepositoryPath, parseSkillAddress, type SkillAddress } from "./skill-address";
 import {
   descriptionProblem,
+  entryProblem,
   frontmatterOf,
   inShort,
   isScript,
@@ -20,6 +21,7 @@ import {
   sizesProblem,
   unseenProblem,
   type SkillDraft,
+  type SkillFile,
 } from "./skill-rules";
 import type { FoundSkill, FoundSkills } from "@/types";
 
@@ -28,6 +30,7 @@ const LISTED_LEFT_OUT = 50;
 const AT_ONCE = 8;
 const TIMEOUT_MS = 15_000;
 export const LOOK_MS = 30_000;
+const ADD_MS = 60_000;
 const HOUR_MS = 60 * 60 * 1000;
 // GitHub gives the whole server 60 requests an hour, so where organisations share one each has a part of them.
 // Adding goes on for longer than looking: nobody is refused what they have just read.
@@ -297,7 +300,7 @@ export function skillFolders(entries: readonly TreeEntry[]): Folder[] {
     const leftOut = judged.flatMap(({ file, reason }) => (reason && !hasControlCharacters(file.path) ? [{ path: file.path, reason }] : []));
     return {
       path,
-      files: [...kept].sort((a, b) => Number(b.path === SKILL_ENTRY_FILE) - Number(a.path === SKILL_ENTRY_FILE)),
+      files: [...kept].sort((a, b) => placeOf(a) - placeOf(b)),
       bytes: kept.reduce((sum, file) => sum + file.bytes, 0),
       leftOut: leftOut.slice(0, LISTED_LEFT_OUT),
       leftOutMore: files.length - kept.length - Math.min(leftOut.length, LISTED_LEFT_OUT),
@@ -307,8 +310,12 @@ export function skillFolders(entries: readonly TreeEntry[]): Folder[] {
 
 const UNREADABLE = "Could not be read";
 
+const placeOf = ({ path, isScript }: Folder["files"][number]) => (path === SKILL_ENTRY_FILE ? 0 : isScript ? 1 : 2);
+
 export const blobHash = (bytes: Uint8Array, length: number) =>
   createHash(length === 64 ? "sha256" : "sha1").update(`blob ${bytes.byteLength}\0`).update(bytes).digest("hex");
+
+export const hasHash = (text: string, sha: string) => blobHash(new TextEncoder().encode(text), sha.length) === sha;
 
 /** One file's text, checked against the hash the commit's tree gave for it */
 export async function readSourceFile(repository: Repository, commit: string, path: string, sha: string): Promise<string> {
@@ -346,11 +353,11 @@ export async function inBatches<T, U>(items: readonly T[], work: (item: T) => Pr
 const pathIn = (folder: string, path: string) => (folder ? `${folder}/${path}` : path);
 const nameFrom = (repository: Repository, folder: string) => folder.split("/").at(-1) || repository.repo;
 
-function problemIn(name: string, description: string, files: Folder["files"]): string | null {
+function problemIn(name: string, description: string, instructions: string, files: Folder["files"]): string | null {
+  const unsafe = entryProblem(instructions);
+  if (unsafe) return unsafe;
   if (nameProblem(name)) return "Name not allowed";
   if (!description) return "No description";
-  // An escape in the front matter is plain text in the file and a hidden character once it is read
-  if (unseenProblem("", description)) return "The description has hidden characters";
   const problem = descriptionProblem(description) ?? sizesProblem(files);
   return problem && inShort(problem);
 }
@@ -368,7 +375,7 @@ async function described(repository: Repository, commit: string, folder: Folder)
   }
   const { name, description } = frontmatterOf(text);
   const shown = { name: name || fallback.name, description };
-  return { ...folder, ...shown, problem: problemIn(shown.name, description, folder.files) };
+  return { ...folder, ...shown, problem: problemIn(shown.name, description, text, folder.files) };
 }
 
 const webAddress = ({ owner, repo }: Repository) => `${githubWebBase()}/${owner}/${repo}`;
@@ -432,9 +439,10 @@ export function readPlace(raw: unknown): { repository: Repository; place: SkillP
 export async function skillsAt(
   organisation: unknown,
   address: Repository,
-  { commit, folder }: SkillPlace
+  { commit, folder }: SkillPlace,
+  limitMs = ADD_MS
 ): Promise<(path: string) => Promise<SkillDraft>> {
-  const repository = { ...address, count: await counterFor(organisation, ADDS_STOP_AT) };
+  const repository = { ...address, count: await counterFor(organisation, ADDS_STOP_AT), deadline: AbortSignal.timeout(limitMs) };
   const folders = new Map(skillFolders(await filesAt(repository, commit, folder)).map((skill) => [skill.path, skill]));
   return async (path) => {
     const skill = folders.get(path);
@@ -443,17 +451,24 @@ export async function skillsAt(
   };
 }
 
-/** A whole skill under the rules for adding one: what breaks them is refused */
-export async function readFolder(repository: Repository, commit: string, { path, files: listed }: Folder): Promise<SkillDraft> {
+/** A whole skill under the rules for adding one: what breaks them is refused. Files that are had already are not asked for. */
+export async function readFolder(
+  repository: Repository,
+  commit: string,
+  { path, files: listed }: Folder,
+  had: readonly SkillFile[] = []
+): Promise<SkillDraft> {
   const tooMuch = sizesProblem(listed);
   if (tooMuch) throw refuse(inShort(tooMuch));
-  const files = await inBatches(listed, async (file) => ({
-    path: file.path,
-    text: await readSourceFile(repository, commit, pathIn(path, file.path), file.sha),
-  }));
+  const texts = new Map(had.map((file) => [file.path, file.text]));
+  const files = await inBatches(listed, async (file) => {
+    const text = texts.get(file.path);
+    const isHad = text !== undefined && hasHash(text, file.sha);
+    return { path: file.path, text: isHad ? text : await readSourceFile(repository, commit, pathIn(path, file.path), file.sha) };
+  });
   const { name: given, description } = frontmatterOf(files[0].text);
   const name = given || nameFrom(repository, path);
-  const problem = problemIn(name, description, listed);
+  const problem = problemIn(name, description, files[0].text, listed);
   if (problem) throw refuse(problem);
   return { name, description, files };
 }

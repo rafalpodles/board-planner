@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { parseSkillDraft } from "@/lib/skill-rules";
 import type { ApiSkill, ApiSkillSummary, SkillCheck, SkillUpdate } from "@/types";
 
 const { api, who } = vi.hoisted(() => ({
@@ -158,6 +159,14 @@ describe("checking for updates", () => {
     expect(button("Update Available for review")).toBeTruthy();
   });
 
+  it("says why a newer version cannot be taken, and offers none", async () => {
+    checks = [check("notes", { problem: "Cannot be updated. tool is not a text file.", reason: "refused" }), check("review", { problem: "Repository deleted or private." })];
+    await run();
+    expect(screen.getByRole("status").textContent).toBe("1 cannot be updated, 1 not checked");
+    expect(screen.getByText("Cannot be updated. tool is not a text file.").className).toContain("danger");
+    expect(screen.queryByRole("button", { name: /^Update Available/ })).toBeNull();
+  });
+
   it("lets go of an update whose folder is gone by the next check", async () => {
     await run();
     checks = [check("notes"), check("review", { problem: "Its folder was moved or deleted." })];
@@ -236,12 +245,20 @@ describe("the changes of an update", () => {
     expect(dialog().getByText("2 more files left out")).toBeTruthy();
   });
 
-  it("say in words that only the line ends changed", async () => {
+  it("name the lines when only their ends changed", async () => {
     update = { ...update, before: text({ "SKILL.md": "a\nb\n" }), after: text({ "SKILL.md": "a\r\nb\r\n" }) };
     await openUpdate();
-    expect(dialog().getByText("Line ends changed")).toBeTruthy();
+    expect(dialog().getByText("Line ends changed on lines 1-2")).toBeTruthy();
     expect(dialog().queryByRole("group")).toBeNull();
     expect(button("Update", dialog())).toBeTruthy();
+  });
+
+  it("show every line an interpreter would see, as it is stored", async () => {
+    const stored = ["#!/bin/sh", "\techo \u{1F469}\u200D\u{1F4BB} \u2764\uFE0F", "# <b>note</b> \f z\u0301\u00A0", "", "  run  it", "x"].join("\r\n");
+    expect(parseSkillDraft({ name: "review", description: "d", files: [{ path: "SKILL.md", text: "x" }, { path: "run.sh", text: stored }] }).ok).toBe(true);
+    update = { ...update, before: text({}), after: text({ "run.sh": stored }) };
+    await openUpdate();
+    expect(lines("run.sh").map((line) => line?.slice(1))).toEqual(stored.split(/\r\n|[\n\r\x85\u2028\u2029]/).map((line) => line || " "));
   });
 
   it("draw 500 lines of a file, and the rest when asked", async () => {

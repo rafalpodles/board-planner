@@ -3,11 +3,11 @@ import { githubWebBase } from "./github-host";
 import { isCommit, isRepositoryPath, parseSkillAddress } from "./skill-address";
 import {
   ADDS_STOP_AT,
-  blobHash,
   checkCounter,
   commitOf,
   counterFor,
   filesAt,
+  hasHash,
   inBatches,
   latestOf,
   LOOK_MS,
@@ -56,7 +56,7 @@ function isSame(stored: Installed["files"], folder: Folder): boolean {
     stored.length === now.size &&
     stored.every(({ path, text }) => {
       const sha = now.get(path);
-      return sha !== undefined && blobHash(new TextEncoder().encode(text), sha.length) === sha;
+      return sha !== undefined && hasHash(text, sha);
     })
   );
 }
@@ -118,6 +118,17 @@ function waitingFirst(organisation: string, skills: readonly Installed[]): Insta
   return [...skills].sort((a, b) => turnOf(a) - turnOf(b));
 }
 
+// What was not read is no reason to keep an update back: it is read again before it is shown
+async function refusalOf(repository: Repository, commit: string, folder: Folder, stored: Installed["files"]): Promise<string | null> {
+  try {
+    await readFolder(repository, commit, folder, stored);
+    return null;
+  } catch (error) {
+    if (!sourceFailure(error)) throw error;
+    return error instanceof SkillSourceRefused && error.status === 400 ? error.message : null;
+  }
+}
+
 /**
  * Which of the installed skills have other text at their source now. One request for each repository and branch,
  * however many skills came from it, until the check's part of the hour is spent.
@@ -138,12 +149,17 @@ export async function checkSkills(organisation: unknown, skills: readonly Instal
     return listing;
   };
 
+  const changed = new Map<SkillCheck, () => Promise<string | null>>();
   const check = async (skill: Installed): Promise<SkillCheck> => {
     const at = { skillId: String(skill._id), revision: skill.revision };
     try {
       const source = followed(skill.source);
       const { commit, folder } = await listingFor(source);
-      return { ...at, commit: isSame(skill.files, await folder(source.path)) ? null : commit, problem: null, reason: null };
+      const listed = await folder(source.path);
+      if (isSame(skill.files, listed)) return { ...at, commit: null, problem: null, reason: null };
+      const update: SkillCheck = { ...at, commit, problem: null, reason: null };
+      changed.set(update, () => refusalOf({ owner: source.owner, repo: source.repo, deadline }, commit, listed, skill.files));
+      return update;
     } catch (error) {
       const until = limitOf(error);
       if (until) {
@@ -160,7 +176,11 @@ export async function checkSkills(organisation: unknown, skills: readonly Instal
   const left = checks.filter(({ reason }) => reason === "waiting").map(({ skillId }) => skillId);
   if (left.length > 0) waiting.set(String(organisation), left);
   else waiting.delete(String(organisation));
-  return checks;
+  // After every list is in, so that reading files takes none of their time
+  return inBatches(checks, async (found) => {
+    const refused = await changed.get(found)?.();
+    return refused ? { ...found, commit: null, problem: `Cannot be updated. ${refused}.`, reason: "refused" } : found;
+  });
 }
 
 type LeftOut = Pick<Folder, "leftOut" | "leftOutMore">;

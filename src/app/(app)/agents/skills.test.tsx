@@ -316,6 +316,14 @@ describe("a skill of many files", () => {
     expect([sent[3].text, sent[4].text]).toEqual(["text 2", "changed"]);
   });
 
+  it.each([10, 11])("marks the scripts among its files, by name or first line, with %i files", async (count) => {
+    const files = many(count).files.with(2, { path: "run.py", text: "x", bytes: 1 }).with(4, { path: "tool", text: "#!/bin/sh", bytes: 9 });
+    api.get.mockImplementation(async (url: string) => (url === URL ? stored : { ...many(count), files }));
+    await openSkill();
+    const marked = screen.getAllByRole("group").filter((group) => within(group).queryByText("Script"));
+    expect(marked.map((group) => group.querySelector("legend")?.textContent)).toEqual(["run.py", "tool"]);
+  });
+
   it("opens with every file while there are ten", async () => {
     await openMany(10);
     expect(screen.getAllByLabelText("File Name")).toHaveLength(9);

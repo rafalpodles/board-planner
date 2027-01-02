@@ -213,6 +213,8 @@ describe("looking for skills", () => {
       "turned/SKILL.md": md("turned", "a \u202Eb"),
       "binary/SKILL.md": new Uint8Array([0xff, 0xfe]),
       "escaped/SKILL.md": md("escaped", '"a \\uDB40\\uDC41b"'),
+      "runs/SKILL.md": `${md("runs")}!\`date\`\n`,
+      "hooked/SKILL.md": "---\nname: hooked\nhooks: {}\n---\n",
       "long/SKILL.md": md("long", "x".repeat(1025)),
       "heavy/SKILL.md": md("heavy"),
       ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((i) => [`heavy/${i}.md`, "x".repeat(SKILL_FILE_MAX_BYTES)])),
@@ -225,6 +227,8 @@ describe("looking for skills", () => {
       ["turned", "turned", "SKILL.md has hidden characters on line 3"],
       ["binary", "binary", "SKILL.md is not a text file"],
       ["escaped", "escaped", "The description has hidden characters"],
+      ["runs", "runs", "SKILL.md runs a command as it loads, on line 7"],
+      ["hooked", "hooked", "SKILL.md sets up hooks on line 3"],
       ["long", "long", "The description may have at most 1024 characters"],
       ["heavy", "heavy", "Too large: at most 2 MB"],
     ]);
@@ -235,7 +239,7 @@ describe("looking for skills", () => {
 describe("the files of a skill", () => {
   const at = (path: string, mode = "100644", type = "blob") => ({ path, mode, type, sha: C, size: 1 });
 
-  it("keeps every file that may be text, and leaves out the others, each with its reason", () => {
+  it("keeps every file that may be text, and leaves out the others, each with its reason, scripts first", () => {
     const [skill] = skillFolders([
       at("a/SKILL.md"),
       at("a/LICENSE"),
@@ -256,12 +260,12 @@ describe("the files of a skill", () => {
     ]);
     expect(skill.files.map((file) => [file.path, file.isScript])).toEqual([
       ["SKILL.md", false],
-      ["LICENSE", false],
       ["notes.txt", true],
       ["scripts/run.py", true],
       ["run", true],
-      ["schemas/part.xsd", false],
       ["Makefile", true],
+      ["LICENSE", false],
+      ["schemas/part.xsd", false],
     ]);
     expect(skill.leftOut.map(({ path, reason }) => [path, reason])).toEqual([
       ["logo.png", "Type not supported"],
@@ -319,7 +323,7 @@ describe("reading one file", () => {
     await expect(readSourceFile(acme, C, "x.md", sha("mine"))).rejects.toMatchObject({ status, message: `GitHub answered ${status}` });
   });
 
-  it.each(["\0", "\x1B", "\x07", "\x85", "\u00AD", "\u034F", "\u061C", "\u115F", "\u180E", "\u200B", "\u200E", "\u202E", "\u2060", "\u2064", "\u2066", "\u3164", "\uFE00", "\uFE0D", "\uFFA0", "\u{E0041}", "\u{E0100}", "\uFEFF"])(
+  it.each(["\0", "\x1B", "\x07", "\x85", "\u00AD", "\u034F", "\u061C", "\u115F", "\u180E", "\u200B", "\u200E", "\u202E", "\u2060", "\u2064", "\u2066", "\u3164", "\uFE00", "\uFE0D", "\uFFA0", "\u{E0041}", "\u{E0100}", "\uFEFF", "\r", "\u2028", "\u200C"])(
     "refuses a character nobody would see: %j",
     async (hidden) => {
       const text = `a${hidden}b`;
@@ -328,8 +332,8 @@ describe("reading one file", () => {
     }
   );
 
-  it("keeps tabs, line ends, form feeds, joiners and emoji", async () => {
-    const text = "a\tb\r\n\f\u{1F469}\u200D\u{1F4BB} \u2764\uFE0F \u2764\uFE0E \u0645\u06CC\u200C\u062E";
+  it("keeps tabs, line ends, form feeds and emoji", async () => {
+    const text = "a\tb\r\n\f\u{1F469}\u200D\u{1F4BB} \u2764\uFE0F \u2764\uFE0E";
     answers[`${RAW}/x.md`] = { body: Buffer.from(text) };
     expect(await readSourceFile(acme, C, "x.md", sha(text))).toBe(text);
   });
@@ -370,6 +374,8 @@ describe("the skills at the commit that was read", () => {
     await expect(read("nope")).rejects.toThrow("There is no such skill there");
     repository({ "b/SKILL.md": "No header." });
     await expect((await skillsAt("o1", from, place))("b")).rejects.toThrow("No description");
+    repository({ "b/SKILL.md": `${md("b")}\`\`\`!\ndate\n\`\`\`\n` });
+    await expect((await skillsAt("o1", from, place))("b")).rejects.toThrow("SKILL.md runs a command as it loads, on line 7");
     expect(asked.some((url) => url.includes("matching-refs") || url.startsWith(`${RAW}/c`))).toBe(false);
   });
 
@@ -449,6 +455,18 @@ describe("what a failure is called", () => {
       return new Promise((_, reject) => init.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
     });
     const error = await look(SITE, 30).catch((thrown: unknown) => thrown);
+    expect(sourceFailure(error)).toEqual({ status: 502, error: "GitHub did not answer in time. Try again." });
+  });
+
+  it("ends the adding of several skills as a whole", async () => {
+    repository({ "a/SKILL.md": md("a"), "b/SKILL.md": md("b") });
+    const { repository: from, place } = readPlace({ address: SITE, ref: "main", folder: "", commit: C });
+    const read = await skillsAt("o1", from, place, 60);
+    await expect(read("a")).resolves.toMatchObject({ name: "a" });
+    safeFetch.mockImplementation(
+      (_url: string, { signal }: RequestInit) => new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason)))
+    );
+    const error = await read("b").catch((thrown: unknown) => thrown);
     expect(sourceFailure(error)).toEqual({ status: 502, error: "GitHub did not answer in time. Try again." });
   });
 

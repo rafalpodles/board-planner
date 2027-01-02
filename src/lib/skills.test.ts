@@ -263,6 +263,15 @@ describe("bringing the previous version back", () => {
     expect(store[0].source).toEqual(GITHUB);
   });
 
+  it("is refused when it was saved before a rule it breaks", async () => {
+    await create("one");
+    const id = String(store[0]._id);
+    await updateSkill(db, id, BEN, 1, draft("one", 20));
+    store[0].previous!.files[0].text = "!`date`";
+    expect(await restoreSkill(db, id, ANNA, 2)).toEqual({ ok: false, status: 400, error: "SKILL.md runs a command as it loads, on line 1" });
+    expect(store[0].revision).toBe(2);
+  });
+
   it("refuses a skill with no previous version, one changed meanwhile, and one that is gone", async () => {
     const id = await start();
     expect(await restoreSkill(db, id, ANNA, 1)).toMatchObject({ ok: false, status: 409, error: "There is no previous version" });

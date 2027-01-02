@@ -16,15 +16,15 @@ const SITE = "https://github.com/acme/skills";
 const API = "https://api.github.com/repos/acme/skills";
 const MAIN = `${API}/git/trees/refs%2Fheads%2Fmain?recursive=1`;
 const md = (name: string, body = "Do it.") => `---\nname: ${name}\ndescription: About ${name}\n---\n${body}\n`;
-const sha = (text: string) => createHash("sha1").update(`blob ${Buffer.byteLength(text)}\0${text}`).digest("hex");
-const entry = (path: string, text: string) => ({ path, mode: "100644", type: "blob", sha: sha(text), size: Buffer.byteLength(text) });
+const sha = (text: string | Uint8Array) => createHash("sha1").update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest("hex");
+const entry = (path: string, text: string | Uint8Array) => ({ path, mode: "100644", type: "blob", sha: sha(text), size: Buffer.byteLength(text) });
 
 type Answer = { status?: number; body?: unknown; headers?: Record<string, string> };
 let answers: Record<string, Answer>;
 let asked: string[];
 const api = () => asked.filter((url) => url.startsWith("https://api.github.com"));
 
-const branch = (files: Record<string, string>, { commit = NEW, url = MAIN } = {}) => {
+const branch = (files: Record<string, string | Uint8Array>, { commit = NEW, url = MAIN } = {}) => {
   answers[url] = { body: { sha: commit, truncated: false, tree: Object.entries(files).map(([path, text]) => entry(path, text)) } };
   for (const [path, text] of Object.entries(files)) {
     answers[`https://raw.githubusercontent.com/acme/skills/${commit}/${path}`] = { body: text };
@@ -58,7 +58,7 @@ beforeEach(() => {
   safeFetch.mockReset().mockImplementation(async (url: string) => {
     asked.push(url);
     const { status = 200, body = { message: "Not Found" }, headers } = answers[url] ?? { status: 404 };
-    return new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers });
+    return new Response(typeof body === "string" || body instanceof Uint8Array ? (body as string) : JSON.stringify(body), { status, headers });
   });
 });
 
@@ -79,8 +79,8 @@ describe("checking installed skills", () => {
   it("asks once for a repository and branch, however many skills came from it, and sends no token", async () => {
     branch({ "skills/a/SKILL.md": md("a"), "skills/b/SKILL.md": md("b", "New."), "README.md": "x" });
     expect(await check(installed("a"), installed("b", { address: "https://github.com/Acme/Skills" }))).toEqual([null, NEW]);
-    expect(asked).toEqual([MAIN]);
-    expect(Object.keys(safeFetch.mock.calls[0][1].headers)).toEqual(["Accept"]);
+    expect(api()).toEqual([MAIN]);
+    expect(safeFetch.mock.calls.map(([, { headers }]) => Object.keys(headers))).toEqual(Array(2).fill(["Accept"]));
   });
 
   it("names the version each skill was checked at", async () => {
@@ -107,6 +107,25 @@ describe("checking installed skills", () => {
   ])("sees %s", async (_what, files, stored?: { path: string; text: string }[]) => {
     branch(Object.fromEntries(Object.entries(files).map(([path, text]) => [`skills/a/${path}`, text])));
     expect(await check(installed("a", {}, stored))).toEqual([NEW]);
+  });
+
+  it.each([
+    ["a file that is not text", { tool: new Uint8Array([0xff, 0xfe]) }, "tool is not a text file"],
+    ["a command run as it loads", { "SKILL.md": `${md("a")}!\`date\`` }, "SKILL.md runs a command as it loads, on line 6"],
+    ["a file too large", { "big.md": "x".repeat(257 * 1024) }, "big.md is too large: at most 256 KB"],
+  ])("says why a version cannot be taken, and calls it no update: %s", async (_what, files, why) => {
+    branch(Object.fromEntries(Object.entries({ "SKILL.md": md("a"), ...files }).map(([path, text]) => [`skills/a/${path}`, text])));
+    branch({ "skills/b/SKILL.md": md("b", "New.") }, { url: MAIN.replace("main", "other"), commit: OLD });
+    const [refused, newer] = await checkSkills("o1", [installed("a"), installed("b", { ref: "other" })]);
+    expect(refused).toMatchObject({ commit: null, problem: `Cannot be updated. ${why}.`, reason: "refused" });
+    expect(newer).toMatchObject({ commit: OLD, problem: null, reason: null });
+  });
+
+  it("reads only the files it has not, and calls one GitHub does not give no obstacle", async () => {
+    branch({ "skills/a/SKILL.md": md("a"), "skills/a/new.md": "x" });
+    answers[`https://raw.githubusercontent.com/acme/skills/${NEW}/skills/a/new.md`] = { status: 503 };
+    expect(await check(installed("a"))).toEqual([NEW]);
+    expect(asked.filter((url) => url.startsWith("https://raw."))).toEqual([`https://raw.githubusercontent.com/acme/skills/${NEW}/skills/a/new.md`]);
   });
 
   it("finds a skill at the root of a repository, and text beyond ASCII unchanged", async () => {
@@ -144,7 +163,7 @@ describe("checking installed skills", () => {
       "Added at one commit, so it has no updates.",
       ...Array(4).fill("Its address cannot be read."),
     ]);
-    expect(asked.every((url) => url.startsWith("https://api.github.com/repos/acme/"))).toBe(true);
+    expect(asked.every((url) => /^https:\/\/(?:api\.github\.com\/repos|raw\.githubusercontent\.com)\/acme\//.test(url))).toBe(true);
   });
 
   it("reads a repository too large to list folder by folder", async () => {
@@ -216,7 +235,7 @@ describe("a library of more repositories than the hour has room for", () => {
     vi.stubEnv("ORGANISATION_DOMAIN", domain);
     const skills = library(45);
     expect(reached(await check(...skills))).toBe(part);
-    expect([asked.length, spent]).toEqual([part, part]);
+    expect([api().length, spent]).toEqual([part, part]);
     const update = await readUpdate("o1", skills[0]);
     answers[`https://api.github.com/repos/acme/r0/git/trees/${NEW}?recursive=1`] = answers[tree("r0")];
     expect((await readShown("o1", skills[0].source, update)).source.commit).toBe(NEW);
@@ -230,7 +249,7 @@ describe("a library of more repositories than the hour has room for", () => {
       spent = 0;
       asked = [];
       await check(...skills);
-      rounds.push(asked.map((url) => Number(/acme\/r(\d+)/.exec(url)?.[1])).sort((a, b) => a - b));
+      rounds.push(api().map((url) => Number(/acme\/r(\d+)/.exec(url)?.[1])).sort((a, b) => a - b));
     }
     const from = (start: number, end: number) => Array.from({ length: end - start }, (_, at) => start + at);
     expect(rounds).toEqual([from(0, 10), from(10, 20), [...from(0, 5), ...from(20, 25)]]);
@@ -240,7 +259,7 @@ describe("a library of more repositories than the hour has room for", () => {
     vi.stubEnv("ORGANISATION_DOMAIN", "board-planner.example");
     const skills = library(25);
     await Promise.all([check(...skills), check(...skills)]);
-    expect(asked).toHaveLength(10);
+    expect(api()).toHaveLength(10);
   });
 
   it("lets the first have the several requests it needs", async () => {

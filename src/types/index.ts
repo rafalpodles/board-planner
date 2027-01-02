@@ -2420,8 +2420,8 @@ export interface SkillCheck {
   revision: number;
   commit: string | null;
   problem: string | null;
-  /** What the problem is: a failure, a skill that follows nothing, or one the hour's requests did not reach */
-  reason: "failed" | "fixed" | "waiting" | null;
+  /** What the problem is: a failure, a newer version that breaks a rule, a skill that follows nothing, or one the hour's requests did not reach */
+  reason: "failed" | "refused" | "fixed" | "waiting" | null;
 }
 
 export interface SkillText {

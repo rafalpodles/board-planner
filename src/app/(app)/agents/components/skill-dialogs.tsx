@@ -8,9 +8,11 @@ import { Input } from "@/components/ui/Input";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { Modal } from "@/components/ui/Modal";
 import { Loading } from "@/components/ui/Spinner";
+import { Tag } from "@/components/ui/Tag";
 import { Textarea } from "@/components/ui/Textarea";
 import {
   frontmatterOf,
+  isScript,
   parseSkillDraft,
   SKILL_ENTRY_FILE,
   SKILL_MAX_FILES,
@@ -50,13 +52,19 @@ function FileFields({
   onRemove: () => void;
 }) {
   const [open, setOpen] = useState(!folded);
+  const script = isScript(file.path, file.text);
   return (
     <fieldset className={open ? "space-y-2 rounded-lg border border-border p-3" : ""}>
       <legend className="sr-only">{label}</legend>
-      {folded && (
-        <Button variant="link" aria-expanded={open} className="text-left wrap-anywhere" onClick={() => setOpen(!open)}>
-          {label}
-        </Button>
+      {(folded || script) && (
+        <p className="flex flex-wrap items-center gap-2">
+          {folded && (
+            <Button variant="link" aria-expanded={open} className="min-w-0 text-left wrap-anywhere" onClick={() => setOpen(!open)}>
+              {label}
+            </Button>
+          )}
+          {script && <Tag>Script</Tag>}
+        </p>
       )}
       {open && (
         <>

@@ -54,8 +54,13 @@ function useSkillCheck(ask: () => Promise<SkillCheck[]>, skills: ApiSkillSummary
   }
   const all = [...current.values()];
   const updates = all.filter((check) => check.commit).length;
-  const unread = followers.length - all.filter((check) => !check.problem || check.reason === "fixed").length;
-  const parts = [updates > 0 ? many(updates, "update") : "", unread > 0 ? `${unread} not checked` : ""].filter(Boolean);
+  const refused = all.filter((check) => check.reason === "refused").length;
+  const unread = followers.length - refused - all.filter((check) => !check.problem || check.reason === "fixed").length;
+  const parts = [
+    updates > 0 ? many(updates, "update") : "",
+    refused > 0 ? `${refused} cannot be updated` : "",
+    unread > 0 ? `${unread} not checked` : "",
+  ].filter(Boolean);
   return { run, record, busy, failure, current, summary: checks && !busy ? parts.join(", ") || "All up to date." : "" };
 }
 

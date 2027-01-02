@@ -158,6 +158,24 @@ test("what cannot be checked says so on the skill, and its text stays", async ({
   expect(bearers).toEqual([null]);
 });
 
+test("a newer version that runs a command as it loads is named with its line, and not offered", async ({ page }) => {
+  await signIn(page);
+  await install(page);
+  await openSkills(page);
+  const text = await textOf(page, "review");
+  const hostile = { ...BEFORE, "skills/review/SKILL.md": md("review", "Today: !`date`") };
+  await control(page, NEW, { commits: { [OLD]: BEFORE, [NEW]: hostile } });
+  await button(page, "Check for Updates").click();
+  await expect(page.getByText("Cannot be updated. SKILL.md runs a command as it loads, on line 6.")).toBeVisible();
+  await expect(status(page)).toHaveText("1 cannot be updated");
+  await expect(button(page, "Update Available for review")).toHaveCount(0);
+  expect(await textOf(page, "review")).toEqual(text);
+
+  const pasted = { name: "pasted", description: "d", files: [{ path: "SKILL.md", text: "---\nname: pasted\nhooks: {}\n---\n" }] };
+  const made = await page.request.post(API, { headers: SAME_ORIGIN, data: pasted });
+  expect([made.status(), (await made.json()).error]).toEqual([400, "SKILL.md sets up hooks on line 3"]);
+});
+
 test("only an admin in the app checks, reads, takes and restores", async ({ page }) => {
   await signIn(page);
   await install(page);

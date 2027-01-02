@@ -1,6 +1,6 @@
 import { isValidObjectId, type Types } from "mongoose";
 import type { ScopedDb } from "./db-scope";
-import { libraryProblem, filesBytes, textBytes, WRITTEN_HERE, type SkillDraft } from "./skill-rules";
+import { libraryProblem, filesBytes, parseSkillDraft, textBytes, WRITTEN_HERE, type SkillDraft } from "./skill-rules";
 import { formatFileSize } from "./storage-size";
 import type { ApiSkill, ApiSkillSummary, ISkill, ISkillVersion, SkillSource } from "@/types";
 
@@ -20,7 +20,7 @@ const CHANGED_BEFORE_DELETE: SkillRefusal = {
 };
 const nameTaken = (name: string): SkillRefusal => ({ ok: false, status: 409, error: `There is already a skill called ${name}` });
 export const ALREADY_THERE = "Already in the library";
-const overLimit = (error: string): SkillRefusal => ({ ok: false, status: 400, error });
+const broken = (error: string): SkillRefusal => ({ ok: false, status: 400, error });
 const isDuplicate = (error: unknown) => (error as { code?: number } | null)?.code === 11000;
 
 type SummaryRow = Omit<ISkill, "files" | "previous"> & { files: { path: string; bytes: number }[] };
@@ -123,7 +123,7 @@ export async function createSkill(
   const before = await takenSizes(db);
   if (before.some((skill) => skill.name === draft.name)) return nameTaken(draft.name);
   const refusal = libraryProblem(before.length + 1, sum(before) + filesBytes(draft.files));
-  if (refusal) return overLimit(refusal);
+  if (refusal) return broken(refusal);
 
   let created: ISkill;
   try {
@@ -138,7 +138,7 @@ export async function createSkill(
   const exceeded = libraryProblem(after.length, sum(after));
   if (exceeded) {
     await db.Skill.deleteOne({ _id: created._id, revision: created.revision });
-    return overLimit(exceeded);
+    return broken(exceeded);
   }
   return { ok: true, skill: created, changes: [skillSize(created), ...(source.kind === "github" ? [takenFrom(source)] : [])] };
 }
@@ -189,7 +189,7 @@ export async function updateSkill(
   if (others.some((skill) => skill.name === draft.name)) return nameTaken(draft.name);
   const grows = filesBytes(draft.files) > filesBytes(current.files);
   const refusal = grows ? libraryProblem(others.length + 1, sum(others) + filesBytes(draft.files)) : null;
-  if (refusal) return overLimit(refusal);
+  if (refusal) return broken(refusal);
 
   const previous = versionOf(current);
   let saved: ISkill | null;
@@ -213,7 +213,7 @@ export async function updateSkill(
         { _id: current._id, revision: saved.revision },
         { $set: { ...previous, previous: current.previous ?? null } }
       );
-      return overLimit(exceeded);
+      return broken(exceeded);
     }
   }
   return { ok: true, skill: saved, changes };
@@ -224,7 +224,10 @@ export async function restoreSkill(db: ScopedDb, skillId: string, editor: Types.
   const current = await findSkill(db, skillId);
   if (!current) return NOT_FOUND;
   if (!current.previous) return { ok: false, status: 409, error: "There is no previous version" };
-  const written = await updateSkill(db, skillId, editor, revision, textOf(current.previous), current.previous.source);
+  // It may have been saved before a rule it breaks
+  const parsed = parseSkillDraft(textOf(current.previous));
+  if (!parsed.ok) return broken(parsed.error);
+  const written = await updateSkill(db, skillId, editor, revision, parsed.draft, current.previous.source);
   return written.ok ? { ...written, changes: ["Previous version restored", ...written.changes] } : written;
 }
 
