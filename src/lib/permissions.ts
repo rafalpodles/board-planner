@@ -91,7 +91,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "task.edit": "Edit tasks",
   "task.edit.own": "Edit, move and archive the tasks they created",
   "task.edit.assigned": "Edit, move, archive and reassign the tasks assigned to them",
-  "task.move": "Move tasks between columns",
+  "task.move": "Move tasks between columns and approve their pull requests",
   "task.archive": "Archive and restore tasks",
   "task.delete.own": "Delete the tasks they created, while in a backlog column",
   "task.comment": "Comment on tasks",

@@ -10,6 +10,9 @@ export interface PushedCommits {
   /** Before the push: one that lands and is then killed, or whose second write fails, is still known. */
   pushing(branch: string, pushed: Pushed): void;
   pushed(branch: string, pushed: Pushed): void;
+  /** Every commit of this machine's own that was the branch's newest, in the clone or on the remote. */
+  made(branch: string): Pushed[];
+  making(branch: string, made: Pushed): void;
 }
 
 /**
@@ -25,6 +28,7 @@ interface Entry {
   repository: string;
   branch: string;
   commits: Pushed[];
+  made: Pushed[];
 }
 
 const MAX_ENTRIES = 2000;
@@ -36,20 +40,39 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function entriesIn(value: unknown): Entry[] {
-  if (!isRecord(value) || !Array.isArray(value.commits)) return [];
-  const { repository, branch } = value;
-  if (typeof repository !== "string" || typeof branch !== "string") return [];
-  const commits = value.commits.flatMap((each): Pushed[] =>
+function commitsIn(value: unknown): Pushed[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((each): Pushed[] =>
     isRecord(each) && typeof each.commit === "string"
       ? [{ commit: each.commit, base: typeof each.base === "string" ? each.base : "" }]
       : [],
   );
-  return [{ repository, branch, commits }];
+}
+
+function entriesIn(value: unknown): Entry[] {
+  if (!isRecord(value)) return [];
+  const { repository, branch } = value;
+  if (typeof repository !== "string" || typeof branch !== "string") return [];
+  return [{ repository, branch, commits: commitsIn(value.commits), made: commitsIn(value.made) }];
 }
 
 /** Nothing recorded, so nothing on a remote is taken for this machine's own. */
-export const NOTHING_PUSHED: PushedCommits = { ours: () => [], pushing: () => {}, pushed: () => {} };
+export const NOTHING_PUSHED: PushedCommits = {
+  ours: () => [],
+  pushing: () => {},
+  pushed: () => {},
+  made: () => [],
+  making: () => {},
+};
+
+/**
+ * The newest commit under `start` that this machine did not make. A run that continues from `start`
+ * is recorded as built on this and not on its merge base: a later run that replaced the run's tip
+ * while only the merge base held would drop a person's commits between the two (BP-1293).
+ */
+export function builtOn(record: PushedCommits, branch: string, start: string): string {
+  return record.made(branch).find((each) => each.commit === start)?.base || start;
+}
 
 /**
  * Keyed by repository and not by checkout: two checkouts of one repository push to the same branch.
@@ -69,15 +92,21 @@ export function createPushedCommits(
   }
 
   return (repository) => {
-    const ours = (branch: string): Pushed[] =>
-      list().find((entry) => entry.repository === repository && entry.branch === branch)?.commits ?? [];
+    const entryOf = (branch: string): Entry =>
+      list().find((entry) => entry.repository === repository && entry.branch === branch) ?? {
+        repository,
+        branch,
+        commits: [],
+        made: [],
+      };
+    const ours = (branch: string): Pushed[] => entryOf(branch).commits;
 
-    function record(branch: string, commits: Pushed[]): void {
+    function record(branch: string, changed: Partial<Pick<Entry, "commits" | "made">>): void {
       const others = list().filter((entry) => entry.repository !== repository || entry.branch !== branch);
       try {
-        store.write(JSON.stringify([...others, { repository, branch, commits }].slice(-MAX_ENTRIES)));
+        store.write(JSON.stringify([...others, { ...entryOf(branch), ...changed }].slice(-MAX_ENTRIES)));
       } catch (error) {
-        log(`could not record what was pushed to ${branch}: ${String(error)}`);
+        log(`could not record the worker's commits on ${branch}: ${String(error)}`);
       }
     }
 
@@ -86,9 +115,17 @@ export function createPushedCommits(
       pushing: (branch, next) => {
         // The first is the one that landed, so a run of failed pushes must not crowd it out
         const [landed, ...tried] = ours(branch).filter((each) => each.commit !== next.commit);
-        record(branch, [...(landed ? [landed] : []), ...[...tried, next].slice(1 - MAX_COMMITS)]);
+        record(branch, { commits: [...(landed ? [landed] : []), ...[...tried, next].slice(1 - MAX_COMMITS)] });
       },
-      pushed: (branch, landed) => record(branch, [landed]),
+      pushed: (branch, landed) => record(branch, { commits: [landed] }),
+      made: (branch) => {
+        const entry = entryOf(branch);
+        return [...entry.made, ...entry.commits];
+      },
+      making: (branch, next) => {
+        const earlier = entryOf(branch).made.filter((each) => each.commit !== next.commit);
+        record(branch, { made: [...earlier, next].slice(-MAX_COMMITS) });
+      },
     };
   };
 }

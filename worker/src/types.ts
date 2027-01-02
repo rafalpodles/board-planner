@@ -1,3 +1,4 @@
+import type { SuiteFailure } from "./gates/suite-failure.js";
 import { FaultyLink, PlacedLink, TreeLink } from "./links.js";
 import { RecordedDir } from "./sandbox.js";
 
@@ -63,6 +64,16 @@ export interface TaskContext {
   links: LinkedTask[];
 }
 
+/** An uploaded file the task names, which may be a picture. */
+export interface NamedFile {
+  fileId: string;
+  from: "description" | "criteria" | "comment";
+  /** Of a comment only */
+  author?: string;
+  /** ISO time, of a comment only */
+  writtenAt?: string;
+}
+
 export interface ClaimedTask {
   taskId: string;
   projectId: string;
@@ -73,15 +84,15 @@ export interface ClaimedTask {
   acceptanceCriteria: string[];
   attempts: number;
   // The prior gate rejection's own reason, empty when the last thing that happened to this task
-  // was not a rejection. Read by the coding step's own prompt only (executor.ts) — the review
-  // gate's prompt (gates/review.ts) reads title/description/acceptanceCriteria one at a time and
-  // has no path to this field, which is what keeps it blind to there having been a retry at all
-  // (BP-289).
+  // was not a rejection. The coding step's prompt always carries it; the reviewer sees it only under
+  // a person's answer to it, and is otherwise blind to there having been a retry at all (BP-289).
   previousRejectionReason: string;
-  /** Null on a server from before BP-1266, and where nothing stopped the task. The coding step's prompt only, as above. */
+  /** Null on a server from before BP-1266, and where nothing stopped the task. Reaches the reviewer only once answered, as above. */
   lastQuestion: LastQuestion | null;
-  /** Null on a server from before BP-1275, where the owner may not read the board, and where reading it failed. The coding step's prompt only, as above. */
+  /** Null on a server from before BP-1275, where the owner may not read the board, and where reading it failed. The coding step's prompt only: the reviewer never gets it. */
   taskContext: TaskContext | null;
+  /** Null on a server from before BP-1287, and where reading it failed. `more`: the task names files that are not listed. */
+  namedFiles: { files: NamedFile[]; more: boolean } | null;
   // Resolved by the server at claim time and sent whole, not by reference: the agent can be edited
   // or deleted while this run holds the task, and a run has to mean what it meant when it started.
   agent: AgentSnapshot;
@@ -208,6 +219,8 @@ export interface GateResult {
   machineFault?: boolean;
   /** The worktree was replaced under the gate, which is the run's doing and not the machine's (BP-804). */
   tampered?: string;
+  /** Set only where the suite itself ran to its end and failed: never for an install, a timeout or a missing program. */
+  suite?: SuiteFailure;
 }
 
 export interface PassedCheck {

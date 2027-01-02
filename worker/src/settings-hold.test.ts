@@ -1,3 +1,4 @@
+import { gateCommandsOf } from "./gates/gate-commands.js";
 import { describe, expect, it, vi } from "vitest";
 import { claimedTask } from "./__fixtures__/task.js";
 import { createSettingsHolds, describeHold } from "./settings-hold.js";
@@ -19,6 +20,50 @@ const onAgent = (agentId: string, projectId = "P1"): ClaimedTask => ({
       { key: "test-run", kind: "gate", name: "Tests pass", prompt: "", capability: "read-only", model: "", fallbackModel: "", deterministic: false, gateKind: "test-run", params: {} },
     ],
   },
+});
+
+describe("a hold on a base whose tests are red", () => {
+  const REMOTE = "git@github.com:acme/api.git";
+  const BASE = { remote: REMOTE, branch: "main", sha: "old", task: onAgent("a1"), entries: onAgent("a1").agent.sequence.slice(-1) };
+  const rig = () => {
+    let clock = 0;
+    const holds = createSettingsHolds(vi.fn(), () => clock);
+    holds.hold(onAgent("a1"), SETTINGS, "the tests were already failing on base old", BASE);
+    return { holds, pass: (ms: number) => (clock += ms), held: () => holds.heldAgents("P1", SETTINGS).length };
+  };
+
+  it("ends as soon as those commands and gates pass on that branch of that repository, and not for any other", () => {
+    const { holds, held } = rig();
+    holds.basePassed({ ...BASE, remote: "git@github.com:acme/web.git" }, gateCommandsOf(SETTINGS), BASE.entries);
+    holds.basePassed({ ...BASE, branch: "develop" }, gateCommandsOf(SETTINGS), BASE.entries);
+    holds.basePassed(BASE, { ...gateCommandsOf(SETTINGS), testCommand: "make quick" }, BASE.entries);
+    holds.basePassed(BASE, gateCommandsOf(SETTINGS), [onAgent("a1").agent.sequence[1], ...BASE.entries]);
+    expect(held()).toBe(1);
+
+    holds.basePassed(BASE, gateCommandsOf(SETTINGS), BASE.entries);
+    expect(held()).toBe(0);
+  });
+
+  it("ends within a day, or when a command changes, whatever base does", () => {
+    const aged = rig();
+    aged.pass(24 * 60 * 60_000);
+    expect(aged.held()).toBe(0);
+    expect(rig().holds.heldAgents("P1", { ...SETTINGS, testCommand: "make test" })).toEqual([]);
+  });
+
+  it("is not what a settings fault is, which no passing suite ends", () => {
+    const holds = createSettingsHolds(vi.fn());
+    holds.hold(onAgent("a1"), SETTINGS, FAULT);
+    holds.basePassed(BASE, gateCommandsOf(SETTINGS), BASE.entries);
+    expect(holds.heldAgents("P1", SETTINGS)).toHaveLength(1);
+  });
+
+  it("says what ends it", () => {
+    const { holds } = rig();
+    expect(describeHold("BP", holds.standing("P1", SETTINGS)[0])).toBe(
+      'BP: agent "An agent" is held, its tasks left in their column until the tests pass on main, which this worker checks between tasks, or the project\'s commands or the agent\'s gates change; a day at most, or until this worker restarts: the tests were already failing on base old',
+    );
+  });
 });
 
 describe("what a settings fault holds", () => {

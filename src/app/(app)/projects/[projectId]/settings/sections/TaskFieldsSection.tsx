@@ -39,6 +39,7 @@ import { SwatchPicker } from "@/components/ui/SwatchPicker";
 import { categoryDiff, CategoryDraft } from "@/lib/category-diff";
 import { diffById } from "@/lib/row-diff";
 import { nextColour } from "@/lib/palette";
+import { withRenamed } from "@/lib/rule-sets";
 import { SectionProps } from "./types";
 
 const ESTIMATE_FIELD_NAME = "Story points";
@@ -139,7 +140,7 @@ export function TaskFieldsSection({
           // rows it just created carry ids the draft has never seen. Moving the baseline
           // alone would leave those as a difference, so the save bar would never close and
           // the next Save would re-issue a diff that had already been applied.
-          patchProject({ categories: saved });
+          patchProject((prev) => ({ categories: saved, columnRules: withRenamed(prev.columnRules, prev.categories ?? [], saved) }));
           categories.commit({
             categories: saved.map((c) => ({
               _id: c._id,
@@ -152,7 +153,7 @@ export function TaskFieldsSection({
           fail(err, "Failed to save categories");
           // Whatever landed before the failure is real, so the baseline moves — but the
           // edits that did not land stay on screen rather than being thrown away
-          patchProject({ categories: saved });
+          patchProject((prev) => ({ categories: saved, columnRules: withRenamed(prev.columnRules, prev.categories ?? [], saved) }));
           categories.rebase({
             categories: saved.map((c) => ({
               _id: c._id,

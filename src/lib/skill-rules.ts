@@ -41,7 +41,7 @@ export function filesBytes(files: readonly SkillFile[]): number {
 
 const quoted = (text: string) => `"${stripControlCharacters(text).slice(0, SKILL_PATH_MAX)}"`;
 
-function nameProblem(name: string): string | null {
+export function nameProblem(name: string): string | null {
   if (!name) return "A skill needs a name";
   if (name.length > SKILL_NAME_MAX) return `The name may have at most ${SKILL_NAME_MAX} characters`;
   if (!NAME.test(name)) return "Use lower-case letters, digits and single hyphens in the name";
@@ -49,7 +49,7 @@ function nameProblem(name: string): string | null {
   return null;
 }
 
-function pathProblem(path: string): string | null {
+export function pathProblem(path: string): string | null {
   if (!path) return "Every file needs a name";
   if (path.length > SKILL_PATH_MAX) return `A file name may have at most ${SKILL_PATH_MAX} characters`;
   if (!path.split("/").every((segment) => PATH_SEGMENT.test(segment))) {
@@ -72,19 +72,35 @@ function clashingPath(paths: readonly string[]): string | null {
   }) ?? null;
 }
 
-function filesProblem(files: readonly SkillFile[]): string | null {
+export function sizesProblem(files: readonly { path: string; bytes: number }[]): string | null {
   if (files.length > SKILL_MAX_FILES) return `A skill may hold at most ${SKILL_MAX_FILES} files`;
-  for (const { path, text } of files) {
+  for (const { path, bytes } of files) {
     const problem = pathProblem(path);
     if (problem) return problem;
-    if (text.includes("\0")) return `${path} is not a text file`;
-    if (textBytes(text) > SKILL_FILE_MAX_BYTES) return `${path} is too large: at most ${formatFileSize(SKILL_FILE_MAX_BYTES)}`;
+    if (bytes > SKILL_FILE_MAX_BYTES) return `${path} is too large: at most ${formatFileSize(SKILL_FILE_MAX_BYTES)}`;
   }
   const clash = clashingPath(files.map((file) => file.path));
   if (clash) return `${clash} clashes with another file`;
-  if (!files.find((file) => file.path === SKILL_ENTRY_FILE)?.text.trim()) return `A skill needs instructions, in ${SKILL_ENTRY_FILE}`;
-  if (filesBytes(files) > SKILL_MAX_BYTES) return `The files are too large together: at most ${formatFileSize(SKILL_MAX_BYTES)}`;
+  if (files.reduce((sum, file) => sum + file.bytes, 0) > SKILL_MAX_BYTES) {
+    return `The files are too large together: at most ${formatFileSize(SKILL_MAX_BYTES)}`;
+  }
   return null;
+}
+
+function filesProblem(files: readonly SkillFile[]): string | null {
+  const binary = files.find((file) => file.text.includes("\0"));
+  return (
+    sizesProblem(files.map(({ path, text }) => ({ path, bytes: textBytes(text) }))) ??
+    (binary ? `${binary.path} is not a text file` : null) ??
+    (files.find((file) => file.path === SKILL_ENTRY_FILE)?.text.trim() ? null : `A skill needs instructions, in ${SKILL_ENTRY_FILE}`)
+  );
+}
+
+const oneLine = (description: string) => stripControlCharacters(description.replace(/\s+/g, " ")).trim();
+
+export function descriptionProblem(description: string): string | null {
+  if (!description) return "A skill needs a description";
+  return description.length > SKILL_DESCRIPTION_MAX ? `The description may have at most ${SKILL_DESCRIPTION_MAX} characters` : null;
 }
 
 export type ParsedSkill = { ok: true; draft: SkillDraft } | { ok: false; error: string };
@@ -103,17 +119,10 @@ export function parseSkillDraft(raw: unknown): ParsedSkill {
 
   const draft: SkillDraft = {
     name: name.trim(),
-    description: stripControlCharacters(description.replace(/\s+/g, " ")).trim(),
+    description: oneLine(description),
     files: files.map((file) => ({ path: file.path.trim(), text: file.text })),
   };
-  const problem =
-    nameProblem(draft.name) ??
-    (!draft.description
-      ? "A skill needs a description"
-      : draft.description.length > SKILL_DESCRIPTION_MAX
-        ? `The description may have at most ${SKILL_DESCRIPTION_MAX} characters`
-        : null) ??
-    filesProblem(draft.files);
+  const problem = nameProblem(draft.name) ?? descriptionProblem(draft.description) ?? filesProblem(draft.files);
   return problem ? refused(problem) : { ok: true, draft };
 }
 
@@ -123,16 +132,38 @@ export function libraryProblem(skills: number, bytes: number): string | null {
   return null;
 }
 
+/** The same refusals in the few words a list of skills has room for */
+export const inShort = (problem: string) =>
+  problem.replace("The library may hold", "No room:").replace("The files are too large together", "Too large");
+
 export const WRITTEN_HERE: SkillSource = { kind: "manual", address: "", commit: "" };
 
-const scalar = (block: string, key: string) => {
-  const value = new RegExp(`^${key}:[ \\t]*(.+?)[ \\t]*$`, "m").exec(block)?.[1] ?? "";
-  const quotes = /^"([^"\\]*)"$|^'([^']*)'$/.exec(value);
-  if (quotes) return quotes[1] ?? quotes[2];
-  return /^[>|"'&*[{]/.test(value) ? "" : value;
-};
+function unquoted(value: string): string {
+  if (/^"(?:[^"\\]|\\.)*"$/.test(value)) {
+    try {
+      return JSON.parse(value) as string;
+    } catch {
+      return "";
+    }
+  }
+  if (/^'(?:[^']|'')*'$/.test(value)) return value.slice(1, -1).replace(/''/g, "'");
+  return /^["'&*[{!]/.test(value) ? "" : value.replace(/\s#.*$/, "");
+}
+
+// The value may go on over the indented lines under its key, folded (`>`) or not
+function scalar(block: string, key: string): string {
+  const lines = block.split("\n");
+  const at = lines.findIndex((line) => line.startsWith(`${key}:`));
+  if (at === -1) return "";
+  const first = lines[at].slice(key.length + 1).trim();
+  const after = lines.slice(at + 1);
+  const end = after.findIndex((line) => /^\S/.test(line));
+  const rest = (end === -1 ? after : after.slice(0, end)).map((line) => line.trim());
+  if (/^[>|][-+\d]*(?:\s+#.*)?$/.test(first)) return oneLine(rest.join(" "));
+  return oneLine(unquoted([first, ...rest].join(" ").trim()));
+}
 
 export function frontmatterOf(text: string): { name: string; description: string } {
-  const block = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)?.[1].replace(/\r/g, "") ?? "";
+  const block = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)?.[1].replace(/\r/g, "") ?? "";
   return { name: scalar(block, "name"), description: scalar(block, "description") };
 }

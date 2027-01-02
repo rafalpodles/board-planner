@@ -52,7 +52,7 @@ export type JsonBody<T> = { ok: true; value: T } | BodyRefusal;
  * stream is counted anyway because when it is not, that is the case that matters.
  */
 export async function readBodyBytes(
-  request: Request,
+  request: Pick<Request, "headers" | "body">,
   maxBytes: number = MAX_JSON_BODY_BYTES,
   { drainRefused = false }: { drainRefused?: boolean } = {}
 ): Promise<{ ok: true; value: Uint8Array<ArrayBuffer> } | BodyRefusal> {

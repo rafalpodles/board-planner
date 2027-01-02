@@ -13,7 +13,7 @@ export interface LoopDeps {
   // repeat on the next one — an unreachable remote, say. Claiming onward would walk the whole
   // approved queue through a failure none of those tasks caused, so the pass ends and the worker
   // waits out its poll interval instead. "settings-fault" is the same for a project's own commands,
-  // and "session-fault" for a claude with no login.
+  // and "session-fault" for a claude with no login. "start-unavailable" is the one that ends nothing.
   execute: (task: ClaimedTask) => Promise<RunDisposition>;
   // What a project's own commands stopped this machine running, read before each claim so that a
   // corrected setting is claimable on the next poll
@@ -142,7 +142,7 @@ export function createLoop(deps: LoopDeps): Loop {
               if (task) {
                 ranLast = projectId;
                 const disposition = await deps.execute(task).finally(reportRun);
-                if (disposition) {
+                if (disposition && disposition !== "start-unavailable") {
                   // The board gets a comment on the task; the operator watching this log got
                   // nothing at all, which is the wrong way round for a fault that is not the task's
                   // (BP-349 review). The reason itself is on the board — a run's fault is not a

@@ -65,7 +65,8 @@ import { createLoop } from "./loop.js";
 import { createOutbox, Store } from "./outbox.js";
 import { createPushedCommits } from "./pushed-commits.js";
 import { anyMergeDue, createQueuedMerges, watchQueuedMerges } from "./queued-merges.js";
-import { PipelineDeps, RunDisposition, runTask } from "./pipeline.js";
+import { pictureSource, sweepPictures } from "./pictures.js";
+import { gateCapFor, PipelineDeps, RunDisposition, runTask } from "./pipeline.js";
 import {
   asReported,
   withCodexHeld,
@@ -92,7 +93,10 @@ import {
   withClaudeSession,
 } from "./preflight.js";
 import { createReporter, ReleaseMemory } from "./reporter.js";
-import { createSettingsHolds, describeHold } from "./settings-hold.js";
+import { BaseHold, createSettingsHolds, describeHold } from "./settings-hold.js";
+import { createBaseTests, inFull } from "./base-tests.js";
+import { createBaseWatch, HeldOnBase } from "./base-watch.js";
+import { holdsAgent, redOnBaseDetail } from "./red-on-base.js";
 import { abortableSleep } from "./sleep.js";
 import { GatesRefused, HeartbeatDeps, loadIdentity, PROTOCOL_VERSION, startHeartbeat } from "./registration.js";
 import { bindRepository, createAllowlistReader, repoInventory } from "./repos.js";
@@ -107,10 +111,10 @@ import {
   Telemetry,
   TelemetryUpdate,
 } from "./telemetry.js";
-import { scrubPatch } from "./scrub.js";
+import { scrub, scrubPatch } from "./scrub.js";
 import { ResolvedTool } from "./tool-path.js";
 import { ClaimedTask } from "./types.js";
-import { createWorkspace, reapOrphans } from "./workspace.js";
+import { BaseAccess, createWorkspace, reapOrphans } from "./workspace.js";
 import { entryDirectory, workerVersion } from "./version.js";
 
 const MIN_REFRESH_INTERVAL_MS = 30_000;
@@ -248,6 +252,11 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   // and no attempt is also the way out for a fix that lands in the repository.
   const settingsHolds = createSettingsHolds(deps.logError);
   let settingsFaultReason = "";
+  let redBase: { reason: string; base: BaseHold } | null = null;
+  const baseTests = createBaseTests(deps.logError, () => Date.now(), {
+    green: settingsHolds.basePassed,
+    passedWithChange: (remote, commands) => baseWatch.askSoon(remote, commands),
+  });
   const readAllowlist = createAllowlistReader(bootstrap.stateDir);
 
   // Everything below is worker-wide policy and the assignment list, both server-controlled and
@@ -485,6 +494,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     reportRunnableAgents(preflight);
     // A Codex run home carries the login; one a killed worker left behind goes before the next run
     sweepRunHomes(undefined, deps.logError);
+    sweepPictures(undefined, deps.logError);
 
     for (const check of preflight.checks) {
       if (!check.ok) deps.logError(`preflight: ${check.name}: ${check.detail}`);
@@ -892,6 +902,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   }
 
   const runs = createRunGuard();
+  let shuttingDown = false;
 
   // One bus, two sinks, and this is the only place either is attached. The socket subscribes to the
   // whole bounded Progress; the server gets the phase alone, since PhaseEvent has nowhere to put
@@ -1023,7 +1034,8 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
         forgive: () => forgiveLogin("codex"),
         hold: holdCodex,
       });
-    const executor = createExecutor(taskConfig, deps.runner, claude, codex);
+    const pictures = pictureSource((held, fileId, signal) => api.picture(held, fileId, signal), { logError: deps.logError });
+    const executor = createExecutor(taskConfig, deps.runner, claude, codex, pictures);
     const npmPath = resolvedToolPath("npm");
     const gateFor: PipelineDeps["gateFor"] = (entry, runner, timeoutMs, fallbacks) =>
       gateFromEntry(entry, runner, { git: gitPath, npm: npmPath, claude, codex }, timeoutMs, fallbacks, gateCommandsOf(taskConfig));
@@ -1042,19 +1054,24 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
         const repositories = several.map((repository, index) => {
           const repositoryConfig = configFor(task.projectId, index);
           if (!repositoryConfig) throw new Error(`no checkout is bound for repository ${index} of project ${task.projectId}`);
+          const workspace = createWorkspace(
+            repositoryConfig,
+            deps.runner,
+            gitPath,
+            remoteFetchEnv(githubToken, ghPath),
+            repository.remote,
+            commitIdentity,
+            undefined,
+            undefined,
+            pushedCommitsOf(repository.remote)
+          );
           return {
             id: repository.id,
             name: repository.name,
             remote: repository.remote,
             config: repositoryConfig,
-            workspace: createWorkspace(
-              repositoryConfig,
-              deps.runner,
-              gitPath,
-              remoteFetchEnv(githubToken, ghPath),
-              repository.remote,
-              commitIdentity
-            ),
+            workspace,
+            base: workspace,
             createDelivery: (runner: Runner, baseBranch?: string) =>
               createDelivery(runner, gitPath, ghPath, baseBranch, githubToken, pushedCommitsOf(repository.remote)),
           };
@@ -1066,6 +1083,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
             boardColumns: (projectId) => api.boardColumns(projectId),
             createReporter: reporterFor,
             repositories,
+            baseTests,
             executor,
             collectDiff: (runner, worktreePath, baseSha) => collectDiff(runner, gitPath, worktreePath, baseSha),
             gateFor,
@@ -1081,6 +1099,17 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
           return runTaskInRepositories(pipeline, task);
         });
       }
+      const workspace = createWorkspace(
+        taskConfig,
+        deps.runner,
+        gitPath,
+        remoteFetchEnv(githubToken, ghPath),
+        remoteUrl,
+        commitIdentity,
+        undefined,
+        undefined,
+        pushedCommitsOf(remoteUrl)
+      );
       return await runs.under((signal) => {
         const pipeline: PipelineDeps = {
           config: taskConfig,
@@ -1089,14 +1118,9 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
           createReporter: reporterFor,
           createDelivery: (runner, baseBranch) =>
             createDelivery(runner, gitPath, ghPath, baseBranch, githubToken, pushedCommitsOf(remoteUrl)),
-          workspace: createWorkspace(
-            taskConfig,
-            deps.runner,
-            gitPath,
-            remoteFetchEnv(githubToken, ghPath),
-            remoteUrl,
-            commitIdentity
-          ),
+          workspace,
+          base: workspace,
+          baseTests,
           executor,
           collectDiff: (runner, worktreePath, baseSha) => collectDiff(runner, gitPath, worktreePath, baseSha),
           gateFor,
@@ -1124,6 +1148,13 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
         settingsFaultReason = reason;
         await reporter.settingsFault(task, reason);
       },
+      async redOnBase(...told: Parameters<typeof reporter.redOnBase>) {
+        const [task, red, branch] = told;
+        if (holdsAgent(red)) {
+          redBase = { reason: redOnBaseDetail(red), base: { remote: red.remote, branch, sha: red.baseSha, task, entries: red.entries } };
+        }
+        await reporter.redOnBase(...told);
+      },
     };
   }
 
@@ -1142,12 +1173,77 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     return config && { ...config, remotes: bound.get(projectId)?.repositories.map((repository) => repository.remote) ?? [] };
   }
 
+  // Its own function, since the compiler takes what `execute` assigns to be the null before it
+  function holdForRedBase(task: ClaimedTask, settings: ReturnType<typeof gateSettingsOf>): void {
+    if (redBase && settings) settingsHolds.hold(task, settings, redBase.reason, redBase.base);
+  }
+
+  function repositoryOn(projectId: string, remote: string): WorkerConfig {
+    const index = bound.get(projectId)?.repositories.findIndex((repository) => repository.remote === remote) ?? -1;
+    const config = configFor(projectId, index);
+    if (!config) throw new Error("its checkout is no longer bound");
+    return config;
+  }
+
+  async function baseOf(config: WorkerConfig, remote: string): Promise<BaseAccess> {
+    const env = remoteFetchEnv(await githubIdentityToken(), resolvedToolPath("gh"));
+    return createWorkspace(config, deps.runner, resolvedGitPath(), env, remote);
+  }
+
+  function heldOnBase(): HeldOnBase[] {
+    return [...bound.keys()]
+      .filter((projectId) => !quarantineReasonFor(projectId) && !unusable.has(projectId))
+      .flatMap((projectId) =>
+        standingHolds(projectId).flatMap(({ base }) => {
+          const config = base && configFor(projectId);
+          return config ? [{ projectId, base, commands: gateCommandsOf(config) }] : [];
+        })
+      );
+  }
+
+  const baseWatch = createBaseWatch({
+    held: heldOnBase,
+    headOf: async (projectId, remote) => (await baseOf(repositoryOn(projectId, remote), remote)).baseHead(),
+    runOnBase: async (projectId, { remote, branch, task, entries }, signal) => {
+      const config = repositoryOn(projectId, remote);
+      const commands = gateCommandsOf(config);
+      const base = await baseOf(config, remote);
+      const sha = await base.fetchBase();
+      // A pause lets a run that has begun end, and this one has not
+      if (signal.aborted || loop.paused()) return { answer: { kind: "undecided", reason: "stopped", why: "the worker was stopped or paused" } };
+      const tools = { git: resolvedGitPath(), npm: resolvedToolPath("npm"), claude: resolvedToolPath("claude") };
+      const fallbacks = { maxDiffLines: config.maxDiffLines, maxDiffFiles: config.maxDiffFiles, reviewModel: config.reviewModel ?? "" };
+      const answer = await baseTests.runOnBase({
+        task,
+        base,
+        baseSha: sha,
+        commands,
+        entries,
+        gateFor: (entry, timeoutMs) => gateFromEntry(entry, deps.runner, tools, timeoutMs, fallbacks, commands),
+        timeoutFor: () => gateCapFor(config),
+        signal,
+      });
+      const said = typeof answer === "string" ? answer : `undecided, ${scrub(inFull(answer))}`;
+      deps.logError(`project ${projectId}: ran the tests on ${branch} at ${sha.slice(0, 10)} again, since they hold an agent: ${said}`);
+      return { sha, answer };
+    },
+    log: deps.logError,
+  });
+
+  // The signal covers the questions to git before the tests too, so that a stop during one reaches them
+  async function lookWhetherBasesPass(): Promise<void> {
+    if (shuttingDown || loop.paused() || claimBlocked()) return;
+    await runs.under((signal) => baseWatch.look(signal));
+  }
+
   async function executeHolding(task: ClaimedTask): Promise<RunDisposition> {
     // Before the run, so that the hold is on the settings the run read
     const settings = gateSettingsOf(task.projectId);
     settingsHolds.release(task);
     settingsFaultReason = "";
+    redBase = null;
     const disposition = await execute(task);
+    holdForRedBase(task, settings);
     if (disposition === "settings-fault" && settings) settingsHolds.hold(task, settings, settingsFaultReason);
     if (disposition === "session-fault") await holdClaimsForSession();
     return disposition;
@@ -1229,6 +1325,8 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     ).catch((error) => deps.logError(`settling decisions failed: ${String(error)}`));
     await watchMerges().catch((error) => deps.logError(`watching queued merges failed: ${String(error)}`));
     await sendReports();
+    // Last, since it can take as long as the tests do
+    await lookWhetherBasesPass();
   }
 
   async function sendReports(): Promise<void> {
@@ -1405,7 +1503,11 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
         // says "<agent> is held: <reason>", and it is the only place a machine's owner who is not an
         // instance admin reads why a checkout keeps the build and test gates off (BP-1164)
         held: [
-          ...standingHolds(project).map(({ agentName, reason }) => ({ agent: agentName, reason })),
+          ...standingHolds(project).map(({ agentName, reason, base }) => ({
+            agent: agentName,
+            reason,
+            ...(base ? { lifts: `It lifts once the tests pass on ${base.branch}, which this machine checks by itself, when the project's commands or the agent's gates change, within a day, or when the worker restarts; the project's other tasks are still taken.` } : {}),
+          })),
           ...(unusable.has(project) && !boardsIgnoringGates.has(project)
             ? [{ agent: COMMAND_GATE_AGENTS, reason: unusable.get(project) ?? "", lifts: COMMAND_GATES_LIFT }]
             : []),
@@ -1469,6 +1571,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     // can last the full task timeout. Aborting with SHUTDOWN_SIGNAL requeues the run with its
     // attempt charged, unlike the operator's stop command — see SHUTDOWN_SIGNAL for why.
     shutdown() {
+      shuttingDown = true;
       loop.stop();
       runs.abort(SHUTDOWN_SIGNAL);
     },

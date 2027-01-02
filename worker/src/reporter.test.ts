@@ -1,3 +1,4 @@
+import { RedOnBase, redOnBaseComment } from "./red-on-base.js";
 import { describe, it, expect, vi } from "vitest";
 import { ApiClient, StatusIds } from "./api.js";
 import { createReporter, ReleaseMemory } from "./reporter.js";
@@ -26,6 +27,7 @@ function apiSpy() {
     createDecision: vi.fn().mockResolvedValue(undefined),
     askQuestion: vi.fn().mockResolvedValue(undefined),
     settleDecision: vi.fn().mockResolvedValue(undefined),
+    picture: vi.fn(),
   };
 }
 
@@ -347,6 +349,40 @@ describe("createReporter", () => {
     await reporter.released(task, "usage limit reached");
 
     expect(api.comment).toHaveBeenCalledTimes(3);
+  });
+
+  // BP-1293
+  it("gives the attempt back for a commit that could not be continued from, and holds no other task", async () => {
+    const api = apiSpy();
+    await createReporter(api, statuses).startUnavailable(task, "it is a merge commit");
+
+    expect(api.setStatus).toHaveBeenCalledWith("CP", "t1", "checking", { refundAttempt: true });
+    const body = api.comment.mock.calls[0][2];
+    expect(body).toMatch(/did not spend an attempt\.\n\nit is a merge commit$/);
+  });
+
+  it("says what is beside a refusal after the output that refused it, and not at its cost", async () => {
+    const api = apiSpy();
+    const output = `${"x".repeat(1900)} the failure itself`;
+    await createReporter(api, statuses).gateRejected(task, "test-run", output, "bp-1/worker", "", `also ${"y".repeat(1500)} to the end`);
+
+    const body = api.comment.mock.calls[0][2];
+    expect(body).toContain(`${output}\n\nalso `);
+    expect(body).toContain("to the end\n\nThe work is pushed");
+  });
+
+  describe("redOnBase", () => {
+    const red: RedOnBase = { kind: "red-on-base", remote: "r", baseSha: "0123456789abcdef", tests: ["a > b"], lastLines: [], sincePassed: 1, entries: [] };
+
+    it("says why on the task, then moves it to a person in the one write that gives the attempt back", async () => {
+      const api = apiSpy();
+      await createReporter(api, statuses).redOnBase(task, red, "main", "It is pushed.");
+
+      expect(api.comment.mock.calls[0][2]).toBe(redOnBaseComment(red, "main", "It is pushed."));
+      expect(api.setStatus.mock.calls).toEqual([["CP", "t1", "checking", { refundAttempt: true }]]);
+      expect(api.release).not.toHaveBeenCalled();
+      expect(api.comment.mock.invocationCallOrder[0]).toBeLessThan(api.setStatus.mock.invocationCallOrder[0]);
+    });
   });
 
   describe("a settings fault", () => {

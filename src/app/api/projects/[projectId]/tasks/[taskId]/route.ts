@@ -1,6 +1,7 @@
 import { parentsOf } from "@/lib/task-parents";
 import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
+import { approvalsOn } from "@/lib/approvals";
 import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
 import { withProjectPermission, withTaskPermission } from "@/lib/middleware";
@@ -97,6 +98,7 @@ export const GET = withProjectPermission("project.read", async (_request, { para
   taskObj.attemptsExhausted = (task.execution?.attempts ?? 0) >= MAX_EXECUTION_ATTEMPTS;
   taskObj.execution = toApiExecution(task.execution, await workerNamesFor(db, [task.execution]));
   taskObj.hold = await holdOnPage(db, projectId, task);
+  taskObj.approvals = await approvalsOn(db, projectId, task.linkedPRs);
   // Serialised rather than published raw: the stored record carries `patchSha256` and the
   // settlement attempt count, and the panel renders the liveness of the machine that holds the
   // work — which is a second document.

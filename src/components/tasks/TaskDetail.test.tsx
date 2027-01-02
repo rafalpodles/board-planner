@@ -156,6 +156,48 @@ describe("TaskDetail", () => {
     expect(screen.getByTestId("last-run").textContent).toContain("build-mini (ann)");
   });
 
+  it("shows an approval that was saved though the task could not be read again, and leaves those of its other pull requests", async () => {
+    const link = (number: number) => ({ _id: `l${number}`, provider: "github", number, title: "A change", url: `https://github.com/acme/app/pull/${number}`, state: "open", headSha: `${number}`.padEnd(40, "a"), baseBranch: "main" });
+    const given = (number: number, fullName: string) => ({ url: link(number).url, commit: link(number).headSha, baseBranch: "main", outOfDate: false, by: { _id: "u9", username: "x", fullName }, at: "2027-01-02T12:15:00.000Z" });
+    const read = api.get.getMockImplementation()!;
+    let broken = false;
+    api.get.mockImplementation((url: string) => {
+      if (!url.includes("/tasks/")) return read(url);
+      return broken ? Promise.reject(new Error("offline")) : Promise.resolve({ ...task, linkedPRs: [link(10), link(11)], approvals: [{ ...given(10, "Old Hand"), outOfDate: true }, given(11, "Ada Other")] });
+    });
+    api.post.mockResolvedValue({ approvals: [given(10, "Maya Lin")] });
+    renderDetail();
+    await loaded();
+    broken = true;
+    await act(async () => screen.getByRole("button", { name: /^Approve 10aaaaa/ }).click());
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Failed to load task", "error"));
+    const lines = screen.getAllByTestId("pr-approval").map((line) => line.textContent);
+    expect(lines[0]).toContain("Approved by Maya Lin at 10aaaaa");
+    expect(lines[1]).toContain("Approved by Ada Other at 11aaaaa");
+  });
+
+  it("shows both approvals of two pull requests approved before either was answered", async () => {
+    const link = (number: number) => ({ _id: `l${number}`, provider: "github", number, title: "A change", url: `https://github.com/acme/app/pull/${number}`, state: "open", headSha: `${number}`.padEnd(40, "a"), baseBranch: "main" });
+    const read = api.get.getMockImplementation()!;
+    let broken = false;
+    api.get.mockImplementation((url: string) => {
+      if (!url.includes("/tasks/")) return read(url);
+      return broken ? Promise.reject(new Error("offline")) : Promise.resolve({ ...task, linkedPRs: [link(10), link(11)], approvals: [] });
+    });
+    const answers = new Map<string, () => void>();
+    api.post.mockImplementation((_route: string, { url, commit }: { url: string; commit: string }) =>
+      new Promise((resolve) => answers.set(url, () => resolve({ approvals: [{ url, commit, baseBranch: "main", outOfDate: false, by: { _id: "u9", username: "x", fullName: "Maya Lin" }, at: "2027-01-02T12:15:00.000Z" }] })))
+    );
+    renderDetail();
+    await loaded();
+    broken = true;
+    await act(async () => screen.getByRole("button", { name: /^Approve 10aaaaa/ }).click());
+    await act(async () => screen.getByRole("button", { name: /^Approve 11aaaaa/ }).click());
+    await act(async () => answers.get(link(10).url)!());
+    await act(async () => answers.get(link(11).url)!());
+    await waitFor(() => expect(screen.getAllByTestId("pr-approval").map((line) => /Approved by Maya Lin at 1[01]aaaaa/.test(line.textContent!))).toEqual([true, true]));
+  });
+
   // typeof null === "object", so a deleted creator used to take the populated branch and throw
   it("renders a task whose creator was deleted", async () => {
     api.get.mockImplementation((url: string) => {

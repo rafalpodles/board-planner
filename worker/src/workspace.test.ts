@@ -242,9 +242,9 @@ describe("createWorkspace", () => {
     const { runner, run } = fakeGit(baseFromRemote("base1"));
     await withRemote(runner).create("CP-158", "worker");
 
-    const localCalls = run.mock.calls.filter(
-      (call) => call[1][0] !== "ls-remote" && call[1][0] !== "fetch"
-    );
+    // The ones that may fetch are given the credentials, and their hardening with them
+    const mayFetch = ["ls-remote", "fetch", "ls-tree"];
+    const localCalls = run.mock.calls.filter((call) => !mayFetch.includes(call[1][0]));
     expect(localCalls).not.toHaveLength(0);
     for (const call of localCalls) {
       expect(call[1]).toEqual(expect.arrayContaining(["-c", "core.pager=cat"]));

@@ -42,6 +42,7 @@ describe("routeResolver", () => {
     expect(routeFor("/api/projects/p1/tasks/t1/checklist/i1")).toBe(
       "src/app/api/task-leaf/checklist-item/[...ids]/route.ts"
     );
+    expect(routeFor("/api/projects/p1/tasks/t1/pictures/f1?runId=r1")).toBe("src/app/api/task-leaf/picture/[...ids]/route.ts");
   });
 
   it("resolves the routes outside /api, and nothing for a page or an unknown path", () => {

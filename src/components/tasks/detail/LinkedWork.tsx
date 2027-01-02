@@ -4,12 +4,18 @@ import { useState, type CSSProperties } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
-import { ApiProjectCategory, ApiTask, ApiUserSummary } from "@/types";
+import { ApiLinkedPR, ApiProjectCategory, ApiPullRequestApproval, ApiTask, ApiUserSummary } from "@/types";
 import { TaskLinks } from "@/components/tasks/TaskLinks";
 import { PullRequestState } from "@/components/tasks/PullRequestBadge";
 import { SectionLabel } from "./atoms";
+import { PullRequestApproval, shownOf, useSeen } from "./PullRequestApproval";
+import { repositoryOfPullRequest } from "@/lib/repo-match";
 import { PullRequestProof } from "./PullRequestProof";
 import { formatDay } from "@/lib/connection-health";
+
+// A sync stores them in whatever order the host answered in, which would move a button from under a hand
+const byAddress = (one: ApiLinkedPR, other: ApiLinkedPR) =>
+  repositoryOfPullRequest(one.url).localeCompare(repositoryOfPullRequest(other.url)) || one.number - other.number;
 
 interface LinkedWorkProps {
   projectId: string;
@@ -17,11 +23,14 @@ interface LinkedWorkProps {
   task: ApiTask;
   columns: { id: string; label: string; color: string }[];
   categories: ApiProjectCategory[];
-  onChanged: () => void;
+  onChanged: () => void | Promise<void>;
+  /** What one pull request's approvals are now */
+  onApprovals: (url: string, approvals: ApiPullRequestApproval[]) => void;
   onAddChild: () => void;
   readOnly?: boolean;
   canCreate?: boolean;
   canSync?: boolean;
+  mayApprove?: boolean;
   mayEditTask?: (other: { createdBy?: unknown; assignee?: unknown; status: string }) => boolean;
   mayMoveTask?: (other: { createdBy?: unknown; assignee?: unknown; status: string }) => boolean;
   users?: ApiUserSummary[];
@@ -38,10 +47,12 @@ export function LinkedWork({
   columns,
   categories,
   onChanged,
+  onApprovals,
   onAddChild,
   readOnly = false,
   canCreate = true,
   canSync = true,
+  mayApprove = false,
   mayEditTask,
   mayMoveTask,
   users,
@@ -50,8 +61,12 @@ export function LinkedWork({
   const api = useApi();
   const { toast } = useToast();
   const [refreshing, setRefreshing] = useState(false);
-  const prs = task.linkedPRs || [];
+  const prs = [...(task.linkedPRs || [])].sort(byAddress);
+  const approvalOf = (pr: ApiLinkedPR) => task.approvals?.find(({ url }) => url === pr.url);
   const { pullRequests: proofs = [], expectsReports = false, omitted = 0, githubRejectedAt } = task.proof ?? {};
+  const proofOf = (pr: ApiLinkedPR) => proofs.find(({ url }) => url === pr.url);
+  // The proof stands above the button, so a new report moves it as well
+  const seen = useSeen(prs.map((pr) => `${shownOf(pr, approvalOf(pr))} ${JSON.stringify(proofOf(pr))}`).join("\n"));
   const unread = proofs.filter((proof) => proof.state === null);
   const mayHaveMoved = unread.length > 0 || prs.some((pr) => pr.state === "open" && pr.provider !== "gitlab");
   const stoppedAt = githubRejectedAt && mayHaveMoved ? formatDay(new Date(githubRejectedAt)) : null;
@@ -124,7 +139,7 @@ export function LinkedWork({
       {(prs.length > 0 || unread.length > 0) && (
         <div className="flex flex-col gap-1.5">
           {prs.map((pr) => {
-            const proof = proofs.find(({ url }) => url === pr.url);
+            const proof = proofOf(pr);
             return (
               <div key={`${pr.provider ?? "github"}-${pr.url}`} className="flex flex-col gap-1.5">
                 <a href={pr.url} target="_blank" rel="noopener noreferrer" className={ROW}>
@@ -144,6 +159,16 @@ export function LinkedWork({
                   <PullRequestState pr={pr} says="status" className="shrink-0" />
                 </a>
                 {proof && <PullRequestProof proof={proof} provider={pr.provider} expectsReports={expectsReports} />}
+                <PullRequestApproval
+                  projectId={projectId}
+                  taskId={task._id}
+                  pr={pr}
+                  approval={approvalOf(pr)}
+                  seen={seen}
+                  mayApprove={mayApprove}
+                  onSaved={(approvals) => onApprovals(pr.url, approvals)}
+                  onChanged={onChanged}
+                />
               </div>
             );
           })}

@@ -23,6 +23,7 @@ import {
 import { recordSyncSucceeded, recordTokenRejected } from "@/lib/repository-connection";
 import { logActivity } from "@/lib/activity";
 import { getProjectColumns } from "@/lib/columns";
+import { withApprovals } from "@/lib/approvals";
 import { judgeRules, rulesOf, type RuleBoard, type RuledTask } from "@/lib/column-rules";
 import { NOT_ARCHIVED } from "@/lib/task-archive";
 import { notHeldAgainst, UNATTENDED } from "@/lib/task-hold";
@@ -749,12 +750,13 @@ async function storeRound(
       task.status === "in_review" &&
       columnIds.has("ready_to_test")
     ) {
-      const rules = judgeRules(project, "ready_to_test", {
+      const ruledTask = await withApprovals(db, String(project._id), project, "ready_to_test", {
         category: task.category,
         checklist: task.checklist,
         linkedPRs: [...kept, ...prDocs] as RuledTask["linkedPRs"],
         confirmed: prs.map((pr) => pr.url),
       });
+      const rules = judgeRules(project, "ready_to_test", ruledTask);
       if (rules.missing.length > 0) continue;
       // Guarded on the status just read, the way BP-489 guards every other status write: without
       // it two overlapping syncs both saw `in_review`, both wrote `ready_to_test`, and both logged

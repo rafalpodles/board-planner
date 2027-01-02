@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { PERMISSIONS, WORK_PERMISSIONS } from "@/lib/permissions";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -212,12 +213,14 @@ describe("a parameter the tool does not declare is refused, not dropped", () => 
 
   // Not asserted through tools/list: zod-to-json-schema emits additionalProperties: false for a
   // stripping object too, so the advertised schema reads identically either way and cannot carry
-  // this. The schemas themselves can, and there are eighty-two of them to keep honest.
+  // this. The schemas themselves can, and there are 83 of them to keep honest.
   it("holds for every tool, not just the two that were reported", () => {
     const schemas = registeredSchemas();
 
     // guards the guard: an empty map would satisfy the loop below without proving anything
-    expect(schemas.size).toBe(82);
+    expect(schemas.size).toBe(83);
+    const inReadme = [...readFileSync("README.md", "utf8").matchAll(/(\d+)(?:%20| )tools/g)].map(([, count]) => Number(count));
+    expect(inReadme).toEqual([83, 83, 83, 83]);
 
     const permissive = [...schemas.entries()].filter(([, schema]) => {
       const result = schema.safeParse({ __stray__: 1 });

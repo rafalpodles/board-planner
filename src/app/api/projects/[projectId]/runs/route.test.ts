@@ -167,6 +167,22 @@ describe("POST .../runs keeps what a run was told around its task", () => {
   });
 });
 
+// BP-1287
+describe("POST .../runs keeps how many pictures a run was given", () => {
+  it("stores the count", async () => {
+    await post({ pictures: 3 });
+
+    expect(stored().pictures).toBe(3);
+  });
+
+  it.each([-1, 1.5, "3", null, undefined])("keeps the record and no count for %j", async (pictures) => {
+    const res = await post({ pictures });
+
+    expect(res.status).toBe(201);
+    expect(stored().pictures).toBeUndefined();
+  });
+});
+
 // BP-758: the record goes out from the outbox, which resends anything it never saw acknowledged
 describe("POST .../runs keeps one record per run", () => {
   const RUN_ID = "0f8c1e5a-7d7b-4c43-9a55-3f1f5f0f2a11";

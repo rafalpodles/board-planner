@@ -878,16 +878,20 @@ describe("a commit one workflow ran on more than once", () => {
   it("keeps no more than it may, and asks again about the oldest", async () => {
     commit.runs = [...said(newest, "passed"), ...said(old, "cancelled")];
     await check();
-    const many = Array.from({ length: MAX_KEPT_SUITES }, () => ++suites);
-    const [first, second] = many;
-    commit.runs = [...said(second, "passed"), ...said(first, "cancelled"), ...many.slice(2).map((suite) => job(suite, "unit", "success"))];
-    workflowRuns.push(...many.map((suite) => workflowRun(suite, OTHER)));
-    await check();
-    expect(lookups()).toBe(2);
+    const commits = 20;
+    for (let one = 0; one < commits; one++) {
+      const many = Array.from({ length: MAX_KEPT_SUITES / commits }, () => ++suites);
+      const [first, second, ...rest] = many;
+      commit.runs = [...said(second, "passed"), ...said(first, "cancelled"), ...rest.map((suite) => job(suite, "unit", "success"))];
+      workflowRuns.splice(0, Infinity, ...many.map((suite) => workflowRun(suite, OTHER)));
+      await check();
+    }
+    expect(lookups()).toBe(1 + commits);
 
+    workflowRuns.splice(0, Infinity, ...[newest, old].map((suite) => workflowRun(suite, OTHER)));
     commit.runs = [...said(newest, "passed"), ...said(old, "cancelled")];
     expect(await verdict()).toBe("passed");
-    expect(lookups()).toBe(3);
+    expect(lookups()).toBe(2 + commits);
   });
 
   it.each([

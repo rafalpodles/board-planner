@@ -12,10 +12,13 @@ import { startFault } from "../agents/start.js";
 import { nodeWorktreeDisk, WorktreeDisk } from "../worktree-disk.js";
 import { gitArgs, localGitEnv, requireGitPath } from "../git-safety.js";
 import { plantedConfig } from "../repos.js";
+import { answersForReview } from "../last-question.js";
 import { Gate, GateContext } from "../types.js";
 
 const MAX_REASON_CHARS = 2000;
 
+import { scrub } from "../scrub.js";
+import { outputTail } from "./confined-npm.js";
 import { instructionHits, named } from "./protected-paths.js";
 
 const VERDICT_SCHEMA = {
@@ -49,17 +52,10 @@ const FOCUS: Record<string, string> = {
     " Judge only whether the change satisfies the task's acceptance criteria, and say which one it misses.",
 };
 
-function outputTail(result: CommandResult): string {
-  const output = [result.stdout, result.stderr]
-    .filter((stream) => stream.trim())
-    .join("\n");
-  if (output.length <= MAX_REASON_CHARS) return output;
-  return `[output truncated to the last ${MAX_REASON_CHARS} characters]\n${output.slice(-MAX_REASON_CHARS)}`;
-}
-
 function capped(reason: string): string {
-  if (reason.length <= MAX_REASON_CHARS) return reason;
-  return `${reason.slice(0, MAX_REASON_CHARS)}\n[reason truncated to ${MAX_REASON_CHARS} characters]`;
+  const safe = scrub(reason);
+  if (safe.length <= MAX_REASON_CHARS) return safe;
+  return `${safe.slice(0, MAX_REASON_CHARS)}\n[reason truncated to ${MAX_REASON_CHARS} characters]`;
 }
 
 /**
@@ -102,7 +98,7 @@ async function removeFromCheckout(checkout: string, names: readonly string[]): P
   return present;
 }
 
-function buildPrompt(context: GateContext, removed: string[]): string {
+function buildPrompt(context: GateContext, answers: string | undefined, removed: string[]): string {
   const criteria = context.task.acceptanceCriteria.length
     ? `\nAcceptance criteria:\n${context.task.acceptanceCriteria.map((c) => `- ${c}`).join("\n")}`
     : "";
@@ -112,6 +108,7 @@ function buildPrompt(context: GateContext, removed: string[]): string {
     `Task ${context.task.taskKey}: ${context.task.title}`,
     context.task.description,
     criteria,
+    ...(answers ? ["", answers] : []),
     "",
     "Diff under review:",
     context.diff.patch,
@@ -279,9 +276,10 @@ export function reviewGate(
         if ("refusal" in prepared) return { ok: false, reason: prepared.refusal, machineFault: true };
         run = prepared;
         const removed = await removeFromCheckout(checkout.path, agent.reviewCheckoutWithout);
+        const answers = answersForReview(context.task);
         const reviewArgs = agent.reviewArgs({
-          prompt: buildPrompt(context, removed),
-          systemPrompt: prompt,
+          prompt: buildPrompt(context, answers?.quoted, removed),
+          systemPrompt: answers ? `${prompt}\n\n${answers.rule}` : prompt,
           model,
           verdictSchema: VERDICT_SCHEMA,
           run,

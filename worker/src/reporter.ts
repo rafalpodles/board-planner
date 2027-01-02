@@ -2,6 +2,7 @@ import { ApiClient, CommentOptions, StatusIds, StatusOptions } from "./api.js";
 import { Outbox, OutboxOp } from "./outbox.js";
 import { QueuedMerges } from "./queued-merges.js";
 import { AskedByStep, askOrMove, besideTheQuestion, literally, questionText } from "./question.js";
+import { RedOnBase, redOnBaseComment } from "./red-on-base.js";
 import { scrub } from "./scrub.js";
 import { ClaimedTask } from "./types.js";
 
@@ -21,7 +22,9 @@ export interface Reporter {
     reason: string,
     branch: string,
     /** The refused change itself, for a rejection whose branch is deliberately not pushed. */
-    patch?: string
+    patch?: string,
+    /** Said after the reason, and never at the cost of it: the reason is cut to fit on its own. */
+    beside?: string
   ): Promise<void>;
   released(task: ClaimedTask, reason: string): Promise<void>;
   requeued(task: ClaimedTask, reason: string): Promise<void>;
@@ -30,6 +33,10 @@ export interface Reporter {
   failed(task: ClaimedTask, reason: string): Promise<void>;
   /** A project's own commands stopped the run before any step: not the task's doing, so no attempt is spent. */
   settingsFault(task: ClaimedTask, reason: string): Promise<void>;
+  /** The repository's tests were red before the run changed anything: to a person, and no attempt is spent. */
+  redOnBase(task: ClaimedTask, red: RedOnBase, baseBranch: string, where: string): Promise<void>;
+  /** The commit to continue from cannot be used. Nothing ran, so no attempt is spent. */
+  startUnavailable(task: ClaimedTask, reason: string): Promise<void>;
   noted(task: ClaimedTask, note: string): Promise<void>;
 }
 
@@ -165,7 +172,7 @@ export function createReporter(
       }
     },
 
-    async gateRejected(task, gate, reason, branch, patch) {
+    async gateRejected(task, gate, reason, branch, patch, beside) {
       // Conditional: a protected-paths refusal deliberately does not push, and the reason already
       // says where the work is. Promising a branch that is not on the remote sends a human looking.
       const where = branch ? `\n\nThe work is pushed to \`${branch}\` for inspection.` : "";
@@ -176,7 +183,7 @@ export function createReporter(
       await report(
         task,
         statusIds.review,
-        `The execution worker blocked the merge at the **${gate}** gate.\n\n${safeText(reason)}${where}${proposed}`
+        `The execution worker blocked the merge at the **${gate}** gate.\n\n${safeText(reason)}${beside ? `\n\n${safeText(beside)}` : ""}${where}${proposed}`
       );
     },
 
@@ -239,6 +246,19 @@ export function createReporter(
           `This machine now leaves the project's other tasks on this agent in their column, because each would stop the same way. ` +
           `It takes them again once the project's commands, repositories or base branch change, or the agent's gates do. ` +
           `A fix in the repository itself is picked up within a day, or at once if the worker is restarted.`,
+        { refundAttempt: true }
+      );
+    },
+
+    async redOnBase(task, red, baseBranch, where) {
+      await report(task, statusIds.review, safeText(redOnBaseComment(red, baseBranch, where)), { refundAttempt: true });
+    },
+
+    async startUnavailable(task, reason) {
+      await report(
+        task,
+        statusIds.review,
+        `The execution worker stopped before any step, and this run did not spend an attempt.\n\n${safeText(reason)}`,
         { refundAttempt: true }
       );
     },

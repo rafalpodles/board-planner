@@ -45,7 +45,7 @@ import { freshConnection, hideConnectionIdentity } from "@/lib/repository-connec
 import { repositoriesOfProvider } from "@/lib/repo-match";
 import type { RepositoryFields } from "@/lib/repository";
 import { changedLine } from "@/lib/audit-readable";
-import { describeRuleChanges, parseColumnRules, RULE_PATHS, weakensRules } from "@/lib/column-rules";
+import { describeRuleChanges, parseColumnRules, RULE_PATHS, sameRules, weakensRules } from "@/lib/column-rules";
 
 const MAX_DEPLOYMENT_ENVIRONMENT = 255;
 
@@ -106,6 +106,8 @@ const PM_SAVED_AUTONOMY_FIELDS = [
 
 const MCP_SERVERS_WRITE_ATTEMPTS = 3;
 
+const RULES_CHANGED = "The column rules have changed meanwhile. Nothing was saved; reload and repeat the edit.";
+
 // The MCP list is written only over the one its tokens were merged from: a refresh rotates them on its own
 // The list mirrors repositoryUrl, which is described already; a connection is what a new token
 // resets, and the token itself is the change the trail names
@@ -161,7 +163,7 @@ async function writeProjectSettings(
     if (!fresh) return { error: "Project not found", status: 404 as const };
     if (rulesBefore && JSON.stringify(fresh.columnRules ?? []) !== JSON.stringify(rulesBefore)) {
       return {
-        error: "The column rules changed while this was saved. Nothing was saved; reload and save again.",
+        error: RULES_CHANGED,
         status: 409 as const,
       };
     }
@@ -541,6 +543,10 @@ export const PUT = withProjectPermission("project.read", async (request, { param
   if (body.columnRules !== undefined) {
     const stored = await db.Project.findById(projectId, `${RULE_PATHS} categories githubToken gitlabToken`).lean();
     if (!stored) return NextResponse.json({ error: "Project not found" }, { status: 404 });
+    // The whole list is replaced, so an old page would otherwise take off a rule somebody added since
+    if (body.columnRulesBefore !== undefined && !sameRules(body.columnRulesBefore, stored.columnRules)) {
+      return NextResponse.json({ error: RULES_CHANGED }, { status: 409 });
+    }
     // With the repository and the token this same save sets, since a board is often set up in one
     const parsed = parseColumnRules(body.columnRules, { ...stored, ...updates } as never);
     if ("error" in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });

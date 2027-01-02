@@ -161,6 +161,7 @@ describe("tools that need the project owner", () => {
   it.each([
     ["update_column", { project: "BP", column: "todo", color: "#000000" }, "replaceColumns"],
     ["reorder_columns", { project: "BP", columns: ["done", "doing", "todo"] }, "replaceColumns"],
+    ["add_column_rules", { project: "BP", column: "done", rules: [{ rule: "merged", categories: ["bug"] }] }, "updateProject"],
     ["delete_category", { project: "BP", category: "bug" }, "deleteCategory"],
     ["delete_template", { project: "BP", name: "Bug" }, "deleteTemplate"],
     ["remove_field_option", { project: "BP", field: "Size", option: "Small" }, "updateCustomField"],
@@ -404,6 +405,38 @@ describe("column tools", () => {
     const replace = spy("replaceColumns");
     await expect(run("remove_column", { project: "BP", column: "todo" })).rejects.toThrow(/Your role on BP does not let you/);
     expect(replace).not.toHaveBeenCalled();
+  });
+});
+
+describe("add_column_rules", () => {
+  const MERGED = { column: "done", rule: "merged", categories: ["bug"] };
+  const args = { project: "BP", column: "Done", rules: [{ rule: "merged", categories: ["feature", "bug"] }, { rule: "ci", categories: ["feature"] }] };
+  const after = [{ ...MERGED, categories: ["bug", "feature"] }, { column: "done", rule: "ci", categories: ["feature"] }];
+
+  it("says that CI and an approval alone let an open pull request in", () => {
+    const found = new Map<string, { description: string }>();
+    registerPlannerTools({ registerTool: (name: string, config: { description: string }) => found.set(name, config) } as unknown as McpServer);
+    expect(found.get("add_column_rules")!.description).toContain("ci and approved let an open pull request in too");
+  });
+
+  it("joins what is asked for to what is there, and says what it read, so that nobody's rule is lost", async () => {
+    board({ columnRules: [MERGED] });
+    const update = spy("updateProject").mockResolvedValue({});
+
+    expect(await run("add_column_rules", args)).toEqual({ changed: true, column: "done", rules: after.map(({ rule, categories }) => ({ rule, categories })) });
+    expect(update).toHaveBeenCalledWith("p1", { columnRules: after, columnRulesBefore: [MERGED] });
+  });
+
+  it("writes nothing when the column asks for it already, and nothing on a dry run", async () => {
+    board({ columnRules: after });
+    const update = spy("updateProject");
+    expect(await run("add_column_rules", args)).toMatchObject({ changed: false });
+
+    board();
+    const preview = spy("previewColumnRules").mockResolvedValue({ inReview: 3, columns: [] });
+    expect(await run("add_column_rules", { ...args, dryRun: true })).toEqual({ dryRun: true, inReview: 3, columns: [] });
+    expect(preview).toHaveBeenCalledWith("p1", [{ column: "done", rule: "merged", categories: ["feature", "bug"] }, after[1]]);
+    expect(update).not.toHaveBeenCalled();
   });
 });
 

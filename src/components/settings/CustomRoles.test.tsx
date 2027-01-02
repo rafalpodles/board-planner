@@ -49,7 +49,7 @@ describe("Settings → Roles (BP-1181)", () => {
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Reviewer" } });
     fireEvent.change(within(dialog).getByLabelText("Start From"), { target: { value: "commenter" } });
-    fireEvent.click(within(dialog).getByLabelText("Move tasks between columns"));
+    fireEvent.click(within(dialog).getByLabelText("Move tasks between columns and approve their pull requests"));
     expect((within(dialog).getByLabelText(/See the board and its tasks/) as HTMLInputElement).disabled).toBe(true);
     fireEvent.click(within(dialog).getByRole("button", { name: "Create Role" }));
 

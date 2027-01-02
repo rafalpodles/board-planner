@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { scrubPatch, scrub } from "./scrub.js";
+import { scrubPatch, scrub, scrubbedTail } from "./scrub.js";
 
 // Shapes taken from what this system actually mints: src/app/api/tokens/route.ts:56 is
 // `cp_` + 40 hex, src/lib/worker-service.ts:50 is `cpw_` + 64 hex.
@@ -422,4 +422,115 @@ it("is done with a long run of key prefixes before anybody waits for it", () => 
 
 it("takes an Anthropic key longer than its lookaheads reach whole", () => {
   expect(scrub(`before ${LONG_ANTHROPIC_KEY} after`)).toBe("before [redacted] after");
+});
+
+describe("the end of an output, without half a secret where it is cut", () => {
+  const BODY = Array.from({ length: 24 }, (_, n) => `MIIEow${n}${"aB3/".repeat(14)}`).join("\n");
+  const KEY = `-----BEGIN RSA PRIVATE KEY-----\n${BODY}\n-----END RSA PRIVATE KEY-----`;
+
+  it("is the end as it was printed, where there is none", () => {
+    expect(scrubbedTail("one two", 100)).toBe("one two");
+    expect(scrubbedTail(`${"x ".repeat(90_000)}end`, 5)).toBe("x end");
+  });
+
+  it("holds no line of a key, wherever in it the limit falls", () => {
+    for (let after = 0; after < KEY.length; after += 50) {
+      expect(scrubbedTail(`${"x\n".repeat(200)}${KEY}${"\ny".repeat(after / 2)}`, 1000)).not.toContain("MIIEow");
+    }
+  });
+
+  it("holds no line of a key that begins before what is read at all", () => {
+    for (let tokens = 1655; tokens < 1712; tokens++) {
+      expect(scrubbedTail(`${"x ".repeat(50_000)}${KEY}\n${"y".repeat(49)}\n${`${GITHUB_PAT} `.repeat(tokens)}`, 20_000)).not.toMatch(/MIIEow|aB3|ghp_|0123/);
+    }
+  });
+
+  it("holds no line of a key it ends in", () => {
+    expect(scrubbedTail(`x\n${KEY.slice(0, 400)}`, 1000)).toBe("x\n[redacted]");
+    expect(scrubbedTail(`x\n${KEY}\ny\n${KEY.slice(0, 400)}`, 1000)).toBe("x\n[redacted]\ny\n[redacted]");
+  });
+
+  it("keeps what comes before the end of a key that began elsewhere, where nothing was cut", () => {
+    expect(scrubbedTail("x\n-----END RSA PRIVATE KEY-----\ny", 1000)).toBe("x\n-----END RSA PRIVATE KEY-----\ny");
+  });
+
+  it("keeps what is between a whole key and the end of another, where the front was cut", () => {
+    expect(scrubbedTail(`${"x ".repeat(60_000)}\n${KEY}\nbetween\n-----END RSA PRIVATE KEY-----`, 60)).toContain("\nbetween\n");
+  });
+
+  it("holds nothing from the first of two beginnings on", () => {
+    expect(scrub(`x\n${KEY.slice(0, 400)}\n${KEY}\ny`)).toBe("x\n[redacted]\ny");
+  });
+
+  it("keeps the second failure of a suite whose first only names the beginning of a key", () => {
+    const printed = (beginning: string) => `
+ FAIL  v/pem.test.js > keys > exports a key
+AssertionError: expected 'nothing' to contain '${beginning}'
+
+Expected: "${beginning}"
+Received: "nothing"
+
+ ❯ v/pem.test.js:3:46
+      2| describe("keys",()=>{
+      3|   it("exports a key",()=>{ expect("nothing").toContain("-----BEGIN PRI…
+       |                                              ^
+
+ FAIL  v/pem.test.js > keys > adds
+AssertionError: expected 2 to be 3 // Object.is equality`;
+    expect(scrubbedTail(printed("-----BEGIN PRIVATE KEY-----"), 2000)).toBe(printed("[redacted]"));
+  });
+
+  describe("with the beginning of a key and no end", () => {
+    const BEGIN = "-----BEGIN RSA PRIVATE KEY-----";
+    const LINES = BODY.split("\n").slice(0, 9);
+    const colour = (line: string) => [...line].map((char, n) => (n % 20 ? char : `\u001b[32m${char}`)).join("");
+
+    it.each<[string, string]>([
+      ["a log prefix", [BEGIN, ...LINES].map((line) => `2027-01-02T03:04:05Z [app] ${line}`).join("\n")],
+      ["a diff's plus", [BEGIN, ...LINES].map((line) => `+${line}`).join("\n")],
+      ["indentation", [BEGIN, ...LINES].map((line) => `\t    ${line}`).join("\n")],
+      ["the line breaks of JSON", `{"key":"${[BEGIN, ...LINES].join("\\n")}`],
+      ["slashes and pluses escaped as JSON may", `{"key":"${BEGIN}\\n${"MIIEow\\/aB3\\u002Bab\\u002bcd".repeat(4)}`],
+      ["the line breaks of Windows", [BEGIN, ...LINES].join("\r\n")],
+      ["headers of its own", [BEGIN, "Proc-Type: 4,ENCRYPTED", "DEK-Info: DES-EDE3-CBC,0123456789ABCDEF", "", ...LINES].join("\n")],
+      ["blank lines", [BEGIN, "", " ", "", "\u001b[0m", "", "", ...LINES].join("\n")],
+      ["colours", [BEGIN, ...LINES.map(colour)].join("\n")],
+      ["four lines of a log before its body", [BEGIN, "a", "b", "c", "d", ...LINES].join("\n")],
+      ["another that is only named before it", `${BEGIN} is missing\n${BEGIN}\n${LINES.join("\n")}`],
+      ["its first line cut", `${BEGIN}\n${LINES[0].slice(0, 32)}`],
+    ])("holds none of it with %s", (_with, key) => {
+      const tail = scrubbedTail(`before\n${key}`, 5000);
+      expect(tail).toMatch(/^before\n[^]*\[redacted\]$/);
+      expect(tail).not.toMatch(/MIIEow|aB3/);
+    });
+
+    it("reads no further than the next five lines for its body", () => {
+      const text = `${BEGIN}\na\nb\n\nc\nd\ne\n${"f".repeat(40)}`;
+      expect(scrubbedTail(text, 1000)).toBe(text.replace(BEGIN, "[redacted]"));
+    });
+  });
+
+  it("sees both of two markers that share their dashes", () => {
+    for (const dashes of [5, 6, 7, 8, 9, 10]) {
+      const between = "-".repeat(dashes);
+      const second = `BEGIN PRIVATE KEY-----\n${BODY}`;
+      const text = `x\n${KEY.slice(0, -5)}${between}${second}`;
+      expect(scrubbedTail(text, 5000)).not.toMatch(/MIIEow|BEGIN/);
+      expect(scrub(`${text}\n-----END PRIVATE KEY-----\ny`)).toMatch(/^x\n\[redacted\]-*\[redacted\]\ny$/);
+    }
+  });
+
+  it("takes nothing for a marker that does not end in dashes", () => {
+    const text = `-----BEGIN PRIVATE KEY of\n${"f".repeat(40)}\n-----END PRIVATE KEY-----`;
+    expect(scrubbedTail(text, 1000)).toBe(text);
+  });
+
+  it("says so where nothing of the end can be shown", () => {
+    for (const output of ["x".repeat(60_000), `x${" ".repeat(3000)}`]) expect(scrubbedTail(output, 2000)).toMatch(/^\[the end of the output is not shown/);
+    expect(scrubbedTail("", 2000)).toBe("");
+  });
+
+  it("finds a key of Anthropic's in a run of what begins like one", () => {
+    expect(scrub(`${"sk-ant-".repeat(3)}${ANTHROPIC_KEY}`)).toBe("[redacted]");
+  });
 });

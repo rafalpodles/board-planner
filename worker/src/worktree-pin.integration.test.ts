@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { ApiClient } from "./api.js";
@@ -10,7 +10,8 @@ import { WorkerConfig } from "./config.js";
 import { Delivery } from "./delivery.js";
 import { collectDiff } from "./diff.js";
 import { createRunner, Runner } from "./exec.js";
-import { Executor } from "./executor.js";
+import { ExecuteOptions, Executor } from "./executor.js";
+import { markOf } from "./picture-leak.js";
 import { gitArgs, localGitEnv } from "./git-safety.js";
 import { hiddenFromGit } from "./hidden-files.js";
 import { PipelineDeps, runTask } from "./pipeline.js";
@@ -241,11 +242,13 @@ describe.skipIf(process.platform !== "darwin")("a worktree whose .git file a con
       previousRejectionReason: "",
       lastQuestion: null,
       taskContext: null,
+      namedFiles: null,
       runId: "run-1",
       agent: { agentId: "a1", name: "a", sequence: [IMPLEMENT, SIZE, PUSH] },
     };
 
-    function run(step: (path: string) => Promise<void>) {
+    function run(step: (path: string, options: ExecuteOptions, call: number) => Promise<void>, asked = task) {
+      let calls = 0;
       const reporter = {
         blocked: vi.fn<Reporter["blocked"]>(async () => {}),
         asked: vi.fn<Reporter["asked"]>(async () => {}),
@@ -256,22 +259,30 @@ describe.skipIf(process.platform !== "darwin")("a worktree whose .git file a con
         delivered: vi.fn<Reporter["delivered"]>(async () => {}),
         failed: vi.fn<Reporter["failed"]>(async () => {}),
         settingsFault: vi.fn<Reporter["settingsFault"]>(async () => {}),
+        redOnBase: vi.fn<Reporter["redOnBase"]>(async () => {}),
+        startUnavailable: vi.fn<Reporter["startUnavailable"]>(async () => {}),
         noted: vi.fn<Reporter["noted"]>(async () => {}),
       };
       const delivery = {
         push: vi.fn<Delivery["push"]>(async () => {}),
         takenBy: vi.fn<Delivery["takenBy"]>(async () => null),
         pushAside: vi.fn<Delivery["pushAside"]>(async () => ""),
+        onRemote: vi.fn<Delivery["onRemote"]>(async () => false),
+        continuing: () => {
+          throw new Error("this run started from base");
+        },
         openPr: vi.fn<Delivery["openPr"]>(async () => "https://x/pull/1"),
         merge: vi.fn<Delivery["merge"]>(async () => "merged"),
         isPrivate: vi.fn<Delivery["isPrivate"]>(async () => null),
         linkRelated: vi.fn<Delivery["linkRelated"]>(async () => {}),
+        noteBaseMoved: vi.fn<Delivery["noteBaseMoved"]>(async () => {}),
         pullRequestState: vi.fn<Delivery["pullRequestState"]>(async () => "open"),
       };
+      const recordRun = vi.fn<PipelineDeps["recordRun"]>();
       const gate = { name: "Size", run: vi.fn(async () => ({ ok: true, reason: "" })) };
       const executor: Executor = {
-        async execute({ worktreePath }) {
-          await step(worktreePath);
+        async execute(options) {
+          await step(options.worktreePath, options, calls++);
           return {
             kind: "result",
             result: { status: "completed", summary: "s", filesChanged: [], testsAdded: [], blockedReason: "" },
@@ -313,11 +324,76 @@ describe.skipIf(process.platform !== "darwin")("a worktree whose .git file a con
         gateFor: () => gate,
         runner: createRunner(),
         gitPath,
-        recordRun: () => {},
+        recordRun,
         quarantineProject: () => {},
       };
-      return { done: runTask(deps, task), reporter, delivery, gate };
+      return { done: runTask(deps, asked), reporter, delivery, gate, recordRun };
     }
+
+    describe("a step that was given a picture of the task (BP-1287)", () => {
+      const SHOT = Buffer.from("\x89PNG\r\n\x1a\nwhat the person saw", "latin1");
+      const picture = { fileId: "6a9d0f0b5d781bded2cb9901", from: "description" as const, path: "/tmp/p/picture-1.png", mark: markOf(SHOT) };
+      const twice = { ...task, agent: { ...task.agent, sequence: [IMPLEMENT, IMPLEMENT, SIZE, PUSH] } };
+
+      it("ends the run for a person when it put the picture in the change, pushing nothing and keeping the worktree", async () => {
+        let kept = "";
+        const h = run(async (path, { onPictures }) => {
+          kept = path;
+          onPictures?.([picture]);
+          writeFileSync(join(path, "shot.png"), SHOT);
+        });
+        await h.done;
+
+        expect(h.reporter.failed).toHaveBeenCalledTimes(1);
+        expect(h.reporter.failed.mock.calls[0][1]).toContain('refusing to commit a picture of the task: "shot.png"');
+        expect(h.reporter.requeued).not.toHaveBeenCalled();
+        expect(h.gate.run).not.toHaveBeenCalled();
+        expect(h.delivery.push).not.toHaveBeenCalled();
+        expect(existsSync(join(kept, "shot.png"))).toBe(true);
+        expect(git(parent, "rev-parse", "refs/heads/bp-1/worker").trim()).toBe(worktree.baseSha);
+      });
+
+      it("says what to do and where the worktree is, however many files hold it and however long their names", async () => {
+        const h = run(async (path, { onPictures }) => {
+          onPictures?.([picture]);
+          const deep = join(path, "a long 'name' ".repeat(15), "b".repeat(200));
+          mkdirSync(deep, { recursive: true });
+          for (let n = 10; n < 50; n++) writeFileSync(join(deep, `${n}.png`), SHOT);
+        });
+        await h.done;
+
+        const reason = h.reporter.failed.mock.calls[0][1];
+        expect(reason.length).toBeLessThan(2000);
+        expect(reason).toMatch(/10\.png" \(\/api\/uploads\/6a9d0f0b5d781bded2cb9901\), .*14\.png" \([^)]*\) and 35 more\./);
+        expect(reason).toContain("add the file to the base branch yourself, then run the task again.");
+        expect(reason).toContain("Nothing was pushed. The worktree is kept at");
+      });
+
+      it("knows the picture at every later commit of the run, and records how many it gave", async () => {
+        const h = run(async (path, { onPictures }, call) => {
+          onPictures?.([call === 0 ? picture : { ...picture, fileId: "6a9d0f0b5d781bded2cb9902", mark: markOf(Buffer.from("another")) }]);
+          writeFileSync(join(path, call === 0 ? "a.ts" : "shot.png"), call === 0 ? "export {};\n" : SHOT);
+        }, twice);
+        await h.done;
+
+        expect(h.reporter.failed.mock.calls[0][1]).toContain('"shot.png"');
+        expect(h.delivery.push).not.toHaveBeenCalled();
+        expect(h.recordRun.mock.calls[0][1].pictures).toBe(2);
+      });
+
+      it("delivers a change without it, and a run given none records none", async () => {
+        const h = run(async (path, { onPictures }) => {
+          onPictures?.([picture]);
+          writeFileSync(join(path, "a.ts"), "export {};\n");
+        });
+        await h.done;
+        expect(h.delivery.push).toHaveBeenCalledTimes(1);
+
+        const none = run(async (path) => writeFileSync(join(path, "a.ts"), "export {};\n"));
+        await none.done;
+        expect(none.recordRun.mock.calls[0][1].pictures).toBeUndefined();
+      });
+    });
 
     it("refuses to commit what a step wrote through a rewritten .git file, and runs nothing after it", async () => {
       let fake = "";

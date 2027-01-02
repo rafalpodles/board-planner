@@ -30,7 +30,7 @@ interface Pull {
 const github = vi.hoisted(() => ({
   pulls: new Map<number, unknown>(),
   calls: [] as string[],
-  answer: "ok" as "ok" | "down" | "hangs" | 401,
+  answer: "ok" as "ok" | "down" | "hangs" | 401 | 503,
   reading: null as null | (() => Promise<void>),
   /** Added to every suite, since what GitHub said of one is remembered between tests */
   suites: 0,
@@ -39,6 +39,8 @@ const github = vi.hoisted(() => ({
   /** What each repository address answers as today */
   repositories: { "acme/app": "acme/app" } as Record<string, string>,
   ci: 200,
+  /** The commit of merge request !9 on GitLab, or how GitLab does not say it */
+  mergeRequest: 404 as string | number,
   /** The workflow of each suite, or how GitHub does not say it */
   workflows: {} as Record<number, number> | number | "hangs",
   /** The checks each base branch requires, or the status GitHub refuses to say it with */
@@ -52,9 +54,15 @@ vi.mock("@/lib/safe-fetch", async (importOriginal) => ({
     github.calls.push(pathname);
     if (github.answer === "down") throw new Error("connect ECONNREFUSED");
     if (github.answer === "hangs") return new Promise(() => {});
-    if (github.answer === 401) return new Response("{}", { status: 401 });
+    if (typeof github.answer === "number") return new Response("{}", { status: github.answer });
     await github.reading?.();
     if (github.takes > 0) await new Promise((resolve) => setTimeout(resolve, github.takes));
+    if (pathname.startsWith("/api/v4/")) {
+      if (github.mergeRequest === "hangs") return new Promise(() => {});
+      if (typeof github.mergeRequest === "number") return new Response("{}", { status: github.mergeRequest });
+      const mr = { iid: 9, title: "A change", web_url: "https://gitlab.com/acme/lib/-/merge_requests/9", sha: github.mergeRequest, source_branch: "branch", target_branch: "main", state: "opened", merged_at: null, updated_at: "2027-01-01T09:00:00Z", draft: false };
+      return new Response(JSON.stringify(mr), { status: 200, headers: { "content-type": "application/json" } });
+    }
     const repository = github.repositories[pathname.split("/").slice(2, 4).join("/")];
     if (!repository) return new Response("{}", { status: 404 });
     if (pathname.includes("/branches/")) {
@@ -131,7 +139,7 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
   let workerId: string;
   let adminId: string;
   let number = 0;
-  const routes = {} as Record<"status" | "task" | "tasks" | "project" | "columns" | "category" | "import", Record<string, Handler>>;
+  const routes = {} as Record<"status" | "task" | "tasks" | "project" | "columns" | "category" | "import" | "preview", Record<string, Handler>>;
 
   beforeAll(async () => {
     const { connectDB } = await import("./db");
@@ -146,6 +154,7 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       columns: await import("@/app/api/projects/[projectId]/columns/route"),
       category: await import("@/app/api/projects/[projectId]/categories/route"),
       import: await import("@/app/api/projects/[projectId]/import/route"),
+      preview: await import("@/app/api/projects/[projectId]/column-rules/preview/route"),
     });
 
     const { createSession } = await import("./session");
@@ -197,6 +206,7 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
     github.ci = 200;
     github.required = [];
     github.workflows = {};
+    github.mergeRequest = 404;
     await board([MERGED, CI]);
   });
 
@@ -336,8 +346,11 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       expect(before.body.error).toBe(`${key}-2 was not moved to Done: ${saidOf("app", "renamed")}, then sync the board.`);
       await db.Project.updateOne({ _id: projectId }, { $set: { repositoryUrl: gitlab.repositoryUrl } });
       const own = await move(await task({ linkedPRs: [link({ provider: "gitlab", state: "open", url: "https://gitlab.com/acme/app/-/merge_requests/7" })] }), "admin");
-      expect(own.body.ruleConflict?.unread).toBe("GitLab is read only when the board is synced, in its settings");
-      expect(own.body.ruleConflict).toMatchObject({ missing: [{ reason: "unread", known: "not_merged" }], unreadShort: "Sync the board" });
+      expect(own.body.ruleConflict?.unread).toBe("GitLab answered 404: check the repository's address in Settings, Integrations, and that the board's token may read it");
+      expect(own.body.ruleConflict).toMatchObject({ missing: [{ reason: "unread", known: "not_merged" }], unreadShort: "GitLab did not find the repository" });
+      const unlinked = await move(await task(), "admin");
+      expect(unlinked.body.ruleConflict?.unread).toBe("a merge request on GitLab is linked only when the board is synced, in Settings, Integrations");
+      expect(unlinked.body.ruleConflict).toMatchObject({ missing: [{ reason: "unread", known: "no_pull_request" }], unreadShort: "Sync the board" });
 
       await board([MERGED]);
       github.answer = "down";
@@ -359,6 +372,30 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       expect(answer.body.ruleConflict?.unread).toBe("the board has no GitHub token");
       expect(answer.body.ruleConflict).toMatchObject({ missing: [{ known: "not_merged" }], unreadShort: "No GitHub token" });
       expect(github.calls).toEqual([]);
+    });
+
+    it("says in a few words why GitLab could not be read", async () => {
+      const { encryptSecret } = await import("./encryption");
+      const { BOARD_READS } = await import("./rule-evidence");
+      const { RateLimit } = await import("@/models/rateLimit");
+      const gitlab = { repositoryUrl: "https://gitlab.com/acme/app", gitlabToken: encryptSecret("glpat", db.organisation), githubToken: "" };
+      await board([MERGED], gitlab);
+      const id = await task({ linkedPRs: [link({ provider: "gitlab", state: "open", url: "https://gitlab.com/acme/app/-/merge_requests/7" })] });
+      const short = async () => (await move(id, "admin")).body.ruleConflict?.unreadShort;
+      for (const [answer, said] of [
+        [401, "GitLab refused the token"],
+        [503, "GitLab answered 503"],
+        ["down", "GitLab did not answer"],
+      ] as const) {
+        github.answer = answer;
+        expect(await short()).toBe(said);
+      }
+      github.answer = "ok";
+      await RateLimit.updateOne({ _id: `rule-reread:${projectId}` }, { $set: { count: BOARD_READS } });
+      expect(await short()).toMatch(/^GitLab asked too often, try in ([1-9]|10) min$/);
+      await RateLimit.deleteMany({});
+      await db.Project.updateOne({ _id: projectId }, { $set: { gitlabToken: "" } });
+      expect(await short()).toBe("No GitLab token");
     });
 
     it.each([
@@ -406,14 +443,14 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       github.calls.length = 0;
       const refused = await move(id, "adminToken");
       refusedFor(refused, "merged:unread");
-      expect(refused.body.ruleConflict?.unread).toBe("this account or token has had GitHub asked too often in the last ten minutes");
+      expect(refused.body.ruleConflict?.unread).toMatch(/^this account or token has asked GitHub too often in the last ten minutes: try again in ([2-9]|10) minutes$/);
       expect(refused.body.ruleConflict?.unreadShort).toMatch(/^GitHub asked too often, try in ([1-9]|10) min$/);
       expect(github.calls).toEqual([]);
       for (const who of ["admin", "memberToken"] as Who[]) refusedFor(await move(id, who), "merged:not_merged");
 
       await RateLimit.updateOne({ _id: `rule-reread:${projectId}` }, { $set: { count: BOARD_READS } });
       expect((await move(id, "member")).body.ruleConflict).toMatchObject({
-        unread: "this board has asked GitHub too often in the last ten minutes",
+        unread: expect.stringMatching(/^this board has asked GitHub too often in the last ten minutes: try again in ([2-9]|10) minutes$/),
         unreadShort: expect.stringMatching(/^GitHub asked too often, try in ([1-9]|10) min$/),
       });
       github.pulls.set(7, { number: 7, merged: true });
@@ -1009,18 +1046,20 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
     });
 
     it("says to move it again once the cause is fixed, and nothing of the kind where a move reads nothing", async () => {
-      const parked = async (over: object, provider: "github" | "gitlab" = "github", url = `${REPO}/pull/7`) => {
+      const parked = async (over: object, ...linkedPRs: object[]) => {
         await board([MERGED, CI], over);
-        const held = await task({ status: "doing", execution: run(), linkedPRs: [link({ state: "open", provider, url })] });
+        const held = await task({ status: "doing", execution: run(), linkedPRs });
         expect(await move(held, "worker")).toMatchObject({ status: 200, body: { status: "in_review" } });
         return (await rows(held))[0].newValue;
       };
       const fixed = ". The task waits in review: once that is fixed, move it again to have it checked";
-      expect(await parked({ githubToken: "" })).toMatch(new RegExp(`the board has no GitHub token${fixed}$`));
+      expect(await parked({ githubToken: "" }, link({ state: "open" }))).toMatch(new RegExp(`the board has no GitHub token${fixed}$`));
       github.answer = 401;
-      expect(await parked({})).toMatch(new RegExp(`GitHub refused this board's token${fixed}$`));
-      const gitlab = await parked({ repositoryUrl: "https://gitlab.com/acme/app", githubToken: "" }, "gitlab", "https://gitlab.com/acme/app/-/merge_requests/7");
-      expect(gitlab).toMatch(/GitLab is read only when the board is synced, in its settings$/);
+      expect(await parked({}, link({ state: "open" }))).toMatch(new RegExp(`GitHub refused this board's token${fixed}$`));
+      const gitlab = { repositoryUrl: "https://gitlab.com/acme/app", githubToken: "" };
+      const mergeRequest = link({ state: "open", provider: "gitlab", url: "https://gitlab.com/acme/app/-/merge_requests/7" });
+      expect(await parked(gitlab, mergeRequest)).toMatch(new RegExp(`the board has no GitLab token${fixed}$`));
+      expect(await parked(gitlab)).toMatch(/a merge request on GitLab is linked only when the board is synced, in Settings, Integrations$/);
     });
 
     it("keeps a queued merge in review where it waited, and still answers 200", async () => {
@@ -1278,7 +1317,7 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       );
       expect((await configure("owner", { columnRules: [] })).status).toBe(200);
       expect(await rulesNow()).toEqual([]);
-      expect((await configure("owner", { columnRules: [{ ...MERGED, rule: "approved" }] })).status).toBe(400);
+      expect((await configure("owner", { columnRules: [{ ...MERGED, rule: "signed" }] })).status).toBe(400);
     });
 
     it("stay when a client that does not know them saves the columns or the project", async () => {
@@ -1356,6 +1395,252 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       spy.mockRestore();
       expect(answer.status).toBe(409);
       expect(await rulesNow()).toEqual([CHECKLIST]);
+    });
+  });
+
+  describe("a save from a page that is out of date", () => {
+    it("is refused, so that a rule somebody added since stays", async () => {
+      const stale = { columnRules: [MERGED], columnRulesBefore: [MERGED] };
+      const answer = await configure("owner", stale);
+      expect(answer).toMatchObject({ status: 409, body: { error: "The column rules have changed meanwhile. Nothing was saved; reload and repeat the edit." } });
+      expect((await db.Project.findById(projectId).lean())!.columnRules).toEqual([MERGED, CI]);
+      expect((await configure("owner", { ...stale, columnRulesBefore: [CI, MERGED] })).status).toBe(200);
+      expect((await configure("member", { columnRulesBefore: [MERGED] })).status).toBe(403);
+    });
+  });
+
+  describe("a CI result in doubt beside an approval and beside GitLab (BP-1318, BP-1290)", () => {
+    const APPROVED: IColumnRule = { ...MERGED, rule: "approved" };
+    const asks = (path: string) => github.calls.filter((call) => call.endsWith(path)).length;
+    const approve = (commit = "sha7") =>
+      db.PullRequestApproval.create({ project: new Types.ObjectId(projectId), pullRequest: "github.com/acme/app#7", url: `${REPO}/pull/7`, commit, baseBranch: "main", user: new Types.ObjectId(adminId), approvedAt: new Date() } as never);
+    const shown = async ({ body }: Answer) => (await import("./move-refusal")).missingItems(body.ruleConflict!);
+    const open = (over: Partial<ILinkedPR> = {}) => link({ state: "open", ...over });
+
+    beforeEach(async () => {
+      await board([CI, APPROVED]);
+      github.required = ["gate"];
+      github.pulls.set(7, { number: 7, runs: [[10, "unit", "success"], [10, "gate", "success"], [11, "unit", null]] });
+    });
+
+    it.each([
+      [403, "CI on #7 could not be read: the token may not read workflow runs"],
+      [502, "CI on #7 could not be read: GitHub did not answer"],
+    ])("lets in neither a machine nor a person on an approved commit it has just confirmed, until CI is known: %s", async (status, said) => {
+      github.workflows = status;
+      await approve();
+      const id = await task({ linkedPRs: [open()] });
+      for (const who of ["adminToken", "admin"] as Who[]) {
+        const refused = await move(id, who);
+        refusedFor(refused, "ci:unread");
+        expect(await shown(refused)).toEqual({ items: [said], cause: undefined });
+      }
+      github.workflows = { 10: 1, 11: 2 };
+      expect((await move(id, "adminToken")).status).toBe(200);
+    });
+
+    it("ends at the move's own deadline for a machine, whose approved commit nobody has confirmed by then", async () => {
+      github.takes = 1_600;
+      github.workflows = "hangs";
+      await approve();
+      github.pulls.set(8, { ...(github.pulls.get(7) as Pull), number: 8 });
+      const older = { pullRequest: "github.com/acme/app#8", url: `${REPO}/pull/8`, commit: "before" };
+      await db.PullRequestApproval.create({ ...older, project: new Types.ObjectId(projectId), baseBranch: "main", user: new Types.ObjectId(adminId), approvedAt: new Date() } as never);
+      const [moved, edited] = [await task({ linkedPRs: [open()] }), await task({ linkedPRs: [open()] })];
+      const outOfDate = await task({ linkedPRs: [open({ number: 8, url: older.url, headSha: "sha8" })] });
+      const before = Date.now();
+      const answers = await Promise.all([move(moved, "adminToken"), save(edited, "adminToken", { status: "done" }), move(outOfDate, "admin")]);
+      expect(Date.now() - before).toBeLessThan(12_000);
+      refusedFor(answers[0], "ci:unread");
+      refusedFor(answers[1], "ci:unread");
+      refusedFor(answers[2], "ci:unread", "approved:unread");
+      expect((await shown(answers[2])).items).toEqual(["CI on #8 could not be read: GitHub did not answer", "Approval out of date on #8"]);
+      for (const id of [moved, edited, outOfDate]) expect((await stored(id)).status).toBe("in_review");
+    }, 20_000);
+
+    it("takes the reason from the pull request in doubt, where another repository has one of the same number", async () => {
+      const { whyUnread } = await import("./rule-evidence");
+      const why = { why: "a", short: "a", rules: ["ci" as const] };
+      const links = [open({ url: "https://github.com/acme/lib/pull/7" }), open()] as ILinkedPR[];
+      const missing = [{ rule: "ci" as const, reason: "unread" as const, text: "", pullRequest: 7 }];
+      expect(whyUnread(missing, links, { unread: null, doubted: new Map([[links[1].url, why]]) })).toMatchObject(why);
+      expect(whyUnread(missing, [links[0]], { unread: null, doubted: new Map([[links[1].url, why]]) })).toBeNull();
+    });
+
+    it("says both, each once: that CI could not be read and that nobody has approved, or approved an older commit", async () => {
+      github.workflows = 403;
+      const id = await task({ linkedPRs: [open({ ciDoubted: true })] });
+      const never = await move(id, "admin");
+      refusedFor(never, "ci:unread", "approved:not_approved");
+      const unread = "CI on #7 could not be read: the token may not read workflow runs";
+      expect(await shown(never)).toEqual({ items: [unread, "Pull request #7 not approved"], cause: undefined });
+      await approve("before");
+      const older = await move(id, "admin");
+      refusedFor(older, "ci:unread", "approved:approval_out_of_date");
+      expect(await shown(older)).toEqual({ items: [unread, "Approval out of date on #7"], cause: undefined });
+    });
+
+    it("does not hold a machine where only the approval is asked for", async () => {
+      await board([APPROVED]);
+      github.workflows = 403;
+      await approve();
+      const id = await task({ linkedPRs: [open()] });
+      expect((await move(id, "adminToken")).status).toBe(200);
+      expect((await stored(id)).linkedPRs![0]).toMatchObject({ ciDoubted: true });
+    });
+
+    describe("on a board that has both", () => {
+      const both = async (over: Partial<ILinkedPR> = {}, rule = CI) => {
+        const { encryptSecret } = await import("./encryption");
+        await board([rule], { repositories: [{ url: REPO }, { url: "https://gitlab.com/acme/lib" }], gitlabToken: encryptSecret("glpat", db.organisation) });
+        const mr = link({ provider: "gitlab", number: 9, url: "https://gitlab.com/acme/lib/-/merge_requests/9", state: "open", headSha: "older", ci: "none", ciPassed: false, updatedAt: new Date("2027-01-01T09:00:00Z") });
+        return task({ linkedPRs: [open(over), mr] });
+      };
+
+      it.each(["sha9", 502])("reads GitLab too before it refuses, and still names GitHub for the CI it could not read: GitLab says %s", async (says) => {
+        github.mergeRequest = says;
+        github.workflows = 403;
+        const id = await both();
+        const refused = await move(id, "admin");
+        refusedFor(refused, "ci:unread");
+        expect((await shown(refused)).items).toEqual(["CI on #7 could not be read: the token may not read workflow runs"]);
+        expect(asks("/merge_requests/9")).toBe(1);
+      });
+
+      it("names GitHub for it too when both are read in one round, and GitLab for what GitLab alone did not say", async () => {
+        github.mergeRequest = 502;
+        github.workflows = 403;
+        const inDoubt = await move(await both({ ciDoubted: true }), "admin");
+        refusedFor(inDoubt, "ci:unread");
+        expect((await shown(inDoubt)).items).toEqual(["CI on #7 could not be read: the token may not read workflow runs"]);
+
+        const id = await both({ headSha: "before", updatedAt: new Date("2027-01-01T08:00:00Z") }, APPROVED);
+        await db.PullRequestApproval.create({ project: new Types.ObjectId(projectId), pullRequest: "gitlab.com/acme/lib#9", url: "https://gitlab.com/acme/lib/-/merge_requests/9", commit: "approved", baseBranch: "main", user: new Types.ObjectId(adminId), approvedAt: new Date() } as never);
+        github.pulls.set(7, { number: 7, at: "2027-01-01T08:00:00Z", runs: [[10, "unit", "success"], [10, "gate", "success"], [11, "unit", null]] });
+        const unapproved = await move(id, "admin");
+        refusedFor(unapproved, "approved:unread");
+        expect(unapproved.body.error).toContain("could not be read again now: GitLab answered 502");
+      });
+
+      it("has one deadline for the lookup and for GitLab", async () => {
+        github.mergeRequest = "hangs";
+        github.workflows = "hangs";
+        const id = await both();
+        const before = Date.now();
+        const refused = await move(id, "admin");
+        refusedFor(refused, "ci:unread");
+        expect((await shown(refused)).items).toEqual(["CI on #7 could not be read: GitHub did not answer"]);
+        expect(asks("/merge_requests/9")).toBe(1);
+        expect(Date.now() - before).toBeLessThan(11_000);
+      }, 20_000);
+    });
+  });
+
+  describe("the preview of a board's rules", () => {
+    const ask = async (who: Who, body: object) => {
+      const { status, body: answer } = await call(routes.preview.POST, who, body);
+      return { status, answer: answer as unknown as import("@/types").ColumnRulesPreview & { error?: string } };
+    };
+
+    it("counts the tasks in review each done column would stop, and by what, writing and asking nothing", async () => {
+      await board(undefined);
+      await task({ linkedPRs: [link()] });
+      const without = [await task(), await task({ status: "ready_to_test" }), await task(), await task()];
+      const branch = await task({ linkedPRs: [link({ number: 8, url: `${REPO}/pull/8`, baseBranch: "develop" })] });
+      await task({ category: "docs" });
+      await task({ status: "done" });
+      await task({ status: "doing" });
+      await task({ archivedAt: new Date() });
+      const before = await db.Task.find({ project: projectId }).lean();
+      const key = async (id: string) => `B${String(number).padStart(3, "0")}-${(await stored(id)).taskNumber}`;
+
+      const { status, answer } = await ask("owner", { columnRules: [MERGED, CI, { ...CHECKLIST, column: "dropped" }] });
+
+      expect(status, JSON.stringify(answer)).toBe(200);
+      expect(answer).toEqual({
+        inReview: 7,
+        columns: [
+          {
+            column: "done",
+            stopped: 5,
+            reasons: [
+              { reason: "no_pull_request", count: 4, tasks: [await key(without[3]), await key(without[2]), await key(without[1])] },
+              { reason: "other_branch", count: 1, tasks: [await key(branch)] },
+            ],
+          },
+          { column: "dropped", stopped: 0, reasons: [] },
+        ],
+      });
+      expect(await db.Task.find({ project: projectId }).lean()).toEqual(before);
+      expect((await db.Project.findById(projectId).lean())!.columnRules ?? []).toEqual([]);
+      expect(github.calls).toEqual([]);
+    });
+
+    it("judges by the base branch the page is about to save", async () => {
+      await task({ linkedPRs: [link({ baseBranch: "develop" })] });
+      const stopped = async (body: object) => (await ask("owner", { columnRules: [MERGED], ...body })).answer.columns[0].stopped;
+      expect([await stopped({}), await stopped({ baseBranch: "develop" })]).toEqual([1, 0]);
+      expect((await ask("owner", { columnRules: [MERGED], baseBranch: "--upload-pack=x" })).status).toBe(400);
+    });
+
+    it("does not count a CI result in doubt as a pass, open or merged, nor asks about it (BP-1318)", async () => {
+      await task({ linkedPRs: [link({ state: "open" })] });
+      const ofState = async (state: "open" | "merged") => task({ linkedPRs: [link({ state, ciDoubted: true })] });
+      await ofState("open");
+      await ofState("merged");
+      const { answer } = await ask("owner", { columnRules: [CI] });
+      expect(answer.columns[0]).toMatchObject({ stopped: 2, reasons: [{ reason: "unread", count: 2 }] });
+      expect(github.calls).toEqual([]);
+    });
+
+    it("counts an approval somebody gave, though the rule is not saved yet", async () => {
+      await task({ linkedPRs: [link({ state: "open" })] });
+      const APPROVED: IColumnRule = { ...MERGED, rule: "approved" };
+      const stopped = async () => (await ask("owner", { columnRules: [APPROVED] })).answer.columns[0];
+      expect(await stopped()).toMatchObject({ stopped: 1, reasons: [{ reason: "not_approved", count: 1 }] });
+      await db.PullRequestApproval.create({ project: new Types.ObjectId(projectId), pullRequest: "github.com/acme/app#7", url: `${REPO}/pull/7`, commit: "sha7", baseBranch: "main", user: new Types.ObjectId(adminId), approvedAt: new Date() } as never);
+      expect(await stopped()).toMatchObject({ stopped: 0 });
+      await db.Task.updateMany({ project: projectId }, { $set: { "linkedPRs.0.headSha": "pushed" } });
+      expect(await stopped()).toMatchObject({ stopped: 1, reasons: [{ reason: "approval_out_of_date", count: 1 }] });
+    });
+
+    it("finds an approval given before its repository was renamed, by the commit", async () => {
+      const head = "c".repeat(40);
+      await task({ linkedPRs: [link({ headSha: head })] });
+      await db.PullRequestApproval.create({ project: new Types.ObjectId(projectId), pullRequest: "github.com/acme/before#7", url: "https://github.com/acme/before/pull/7", commit: head, baseBranch: "main", user: new Types.ObjectId(adminId), approvedAt: new Date() } as never);
+      expect((await ask("owner", { columnRules: [{ ...MERGED, rule: "approved" }] })).answer.columns[0].stopped).toBe(0);
+    });
+
+    it("gives the reason a move gives for a task with no merge request on GitLab, which only a sync links", async () => {
+      const { encryptSecret } = await import("./encryption");
+      await board([MERGED], { repositoryUrl: "https://gitlab.com/acme/app", gitlabToken: encryptSecret("glpat", db.organisation), githubToken: "" });
+      const ids = [await task(), await task({ linkedPRs: [link({ provider: "gitlab", url: "https://gitlab.com/acme/other/-/merge_requests/7" })] })];
+      const { answer } = await ask("owner", { columnRules: [MERGED] });
+      const moved = [(await move(ids[0], "admin")).body, (await move(ids[1], "admin")).body].map(({ ruleConflict }) => ruleConflict!.missing[0].reason);
+      expect(moved).toEqual(["unread", "other_repository"]);
+      expect(answer.columns[0].reasons.map(({ reason }) => reason).sort()).toEqual([...moved].sort());
+    });
+
+    it("gives the reason a move gives where the host of a pull request has no token", async () => {
+      const { encryptSecret } = await import("./encryption");
+      const onGitlab = link({ provider: "gitlab", state: "open", url: "https://gitlab.com/acme/app/-/merge_requests/7" });
+      const both = { repositories: [{ url: REPO }, { url: "https://gitlab.com/acme/app" }] };
+      const reasons = async (over: object, linkedPRs: object[]) => {
+        await board([MERGED], over);
+        const id = await task({ linkedPRs });
+        const { answer } = await ask("owner", { columnRules: [MERGED] });
+        return [answer.columns[0].reasons[0].reason, (await move(id, "admin")).body.ruleConflict!.missing[0].reason];
+      };
+      expect(await reasons({ githubToken: "" }, [])).toEqual(["unread", "unread"]);
+      expect(await reasons({ githubToken: "" }, [link({ state: "open" })])).toEqual(["unread", "unread"]);
+      expect(await reasons({ ...both, gitlabToken: "" }, [onGitlab])).toEqual(["unread", "unread"]);
+      expect((await reasons({ ...both, githubToken: "", gitlabToken: encryptSecret("glpat", db.organisation) }, [onGitlab]))[0]).toBe("not_merged");
+    });
+
+    it("is for whoever may set the rules, a connection of theirs included, and refuses a rule the board cannot have", async () => {
+      expect((await ask("member", { columnRules: [MERGED] })).status).toBe(403);
+      expect((await ask("adminToken", { columnRules: [MERGED] })).status).toBe(200);
+      expect(await ask("owner", { columnRules: [{ ...MERGED, categories: ["gone"] }] })).toMatchObject({ status: 400, answer: { error: 'columnRules names a category this board does not have: "gone"' } });
     });
   });
 

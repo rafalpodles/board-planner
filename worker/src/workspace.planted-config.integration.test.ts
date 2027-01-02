@@ -187,6 +187,23 @@ describe("workspace.create against a planted config", () => {
 
   // The premise. Everything below is about preventing this, so it is asserted rather than assumed:
   // on this git, `git worktree add` runs the planted smudge filter.
+  // BP-1295: both run after the agent has, when `create` has long asked
+  it(
+    "refuses to check base out, or to fetch and compare it, over a key planted during the run",
+    async () => {
+      const workspace = workspaceFor(main);
+      const baseSha = git(main, "rev-parse", "HEAD").trim();
+      plant(main);
+
+      await expect(workspace.checkoutBase("BP-1", baseSha)).rejects.toThrow(/filter\.z\.smudge/);
+      await expect(workspace.changedOnBase(baseSha)).rejects.toThrow(/filter\.z\.smudge/);
+
+      expect(existsSync(marker)).toBe(false);
+      expect(existsSync(join(dir, "cp-worktrees")) ? readdirSync(join(dir, "cp-worktrees")) : []).toEqual([]);
+    },
+    REAL_GIT_TIMEOUT_MS
+  );
+
   it("git worktree add runs a planted smudge filter, which is the whole danger", () => {
     plant(main);
 

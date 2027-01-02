@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { childEnv, codexSourceHome } from "../env.js";
 import { CommandResult, Runner } from "../exec.js";
+import { runDirectoryPrefix, sweepRunDirectories } from "../run-directories.js";
 import { parseStream, StreamEvent } from "../stream.js";
 import { ExecutionResult, RunOutcome } from "../types.js";
 import { AgentRun, CodingAgent, EditCall, ReviewCall, Verdict } from "./agent.js";
@@ -269,44 +270,9 @@ export function removeRunHome(dir: string, logError: (message: string) => void =
   if (existsSync(dir)) logError(`could not remove ${dir}, which holds a copy of the Codex login: delete it by hand`);
 }
 
-function pidAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
-
-/**
- * Homes a worker that was killed never got to remove: a run home carries its worker's pid in its
- * name, and one whose process is gone is nobody's. Judged by the process and not by the age of the
- * directory, whose mtime says nothing of a run that has long since stopped adding files to it. Meant
- * for the boot of the worker that offers Codex (the wiring slice calls it); a live sibling's homes
- * are left alone.
- */
-export function sweepRunHomes(
-  tmp: string = tmpdir(),
-  logError?: (message: string) => void,
-  alive: (pid: number) => boolean = pidAlive,
-): void {
-  let names: string[];
-  try {
-    names = readdirSync(tmp);
-  } catch {
-    return;
-  }
-  for (const name of names) {
-    const owner = new RegExp(`^${RUN_HOME_PREFIX}(\\d+)-`).exec(name);
-    if (!owner || alive(Number(owner[1]))) continue;
-    const path = join(tmp, name);
-    try {
-      if (!lstatSync(path).isDirectory()) continue;
-    } catch {
-      continue;
-    }
-    removeRunHome(path, logError);
-  }
+/** Homes a worker that was killed never got to remove. Meant for the boot of the worker that offers Codex. */
+export function sweepRunHomes(tmp?: string, logError?: (message: string) => void, alive?: (pid: number) => boolean): void {
+  sweepRunDirectories(RUN_HOME_PREFIX, (path) => removeRunHome(path, logError), tmp, alive);
 }
 
 export interface CodexOptions {
@@ -372,6 +338,7 @@ export function codexAgent(path: string, options: CodexOptions = {}): CodingAgen
     reviewerWritesCheckout: false,
     reviewCheckoutWithout: [".agents", ".codex"],
     hasShell: true,
+    opensPicturesWith: "the view_image tool",
     cannotStart: (reason) => options.hold?.(reason, login),
     // Its session is the copy of auth.json in the run's own home, which the confinement already lets it reach
     sessionReadable: () => [],
@@ -385,7 +352,7 @@ export function codexAgent(path: string, options: CodexOptions = {}): CodingAgen
       }
       if (options.runner && !(await renewLogin(options.runner, path, sourceHome))) return { refusal: CODEX_LOGIN_BEING_RENEWED };
       login = codexLoginStamp(sourceHome);
-      const made = mkdtempSync(join(options.tmp ?? tmpdir(), `${RUN_HOME_PREFIX}${process.pid}-`));
+      const made = mkdtempSync(join(options.tmp ?? tmpdir(), runDirectoryPrefix(RUN_HOME_PREFIX)));
       let dir = made;
       try {
         // Resolved, because the profile matches the resolved path and the CLI is told this one

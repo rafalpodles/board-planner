@@ -239,6 +239,9 @@
   "src/app/api/projects/[projectId]/coda/sync/route.ts": [
     "project"
   ],
+  "src/app/api/projects/[projectId]/column-rules/preview/route.ts": [
+    "project"
+  ],
   "src/app/api/projects/[projectId]/columns/[columnId]/route.ts": [
     "project"
   ],
@@ -404,6 +407,9 @@
   "src/app/api/projects/[projectId]/tasks/[taskId]/answer/route.ts": [
     "automation"
   ],
+  "src/app/api/projects/[projectId]/tasks/[taskId]/approval/route.ts": [
+    "project"
+  ],
   "src/app/api/projects/[projectId]/tasks/[taskId]/archive/route.ts": [
     "tasks",
     "board",
@@ -549,11 +555,32 @@
   "src/app/api/sign-in/verify/route.ts": [
     "people"
   ],
+  "src/app/api/skills/[skillId]/restore/route.ts": [
+    "project",
+    "people"
+  ],
   "src/app/api/skills/[skillId]/route.ts": [
     "project",
     "people"
   ],
+  "src/app/api/skills/[skillId]/update/route.ts": [
+    "project",
+    "people"
+  ],
+  "src/app/api/skills/github/add/route.ts": [
+    "project"
+  ],
+  "src/app/api/skills/github/file/route.ts": [
+    "project"
+  ],
+  "src/app/api/skills/github/route.ts": [
+    "project"
+  ],
   "src/app/api/skills/route.ts": [
+    "project",
+    "people"
+  ],
+  "src/app/api/skills/updates/route.ts": [
     "project",
     "people"
   ],
@@ -563,6 +590,9 @@
   "src/app/api/task-leaf/comment/[...ids]/route.ts": [
     "tasks",
     "project",
+    "automation"
+  ],
+  "src/app/api/task-leaf/picture/[...ids]/route.ts": [
     "automation"
   ],
   "src/app/api/tasks/mine/route.ts": [
@@ -576,10 +606,12 @@
   ],
   "src/app/api/uploads/[fileId]/route.ts": [
     "tasks",
-    "people"
+    "people",
+    "automation"
   ],
   "src/app/api/uploads/route.ts": [
-    "people"
+    "people",
+    "automation"
   ],
   "src/app/api/users/[userId]/route.ts": [
     "people"

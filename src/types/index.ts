@@ -163,7 +163,7 @@ export interface IProjectColumn {
   triggersPmReview: boolean;
 }
 
-export const COLUMN_RULE_KINDS = ["merged", "ci", "checklist"] as const;
+export const COLUMN_RULE_KINDS = ["merged", "ci", "approved", "checklist"] as const;
 export type ColumnRuleKind = (typeof COLUMN_RULE_KINDS)[number];
 
 /** What a task of one of these categories needs before it may enter the column, one with the role done */
@@ -184,6 +184,8 @@ export type RuleShortfallReason =
   | "ci_not_reported"
   | "ci_none"
   | "ci_not_passed"
+  | "not_approved"
+  | "approval_out_of_date"
   | "unread"
   | "unticked";
 
@@ -212,6 +214,18 @@ export interface RuleConflict {
   unread?: string;
   /** The same in a few words, for a screen */
   unreadShort?: string;
+}
+
+/** What the rules of a board, saved or not, would make of the tasks in its review columns */
+export interface ColumnRulesPreview {
+  inReview: number;
+  /** One for each done column with rules */
+  columns: {
+    column: string;
+    stopped: number;
+    /** Most tasks first; a task that misses two things is under both. `tasks` names the newest few */
+    reasons: { reason: RuleShortfallReason; count: number; tasks: string[] }[];
+  }[];
 }
 
 export interface ApiProjectColumn {
@@ -1466,6 +1480,34 @@ export interface ILinkedPR {
   headRepository?: string | null;
 }
 
+/** A person's approval of one pull request as it stood at one commit, given on the board (BP-1290). One for each pull request of a board. */
+export interface IPullRequestApproval {
+  _id: Types.ObjectId;
+  project: Types.ObjectId;
+  /** `host/owner/name#number`, in lower case */
+  pullRequest: string;
+  /** Its address when it was approved */
+  url: string;
+  commit: string;
+  /** The branch it went into then; null when the board had not read it */
+  baseBranch?: string | null;
+  user: Types.ObjectId | IUser;
+  approvedAt: Date;
+}
+
+export interface ApiPullRequestApproval {
+  /** The linked pull request it is about, by the address of the link */
+  url: string;
+  commit: string;
+  /** The branch it went into when it was approved; null when that was not known */
+  baseBranch: string | null;
+  /** It counts for nothing now: a later commit came, it goes into another branch, or its latest commit is not known */
+  outOfDate: boolean;
+  /** Null once the account is deleted */
+  by: ApiUserSummary | null;
+  at: string;
+}
+
 export interface ApiLinkedPR {
   _id: string;
   provider?: "github" | "gitlab";
@@ -1702,6 +1744,7 @@ export interface ApiProject {
   icon: string;
   categories?: ApiProjectCategory[];
   columns?: ApiProjectColumn[];
+  columnRules?: IColumnRule[];
   taskTemplates: ApiTaskTemplate[];
   customFields: ApiCustomField[];
   estimateFieldId: string;
@@ -1914,6 +1957,8 @@ export interface ApiTask {
   createdAt: string;
   updatedAt: string;
   execution?: ApiTaskExecution;
+  /** Of the linked pull requests a person has approved (GET task only) */
+  approvals?: ApiPullRequestApproval[];
   /** The agent session working on it, live or expired (GET task and the hold route) */
   hold?: ApiTaskHold;
   decision?: ApiTaskDecision;
@@ -2118,6 +2163,7 @@ export type ActivityAction =
   | HoldAction
   | RuleAction
   | "question_answered"
+  | ApprovalAction
   // `field` holds the criterion's id, so an edit is folded per criterion rather than per list
   | CriterionAction;
 
@@ -2137,6 +2183,9 @@ export type RuleAction =
   | "rule_refused"
   // `oldValue` is the reason the person gave
   | "rule_overridden";
+
+// A person's approval of a pull request (BP-1290). `oldValue` is the commit, `newValue` the pull request's address
+export type ApprovalAction = "approval_given" | "approval_withdrawn";
 
 export type CriterionAction =
   | "criterion_added"
@@ -2340,6 +2389,68 @@ export interface SkillSource {
   commit: string;
 }
 
+export interface FoundSkill {
+  /** The skill's folder in the repository, empty for its root */
+  path: string;
+  name: string;
+  description: string;
+  files: { path: string; bytes: number; sha: string }[];
+  /** More than a skill may hold, so counted and not listed; `bytes` has them too */
+  filesMore: number;
+  bytes: number;
+  leftOut: { path: string; reason: string }[];
+  leftOutMore: number;
+  /** Why it cannot be added as it is */
+  problem: string | null;
+}
+
+export interface FoundSkills {
+  /** Where in the repository was looked: its own address, the branch or tag, the folder and the commit */
+  address: string;
+  ref?: string;
+  folder: string;
+  commit: string;
+  skills: FoundSkill[];
+  library: { skills: number; bytes: number };
+}
+
+export interface SkillAddResult {
+  path: string;
+  added: boolean;
+  error?: string;
+}
+
+/** What a check of an installed skill found: a commit with other text, a reason it was not checked, or neither */
+export interface SkillCheck {
+  skillId: string;
+  /** The version it was checked at, so an answer about an older one is not shown for a newer one */
+  revision: number;
+  commit: string | null;
+  problem: string | null;
+  /** What the problem is: a failure, a skill that follows nothing, or one the hour's requests did not reach */
+  reason: "failed" | "fixed" | "waiting" | null;
+}
+
+export interface SkillText {
+  name: string;
+  description: string;
+  files: { path: string; text: string }[];
+}
+
+/** A newer version of an installed skill, whole, beside nothing changed yet */
+export interface SkillUpdate {
+  revision: number;
+  commit: string;
+  files: { path: string; sha: string }[];
+  before: SkillText;
+  /** Absent when it cannot be taken, and `problem` says why */
+  after: SkillText | null;
+  problem: string | null;
+  /** The files of its folder that are not kept, when they are others than at the stored version */
+  leftOut: FoundSkill["leftOut"];
+  leftOutMore: number;
+}
+
 export interface ISkillVersion {
   name: string;
   description: string;
@@ -2372,6 +2483,8 @@ export interface ApiSkillSummary {
 
 export interface ApiSkill extends Omit<ApiSkillSummary, "files"> {
   files: { path: string; text: string; bytes: number }[];
+  /** The version before this one, for an administrator, who may bring it back */
+  previous?: SkillText | null;
 }
 
 export interface IProjectAuditLog {
@@ -2837,6 +2950,8 @@ export interface IAgentRun {
   repairCostUsd?: number;
   /** Absent from an older worker or board, and from a run that never reached a coding step */
   taskContext?: SentTaskContext;
+  /** How many pictures of the task its coding steps could open; absent for none */
+  pictures?: number;
   createdAt: Date;
   updatedAt: Date;
 }

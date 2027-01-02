@@ -136,6 +136,15 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
   // Un-pinning is intent, not a value, so it cannot live in the draft's diff: a field reset to the
   // default is byte-identical to one that was already inheriting it.
   const [unpinned, setUnpinned] = useState<Set<string>>(new Set());
+
+  // Board sets it too, beside the rules of a done column
+  const storedBranch = draftFrom(project).baseBranch;
+  useEffect(() => {
+    if (draft.baseline.baseBranch === storedBranch) return;
+    if (!draft.isDirty("baseBranch")) draft.set("baseBranch", storedBranch);
+    draft.rebase((prev) => ({ ...prev, baseBranch: storedBranch }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storedBranch]);
   const pinned = new Set(project.worker?.policyOverrides ?? []);
 
   const wanted = projectRemotes(project);

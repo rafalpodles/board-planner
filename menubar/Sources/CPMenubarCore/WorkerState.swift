@@ -9,7 +9,7 @@ import Foundation
  * several of these faults are transients, and a present-tense claim about the machine is one
  * nothing here can withdraw.
  */
-public let machineFaultHeadline = "This machine couldn't run the last task"
+public let machineFaultHeadline = "The last task did not finish"
 
 public enum Health: Equatable, Sendable, CaseIterable {
     // faulted says the last run could not run on this machine at all — not that the task was

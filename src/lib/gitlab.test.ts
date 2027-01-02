@@ -124,6 +124,10 @@ describe("matchMRsToTasks", () => {
     expect(matched.mergedAt).toEqual(new Date("2026-08-02T10:00:00Z"));
   });
 
+  it("carries the latest commit, which an approval is tied to (BP-1290)", () => {
+    expect(matchMRsToTasks([{ ...mr({ branch: "bp-5/x" }), sha: "abc" }, mr({ branch: "bp-6/x" })], "BP").map(({ headSha }) => headSha)).toEqual(["abc", null]);
+  });
+
   it("maps GitLab's four states onto the three this app stores", () => {
     const states = (["opened", "closed", "merged", "locked"] as const).map(
       (state) => matchMRsToTasks([mr({ branch: "bp-5/x", state })], "BP")[0].state

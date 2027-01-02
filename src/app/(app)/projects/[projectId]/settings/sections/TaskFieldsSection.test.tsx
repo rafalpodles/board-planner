@@ -68,6 +68,7 @@ function DirtyHarness({ initial }: { initial: ApiProject }) {
     <SettingsProvider register={register} unregister={unregister}>
       <span data-testid="pending-total">{total}</span>
       <span data-testid="saved-estimate-field-id">{project.estimateFieldId}</span>
+      <span data-testid="column-rules">{JSON.stringify(project.columnRules)}</span>
       <button onClick={() => pending.forEach((g) => g.save())}>Save all</button>
       <button onClick={() => pending.forEach((g) => g.discard())}>Discard all</button>
       <TaskFieldsSection
@@ -288,6 +289,32 @@ describe("TaskFieldsSection save bar", () => {
 
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Categories saved", "success"));
     await waitFor(() => expect(screen.getByTestId("pending-total").textContent).toBe("0"));
+  });
+
+  it("names a renamed category by its new name in the board's rules too, which the server renamed with it", async () => {
+    const columnRules = [{ column: "done", rule: "merged", categories: ["bug"] }];
+    api.patch.mockResolvedValue([{ _id: "c1", name: "defect", color: "#ef4444" }]);
+
+    render(<DirtyHarness initial={{ ...project, columnRules, categories: [{ _id: "c1", name: "bug", color: "#ef4444" }] } as ApiProject} />);
+    fireEvent.change(screen.getByLabelText("Category name"), { target: { value: "defect" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save all" }));
+
+    await waitFor(() => expect(screen.getByTestId("column-rules").textContent).toBe(JSON.stringify([{ ...columnRules[0], categories: ["defect"] }])));
+  });
+
+  it("does so for the rename that landed before the rest of the save failed", async () => {
+    const columnRules = [{ column: "done", rule: "merged", categories: ["bug"] }];
+    api.patch.mockResolvedValue([{ _id: "c1", name: "defect", color: "#ef4444" }]);
+    api.post.mockRejectedValue(apiError("Category name already in use", 409));
+
+    render(<DirtyHarness initial={{ ...project, columnRules, categories: [{ _id: "c1", name: "bug", color: "#ef4444" }] } as ApiProject} />);
+    fireEvent.change(screen.getByLabelText("Category name"), { target: { value: "defect" } });
+    fireEvent.click(screen.getByRole("button", { name: "+ Add Category" }));
+    fireEvent.change(screen.getAllByLabelText("Category name")[1], { target: { value: "Chore" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save all" }));
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Category name already in use", "error"));
+    expect(screen.getByTestId("column-rules").textContent).toBe(JSON.stringify([{ ...columnRules[0], categories: ["defect"] }]));
   });
 
   it("keeps the edits on screen and still reports them pending when the save fails", async () => {

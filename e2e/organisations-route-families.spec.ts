@@ -1,6 +1,7 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import { RUN_ORGANISATIONS_SERVER } from "../playwright.config";
 import { ACME, GLOBEX, SHARED_KEY, ORGANISATIONS_API, asOrganisation, bearer, originOf, seedTwoOrganisations, signInOn, type OrganisationFixture } from "./organisations";
+import { withDb } from "./platform-sign-in";
 
 test.skip(!RUN_ORGANISATIONS_SERVER, "needs the ORGANISATION_DOMAIN server — set E2E_ORGANISATIONS_SERVER=1");
 
@@ -107,7 +108,7 @@ test.describe("BP-670: what one organisation can reach of another's, route famil
     expect((await (await call(request, "get", "/api/settings", GLOBEX)).json()).aiModel).not.toBe("openai/gpt-4o");
   });
 
-  test("skills: another organisation's library is not listed, read, changed or deleted, and may hold the same name", async ({ request }) => {
+  test("skills: another organisation's library is not listed, read, checked, changed or deleted, and may hold the same name", async ({ request }) => {
     const headers = (who: OrganisationFixture) => ({ ...asOrganisation(who), cookie: `__Host-bp_session=${who.sessionToken}`, origin: originOf(who), "content-type": "application/json" });
     const draft = (text: string) => ({ name: "release-notes", description: "Writes them", files: [{ path: "SKILL.md", text }] });
     const made = await request.post(`${ORGANISATIONS_API}/api/skills`, { headers: headers(ACME), data: draft("Acme's way") });
@@ -117,6 +118,15 @@ test.describe("BP-670: what one organisation can reach of another's, route famil
     expect((await request.get(one, { headers: headers(GLOBEX) })).status()).toBe(404);
     expect((await request.put(one, { headers: headers(GLOBEX), data: { ...draft("taken over"), revision: 1 } })).status()).toBe(404);
     expect((await request.delete(one, { headers: headers(GLOBEX), data: { revision: 1 } })).status()).toBe(404);
+    await withDb((db) =>
+      db.collection("skills").updateOne({ name: "release-notes" }, { $set: { source: { kind: "github", address: "https://github.com/acme/skills", ref: "main", commit: "1".repeat(40) } } })
+    );
+    expect((await request.get(`${one}/update`, { headers: headers(GLOBEX) })).status()).toBe(404);
+    expect((await request.post(`${one}/update`, { headers: headers(GLOBEX), data: { revision: 1, commit: "2".repeat(40), files: [] } })).status()).toBe(404);
+    expect((await request.post(`${one}/restore`, { headers: headers(GLOBEX), data: { revision: 1 } })).status()).toBe(404);
+    const checked = async (who: OrganisationFixture) =>
+      ((await (await request.post(`${ORGANISATIONS_API}/api/skills/updates`, { headers: headers(who), data: {} })).json()) as { checks: unknown[] }).checks.length;
+    expect([await checked(GLOBEX), await checked(ACME)]).toEqual([0, 1]);
     expect((await request.post(`${ORGANISATIONS_API}/api/skills`, { headers: headers(GLOBEX), data: draft("Globex's way") })).status()).toBe(201);
 
     const theirs = (await (await call(request, "get", "/api/skills", GLOBEX)).json()) as { name: string }[];

@@ -5,6 +5,7 @@ import { CommandResult, Runner, RunOpts } from "../exec.js";
 import { GateResult } from "../types.js";
 import { agentEnv, npmCacheOverride, tempDirOverride } from "../env.js";
 import { confine, Confinement, ConfineOptions, confineTool, Network, RecordedDir, SANDBOX_COMMAND } from "../sandbox.js";
+import { scrubbedTail } from "../scrub.js";
 import { sealedHomesFor } from "../sealed-home.js";
 import { removeTree } from "../worktree-disk.js";
 
@@ -221,8 +222,9 @@ const MAX_REASON_CHARS = 2000;
 /** The end of what a failed command printed, which is where the reason is. */
 export function outputTail(result: Pick<CommandResult, "stdout" | "stderr">): string {
   const output = [result.stdout, result.stderr].filter((stream) => stream.trim()).join("\n");
-  if (output.length <= MAX_REASON_CHARS) return output;
-  return `[output truncated to the last ${MAX_REASON_CHARS} characters]\n${output.slice(-MAX_REASON_CHARS)}`;
+  const tail = scrubbedTail(output, MAX_REASON_CHARS);
+  if (output.length <= MAX_REASON_CHARS) return tail;
+  return `[output truncated to the last ${MAX_REASON_CHARS} characters]\n${tail}`;
 }
 
 /** A refusal as a gate reports it: the worktree swapped under it is the run's, anything else the machine's. */

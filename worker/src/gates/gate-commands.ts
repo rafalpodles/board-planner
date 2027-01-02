@@ -8,6 +8,7 @@ import { RecordedDir } from "../sandbox.js";
 import { programDirectory } from "../sealed-home.js";
 import { GateContext, GateResult } from "../types.js";
 import { outputTail, refused, runConfinedProgram } from "./confined-npm.js";
+import { suiteFailure } from "./suite-failure.js";
 
 export interface GateCommands {
   installCommand: string;
@@ -134,7 +135,13 @@ async function runOwnSteps(runner: Runner, steps: OwnStep[], directory: string, 
     if ("refusal" in result) return refused(result);
     if (result.timedOut) return { ok: false, reason: `the ${label} command timed out after ${remainingMs}ms` };
     if (result.code !== 0) {
-      return { ok: false, reason: `the ${label} command failed (exit ${result.code}):\n${outputTail(result)}` };
+      return {
+        ok: false,
+        reason: `the ${label} command failed (exit ${result.code}):\n${outputTail(result)}`,
+        ...(label === "test"
+          ? { suite: suiteFailure(result, [context.worktreePath, context.worktreeDir.path, context.gateHome.path]) }
+          : {}),
+      };
     }
     if (label === "install") installedInto.add(context.gateHome);
   }

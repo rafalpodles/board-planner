@@ -1,5 +1,6 @@
 import type { ScopedDb } from "@/lib/db-scope";
 import { taskVerdict } from "@/lib/task-permission";
+import { UPLOAD_ADDRESS } from "@/lib/upload-cleanup";
 
 export const EDITOR_COMMENTS_LIMIT = 20;
 
@@ -18,13 +19,19 @@ export interface EditorComments {
 /** The newest comments a person wrote in the app since a moment, by somebody who may edit this task now, oldest first. */
 export async function editorCommentsSince(
   db: ScopedDb,
-  { projectId, taskId, since }: { projectId: string; taskId: string; since: Date }
+  {
+    projectId,
+    taskId,
+    since,
+    namingFiles = false,
+  }: { projectId: string; taskId: string; since: Date; /** Only those that name an uploaded file */ namingFiles?: boolean }
 ): Promise<EditorComments> {
   const writtenInTheApp = {
     task: taskId,
     createdAt: { $gt: since },
     source: "web-ui" as const,
     editedSource: { $in: [null, "web-ui" as const] },
+    ...(namingFiles ? { body: { $regex: UPLOAD_ADDRESS, $options: "i" } } : {}),
   };
 
   // Whoever may not edit is left out before the limit, or their comments could push an editor's out

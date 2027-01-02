@@ -1,7 +1,7 @@
 import { escapeRegex } from "./escape-regex";
 import { safeUrl } from "./email-template";
 import { githubApiBase } from "./github-host";
-import { MAX_RESPONSE_BYTES, readBoundedJson, readBoundedText, safeFetch } from "@/lib/safe-fetch";
+import { BlockedDestinationError, MAX_RESPONSE_BYTES, readBoundedJson, readBoundedText, safeFetch } from "@/lib/safe-fetch";
 import { type RequiredChecks, requiredChecksReader } from "./required-checks";
 import { isRunOf, type Run, withoutReplaced } from "./workflow-reruns";
 
@@ -287,7 +287,7 @@ async function fetchPage<T = GitHubPR[]>(url: string, headers: Record<string, st
  * A rate limit is named rather than left as "403", because it is the one refusal where the answer
  * is to wait rather than to check the token.
  */
-async function refusal(res: Response, perCommit = false): Promise<Error> {
+export async function refusal(res: Response, perCommit = false): Promise<Error> {
   // Bounded, not `res.text()`: a host answering an error with a multi-gigabyte body would exhaust
   // the container while being politely refused, and nothing in the log would look like an attack
   // (BP-317, which is why `readBoundedText` exists).
@@ -372,6 +372,15 @@ export class GitHubRefused extends Error {
   constructor(readonly status: number) {
     super(`GitHub answered ${status}`);
   }
+}
+
+/** A failure that is GitHub's or the way to it, and not this instance's own */
+export function spokeForGitHub(err: unknown): boolean {
+  if (err instanceof GitHubRefused || err instanceof GitHubRateLimited || err instanceof BlockedDestinationError) return true;
+  // "terminated" is a connection cut after the headers, while the body was being read
+  if (err instanceof TypeError && (err.message === "fetch failed" || err.message === "terminated")) return true;
+  if (err instanceof SyntaxError) return true;
+  return err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
 }
 
 export class GitHubRateLimited extends Error {
