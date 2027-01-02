@@ -21,7 +21,11 @@ const parentsOf = vi.fn(async () => new Map());
 const taskProofs = vi.fn(async () => new Map());
 const handoverVerdict = vi.fn(async () => ({ willRun: false, why: "it waits for @bartek to accept it in the app" }));
 
+const runStopView = vi.fn(async (..._args: unknown[]) => ({ allowed: false, machineSilent: false, leaseOver: false }));
+
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
+// Who may stop a run is run-stop's job; here the route only has to say who is asking
+vi.mock("@/lib/run-stop", () => ({ runStopView }));
 vi.mock("@/lib/grants", () => ({ check }));
 vi.mock("@/lib/task-service", () => ({
   updateTask,
@@ -617,6 +621,21 @@ describe("GET: who holds the task (BP-1246)", () => {
     expect(select).toHaveBeenCalledWith(expect.stringMatching(/\+hold \+hold\.sessionHash$/));
     expect(body.hold).toMatchObject({ client: "Codex", session: "s-ke", since: "2027-01-01T10:00:00.000Z", expiresAt: "2027-01-01T12:00:00.000Z", back: { column: "Ready", assignee: { username: "maya", fullName: "Maya Stone" } } });
     expect(JSON.stringify(body)).not.toMatch(/-key|Hash/);
+  });
+});
+
+describe("GET: whether the run can be stopped", () => {
+  it.each([true, false])("says whether it is a machine credential asking: %s", async (asMachine) => {
+    const task = { execution: { runId: "r1" }, decision: null, relations: [], toObject: () => ({ taskNumber: 1 }) };
+    taskFindOne.mockReturnValue({
+      select: () => ({ populate: () => ({ populate: () => Promise.resolve(task) }) }),
+    });
+    workerFindOne.mockReturnValue({ select: () => ({ lean: async () => null }) });
+
+    const headers: HeadersInit = asMachine ? { "x-machine": "1" } : {};
+    await GET(new Request(`https://app.example.com/api/projects/p1/tasks/${TASK}`, { headers }), ctx());
+
+    expect(runStopView).toHaveBeenCalledWith(expect.anything(), task, expect.objectContaining({ userId: "u1", viaMachineCredential: asMachine }));
   });
 });
 

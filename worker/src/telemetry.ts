@@ -42,6 +42,7 @@ export type OutcomeKind =
   | "released"
   | "machineFault"
   | "requeued"
+  | "stopped"
   | "failed";
 
 export interface Outcome {

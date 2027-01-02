@@ -1,6 +1,7 @@
 import { capabilityHeaders } from "./capabilities.js";
 import { CommandHandlers, isWorkerCommand, WorkerCommand } from "./commands.js";
 import { loadIdentity, PROTOCOL_VERSION, Store } from "./registration.js";
+import { parseStop, RunStop } from "./run-stops.js";
 
 export type { WorkerCommand } from "./commands.js";
 
@@ -8,6 +9,7 @@ export interface ControlDeps {
   apiBaseUrl: string;
   identitySource: Pick<Store, "read">;
   handlers: CommandHandlers;
+  onStop?: (stop: RunStop) => void;
   fetchImpl?: typeof fetch;
   reconnectDelayMs?: number;
   log?: (message: string) => void;
@@ -22,6 +24,7 @@ const MAX_RECONNECT_DELAY_MS = 60_000;
 async function consumeFrames(
   body: ReadableStream<Uint8Array>,
   onCommand: (command: WorkerCommand, issuedAt?: string) => void,
+  onStop: (stop: RunStop) => void,
   onData: () => void
 ): Promise<void> {
   const reader = body.getReader();
@@ -61,6 +64,15 @@ async function consumeFrames(
           } catch {
             // Malformed frame — dropped, not fatal. The next heartbeat still carries the
             // current command, so a frame lost here is not a command lost.
+          }
+        }
+
+        if (event === "stop-run" && dataLines.length > 0) {
+          try {
+            const stop = parseStop(JSON.parse(dataLines.join("\n")));
+            if (stop) onStop(stop);
+          } catch {
+            // Dropped as above: every heartbeat repeats a stop until its run has ended
           }
         }
 
@@ -120,6 +132,7 @@ export function connectControl(deps: ControlDeps): Control {
       await consumeFrames(
         response.body,
         (command, issuedAt) => deps.handlers[command](issuedAt),
+        (stop) => deps.onStop?.(stop),
         () => { retries = 0; }
       );
     } catch (error) {

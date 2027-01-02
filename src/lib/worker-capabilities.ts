@@ -12,6 +12,9 @@ export const MULTI_REPOSITORY = "multi-repository";
 /** Runs a project's own gate commands. One without it would run npm and report that as the project's check */
 export const GATE_COMMANDS = "gate-commands";
 
+/** Ends one run when the board asks, and goes on to the next task (BP-1278) */
+export const STOP_RUN = "stop-run";
+
 const MAX_CAPABILITIES = 16;
 const CAPABILITY = /^[a-z][a-z0-9-]{0,63}$/;
 

@@ -13,6 +13,8 @@ export interface PushedCommits {
   /** Every commit of this machine's own that was the branch's newest, in the clone or on the remote. */
   made(branch: string): Pushed[];
   making(branch: string, made: Pushed): void;
+  /** What this machine is known to have put on the branch or on one beside it, whoever has moved either since. */
+  published(branch: string): string[];
 }
 
 /**
@@ -29,6 +31,7 @@ interface Entry {
   branch: string;
   commits: Pushed[];
   made: Pushed[];
+  published: string[];
 }
 
 const MAX_ENTRIES = 2000;
@@ -49,11 +52,13 @@ function commitsIn(value: unknown): Pushed[] {
   );
 }
 
+const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((each) => typeof each === "string") : []);
+
 function entriesIn(value: unknown): Entry[] {
   if (!isRecord(value)) return [];
   const { repository, branch } = value;
   if (typeof repository !== "string" || typeof branch !== "string") return [];
-  return [{ repository, branch, commits: commitsIn(value.commits), made: commitsIn(value.made) }];
+  return [{ repository, branch, commits: commitsIn(value.commits), made: commitsIn(value.made), published: strings(value.published) }];
 }
 
 /** Nothing recorded, so nothing on a remote is taken for this machine's own. */
@@ -63,6 +68,7 @@ export const NOTHING_PUSHED: PushedCommits = {
   pushed: () => {},
   made: () => [],
   making: () => {},
+  published: () => [],
 };
 
 /**
@@ -98,10 +104,11 @@ export function createPushedCommits(
         branch,
         commits: [],
         made: [],
+        published: [],
       };
     const ours = (branch: string): Pushed[] => entryOf(branch).commits;
 
-    function record(branch: string, changed: Partial<Pick<Entry, "commits" | "made">>): void {
+    function record(branch: string, changed: Partial<Pick<Entry, "commits" | "made" | "published">>): void {
       const others = list().filter((entry) => entry.repository !== repository || entry.branch !== branch);
       try {
         store.write(JSON.stringify([...others, { ...entryOf(branch), ...changed }].slice(-MAX_ENTRIES)));
@@ -117,7 +124,14 @@ export function createPushedCommits(
         const [landed, ...tried] = ours(branch).filter((each) => each.commit !== next.commit);
         record(branch, { commits: [...(landed ? [landed] : []), ...[...tried, next].slice(1 - MAX_COMMITS)] });
       },
-      pushed: (branch, landed) => record(branch, { commits: [landed] }),
+      pushed: (branch, landed) => {
+        const earlier = entryOf(branch).published.filter((each) => each !== landed.commit);
+        record(branch, { commits: [landed], published: [...earlier, landed.commit].slice(-MAX_COMMITS) });
+      },
+      published: (branch) =>
+        list()
+          .filter((entry) => entry.repository === repository && (entry.branch === branch || entry.branch.startsWith(`${branch}-`)))
+          .flatMap((entry) => entry.published),
       made: (branch) => {
         const entry = entryOf(branch);
         return [...entry.made, ...entry.commits];

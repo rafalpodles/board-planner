@@ -149,6 +149,8 @@ function sourceOf({ from, author, writtenAt }: NamedFile): string {
 
 const UPLOAD_ADDRESS = /\/api\/uploads\/([0-9a-f]{24})/gi;
 
+export const namesUploadedFile = (text: string): boolean => text.search(UPLOAD_ADDRESS) !== -1;
+
 /**
  * Where the pictures are and which files are missing, for the end of a coding step's prompt. A file is
  * named by its address on the board, as the text above names it, and never by what somebody called it.

@@ -13,7 +13,8 @@ import { nodeWorktreeDisk, WorktreeDisk } from "../worktree-disk.js";
 import { gitArgs, localGitEnv, requireGitPath } from "../git-safety.js";
 import { plantedConfig } from "../repos.js";
 import { answersForReview } from "../last-question.js";
-import { Gate, GateContext } from "../types.js";
+import { namesUploadedFile } from "../pictures.js";
+import { ClaimedTask, Gate, GateContext } from "../types.js";
 
 const MAX_REASON_CHARS = 2000;
 
@@ -51,6 +52,14 @@ const FOCUS: Record<string, string> = {
   acceptance:
     " Judge only whether the change satisfies the task's acceptance criteria, and say which one it misses.",
 };
+
+const FILES_NOT_GIVEN =
+  "You do not have any uploaded file that the task or an answer names by its address (/api/uploads/ and an id): do not guess what it shows, and do not reject the change only because you cannot see it.";
+
+function reviewRules(prompt: string, { title, description, acceptanceCriteria }: ClaimedTask, answers: ReturnType<typeof answersForReview>): string {
+  const asked = [title, description, ...acceptanceCriteria, answers?.quoted ?? ""].join("\n");
+  return [prompt, answers?.rule, namesUploadedFile(asked) && FILES_NOT_GIVEN].filter(Boolean).join("\n\n");
+}
 
 function capped(reason: string): string {
   const safe = scrub(reason);
@@ -279,7 +288,7 @@ export function reviewGate(
         const answers = answersForReview(context.task);
         const reviewArgs = agent.reviewArgs({
           prompt: buildPrompt(context, answers?.quoted, removed),
-          systemPrompt: answers ? `${prompt}\n\n${answers.rule}` : prompt,
+          systemPrompt: reviewRules(prompt, context.task, answers),
           model,
           verdictSchema: VERDICT_SCHEMA,
           run,

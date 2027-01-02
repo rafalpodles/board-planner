@@ -264,7 +264,7 @@ function matches(filter: unknown, doc: unknown): boolean {
 const PHASE_KEYS = ["execution.phase", "execution.phaseAt", "execution.phaseSeq"];
 // Every exit also clears the run identity, so a released worker replaying its own old runId
 // reaches nothing. The claim is the exception: it sets runId in the same update.
-const RUN_KEYS = [...PHASE_KEYS, "execution.runId"];
+const RUN_KEYS = [...PHASE_KEYS, "execution.runId", "execution.stop"];
 
 // A non-default board on purpose: with the seeded columns the approved id is
 // literally "todo" and the active id "in_progress", so a hardcoding
@@ -740,7 +740,7 @@ describe("claimNextTask", () => {
 
     await claimNextTask(db, "p1", "worker-a", "run-1", OWNER);
 
-    expect(claimStages(findOneAndUpdate.mock.calls[0])[1].$unset).toEqual([...PHASE_KEYS, "hold"]);
+    expect(claimStages(findOneAndUpdate.mock.calls[0])[1].$unset).toEqual([...PHASE_KEYS, "execution.stop", "hold"]);
   });
 
   it("returns null when nothing is claimable", async () => {
@@ -876,6 +876,7 @@ describe("claim and release ask for the updated document, not the operation's me
 
   for (const [name, write] of writes) {
     it(name, async () => {
+      if (name.startsWith("release")) findOneAndUpdate.mockResolvedValue({ _id: "t1", status: "ready" });
       await write();
 
       expect(findOneAndUpdate).toHaveBeenCalledTimes(1);
@@ -2188,6 +2189,9 @@ describe("releaseTask only applies to a task the run still holds", () => {
   const held = { _id: "t1", organisation: DEFAULT_ORGANISATION_ID, project: "p1", status: "reviewing", execution: { runId: "r1", attempts: 1 } };
   const released = { _id: "t1", organisation: DEFAULT_ORGANISATION_ID, project: "p1", status: "reviewing", execution: { runId: "", attempts: 1 } };
 
+  // sift has no $expr; run-stop.integration.test.ts asks a real server whose stop a mark is
+  const holds = ({ $expr: _whoseStop, ...filter }: Record<string, unknown>, doc: unknown) => matches(filter, doc);
+
   beforeEach(() => {
     vi.clearAllMocks();
     projectFindOne.mockReturnValue({ lean: () => Promise.resolve(twoActive) });
@@ -2197,21 +2201,21 @@ describe("releaseTask only applies to a task the run still holds", () => {
   it("matches a task whose run is still on it", async () => {
     await releaseTask(db, "p1", "t1");
 
-    expect(matches(findOneAndUpdate.mock.calls[0][0], held)).toBe(true);
+    expect(holds(findOneAndUpdate.mock.calls[0][0], held)).toBe(true);
   });
 
   it("does not match one whose run was already taken away", async () => {
     await releaseTask(db, "p1", "t1");
 
-    expect(matches(findOneAndUpdate.mock.calls[0][0], released)).toBe(false);
+    expect(holds(findOneAndUpdate.mock.calls[0][0], released)).toBe(false);
   });
 
   it("holds for the no-refund path too", async () => {
     await releaseTask(db, "p1", "t1", { refund: false });
 
     const filter = findOneAndUpdate.mock.calls[0][0];
-    expect(matches(filter, held)).toBe(true);
-    expect(matches(filter, released)).toBe(false);
+    expect(holds(filter, held)).toBe(true);
+    expect(holds(filter, released)).toBe(false);
   });
 });
 

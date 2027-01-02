@@ -1,9 +1,20 @@
 import { describe, it, expect } from "vitest";
-import { displayNameOf, namesOf } from "./usernames";
+import { displayNameOf, namesOf, plainName } from "./usernames";
 import type { ScopedDb } from "@/lib/db-scope";
 
 const dbWith = (user: Record<string, unknown> | null) =>
   ({ User: { findById: () => ({ lean: async () => user }) } }) as unknown as ScopedDb;
+
+describe("plainName", () => {
+  it.each([
+    ["Łukasz O'Neill-Kowalski (AI)", "Łukasz O'Neill-Kowalski (AI)"],
+    ["@ann [x](https://a.b) *bold*\n# h", "ann x (https a.b) bold h"],
+    ["<!channel>", "channel"],
+    ["@@@", "somebody"],
+  ])("keeps a name and nothing that could ping or draw: %s", (name, plain) => {
+    expect(plainName(name)).toBe(plain);
+  });
+});
 
 describe("namesOf", () => {
   it("names a person by their full name and keeps their handle beside it", async () => {

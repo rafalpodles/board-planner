@@ -74,6 +74,7 @@ describe("recordFor", () => {
       "requeued",
       "released",
       "machineFault",
+      "stopped",
     ];
     // A Record, not an array: a new OutcomeKind is a type error here rather than an outcome this
     // loop silently never visits.
@@ -86,6 +87,7 @@ describe("recordFor", () => {
       requeued: true,
       released: true,
       machineFault: true,
+      stopped: true,
     } satisfies Record<OutcomeKind, true>) as OutcomeKind[];
 
     for (const kind of kinds) {

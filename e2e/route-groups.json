@@ -462,6 +462,10 @@
     "automation",
     "a11y"
   ],
+  "src/app/api/projects/[projectId]/tasks/[taskId]/stop/route.ts": [
+    "project",
+    "automation"
+  ],
   "src/app/api/projects/[projectId]/tasks/[taskId]/triage/route.ts": [
     "project"
   ],

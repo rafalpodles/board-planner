@@ -10,7 +10,7 @@ import { GateFallbacks } from "./gates/from-entry.js";
 import { refusedAtPush } from "./gates/protected-paths.js";
 import { gateCommandsOf, gateConfigFault, usesOwnCommands } from "./gates/gate-commands.js";
 import { unexpectedHistory } from "./provenance.js";
-import { failedToMerge, newestCommit, RunState, runStep } from "./steps.js";
+import { failedToMerge, leftOut, newestCommit, onlyHere, RunState, runStep, StepOutcome } from "./steps.js";
 import { besideRefusal, redOnBaseDetail } from "./red-on-base.js";
 import { createRunCost } from "./run-cost.js";
 import { onTheRemote, recordFor, RunRecord } from "./run-record.js";
@@ -26,6 +26,7 @@ import { pinGit } from "./worktree-pin.js";
 import { filesAfterAQuestion, questionText } from "./question.js";
 import { Reporter } from "./reporter.js";
 import { SHUTDOWN_SIGNAL } from "./commands.js";
+import { StoppedByPerson } from "./run-stops.js";
 import { scrub } from "./scrub.js";
 import { GivenPicture } from "./pictures.js";
 import { SentTaskContext } from "./task-context.js";
@@ -96,7 +97,7 @@ export interface PipelineDeps {
    * machine. Supplied only where a decision can actually be answered; a pipeline without it
    * behaves exactly as it did before there was anything to answer.
    */
-  openDecision?: (input: OpenDecisionInput) => Promise<void>;
+  openDecision?: (input: Omit<OpenDecisionInput, "baseBranch">) => Promise<void>;
   /**
    * Stop offering this project until an operator has been. Called when the checkout itself is the
    * problem, so that refusing a run does not simply hand the same clone to the next one (BP-504).
@@ -400,9 +401,9 @@ export async function unfinishedWork(
   );
 }
 
-const NOTHING_TO_PUSH = "The run changed nothing, so there was nothing to push.";
+const nothingToPush = (why = ""): string => `The run changed nothing, so there was nothing to push${why && `: ${why}`}.`;
 
-type InspectionPush = { kind: "pushed" } | { kind: "nothing" } | { kind: "failed"; reason: string; unanswered?: boolean } | { kind: "taken"; error: BranchTakenError };
+type InspectionPush = { kind: "pushed" } | { kind: "nothing"; why?: string } | { kind: "failed"; reason: string; unanswered?: boolean } | { kind: "taken"; error: BranchTakenError };
 
 // The gate-rejected branch is still delivered for a human to see, so it gets the same provenance
 // check the push step does — a gate can reject on a diff that is not what actually reaches the
@@ -410,11 +411,12 @@ type InspectionPush = { kind: "pushed" } | { kind: "nothing" } | { kind: "failed
 async function pushForInspection(
   runner: Runner,
   gitPath: string,
-  expected: string[],
+  state: RunState,
   delivery: Delivery,
   worktree: Worktree,
   branch: string,
 ): Promise<InspectionPush> {
+  const expected = state.commits;
   const tampered = await worktree.tampering();
   if (tampered) return { kind: "failed", reason: `refusing to push: the checkout now has ${tampered}` };
   const wrong = await unexpectedHistory(
@@ -429,6 +431,8 @@ async function pushForInspection(
   const commit = newestCommit(expected, worktree);
   if (!commit) return { kind: "nothing" };
   try {
+    const left = await leftOut(delivery, worktree, branch, state);
+    if (left) return { kind: "nothing", why: left.why };
     await delivery.push(worktree.path, branch, commit, worktree.baseSha);
     return { kind: "pushed" };
   } catch (error) {
@@ -451,12 +455,45 @@ export async function pushJudgedFrom(
   return held ? from : baseSha;
 }
 
+/** Short enough that what a comment says after it, such as where the work is, is not cut off. */
+export function shortFault(fault: string, sharedBy = 1): string {
+  return fitDetail(scrub(fault), Math.floor(MAX_PUSH_FAULT_CHARS / sharedBy));
+}
+
+/** What a stopped run says of its pull request, which a merge that was under way may have touched. */
+export function pullRequestAtStop(urls: string[], mergeFault: string): string {
+  if (urls.length === 0) return "";
+  const merge = mergeFault ? ` A merge was already under way and failed: ${shortFault(mergeFault)}.` : "";
+  return `${merge} ${urls.length > 1 ? "Its pull requests" : "Its pull request"}: ${urls.join(", ")}.`;
+}
+
+export function mergeFaultOf(entry: SnapshotEntry, outcome: StepOutcome): string {
+  return outcome.kind === "error" && failedToMerge(entry, outcome) ? outcome.message : "";
+}
+
+export function noCommitAtStop(continued: boolean): string {
+  return `Nothing had been committed. ${WRITTEN_IS_GONE}${continued ? " The commits it continued from are untouched." : ""}`;
+}
+
+/** A run that continued from commits nobody had pushed, pushed them, and had added none of its own. */
+export function onlyEarlierAtStop(where: string, standing: string, kept: string): string {
+  return `It had committed nothing of its own. An earlier step pushed the commits it continued from to ${where}.${standing}${kept || ` ${WRITTEN_IS_GONE}`}`;
+}
+const WRITTEN_IS_GONE = "Anything the step under way had written is gone.";
+
 export async function quietly(work: () => Promise<unknown>): Promise<void> {
   try {
     await work();
   } catch {
     return;
   }
+}
+
+export interface AtStop {
+  /** Of a run that has pushed: its record is the only thing that names the commit. */
+  settle?: (outcome: OutcomeKind, detail?: string) => void;
+  /** A person ended this run from its task, and not the machine. */
+  onStop?: (by: string) => Promise<void>;
 }
 
 // An operator's stop is not the task's failure — released refunds the attempt, where requeued
@@ -468,10 +505,13 @@ export async function releaseIfAborted(
   reporter: Reporter,
   task: ClaimedTask,
   detail = "",
-  /** Of a run that has pushed: its record is the only thing that names the commit. */
-  settle?: (outcome: OutcomeKind, detail?: string) => void,
+  { settle, onStop }: AtStop = {},
 ): Promise<boolean> {
   if (!deps.signal?.aborted) return false;
+  if (onStop && deps.signal.reason instanceof StoppedByPerson) {
+    await onStop(deps.signal.reason.by);
+    return true;
+  }
   // A signal-driven shutdown charges the attempt; an operator's explicit stop does not. See
   // SHUTDOWN_SIGNAL for why the distinction matters.
   const stoppedByProcessSignal = deps.signal.reason === SHUTDOWN_SIGNAL;
@@ -740,8 +780,8 @@ export async function runTask(
     for (const picture of given) pictures.set(picture.fileId, picture);
   };
 
-  // Every exit goes through here but a stop before anything was pushed, which leaves no record. That
-  // makes it the one place a run can be recorded from.
+  // Every exit goes through here but the machine's own stop before anything was pushed, which leaves
+  // no record. That makes it the one place a run can be recorded from.
   // `reason` only ever accompanies "gateRejected" — the gate's own verdict, read back at the next
   // claim so that attempt does not start cold (BP-289).
   const settle = (outcome: OutcomeKind, detail?: string, reason?: string): void => {
@@ -784,7 +824,7 @@ export async function runTask(
       deps.api.comment(
         task.projectId,
         task.taskId,
-        scrub(`Returned to the queue: ${String(error)}`),
+        scrub(`The worker stopped working on the task: ${String(error)}`),
       ),
     );
     // Charged, not refunded. Refunded, the task went back to the head of the queue, and the loop —
@@ -801,6 +841,11 @@ export async function runTask(
 
   const reporter = deps.createReporter(deps.api, statusIds);
 
+  const reportStop = async (by: string, work: string): Promise<void> => {
+    settle("stopped", `stopped by ${by}`);
+    await reporter.stopped(task, by, work);
+  };
+
   let worktree: Worktree;
   try {
     enter("worktree");
@@ -809,6 +854,10 @@ export async function runTask(
       onKept: (kept) => reporter.noted(task, keptNote(kept)),
     });
   } catch (error) {
+    if (deps.signal?.aborted) {
+      await quietly(() => workspace.destroy(task.taskKey));
+      if (await releaseIfAborted(deps, reporter, task, "", { onStop: (by) => reportStop(by, noCommitAtStop(deps.startFrom !== undefined)) })) return;
+    }
     return refuseWorktree(error, {
       task,
       reporter,
@@ -842,7 +891,54 @@ export async function runTask(
     lastResult: EMPTY_RESULT,
   };
   reached = () => onTheRemote([state]);
-  const settleStop = () => (state.pushedCommit !== "" ? settle : undefined);
+  const atStop = (): AtStop => ({ settle: state.pushedCommit !== "" ? settle : undefined, onStop });
+
+  let mergeFault = "";
+  const onStop = async (by: string): Promise<void> => {
+    const standing = pullRequestAtStop(state.prUrl ? [state.prUrl] : [], mergeFault);
+    if (!state.committed && state.pushedCommit !== null && (state.pushed || !(await onlyHere(delivery, worktree, branch)))) {
+      keepWorktree = state.uncommittedWork;
+      const kept = keepWorktree ? keptWorktree(worktree.path) : "";
+      if (state.pushed) await reportStop(by, onlyEarlierAtStop(`\`${branch}\``, standing, kept));
+      else await reportStop(by, kept ? `Nothing had been committed.${kept}` : noCommitAtStop(worktree.continuedFrom !== null));
+      return;
+    }
+    const uncommitted = !state.committed && state.uncommittedWork;
+    const pushed = await pushAtStop();
+    if (pushed.kind === "pushed") state.pushedCommit = newestCommit(state.commits, worktree);
+    if (pushed.kind === "failed" && pushed.unanswered) state.pushedCommit = null;
+    if (pushed.kind === "pushed") {
+      keepWorktree = uncommitted;
+      await reportStop(by, `${state.committed ? "What it had committed is" : "The commits it continued from are"} on the branch \`${branch}\`.${standing}${uncommitted ? keptWorktree(worktree.path) : " Anything the step under way had not committed is gone."}`);
+      return;
+    }
+    if (pushed.kind === "nothing") {
+      keepWorktree = false;
+      await reportStop(by, `It had committed nothing of its own: ${pushed.why}.${standing} ${WRITTEN_IS_GONE}`);
+      return;
+    }
+    keepWorktree = uncommitted || pushed.kind !== "taken" || !pushed.error.savedTo;
+    const earlier = state.pushed ? `An earlier step pushed \`${branch}\`.${standing} ` : "";
+    await reportStop(
+      by,
+      pushed.kind === "taken"
+        ? `${earlier}${shortFault(pushed.error.message)}.${keepWorktree ? keptWorktree(worktree.path) : ""}`
+        : state.pushedCommit === null
+          ? `${earlier}The worker could not confirm that ${state.committed ? "what it had committed was" : "the commits it continued from were"} pushed, so \`${branch}\` may or may not have ${state.committed ? "it" : "them"}: ${shortFault(pushed.reason)}${keptWorktree(worktree.path)}`
+          : `${earlier}${state.committed ? "What it had committed" : "The commits it continued from"} could not be pushed: ${shortFault(pushed.reason)}${keptWorktree(worktree.path)}`,
+    );
+  };
+
+  async function pushAtStop(): Promise<InspectionPush> {
+    try {
+      const refused = refusedAtPush(await deps.collectDiff(runner, worktree.path, await pushJudgedFrom(delivery, worktree, branch)));
+      if (refused) return { kind: "failed", reason: refused };
+      const pushed = await pushForInspection(runner, deps.gitPath, state, delivery, worktree, branch);
+      return pushed.kind === "nothing" && !pushed.why ? { kind: "failed", reason: "the worker lost track of what was committed" } : pushed;
+    } catch (error) {
+      return { kind: "failed", reason: String(error) };
+    }
+  }
 
   try {
     const budget = createBudget(config.runCeilingMs, now);
@@ -861,7 +957,7 @@ export async function runTask(
 
     for (const [position, entry] of task.agent.sequence.entries()) {
       if (
-        await releaseIfAborted(deps, reporter, task, whatLanded(state, branch), settleStop())
+        await releaseIfAborted(deps, reporter, task, whatLanded(state, branch), atStop())
       )
         return;
 
@@ -915,6 +1011,7 @@ export async function runTask(
           refusedAtPush: async () => refusedAtPush(await deps.collectDiff(runner, worktree.path, await pushJudgedFrom(delivery, worktree, branch))),
         });
         stoppedAtMerge = failedToMerge(entry, outcome) && state.prUrl !== "";
+        mergeFault = mergeFaultOf(entry, outcome);
         // Before the abort check, not after it. An earlier step may already have committed, and
         // exiting without keeping the worktree destroys the only copy of that work: nothing is
         // pushed, and the branch ref the parent clone holds is reset by the next attempt's
@@ -939,7 +1036,7 @@ export async function runTask(
             reporter,
             task,
             whatLanded(state, branch),
-            settleStop(),
+            atStop(),
           ))
         ) {
           return;
@@ -954,7 +1051,9 @@ export async function runTask(
             delivery,
             worktreePath: worktree.path,
             prUrl: state.prUrl,
-            failed: (message) => quietly(() => reporter.noted(task, message)),
+            failed: async (message) => {
+              if (!deps.signal?.aborted) await quietly(() => reporter.noted(task, message));
+            },
           });
         }
 
@@ -1103,7 +1202,7 @@ export async function runTask(
           commands: verdict.commands ?? [],
           durationMs: Math.max(0, now() - gateStartedAt),
         });
-        if (await releaseIfAborted(deps, reporter, task, "", settleStop())) return;
+        if (await releaseIfAborted(deps, reporter, task, "", atStop())) return;
         if (verdict.ok) {
           ignoredBeforeSteps = await ignoredFiles(runner, deps.gitPath, worktree.path);
           state.checks.push(judged(pass));
@@ -1169,7 +1268,7 @@ export async function runTask(
             fallbacks,
             budget,
           });
-          if (onBase && (await releaseIfAborted(deps, reporter, task, "", settleStop()))) return;
+          if (onBase && (await releaseIfAborted(deps, reporter, task, "", atStop()))) return;
 
           // The refusals that must not push: a pushed branch carrying .github/workflows/*.yml
           // runs in Actions with the repository's secrets, whatever this verdict said — and since
@@ -1223,7 +1322,7 @@ export async function runTask(
             : await pushForInspection(
                 runner,
                 deps.gitPath,
-                state.commits,
+                state,
                 delivery,
                 worktree,
                 branch,
@@ -1232,7 +1331,7 @@ export async function runTask(
           if (pushed?.kind === "failed" && pushed.unanswered) state.pushedCommit = null;
           const taken = pushed?.kind === "taken" ? pushed.error : null;
           const fault = pushed?.kind === "failed" ? pushed.reason : taken && !taken.savedTo ? taken.message : null;
-          const pushFailed = fault && fitDetail(scrub(fault), MAX_PUSH_FAULT_CHARS);
+          const pushFailed = fault && shortFault(fault);
           const noBranch = withholdsPush || Boolean(pushFailed) || pushed?.kind === "nothing";
           if (noBranch) keepWorktree = true;
           // A comment of its own, because a long verdict is cut and would take this with it
@@ -1254,7 +1353,7 @@ export async function runTask(
                 : notPushed
                   ? `The work was not pushed${again}: ${notPushed} ${earlier}It is in the worktree at \`${worktree.path}\` on the worker host, until the next attempt rebuilds it.`
                   : pushed?.kind === "nothing"
-                    ? NOTHING_TO_PUSH
+                    ? nothingToPush(pushed.why)
                     : `The work is kept: it is pushed to \`${taken?.savedTo ?? branch}\`.`,
             );
             return;
@@ -1278,7 +1377,7 @@ export async function runTask(
               : pushFailed
                 ? `**The branch was not pushed${again}**: ${pushFailed}. ${earlier ? `${earlier}The work is` : "This work is not on the remote; it exists only"} in the worktree at \`${worktree.path}\` on the worker host.`
                 : pushed?.kind === "nothing"
-                  ? NOTHING_TO_PUSH
+                  ? nothingToPush(pushed.why)
                   : "";
 
           settle("gateRejected", gate.name, verdict.reason);
@@ -1325,7 +1424,7 @@ export async function runTask(
     if (
       !state.merged &&
       !state.mergeQueued &&
-      (await releaseIfAborted(deps, reporter, task, whatLanded(state, branch), settleStop()))
+      (await releaseIfAborted(deps, reporter, task, whatLanded(state, branch), atStop()))
     ) {
       return;
     }
@@ -1341,6 +1440,14 @@ export async function runTask(
       await reporter.delivered(task, state.prUrl, state.summary, state.mergeQueued);
     }
   } catch (error) {
+    if (
+      !state.merged &&
+      !state.mergeQueued &&
+      deps.signal?.reason instanceof StoppedByPerson &&
+      (await releaseIfAborted(deps, reporter, task, "", atStop()))
+    ) {
+      return;
+    }
     // Whatever threw, the work is still in the tree: a `git diff` that timed out and a gate that
     // threw both land here, and both used to take the run's commits with them on the way out
     // (BP-516 review).
