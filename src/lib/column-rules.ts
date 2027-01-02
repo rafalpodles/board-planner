@@ -23,7 +23,7 @@ export type RuleBoard = RepositoryFields & {
 };
 
 type Link = Pick<ILinkedPR, "number" | "state" | "url"> &
-  Partial<Pick<ILinkedPR, "provider" | "ci" | "ciLabel" | "ciNotReported" | "ciPassed" | "ciReadAt" | "baseBranch" | "updatedAt">>;
+  Partial<Pick<ILinkedPR, "provider" | "ci" | "ciLabel" | "ciNotReported" | "ciPassed" | "ciReadAt" | "ciDoubted" | "baseBranch" | "updatedAt">>;
 
 export interface RuledTask {
   category?: string;
@@ -33,8 +33,8 @@ export interface RuledTask {
   confirmed?: readonly string[];
   /** Links already asked about in this move, whether or not there was an answer */
   asked?: readonly string[];
-  /** Links whose stored pass GitHub did not confirm in this move, because a newer run may have replaced it */
-  doubted?: readonly string[];
+  /** Links a newer run may speak for, while GitHub has not said so in this move */
+  doubted?: ReadonlySet<string>;
 }
 
 export interface RuleVerdict {
@@ -113,7 +113,7 @@ interface PullRequestRule {
 
 const PULL_REQUEST_RULE = {
   merged: { shortfall: mergedShortfall, restsOnCommit: false, pins: () => ({ state: "merged" }) },
-  ci: { shortfall: ciShortfall, restsOnCommit: true, pins: () => ({ ciPassed: true, ciNotReported: { $ne: true } }) },
+  ci: { shortfall: ciShortfall, restsOnCommit: true, pins: () => ({ ciPassed: true, ciNotReported: { $ne: true }, ciDoubted: { $ne: true } }) },
 } satisfies Partial<Record<ColumnRuleKind, PullRequestRule>>;
 type PullRequestRuleKind = keyof typeof PULL_REQUEST_RULE;
 const ruleFor = (kind: PullRequestRuleKind): PullRequestRule => PULL_REQUEST_RULE[kind];
@@ -149,7 +149,7 @@ function otherRepository(board: RuleBoard, link: Link): string {
 /** One pull request has to meet every rule about one: a merged one beside a green one proves neither */
 function judgePullRequests(
   board: RuleBoard,
-  { linkedPRs, confirmed = [], asked = [], doubted = [] }: RuledTask,
+  { linkedPRs, confirmed = [], asked = [], doubted }: RuledTask,
   rules: PullRequestRuleKind[]
 ): RuleVerdict["missing"] | { met: Link[]; toAsk?: string } {
   const base = baseBranchOf(board);
@@ -165,8 +165,7 @@ function judgePullRequests(
     link,
     closed: link.state === "closed",
     missing: rules.flatMap((rule): RuleShortfall[] => {
-      const inDoubt = doubted.includes(link.url) && ciVerdict(link) === "passed";
-      const shortfall = ruleFor(rule).shortfall(inDoubt ? { ...link, ci: "unknown" } : link, base);
+      const shortfall = ruleFor(rule).shortfall(doubted?.has(link.url) ? { ...link, ciDoubted: true } : link, base);
       return shortfall ? [{ rule, ...shortfall }] : [];
     }),
   }));

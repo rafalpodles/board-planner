@@ -609,8 +609,15 @@ export async function fetchChecks(
   sha: string,
   token: string,
   required: RequiredChecks | null = NOTHING_REQUIRED,
-  /** When somebody asked, for whom a refusal from before it is no answer */
-  askedAt?: number
+  {
+    askedAt,
+    onDoubt,
+  }: {
+    /** When somebody asked, for whom a refusal from before it is no answer */
+    askedAt?: number;
+    /** Called when the result is no pass unless an answer still awaited makes it one */
+    onDoubt?: () => void;
+  } = {}
 ): Promise<CommitChecks> {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
@@ -646,6 +653,9 @@ export async function fetchChecks(
       fetchJson(`${repository}/actions/runs?head_sha=${sha}&per_page=100&page=${page}`, headers, (deadline ??= AbortSignal.timeout(WORKFLOWS_TIMEOUT_MS))),
     isLasting: isLastingRefusal,
     since: askedAt,
+    meanwhile: (given) => {
+      if (given.unread || !reduceRequired(required ?? NOTHING_REQUIRED, given.runs, statuses).ciPassed) onDoubt?.();
+    },
   });
   const reduced = reduceRequired(required ?? NOTHING_REQUIRED, standing.runs, statuses);
 
@@ -832,7 +842,7 @@ export async function withChecks(
     const batch = askable.slice(i, i + CHECK_CONCURRENCY);
     const answers = await Promise.all(
       batch.map(async (pr) =>
-        fetchChecks(owner, repo, pr.headSha as string, token, await requiredBy(pr.baseBranch), askedAt)
+        fetchChecks(owner, repo, pr.headSha as string, token, await requiredBy(pr.baseBranch), { askedAt })
       )
     );
     batch.forEach((pr, index) => checks.set(pr, answers[index]));

@@ -120,6 +120,13 @@ export interface WorkflowRuns {
   isLasting: (refusal: unknown) => boolean;
   /** A lasting refusal from before this is asked about again; an hour ago when left out */
   since?: number;
+  /** Called before GitHub is asked, with what is to be said should it not answer */
+  meanwhile?: (given: Standing<Run>) => void;
+}
+
+interface Standing<R extends Run> {
+  runs: R[];
+  unread?: "refused" | "failed";
 }
 
 /**
@@ -131,8 +138,8 @@ export interface WorkflowRuns {
 export async function withoutReplaced<R extends Run>(
   required: RequiredCheck[],
   runs: R[],
-  { repository, sha, reader, ask, isLasting, since = Date.now() - ASK_AGAIN_MS }: WorkflowRuns
-): Promise<{ runs: R[]; unread?: "refused" | "failed" }> {
+  { repository, sha, reader, ask, isLasting, since = Date.now() - ASK_AGAIN_MS, meanwhile }: WorkflowRuns
+): Promise<Standing<R>> {
   const ofWorkflows = runs.filter(isWorkflowRun);
   const checks = required.map((check) => ({ check, ...unasked(check, ofWorkflows) })).filter(({ toAsk }) => toAsk.length > 0);
   if (checks.length === 0) return { runs };
@@ -146,9 +153,26 @@ export async function withoutReplaced<R extends Run>(
   }
   const isKnown = ({ toAsk }: Unasked) => toAsk.every((suite) => found.has(suite));
 
+  const given = (why: Standing<R>["unread"]): Standing<R> => {
+    const standingRuns = standing(runs, (run) => (isWorkflowRun(run) ? found.get(suiteOf(run)) : undefined), jobless.get(commit) ?? new Map());
+    const notTold = checks.filter((check) => !isKnown(check));
+    if (notTold.length === 0) return { runs: standingRuns };
+
+    const own = notTold.flatMap(({ check, otherwise }) => {
+      const all = runs.filter((run) => isRunOf(check, run));
+      const newest = newestOf(all.filter(isWorkflowRun));
+      if (otherwise === "unknown") return [];
+      return otherwise === "all" ? all : all.filter((run) => !isWorkflowRun(run) || suiteOf(run) === newest);
+    });
+    const rest = standingRuns.filter((run) => !notTold.some(({ check }) => isRunOf(check, run)));
+    if (notTold.every(({ otherwise }) => otherwise !== "unknown")) return { runs: [...new Set([...own, ...rest])] };
+    return { runs: [...new Set([...own, ...rest.filter((run) => required.some((check) => isRunOf(check, run)))])], unread: why };
+  };
+
   const askGitHub = async (): Promise<"refused" | "failed"> => {
     const asking = `${repository} ${await reader()}`;
     if ((refusedAt.get(asking) ?? 0) > since) return "refused";
+    meanwhile?.(given("failed"));
     const empty = new Map<number, string>();
     try {
       for (let page = 1; page <= MAX_RUN_PAGES && !checks.every(isKnown); page++) {
@@ -172,19 +196,5 @@ export async function withoutReplaced<R extends Run>(
     keep(jobless, commit, empty);
     return "failed";
   };
-  const why = checks.every(isKnown) ? undefined : await askGitHub();
-
-  const standingRuns = standing(runs, (run) => (isWorkflowRun(run) ? found.get(suiteOf(run)) : undefined), jobless.get(commit) ?? new Map());
-  const notTold = checks.filter((check) => !isKnown(check));
-  if (notTold.length === 0) return { runs: standingRuns };
-
-  const given = notTold.flatMap(({ check, otherwise }) => {
-    const own = runs.filter((run) => isRunOf(check, run));
-    const newest = newestOf(own.filter(isWorkflowRun));
-    if (otherwise === "unknown") return [];
-    return otherwise === "all" ? own : own.filter((run) => !isWorkflowRun(run) || suiteOf(run) === newest);
-  });
-  const rest = standingRuns.filter((run) => !notTold.some(({ check }) => isRunOf(check, run)));
-  if (notTold.every(({ otherwise }) => otherwise !== "unknown")) return { runs: [...new Set([...given, ...rest])] };
-  return { runs: [...new Set([...given, ...rest.filter((run) => required.some((check) => isRunOf(check, run)))])], unread: why };
+  return given(checks.every(isKnown) ? undefined : await askGitHub());
 }

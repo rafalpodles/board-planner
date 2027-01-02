@@ -21,6 +21,10 @@ describe("ciVerdict", () => {
     expect(ciVerdict(link)).toBe(verdict);
   });
 
+  it.each(["success", "failure", "running"] as const)("knows nothing once a newer run may have replaced a %s", (ci) => {
+    expect(ciVerdict({ ci, ciPassed: ci === "success", ciLabel: "e2e", ciReadAt: readAt, ciDoubted: true })).toBe("unread");
+  });
+
   it("takes no mark of a pass over a failure or a check that has not reported", () => {
     expect(ciVerdict({ ci: "failure", ciPassed: true, ciNotReported: true })).toBe("failed");
     expect(ciVerdict({ ci: "success", ciPassed: true, ciNotReported: true })).toBe("notReported");

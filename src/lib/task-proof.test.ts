@@ -210,6 +210,13 @@ describe("where the base branch requires a check", () => {
     expect((await first([said])).verdict).toBe(verdict);
     expect(judgeRules(shipped, "shipped", { category: "Bug", linkedPRs: [said] }).missing[0]?.reason).toBe(reason);
   });
+
+  it.each(["open", "merged"] as const)("they say the same of an %s one whose pass a newer run may have replaced", async (state) => {
+    const said = link(1, { ...reduceRequired(required, [ran("gate", "success")], null), number: 1, state, ciDoubted: true });
+    expect(pullRequestStatusText(said)).toBe(state === "open" ? "checks not read" : "merged");
+    expect(await first([said])).toMatchObject({ ci: "unknown", ciUrl: null, verdict: "notProven" });
+    expect(judgeRules(shipped, "shipped", { category: "Bug", linkedPRs: [said] }).missing[0]?.reason).toBe("unread");
+  });
 });
 
 describe("a commit the board has not seen", () => {

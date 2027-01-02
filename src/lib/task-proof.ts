@@ -136,6 +136,7 @@ function againstIt(link: Link, reports: ApiCheckReport[], records: Records): Pro
 
 function ciOf(link: Link | null): ApiPullRequestProof["ci"] {
   if (!link?.headSha || link.provider === "gitlab") return null;
+  if (link.ciDoubted) return "unknown";
   const ci = link.ci ?? "none";
   return ci === "none" && !link.ciReadAt ? "unknown" : ci;
 }

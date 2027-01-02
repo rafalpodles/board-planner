@@ -20,6 +20,7 @@ export interface CiResult {
   ciLabel?: string | null;
   ciPassed?: boolean;
   ciNotReported?: boolean;
+  ciDoubted?: boolean;
   ciReadAt?: Date | string | null;
   /** What a card has in place of `ciReadAt` */
   ciRead?: boolean;
@@ -28,8 +29,10 @@ export interface CiResult {
 /**
  * What CI says about a pull request: the one answer behind the badge, the proof line and the column rules.
  * A skipped required check lets GitHub merge, so it is no failure; only `passed` is a pass.
+ * A result that a newer run may have replaced is not known, whatever it was.
  */
-export function ciVerdict({ ci, ciLabel, ciPassed, ciNotReported, ciReadAt, ciRead = !!ciReadAt }: CiResult): CiVerdict {
+export function ciVerdict({ ci, ciLabel, ciPassed, ciNotReported, ciDoubted, ciReadAt, ciRead = !!ciReadAt }: CiResult): CiVerdict {
+  if (ciDoubted) return "unread";
   switch (ci) {
     case "failure":
       return "failed";

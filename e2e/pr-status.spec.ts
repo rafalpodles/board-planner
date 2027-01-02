@@ -475,9 +475,10 @@ test.describe("a base branch that requires checks", () => {
     await expect(state(page)).toHaveAttribute("data-look", "success");
     expect(await storedLink(request)).toMatchObject({ ci: "success", ciPassed: true });
 
-    // GitHub does not list these two yet, so which one counts is not known and the stored answer stands
+    // GitHub does not list these two yet, so which one counts is not known, whatever was stored
     expect(await look("success", suite + 2)).toBe(1);
-    await expect(state(page)).toHaveAttribute("data-look", "success");
+    await expect(state(page)).toHaveAttribute("data-look", "unknown");
+    await expect(state(page).getByText(/checks not read/)).toBeAttached();
   });
 
   test("waits for the required check by name while it has not reported", async ({ page, request }) => {

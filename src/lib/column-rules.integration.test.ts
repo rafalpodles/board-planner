@@ -32,6 +32,10 @@ const github = vi.hoisted(() => ({
   calls: [] as string[],
   answer: "ok" as "ok" | "down" | "hangs" | 401,
   reading: null as null | (() => Promise<void>),
+  /** Added to every suite, since what GitHub said of one is remembered between tests */
+  suites: 0,
+  /** How long each request takes, in milliseconds */
+  takes: 0,
   /** What each repository address answers as today */
   repositories: { "acme/app": "acme/app" } as Record<string, string>,
   ci: 200,
@@ -50,6 +54,7 @@ vi.mock("@/lib/safe-fetch", async (importOriginal) => ({
     if (github.answer === "hangs") return new Promise(() => {});
     if (github.answer === 401) return new Response("{}", { status: 401 });
     await github.reading?.();
+    if (github.takes > 0) await new Promise((resolve) => setTimeout(resolve, github.takes));
     const repository = github.repositories[pathname.split("/").slice(2, 4).join("/")];
     if (!repository) return new Response("{}", { status: 404 });
     if (pathname.includes("/branches/")) {
@@ -62,7 +67,7 @@ vi.mock("@/lib/safe-fetch", async (importOriginal) => ({
     if (pathname.endsWith("/actions/runs")) {
       if (typeof github.workflows === "number") return new Response("{}", { status: github.workflows });
       if (github.workflows === "hangs") return new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("timed out"))));
-      const workflow_runs = Object.entries(github.workflows).map(([suite, workflow_id]) => ({ check_suite_id: Number(suite), workflow_id, event: "pull_request" }));
+      const workflow_runs = Object.entries(github.workflows).map(([suite, workflow_id]) => ({ check_suite_id: Number(suite) + github.suites, workflow_id, event: "pull_request" }));
       return new Response(JSON.stringify({ total_count: workflow_runs.length, workflow_runs }), { status: 200, headers: { "content-type": "application/json" } });
     }
     const shape = (pull: Pull) => ({
@@ -89,7 +94,7 @@ vi.mock("@/lib/safe-fetch", async (importOriginal) => ({
       const runs = sha && (github.pulls.get(Number(sha[1])) as Pull).runs;
       if (runs) {
         const check_runs = runs.map(([suite, name, conclusion], id) => ({
-          id, name, conclusion, status: conclusion ? "completed" : "in_progress", check_suite: { id: suite }, app: { id: 15368, slug: "github-actions" },
+          id, name, conclusion, status: conclusion ? "completed" : "in_progress", check_suite: { id: suite + github.suites }, app: { id: 15368, slug: "github-actions" },
         }));
         return json({ total_count: check_runs.length, check_runs });
       }
@@ -186,6 +191,8 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
     github.calls.length = 0;
     github.answer = "ok";
     github.reading = null;
+    github.takes = 0;
+    github.suites += 1_000;
     github.repositories = { "acme/app": "acme/app" };
     github.ci = 200;
     github.required = [];
@@ -551,6 +558,42 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
         github.pulls.set(7, { number: 7, merged: true, runs: [...green, [11, "unit", null]] });
         refusedFor(await move(await task({ linkedPRs: [linked()] }), "adminToken"), "ci:unread");
       });
+
+      it.each([403, 502])("does not take the pass it doubted for one once the pull request has merged: %s", async (status) => {
+        github.workflows = status;
+        github.required = ["gate"];
+        const merged = { number: 7, merged: true };
+        github.pulls.set(7, { ...merged, runs: [...green, [11, "unit", null]] });
+        const id = await task({ linkedPRs: [linked()] });
+        for (let attempt = 0; attempt < 2; attempt++) refusedFor(await move(id, "adminToken"), "ci:unread");
+        expect(asksAbout(7)).toBe(2);
+
+        github.pulls.set(7, { ...merged, runs: [...green, [11, "unit", "success"], [11, "gate", "failure"]] });
+        refusedFor(await move(id, "adminToken"), "ci:ci_failed");
+        github.pulls.set(7, { ...merged, runs: [...green, [11, "unit", null]] });
+        github.workflows = { 10: 1, 11: 2 };
+        expect((await move(id, "adminToken")).status).toBe(200);
+      });
+
+      it("does not take it for one while GitHub cannot be asked at all, or may not be", async () => {
+        const warned = warn();
+        github.workflows = 502;
+        const { id, answer } = await moveWith([11, "unit", null]);
+        refusedFor(answer, "ci:unread");
+        github.answer = "down";
+        refusedFor(await move(id, "adminToken"), "ci:unread");
+        const { changeStatus } = await import("./task-service");
+        expect(await changeStatus(db, projectId, id, "done", adminId, { rules: { reread: "none" } })).toMatchObject({ ok: false, status: 409 });
+        warned.mockRestore();
+      });
+
+      it("does not wait for the answer to doubt what is stored: each request takes 1.6 seconds and this one hangs", async () => {
+        github.takes = 1_600;
+        github.workflows = "hangs";
+        const { id, answer } = await moveWith([11, "unit", "success"], [11, "gate", "failure"], [12, "lint", "success"]);
+        refusedFor(answer, "ci:unread");
+        expect(await stored(id)).toMatchObject({ status: "in_review" });
+      }, 20_000);
 
       it.each([403, 502])("lets a plain pass in when another workflow ran after it: %s", async (status) => {
         github.workflows = status;
@@ -1353,6 +1396,70 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       await syncGithubPullRequests(db, project as never, adminId);
       expect(await stored(id)).toMatchObject({ status: landsIn, linkedPRs: [{ ci: "success", ciPassed: true }] });
     }
+  });
+
+  it.each([403, 502])("does not move it on a person's sync after the merge, when the pass stored before it was doubted: %s (BP-1318)", async (status) => {
+    const { syncGithubPullRequests } = await import("./github-sync");
+    const { encryptSecret } = await import("./encryption");
+    const columns = COLUMNS.map((column) => (column.id === "ready_to_test" ? { ...column, role: "done" } : column));
+    await board([{ ...CI, column: "ready_to_test" }], { columns });
+    await db.Project.updateOne({ _id: projectId }, { $set: { githubToken: encryptSecret(`ghp_${projectId}`, db.organisation) } });
+    const project = (await db.Project.findById(projectId).lean())!;
+    const pull: Pull = { number: 5, title: `feat: it (${project.key}-1)`, runs: [[40, "unit", "success"], [40, "gate", "success"]] };
+    github.required = ["gate"];
+    github.workflows = status;
+    github.pulls.set(5, pull);
+    const id = await task();
+    const link = async () => (await stored(id)).linkedPRs![0];
+    await syncGithubPullRequests(db, project as never, null);
+    expect(await link()).toMatchObject({ ci: "success", ciPassed: true, ciDoubted: false });
+
+    const later: Pull = { ...pull, runs: [...pull.runs!, [41, "unit", null]] };
+    github.pulls.set(5, later);
+    await syncGithubPullRequests(db, project as never, null);
+    expect(await link()).toMatchObject({ ci: "success", ciPassed: true, ciDoubted: true });
+
+    github.pulls.set(5, { ...later, merged: true, mergedAt: new Date() });
+    for (let sync = 0; sync < 2; sync++) {
+      await syncGithubPullRequests(db, project as never, adminId);
+      expect(await stored(id)).toMatchObject({ status: "in_review", linkedPRs: [{ state: "merged", ciDoubted: true }] });
+    }
+    github.workflows = { 40: 1, 41: 2 };
+    await syncGithubPullRequests(db, project as never, adminId);
+    expect(await stored(id)).toMatchObject({ status: "ready_to_test", linkedPRs: [{ state: "merged", ciPassed: true, ciDoubted: false }] });
+  });
+
+  it.each([403, 502])("does not move it on a person's first sync after the merge, when nobody had read the newer run before: %s (BP-1318)", async (status) => {
+    const { syncGithubPullRequests } = await import("./github-sync");
+    const columns = COLUMNS.map((column) => (column.id === "ready_to_test" ? { ...column, role: "done" } : column));
+    github.required = ["gate"];
+    github.workflows = status;
+    const mergedAt = new Date();
+    for (const [rule, landsIn] of [[CI, "in_review"], [MERGED, "ready_to_test"]] as const) {
+      await board([{ ...rule, column: "ready_to_test" }], { columns });
+      const project = (await db.Project.findById(projectId).lean())!;
+      github.pulls.set(5, { number: 5, merged: true, mergedAt, title: `feat: it (${project.key}-1)`, runs: [[60, "unit", "success"], [60, "gate", "success"], [61, "unit", null]] });
+      const id = await task({ linkedPRs: [link({ number: 5, url: `${REPO}/pull/5`, state: "open", headSha: "sha5", ciReadAt: new Date(mergedAt.getTime() - 60_000) })] });
+      await syncGithubPullRequests(db, project as never, adminId);
+      expect((await stored(id)).status).toBe(landsIn);
+    }
+  });
+
+  it("asks by itself about only the latest merge whose pass is doubted, and a person's sync about each (BP-1318)", async () => {
+    const { syncGithubPullRequests } = await import("./github-sync");
+    const project = (await db.Project.findById(projectId).lean())!;
+    github.required = ["gate"];
+    github.workflows = 502;
+    for (const number of [5, 6]) {
+      const mergedAt = new Date(Date.now() - 60_000 * (10 - number));
+      github.pulls.set(number, { number, merged: true, mergedAt, title: `feat: it (${project.key}-${number - 4})`, runs: [[50, "unit", "success"], [50, "gate", "success"], [51, "unit", null]] });
+      await task({ linkedPRs: [link({ number, url: `${REPO}/pull/${number}`, headSha: `sha${number}`, mergedAt, ciReadAt: mergedAt, ciDoubted: true })] });
+    }
+    const read = () => github.calls.splice(0).flatMap((path) => /commits\/(sha\d)\/check-runs/.exec(path)?.[1] ?? []).sort();
+    await syncGithubPullRequests(db, project as never, null);
+    expect(read()).toEqual(["sha6"]);
+    await syncGithubPullRequests(db, project as never, adminId);
+    expect(read()).toEqual(["sha5", "sha6"]);
   });
 
   it("moves it on a sync of a repository renamed on GitHub, and not when a criterion is unticked before the write", async () => {

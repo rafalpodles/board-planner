@@ -896,7 +896,7 @@ const ruleAnswer = ({ override = null, reread = "full", repeated = false }: Rule
   asked: [],
   unread: null,
   confirmed: [],
-  doubted: [],
+  doubted: new Set(),
 });
 
 /**

@@ -41,6 +41,7 @@ const LINK_COPIED = [
   "ciLabel",
   "ciNotReported",
   "ciPassed",
+  "ciDoubted",
 ] as const satisfies readonly (keyof ApiBoardLinkedPR)[];
 
 const RECURRENCE_COPIED = ["frequency", "interval", "endDate"] as const satisfies readonly (keyof ApiRecurrence)[];
@@ -58,7 +59,7 @@ const DEFAULTS = {
   order: 0,
   archivedAt: null,
 };
-const LINK_DEFAULTS = { provider: "github", state: "open", mergedAt: null, ci: "none", ciLabel: null, ciNotReported: false, ciPassed: false };
+const LINK_DEFAULTS = { provider: "github", state: "open", mergedAt: null, ci: "none", ciLabel: null, ciNotReported: false, ciPassed: false, ciDoubted: false };
 const RECURRENCE_DEFAULTS = { endDate: null };
 
 export const BOARD_TASK_SELECT = [

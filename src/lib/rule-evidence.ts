@@ -33,8 +33,8 @@ export interface Asking {
   asked: string[];
   /** The links GitHub has answered for from the board's own repository, under whatever name */
   confirmed: string[];
-  /** The links whose stored pass GitHub did not confirm: a newer run may have replaced it */
-  doubted: string[];
+  /** The links a newer run may speak for: from when GitHub is asked which, until it has said so */
+  doubted: Set<string>;
   /** Why something could not be read */
   unread: Unread | null;
   until?: number;
@@ -139,9 +139,16 @@ async function linkWhatIsMissing(db: ScopedDb, project: SyncableProject, task: T
   return links;
 }
 
-type Reader = (db: ScopedDb, project: SyncableProject, link: ILinkedPR) => Promise<RereadPullRequest | null>;
+type Reader = typeof rereadPullRequest;
 /** Who can read one pull request again. What is at a host that is not here is judged on what is stored. */
 const READERS: Partial<Record<NonNullable<ILinkedPR["provider"]>, Reader>> = { github: rereadPullRequest };
+
+/** A doubt counts as soon as it arises: the move may not wait long enough to hear what came of it */
+async function readInDoubt(reader: Reader, db: ScopedDb, project: SyncableProject, link: ILinkedPR, { doubted }: Asking) {
+  const pull = await reader(db, project, link, undefined, () => doubted.add(link.url));
+  if (!pull?.workflowsUnread) doubted.delete(link.url);
+  return pull;
+}
 
 /**
  * Asks about the one open pull request that would let a task in, since somebody may have pushed to it
@@ -155,9 +162,8 @@ export async function rereadOne(db: ScopedDb, projectId: string, task: Task, url
   if (!project || (await spent(projectId, asking))) return;
   const confirmed: string[] = [];
   const read = async () => {
-    const pull = await reader(db, project, link);
+    const pull = await readInDoubt(reader, db, project, link, asking);
     if (pull) confirmed.push(url);
-    if (pull?.workflowsUnread) asking.doubted.push(url);
     return ciUnread([pull]);
   };
   asking.unread = (await withinDeadline(asking, read().catch((err) => couldNotRead(err, task, project)))) ?? asking.unread;
@@ -213,9 +219,8 @@ async function readAgain(db: ScopedDb, projectId: string, task: Task, asking: As
       Promise.all(
         links.map(async (link) => {
           asked.push(link.url);
-          const pull = await rereadPullRequest(db, project, link);
+          const pull = await readInDoubt(rereadPullRequest, db, project, link, asking);
           if (pull) confirmed.push(link.url);
-          if (pull?.workflowsUnread) asking.doubted.push(link.url);
           return pull;
         })
       );

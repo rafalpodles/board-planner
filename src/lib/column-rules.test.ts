@@ -112,16 +112,23 @@ describe("judgeRules", () => {
     expect(toAsk([rule("ci"), rule("checklist")], { linkedPRs: [open], checklist: [{ done: false }] })).toBeUndefined();
   });
 
-  it("does not pass on a stored pass GitHub did not confirm, and says of the rest what is stored (BP-1318)", () => {
+  it("knows nothing of CI while a newer run may have replaced what is stored, by this move or an earlier read (BP-1318)", () => {
     for (const state of ["open", "merged"] as const) {
-      const link = pr({ state });
-      const over = { linkedPRs: [link], asked: [link.url], doubted: [link.url] };
-      expect(reasons([rule("ci")], over)).toEqual(["ci:unread"]);
-      expect(reasons([rule("ci")], { ...over, doubted: [`${REPO}/pull/8`] })).toEqual([]);
-      expect(reasons([rule("ci")], { ...over, linkedPRs: [pr({ state, ci: "failure", ciPassed: false })] })).toEqual(["ci:ci_failed"]);
+      for (const was of [pr({ state }), pr({ state, ci: "failure", ciPassed: false })]) {
+        const asked = [was.url];
+        expect(reasons([rule("ci")], { linkedPRs: [was], asked, doubted: new Set([was.url]) })).toEqual(["ci:unread"]);
+        expect(reasons([rule("ci")], { linkedPRs: [{ ...was, ciDoubted: true }], asked })).toEqual(["ci:unread"]);
+      }
+      expect(reasons([rule("ci")], { linkedPRs: [pr({ state })], asked: [pr().url], doubted: new Set([`${REPO}/pull/8`]) })).toEqual([]);
     }
-    const merged = pr();
-    expect(reasons([rule("merged")], { linkedPRs: [merged], doubted: [merged.url] })).toEqual([]);
+    expect(reasons([rule("merged")], { linkedPRs: [pr({ ciDoubted: true })] })).toEqual([]);
+  });
+
+  it("pins the write to a pass nobody has come to doubt meanwhile", () => {
+    const link = pr();
+    const { filter } = judgeRules(board([rule("ci")]), "shipped", task({ linkedPRs: [link] }));
+    expect(sift(filter as never)(task({ linkedPRs: [link] }) as never)).toBe(true);
+    expect(sift(filter as never)(task({ linkedPRs: [{ ...link, ciDoubted: true }] }) as never)).toBe(false);
   });
 
   it("pins the write to the one it was sure of, not to another that looks as good", () => {
