@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { collectDiff } from "./diff.js";
 import { createRunner } from "./exec.js";
+import { protectedPathsGate, refusedAtPush } from "./gates/protected-paths.js";
+import { GateContext } from "./types.js";
 import { installedToolPath } from "./__fixtures__/tool-paths.js";
 
 /**
@@ -130,4 +132,179 @@ describe("collectDiff and the symlinks a change adds", () => {
     expect((await collectDiff(createRunner(), installedToolPath("git"), plain, base)).symlinks).toEqual([]);
     rmSync(dir2, { recursive: true, force: true });
   });
+});
+
+describe("a link committed under the name of a protected folder", () => {
+  let dir: string;
+  let baseSha: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "bp1302-"));
+    git(dir, "init", "--quiet", "-b", "main");
+    for (const folder of ["docs/x", ".agents", ".github"]) mkdirSync(join(dir, folder), { recursive: true });
+    writeFileSync(join(dir, "docs", "x", "a.md"), "a\n");
+    writeFileSync(join(dir, ".agents", "notes.txt"), "n\n");
+    writeFileSync(join(dir, ".github", "dependabot.yml"), "version: 2\n");
+    symlinkSync("docs/x", join(dir, ".husky"));
+    symlinkSync("docs/x", join(dir, "middle"));
+    commit("base");
+    baseSha = git(dir, "rev-parse", "HEAD").trim();
+  });
+
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  function commit(message: string) {
+    git(dir, "add", "-A");
+    git(dir, "commit", "--quiet", "-m", message);
+  }
+
+  async function judged() {
+    commit("the change");
+    const diff = await collectDiff(createRunner(), installedToolPath("git"), dir, baseSha);
+    return { gate: await protectedPathsGate().run({ diff } as GateContext), push: refusedAtPush(diff) };
+  }
+
+  it("is refused, through a chain of links as well", async () => {
+    symlinkSync("middle", join(dir, ".claude"));
+
+    expect((await judged()).gate.reason).toContain("`.claude` → `middle`");
+  });
+
+  it("is refused when it replaces an existing folder, at the push too for .github", async () => {
+    rmSync(join(dir, ".github"), { recursive: true });
+    symlinkSync("docs/x", join(dir, ".github"));
+
+    const { gate, push } = await judged();
+
+    expect(gate.reason).toContain("`.github` → `docs/x`");
+    expect(push).toContain("`.github` → `docs/x`");
+  });
+
+  it("is refused when an existing link is pointed elsewhere", async () => {
+    rmSync(join(dir, ".husky"));
+    symlinkSync("docs", join(dir, ".husky"));
+
+    expect((await judged()).gate.reason).toContain("`.husky` → `docs`");
+  });
+
+  it("is not refused when it is deleted", async () => {
+    rmSync(join(dir, ".husky"));
+
+    expect(await judged()).toEqual({ gate: { ok: true, reason: "" }, push: null });
+  });
+
+  it("is not refused under an ordinary name", async () => {
+    symlinkSync("x", join(dir, "docs", "latest"));
+
+    expect(await judged()).toEqual({ gate: { ok: true, reason: "" }, push: null });
+  });
+});
+
+describe("links that lead somewhere together", () => {
+  let dir: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "bp1304-"));
+    git(dir, "init", "--quiet", "-b", "main");
+    mkdirSync(join(dir, "a", "b"), { recursive: true });
+    writeFileSync(join(dir, "a", "b", "f.md"), "f\n");
+  });
+
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  function commit(message: string): string {
+    git(dir, "add", "-A");
+    git(dir, "commit", "--quiet", "--allow-empty", "-m", message);
+    return git(dir, "rev-parse", "HEAD").trim();
+  }
+
+  async function judged(base: () => void, change: () => void) {
+    base();
+    const baseSha = commit("base");
+    change();
+    commit("the change");
+    const diff = await collectDiff(createRunner(), installedToolPath("git"), dir, baseSha);
+    return { diff, gate: (await protectedPathsGate().run({ diff } as GateContext)).reason, push: refusedAtPush(diff) };
+  }
+
+  const link = (path: string, target: string) => symlinkSync(target, join(dir, path));
+  const top = () => link("a/b/top", "../..");
+  const through = () => link("x", "a/b/top/..");
+
+  it.each([
+    ["both links are the change's", () => {}, () => (top(), through())],
+    ["the first was there already", top, through],
+    ["the second was there already", through, top],
+  ])("refuses them at the gate and at the push when %s", async (_when, base, change) => {
+    const { gate, push } = await judged(base, change);
+
+    expect(gate).toContain("lead out of the checkout (`x` → `a/b/top/..`)");
+    expect(push).toContain("lead out of the checkout (`x` → `a/b/top/..`)");
+  });
+
+  it("refuses a link already there that the change sends out by removing another", async () => {
+    const { push } = await judged(
+      () => (link("deep", "a/b"), link("x", "deep/../..")),
+      () => {
+        rmSync(join(dir, "deep"));
+        mkdirSync(join(dir, "deep"));
+        writeFileSync(join(dir, "deep", "f.md"), "f\n");
+      }
+    );
+
+    expect(push).toContain("`x` → `deep/../..`");
+  });
+
+  it("passes links that stay inside together", async () => {
+    const { gate, push } = await judged(top, () => link("x", "a/b/top/a/b/f.md"));
+
+    expect({ gate, push }).toEqual({ gate: "", push: null });
+  });
+
+  it("does not hold a link that led out before against a change of another", async () => {
+    const { diff, push } = await judged(() => link("old", "/etc"), () => link("x", "a/b"));
+
+    expect(diff.symlinks).toEqual([{ path: "x", target: "a/b" }]);
+    expect(push).toBeNull();
+  });
+
+  it("refuses a loop, and says so", async () => {
+    const { gate, push } = await judged(() => {}, () => (link("one", "two"), link("two", "one")));
+
+    expect(gate).toMatch(/it loops/);
+    expect(push).toMatch(/it loops/);
+  });
+
+  it("judges the commit, whatever is on the disk by then", async () => {
+    top();
+    through();
+    const baseSha = git(dir, "commit-tree", "-m", "empty", git(dir, "hash-object", "-t", "tree", "/dev/null").trim()).trim();
+    commit("the change");
+    rmSync(join(dir, "a", "b", "top"));
+    mkdirSync(join(dir, "a", "b", "top"));
+
+    expect(refusedAtPush(await collectDiff(createRunner(), installedToolPath("git"), dir, baseSha))).toContain("lead out");
+  });
+
+  it("reads a target byte for byte", async () => {
+    const { diff } = await judged(() => {}, () => link("x", "a/b/top "));
+
+    expect(diff.symlinks).toEqual([{ path: "x", target: "a/b/top " }]);
+  });
+
+  it("reads an accented target as the name it is", async () => {
+    const { diff } = await judged(() => {}, () => link("x", "a/\u017C\u00F3\u0142\u0107"));
+
+    expect(diff.symlinks).toEqual([{ path: "x", target: "a/\u017C\u00F3\u0142\u0107" }]);
+  });
+
+  it("judges three thousand links in seconds", async () => {
+    const started = performance.now();
+    const { diff } = await judged(() => {}, () => {
+      for (let at = 0; at < 3000; at += 1) link(`l${at}`, "a/b");
+    });
+
+    expect(diff.symlinks).toHaveLength(3000);
+    expect(performance.now() - started).toBeLessThan(15_000);
+  }, 30_000);
 });

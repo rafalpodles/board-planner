@@ -332,7 +332,7 @@ export async function ignoredFiles(runner: Runner, gitPath: string, worktreePath
 }
 
 // `cat-file --batch` frames each blob by its size in bytes, so its stdout arrives as latin1
-function blobsFromBatch(stdout: string, count: number): Buffer[] {
+export function blobsFromBatch(stdout: string, count: number): Buffer[] {
   const bytes = Buffer.from(stdout, "latin1");
   const blobs: Buffer[] = [];
   let at = 0;

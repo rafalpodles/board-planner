@@ -51,7 +51,7 @@ function diff(over: Partial<DiffStats> = {}): DiffStats {
     patch: "diff --git a/package.json b/package.json\n+  \"x\": 1\n",
     truncated: false,
     headSha: "a".repeat(40),
-    symlinks: [],
+    symlinks: [], faultyLinks: [],
     suppressedDiffs: [], gitlinks: [],
     ...over,
   };
@@ -142,6 +142,38 @@ describe("whether a refused change may be accepted at all", () => {
     );
   });
 
+  it("refuses a symlink in place of the workflows, and leaves one in place of .agents to a person", () => {
+    const link = (path: string) => diff({ changedFiles: [path], symlinks: [{ path, target: "docs/x" }] });
+
+    expect(acceptability(link(".github")).unacceptableReason).toContain("`.github` → `docs/x`");
+    expect(acceptability(link(".agents")).acceptable).toBe(true);
+  });
+
+  it("leaves a symlink that points at a workflow to a person, since GitHub does not run it from there", () => {
+    const link = { path: "docs/ci/release.yml", target: "../../.github/workflows/release.yml" };
+
+    expect(acceptability(diff({ changedFiles: [link.path], symlinks: [link] })).acceptable).toBe(true);
+  });
+
+  it.each(["leaves", "unresolvable"] as const)("refuses a change with a symlink at fault: %s", (fault) => {
+    const links = Array.from({ length: 9 }, (_, at) => ({ path: `x${at}${"p".repeat(300)}`, target: "t".repeat(900), fault }));
+    const { acceptable, unacceptableReason } = acceptability(diff({ faultyLinks: links }));
+
+    expect(acceptable).toBe(false);
+    expect(unacceptableReason).toContain("`x0pp");
+    expect(unacceptableReason.length).toBeLessThanOrEqual(500);
+    expect(unacceptableReason).toMatch(/a person's own commit to make\.$/);
+  });
+
+  // The server cuts this reason at 500 characters
+  it("keeps the whole of its reason however long the names are", () => {
+    const links = Array.from({ length: 50 }, (_, at) => ({ path: `${"p".repeat(500)}${at}/.github`, target: "t".repeat(900) }));
+    const { unacceptableReason } = acceptability(diff({ changedFiles: links.map(({ path }) => path), symlinks: links }));
+
+    expect(unacceptableReason.length).toBeLessThanOrEqual(500);
+    expect(unacceptableReason).toMatch(/and 49 more\).*a person's own commit to make\.$/);
+  });
+
   /**
    * `DiffStats.truncated` exists and the first draft of this design never consulted it. The record
    * IS the reading surface, so a change too large to show is one nobody can honestly accept.
@@ -195,6 +227,31 @@ describe("opening a decision", () => {
     const [record] = d.createDecision.mock.calls[0];
     expect(record.files).toEqual(["package.json", "src/a.ts"]);
     expect(record.protectedFiles).toEqual(["package.json"]);
+  });
+
+  it("shows a symlink named like a protected folder as what tripped the gate", async () => {
+    const d = deps();
+    await openDecision(d, input(diff({ changedFiles: [".agents", "src/a.ts"], symlinks: [{ path: ".agents", target: "docs/x" }] })));
+
+    expect(d.createDecision.mock.calls[0][0].protectedFiles).toEqual([".agents"]);
+  });
+
+  it("shows a symlink the change sends out of the checkout, though the change does not hold it", async () => {
+    const d = deps();
+    await openDecision(d, input(diff({ changedFiles: ["a/b"], faultyLinks: [{ path: "x", target: "a/b/..", fault: "leaves" }] })));
+
+    expect(d.createDecision.mock.calls[0][0]).toMatchObject({ protectedFiles: ["x"], acceptable: false });
+  });
+
+  it("shows a symlink in place of a folder the project's own command runs from", async () => {
+    const d = deps();
+    const link = { path: ".venv", target: "docs/x" };
+    await openDecision(d, {
+      ...input(diff({ changedFiles: [link.path, "src/a.ts"], symlinks: [link] })),
+      commands: gateCommandsOf({ testCommand: "./.venv/bin/pytest" }),
+    });
+
+    expect(d.createDecision.mock.calls[0][0].protectedFiles).toEqual([".venv"]);
   });
 
   it("shows a file the project's own command names as what tripped the gate", async () => {

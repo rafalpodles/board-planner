@@ -40,7 +40,7 @@ function context(diff: Partial<DiffStats> = {}, task: Partial<ClaimedTask> = {})
       testsAdded: ["a.test.ts"],
       blockedReason: "",
     },
-    diff: { changedLines: 2, changedFiles: ["a.ts"], patch, truncated: false, headSha: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c", symlinks: [], suppressedDiffs: [], gitlinks: [], ...diff },
+    diff: { changedLines: 2, changedFiles: ["a.ts"], patch, truncated: false, headSha: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c", symlinks: [], faultyLinks: [], suppressedDiffs: [], gitlinks: [], ...diff },
   };
 }
 
@@ -226,6 +226,7 @@ describe("reviewGate", () => {
     ".claude/hooks/pre-commit.sh",
     "docs/.claude/agents/reviewer.md",
     "claude.md",
+    ".agent\u017F/x.md",
   ])("rejects a diff touching %s without spawning a reviewer", async (file) => {
     const { runner, run } = claudeReturning({ approved: true, reason: "" });
 
@@ -237,6 +238,32 @@ describe("reviewGate", () => {
     expect(result.reason).toContain(file);
     expect(result.reason).toMatch(/human/i);
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [".agents", "docs/x"],
+    ["packages/api/.Claude", "../../docs/x"],
+    ["docs/rules", "../.codex"],
+  ])("rejects a diff with the symlink %s to %s without spawning a reviewer", async (path, target) => {
+    const { runner, run } = claudeReturning({ approved: true, reason: "" });
+
+    const result = await reviewGate(runner, gitPath, CLAUDE_PATH, TIMEOUT_MS).run(
+      context({ changedFiles: [path], symlinks: [{ path, target }] })
+    );
+
+    expect(result.ok).toBe(false);
+    expect(result.reason).toContain(`\`${path}\` → \`${target}\``);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("still reviews a diff with a symlink that is not about instructions", async () => {
+    const { runner } = claudeReturning({ approved: true, reason: "fine" });
+
+    const result = await reviewGate(runner, gitPath, CLAUDE_PATH, TIMEOUT_MS).run(
+      context({ changedFiles: ["scripts"], symlinks: [{ path: "scripts", target: "docs/x" }] })
+    );
+
+    expect(result.ok).toBe(true);
   });
 
   it("still reviews a diff whose paths merely resemble the instruction files", async () => {

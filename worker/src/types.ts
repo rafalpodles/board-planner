@@ -1,3 +1,4 @@
+import { FaultyLink, TreeLink } from "./links.js";
 import { RecordedDir } from "./sandbox.js";
 
 /**
@@ -102,7 +103,9 @@ export interface DiffStats {
    * file — measured — so a gate reading `changedFiles` alone cannot see that the change added a
    * door out of the checkout (BP-509).
    */
-  symlinks: { path: string; target: string }[];
+  symlinks: TreeLink[];
+  /** The links that lead out of the checkout, or nowhere that can be worked out, because of the change. */
+  faultyLinks: FaultyLink[];
   /**
    * The changed files whose contents the patch does NOT carry, whatever the reason.
    *

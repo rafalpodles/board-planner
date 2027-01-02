@@ -43,7 +43,7 @@ beforeEach(() => {
     checkoutGitDir: join(root, "clone", ".git"),
     task: claimedTask({ title: "t", description: "d" }),
     result: { status: "completed", summary: "", filesChanged: [], testsAdded: [], blockedReason: "" },
-    diff: { changedLines: 1, changedFiles: ["a.py"], patch: "", truncated: false, headSha: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c", symlinks: [], suppressedDiffs: [], gitlinks: [] },
+    diff: { changedLines: 1, changedFiles: ["a.py"], patch: "", truncated: false, headSha: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c", symlinks: [], faultyLinks: [], suppressedDiffs: [], gitlinks: [] },
   };
   vi.stubEnv(UNCONFINED_ESCAPE_HATCH, "");
 });

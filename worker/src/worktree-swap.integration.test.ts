@@ -178,7 +178,7 @@ describe.skipIf(process.platform !== "darwin")("a worktree a confined process re
       checkoutGitDir: worktree.pin.gitDir,
       task: claimedTask({ taskKey: "BP-1" }),
       result: { status: "completed", summary: "", filesChanged: [], testsAdded: [], blockedReason: "" },
-      diff: { changedLines: 0, changedFiles: [], patch: "", truncated: false, headSha: worktree.baseSha, symlinks: [], suppressedDiffs: [], gitlinks: [] },
+      diff: { changedLines: 0, changedFiles: [], patch: "", truncated: false, headSha: worktree.baseSha, symlinks: [], faultyLinks: [], suppressedDiffs: [], gitlinks: [] },
     });
 
     expect(verdict).toMatchObject({ ok: false, tampered: `its directory ${worktree.dir.path} replaced by a symlink` });

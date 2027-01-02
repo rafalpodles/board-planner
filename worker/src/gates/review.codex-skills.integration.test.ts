@@ -70,7 +70,7 @@ function context(): GateContext {
       patch: "diff --git a/run.sh b/run.sh\n+echo $from-agents $from-codex $skill-creator\n",
       truncated: false,
       headSha: git("rev-parse", "HEAD"),
-      symlinks: [],
+      symlinks: [], faultyLinks: [],
       suppressedDiffs: [],
       gitlinks: [],
     },

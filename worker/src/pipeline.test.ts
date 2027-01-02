@@ -82,7 +82,7 @@ const board = [
   { id: "shipped", role: "done" },
 ];
 
-const diff: DiffStats = { changedLines: 10, changedFiles: ["a.ts"], patch: "d", truncated: false, headSha: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c" , symlinks: [], suppressedDiffs: [], gitlinks: []};
+const diff: DiffStats = { changedLines: 10, changedFiles: ["a.ts"], patch: "d", truncated: false, headSha: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c" , symlinks: [], faultyLinks: [], suppressedDiffs: [], gitlinks: []};
 
 const config: WorkerConfig = {
   apiBaseUrl: "http://localhost:3000",
@@ -1606,6 +1606,25 @@ describe("runTask", () => {
     expect(h.delivery.push).not.toHaveBeenCalled();
     expect(h.reporter.gateRejected.mock.calls[0][2]).toMatch(/not pushed.*CI workflows/s);
     expect(h.reporter.gateRejected.mock.calls[0][3]).toBe("");
+  });
+
+  it("refuses the push step for a symlink that leads out of the checkout", async () => {
+    const h = harness();
+    const link = { path: "x", target: "y/.." };
+    h.collectDiff.mockResolvedValue({ ...diff, changedFiles: ["x"], symlinks: [link], faultyLinks: [{ ...link, fault: "leaves" }] });
+    await runTask(h.deps, running("implement", "push"));
+
+    expect(h.delivery.push).not.toHaveBeenCalled();
+    expect(h.reporter.failed.mock.calls[0][1]).toContain("lead out of the checkout (`x` → `y/..`)");
+  });
+
+  it("refuses the push step for a symlink in place of .github", async () => {
+    const h = harness();
+    h.collectDiff.mockResolvedValue({ ...diff, changedFiles: ["a.ts", ".github"], symlinks: [{ path: ".github", target: "docs/gh" }] });
+    await runTask(h.deps, running("implement", "push"));
+
+    expect(h.delivery.push).not.toHaveBeenCalled();
+    expect(h.reporter.failed.mock.calls[0][1]).toContain("`.github` → `docs/gh`");
   });
 
   // Every other test in this file runs a single writing step, where commits[0] and the last commit

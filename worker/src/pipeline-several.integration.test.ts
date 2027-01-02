@@ -1,7 +1,7 @@
 import { CLAUDE_SIGNED_OUT } from "./agents/claude.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ApiClient } from "./api.js";
@@ -363,6 +363,38 @@ describe("a run across several repositories", () => {
     await runTaskInRepositories(run.deps, taskWith({ ...IMPLEMENT, provider: "codex", model: "gpt-5" }));
 
     expect(run.seen[0].brief).toMatchObject({ provider: "codex", model: "gpt-5" });
+  });
+
+  it("pushes nothing when one repository has a symlink in place of .github", async () => {
+    const run = build({
+      write: (w) => {
+        write(w.api, "api.txt", "a\n");
+        mkdirSync(join(w.web, "docs", "workflows"), { recursive: true });
+        write(w.web, "docs/workflows/ci.yml", "on: push\n");
+        symlinkSync("docs", join(w.web, ".github"));
+      },
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, PUSH));
+
+    for (const name of names) expect(pushedTo(run, name)).toHaveLength(0);
+    expect(run.reporter.failed.mock.calls[0][1]).toContain("`.github` → `docs`");
+  });
+
+  it("pushes nothing when the links of one repository lead out of it together", async () => {
+    const run = build({
+      write: (w) => {
+        write(w.api, "api.txt", "a\n");
+        mkdirSync(join(w.web, "a", "b"), { recursive: true });
+        symlinkSync("../..", join(w.web, "a", "b", "top"));
+        symlinkSync("a/b/top/..", join(w.web, "x"));
+      },
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, PUSH));
+
+    for (const name of names) expect(pushedTo(run, name)).toHaveLength(0);
+    expect(run.reporter.failed.mock.calls[0][1]).toContain("lead out of the checkout (`x` → `a/b/top/..`)");
   });
 
   it("leaves a repository the agent did not change with no gate, no push and no pull request", async () => {

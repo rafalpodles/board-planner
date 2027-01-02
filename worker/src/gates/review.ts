@@ -17,7 +17,7 @@ import { Gate, GateContext } from "../types.js";
 
 const MAX_REASON_CHARS = 2000;
 
-import { AGENT_INSTRUCTION_FILE } from "./protected-paths.js";
+import { isAgentInstructionPath, linksStandingFor, named } from "./protected-paths.js";
 
 const VERDICT_SCHEMA = {
   type: "object",
@@ -245,13 +245,12 @@ export function reviewGate(
       // The CLI loads CLAUDE.md, .claude/ and .mcp.json from its cwd as instructions and
       // configuration, above any "untrusted data" boundary the prompt can draw — so a diff
       // that writes them would be handing the reviewer its own instructions
-      const instructionFiles = context.diff.changedFiles.filter((file) =>
-        AGENT_INSTRUCTION_FILE.test(file),
-      );
-      if (instructionFiles.length > 0) {
+      const instructionFiles = context.diff.changedFiles.filter(isAgentInstructionPath);
+      const instructionLinks = linksStandingFor(context.diff.symlinks, isAgentInstructionPath);
+      if (instructionFiles.length + instructionLinks.length > 0) {
         return {
           ok: false,
-          reason: `the change edits the agent's own instructions or configuration (${instructionFiles.join(", ")}), which the reviewer would load from the worktree as instructions; a human has to review this, not an agent running inside it`,
+          reason: `the change edits the agent's own instructions or configuration (${named(instructionFiles, instructionLinks)}), which the reviewer would load from the worktree as instructions; a human has to review this, not an agent running inside it`,
         };
       }
 

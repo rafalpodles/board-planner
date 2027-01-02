@@ -1,5 +1,7 @@
 import { Runner, RunOpts } from "./exec.js";
 import { gitArgs, localGitEnv, requireGitPath } from "./git-safety.js";
+import { blobsFromBatch } from "./hidden-files.js";
+import { faultyLinks, LinkTree } from "./links.js";
 import { DiffStats } from "./types.js";
 
 const GIT_TIMEOUT_MS = 60_000;
@@ -82,6 +84,24 @@ function boundPatch(patch: string): Pick<DiffStats, "patch" | "truncated"> {
   };
 }
 
+/** The blob of a symlink is its target, byte for byte: a name may end in a space or a newline. */
+async function readLinkTree(runner: Runner, gitPath: string, sha: string, opts: RunOpts): Promise<LinkTree> {
+  const listing = await git(runner, gitPath, ["ls-tree", "-r", "-z", "--full-tree", sha], opts);
+  const paths: string[] = [];
+  const links: { path: string; blob: string }[] = [];
+  for (const entry of listing.split("\0")) {
+    const tab = entry.indexOf("\t");
+    if (tab === -1) continue;
+    const path = entry.slice(tab + 1);
+    paths.push(path);
+    if (entry.startsWith("120000 ")) links.push({ path, blob: entry.slice(0, tab).split(" ")[2] });
+  }
+  if (links.length === 0) return { paths, links: [] };
+  const stdin = links.map(({ blob }) => `${blob}\n`).join("");
+  const targets = blobsFromBatch(await git(runner, gitPath, ["cat-file", "--batch"], { ...opts, stdin, stdoutEncoding: "latin1" }), links.length);
+  return { paths, links: links.map(({ path }, index) => ({ path, target: targets[index].toString("utf8") })) };
+}
+
 export async function collectDiff(
   runner: Runner,
   gitPath: string,
@@ -148,16 +168,16 @@ export async function collectDiff(
   // unguarded call returns an empty patch and runs the textconv program, which is Bash back under
   // an agent this pipeline took Bash away from.
   // A third read, and the cheapest way to learn a thing `--numstat` cannot express: it prints a
-  // symlink as `1  0  <path>`, exactly like a one-line text file. The mode is in `--raw`, and the
-  // blob a symlink names IS its target, so one cat-file per symlink answers where it points. Runs
-  // for every diff; the cat-file loop runs only when a symlink is actually there.
+  // symlink as `1  0  <path>`, exactly like a one-line text file. The mode is in `--raw`. Runs for
+  // every diff; the trees are read only when the change adds, rewrites or removes a symlink.
   const rawOutput = await git(
     runner,
     gitPath,
     ["diff", "--no-ext-diff", "--no-textconv", "--raw", "--no-renames", baseSha, headSha, "--"],
     opts,
   );
-  const symlinks: DiffStats["symlinks"] = [];
+  const changedLinks = new Set<string>();
+  let touchesLinks = false;
   const gitlinks: string[] = [];
   for (const line of rawOutput.split("\n")) {
     // `:<oldmode> <newmode> <oldsha> <newsha> <status>\t<path>`, and a rename carries two paths —
@@ -167,6 +187,7 @@ export async function collectDiff(
     const fields = meta.slice(1).split(/\s+/);
     const path = refuseQuotedPath(paths[paths.length - 1]);
 
+    if (fields[0] === "120000" || fields[1] === "120000") touchesLinks = true;
     /*
      * The one place `--numstat`'s `-` for both counts is NOT equivalent to "the patch does not
      * show it". A gitlink — a submodule pointer — measures `1  1` and prints two object ids:
@@ -184,10 +205,15 @@ export async function collectDiff(
       continue;
     }
 
-    if (fields[1] !== "120000") continue;
-    const target = await git(runner, gitPath, ["cat-file", "blob", fields[3]], opts);
-    symlinks.push({ path, target: target.trim() });
+    if (fields[1] === "120000") changedLinks.add(path);
   }
+
+  const head = touchesLinks ? await readLinkTree(runner, gitPath, headSha, opts) : { paths: [], links: [] };
+  const symlinks = head.links.filter(({ path }) => changedLinks.has(path));
+  if (symlinks.length !== changedLinks.size) {
+    throw new Error(`refusing the change: git lists ${changedLinks.size} changed symlinks and its tree has ${symlinks.length} of them`);
+  }
+  const faulty = await faultyLinks(head, changedLinks, () => readLinkTree(runner, gitPath, baseSha, opts));
 
   const patchOutput = await git(
     runner,
@@ -197,7 +223,7 @@ export async function collectDiff(
   );
   const { patch, truncated } = boundPatch(patchOutput);
 
-  return { changedLines, changedFiles, patch, truncated, headSha, symlinks, suppressedDiffs, gitlinks };
+  return { changedLines, changedFiles, patch, truncated, headSha, symlinks, faultyLinks: faulty, suppressedDiffs, gitlinks };
 }
 
 
