@@ -194,6 +194,26 @@ describe("an answer that is not taken", () => {
     expect(status()).toBe("");
   });
 
+  it("says who took the task, keeps the words, and does not call it moved", async () => {
+    const hold = { user: BEN, client: "Claude Code", since: "2027-01-02T04:06:07.890Z", over: false };
+    post.mockRejectedValue(Object.assign(refusal(409, "TP-1 is held by Ben Two (@ben) through Claude Code"), { body: { holdConflict: hold } }));
+    const view = open();
+    view.afterReload(task({ status: "doing", question: question({ canAnswer: false }), hold }));
+    write("keep them");
+    fireEvent.click(button());
+    await waitFor(() => expect(standing()).toBe("taken"));
+    expect(status()).toMatch(/^Your answer was not sent\..*Taken by Ben Two through Claude Code since .* take the task back under Agent Session\.$/);
+    expect(screen.getByTestId("question-panel").textContent).not.toMatch(/moved/i);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByTestId("question-unsent").textContent).toContain("keep them");
+
+    view.becomes(task());
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("keep them");
+    expect(status()).toBe("Your answer is still here. It was not sent, because the task was taken by Ben Two through Claude Code.");
+    view.becomes(task({ status: "doing", question: question({ canAnswer: false }), hold: { ...hold, over: true } }));
+    expect(standing()).toBe("moved");
+  });
+
   it("says so when the agent has asked something else since, keeping the words and not the choice", async () => {
     post.mockRejectedValue(refusal(409, "There is no such question"));
     const view = open();

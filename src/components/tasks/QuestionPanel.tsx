@@ -4,12 +4,14 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useApi } from "@/hooks/use-api";
 import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/Textarea";
+import { nameOf } from "@/components/tasks/HoldPanel";
 import { SectionLabel } from "@/components/tasks/detail/atoms";
 import { AnsweredQuestion, OptionList, OptionText, QuestionText } from "@/components/tasks/question-view";
 import { columnFor, type AnyColumn } from "@/lib/columns";
+import { formatMoment } from "@/lib/connection-health";
 import { ARCHIVED_SINCE, MAX_ANSWER_CHARS, MOVED_SINCE } from "@/lib/task-question-record";
 import { timeAgo } from "@/lib/time";
-import { ApiTask, ApiTaskQuestion } from "@/types";
+import { ApiTask, ApiTaskHold, ApiTaskQuestion } from "@/types";
 
 interface QuestionPanelProps {
   projectId: string;
@@ -24,7 +26,13 @@ interface QuestionPanelProps {
 }
 
 /** What stands between the reader and an answer, judged from the task on screen. */
-type Standing = "answerable" | "answered" | "running" | "archived" | "moved" | "no-right" | "closed";
+type Standing = "answerable" | "answered" | "running" | "archived" | "taken" | "moved" | "no-right" | "closed";
+
+interface Refusal {
+  question: string;
+  message: string;
+  holder?: ApiTaskHold;
+}
 
 const isRunning = (task: ApiTask) => !!(task.execution?.phase || task.execution?.workerId);
 
@@ -36,13 +44,14 @@ function standingOf(task: QuestionPanelProps["task"], waitsIn: AnyColumn | undef
   if (!waitsIn) return "closed";
   if (question.canAnswer) return "answerable";
   if (task.archivedAt) return "archived";
-  if (task.status !== question.askedIn) return "moved";
+  if (task.status !== question.askedIn) return task.hold && !task.hold.over ? "taken" : "moved";
   return mayMove ? "closed" : "no-right";
 }
 
 const HEADLINE: Record<Standing, string> = {
   answerable: "An agent needs your answer",
   "no-right": "An agent waits for an answer",
+  taken: "An agent asked, and an agent session took the task before anybody answered",
   moved: "An agent asked, and the task was moved before anybody answered",
   archived: "An agent asked, and the task was archived before anybody answered",
   running: "An agent asked, and a new run started before anybody answered",
@@ -57,7 +66,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
   const [draft, setDraft] = useState({ question: "", text: "" });
   const [busy, setBusy] = useState<"send" | "move" | null>(null);
   const [failure, setFailure] = useState<{ question: string; message: string } | null>(null);
-  const [refused, setRefused] = useState<{ question: string; message: string } | null>(null);
+  const [refused, setRefused] = useState<Refusal | null>(null);
   const card = useRef<HTMLElement>(null);
   const headline = useRef<HTMLHeadingElement>(null);
   const submit = useRef<HTMLButtonElement>(null);
@@ -91,7 +100,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
     }
     if (stillFits && draft.question !== question.id) return { text: `The agent has asked something else since.${stillFits}`, refusal: false };
     if (refused && mine && !unsent) return { text: "You already answered this question, and that answer is saved.", refusal: false };
-    return refused && unsent ? { text: whyUnsent(standing, refused.message, mine, !!task.handover), refusal: true } : null;
+    return refused && unsent ? { text: whyUnsent(standing, refused, mine, !!task.handover), refusal: true } : null;
   }
   const noted = notice();
 
@@ -125,7 +134,8 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
       const status = (error as { status?: number } | null)?.status;
       const message = status && error instanceof Error && error.message ? error.message : "The server could not be reached";
       if (status === 409 || status === 403 || status === 404) {
-        setRefused({ question: question.id, message });
+        const holder = (error as { body?: { holdConflict?: ApiTaskHold } }).body?.holdConflict;
+        setRefused({ question: question.id, message, holder });
         await onReload();
         setFocus("headline");
       } else {
@@ -253,11 +263,13 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
   );
 }
 
+const holderOf = ({ user, client }: ApiTaskHold) => `${nameOf(user)} through ${client}`;
+
 const asSentence = (message: string) => `${message.charAt(0).toUpperCase()}${message.slice(1).replace(/\.$/, "")}.`;
 const sendAgain = (message: string) =>
   `Your answer was not sent. ${asSentence(message)} Your answer is still here, so you can send it again.`;
 
-function whyUnsent(standing: Standing, message: string, mine: boolean, aCommentIsRead: boolean): string {
+function whyUnsent(standing: Standing, { message, holder }: Refusal, mine: boolean, aCommentIsRead: boolean): string {
   switch (standing) {
     case "answered": {
       const first = mine ? "You already answered this question, so this was not sent." : "Your answer was not sent, because somebody else answered first.";
@@ -265,10 +277,12 @@ function whyUnsent(standing: Standing, message: string, mine: boolean, aCommentI
     }
     case "running":
       return "Your answer was not sent, and the run under way will not see it. Post it as a comment to keep it on the task.";
+    case "taken":
     case "moved":
     case "archived":
       return "Your answer was not sent. It stays here until you leave this page.";
     case "answerable":
+      if (holder) return `Your answer is still here. It was not sent, because the task was taken by ${holderOf(holder)}.`;
       return [MOVED_SINCE, ARCHIVED_SINCE].includes(message) ? "Your answer is still here, and was not sent yet." : sendAgain(message);
     default:
       return `Your answer was not sent. ${asSentence(message)}`;
@@ -296,6 +310,13 @@ function WhatNow({
       ) : (
         <p className="text-body text-warning" data-testid="question-will-not-run">
           The answer is saved and the task is in {column}, but {task.handover.why}.
+        </p>
+      );
+    case "taken":
+      return (
+        <p className={muted}>
+          Taken by {holderOf(task.hold!)} since {formatMoment(new Date(task.hold!.since))}. An answer is taken only in {labelOf(task.question.askedIn)}.{" "}
+          {mayMove ? "To answer, take the task back under Agent Session." : "Somebody who may move the task can take it back."}
         </p>
       );
     case "moved":
