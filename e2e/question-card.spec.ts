@@ -26,7 +26,7 @@ const OWNERS = "Only the owners of the organisation, from the audit page and now
 const NOBODY = "Nobody: delete them together with the account";
 const COMMENT = [
   "The execution worker stopped: the agent needs an answer before it can finish.", "",
-  "```text", QUESTION, "", `Why it matters: ${REASON}`, "", "Options:", `1. ${OWNERS} (recommended)`, `2. ${NOBODY}`, "```", "",
+  "```question", QUESTION, "", `Why it matters: ${REASON}`, "", "Options:", `1. ${OWNERS} (recommended)`, `2. ${NOBODY}`, "```", "",
   "The worktree is kept on the worker host at /tmp/rig.",
 ].join("\n");
 const asWorker = { authorization: `Bearer ${WORKER_CREDENTIAL}`, "x-worker-id": String(WORKER_ID), "x-cp-protocol": "1" };

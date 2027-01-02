@@ -283,6 +283,13 @@ describe("reporting a question", () => {
     expect(outbox.pending()).toBe(0);
   });
 
+  it("lets people be told of the notice that a question was not kept, since no question tells them", async () => {
+    const { api, reporter } = board(answers(412));
+    await reporter.asked(TASK, BY_STEP, "");
+
+    expect(api.comment.mock.calls.map((call) => call[3])).toEqual([{ repeatsQuestion: true }, undefined]);
+  });
+
   it("says in the comment how many options were left out, and sends the board none of that", async () => {
     const { api, reporter } = board(async () => {});
     await reporter.asked(TASK, { ...BY_STEP, optionsLeftOut: 2 }, "The worktree is kept.");

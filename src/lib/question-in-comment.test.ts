@@ -2,33 +2,86 @@ import { describe, expect, it } from "vitest";
 import type { ApiTaskQuestion } from "@/types";
 import { withoutRepeatedQuestion } from "./question-in-comment";
 
-// By a name tsc does not follow: the worker is compiled under settings of its own
-const WORKER = "../../worker/src/question";
-const { literally, questionText } = await import(WORKER);
+// By names tsc does not follow: the worker is compiled under settings of its own
+const [WORKER, REPORTER, API] = ["question", "reporter", "api"].map((file) => `../../worker/src/${file}`);
+const { questionIn, ABOVE_NOT_KEPT, NOT_KEPT_ON_THE_TASK } = await import(WORKER);
+const { createReporter } = await import(REPORTER);
+const { ApiError } = await import(API);
 
 const LONG = "Which database should hold the invoices once the two are one, and who moves the rows that were written before that?";
-const asked = (over: Partial<ApiTaskQuestion> = {}) =>
-  ({ id: "q1", text: LONG, reason: "It decides ``` the schema", options: ["Postgres", "Mongo"], recommended: "Mongo", state: "open", ...over }) as ApiTaskQuestion;
-const comment = (q: ApiTaskQuestion) =>
-  `The execution worker stopped.\n\n${literally(questionText(q))}\n\nThe worktree is kept.`;
+const ASKED = { text: LONG, reason: "It decides ``` the schema", options: ["Postgres", "Mongo"], recommended: "Mongo" };
+
+/** What the worker itself writes on a task and sends to be kept, for a question as a model put it. */
+async function worker(asks: object, { kept = true, whyItStopped = "" } = {}) {
+  const comments: string[] = [];
+  let sent: Record<string, unknown> = {};
+  const api = {
+    comment: async (_project: string, _task: string, body: string) => void comments.push(body),
+    askQuestion: async (request: Record<string, unknown>) => {
+      sent = request;
+      if (!kept) throw new ApiError("refused", 412, "");
+    },
+  };
+  const question = { ...questionIn(asks, whyItStopped), step: "implement", stepName: "Implement", stepIndex: 0 };
+  await createReporter(api, { approved: "todo", review: "review", done: "done" }, () => {}).asked(
+    { projectId: "p1", taskId: "t1", taskKey: "TP-1", runId: "r1" }, question, "The worktree is kept."
+  );
+  const { question: text, reason, options, recommended } = sent;
+  const record = (over: Partial<ApiTaskQuestion> = {}) => ({ id: "q1", text, reason, options, recommended, state: "open", ...over }) as ApiTaskQuestion;
+  return { comments, record };
+}
+
+const INTRO = "The execution worker stopped: the agent needs an answer before it can finish.";
+const ANSWER_THERE = "The question is shown above, on this task. Answer it there: a comment does not send the task back to work.";
 
 describe("a comment that repeats the question the page shows", () => {
-  it("points at the card and keeps the rest of what the worker wrote", () => {
-    const shown = withoutRepeatedQuestion(comment(asked()), [asked()]);
-    expect(shown).toMatch(/^The execution worker stopped\.\n\nThe question is shown above, on this task\. Answer it there: .*\n\nThe worktree is kept\.$/);
+  it("points at the card and keeps the rest of what the worker wrote", async () => {
+    const { comments, record } = await worker(ASKED);
+    expect(withoutRepeatedQuestion(comments[0], [record()])).toBe(`${INTRO}\n\n${ANSWER_THERE}\n\nThe worktree is kept.`);
   });
 
-  it("asks for no answer once the question is settled", () => {
-    expect(withoutRepeatedQuestion(comment(asked()), [asked({ state: "answered" })])).toContain("The question is shown above, on this task.\n");
+  it("does so when options were left out, and still says that they were", async () => {
+    const { comments, record } = await worker({ ...ASKED, options: ["a", "b", "c", "d", "e", "f"], recommended: "f" });
+    expect(record().options).toEqual(["a", "b", "c", "f"]);
+    expect(withoutRepeatedQuestion(comments[0], [record()])).toBe(
+      `${INTRO}\n\n${ANSWER_THERE}\n\nThe agent listed more options than a question holds, so 2 are left out.\n\nThe worktree is kept.`
+    );
   });
 
-  it("finds an earlier question too", () => {
-    expect(withoutRepeatedQuestion(comment(asked()), [asked({ id: "q2", text: "Another?" }), asked({ state: "closed" })])).not.toContain("Which database");
+  it("does so when the question carries why its step stopped", async () => {
+    const { comments, record } = await worker(ASKED, { whyItStopped: "ci.yml:12 needs a new secret." });
+    expect(record().text).toMatch(/\n\nci\.yml:12 needs a new secret\.$/);
+    expect(withoutRepeatedQuestion(comments[0], [record()])).toBe(`${INTRO}\n\n${ANSWER_THERE}\n\nThe worktree is kept.`);
   });
 
-  it("leaves every other block alone", () => {
-    const body = comment(asked({ text: "Something else?" }));
-    expect(withoutRepeatedQuestion(body, [asked()])).toBe(body);
-    expect(withoutRepeatedQuestion(body, [])).toBe(body);
+  it("does so for a question that had to be cut", async () => {
+    const { comments, record } = await worker({ ...ASKED, text: `${LONG}\n\n${"long words ".repeat(200)}`, options: ["an option ".repeat(30)], recommended: "" });
+    expect(record().text).toMatch(/…$/);
+    expect(withoutRepeatedQuestion(comments[0], [record()])).toBe(`${INTRO}\n\n${ANSWER_THERE}\n\nThe worktree is kept.`);
+  });
+
+  it("asks for no answer once the question is settled", async () => {
+    const { comments, record } = await worker(ASKED);
+    expect(withoutRepeatedQuestion(comments[0], [record({ state: "answered" })])).toContain("\n\nThe question is shown above, on this task.\n\n");
+  });
+
+  it("finds an earlier question too", async () => {
+    const { comments, record } = await worker(ASKED);
+    expect(withoutRepeatedQuestion(comments[0], [record({ id: "q2", text: "Another?" }), record({ state: "closed" })])).not.toContain("Which database");
+  });
+
+  it("leaves a question that was not kept, and the notice about it, as they were written", async () => {
+    const { comments } = await worker(ASKED, { kept: false });
+    const { record: another } = await worker({ ...ASKED, text: "Something else?" });
+    expect(comments).toEqual([expect.stringContaining("Which database"), ABOVE_NOT_KEPT]);
+    for (const body of [...comments, `${NOT_KEPT_ON_THE_TASK}\n\n${comments[0]}`]) {
+      expect(withoutRepeatedQuestion(body, [another()])).toBe(body);
+    }
+  });
+
+  it("keeps the notice visible even beside a question asked again in the same words", async () => {
+    const { comments, record } = await worker(ASKED, { kept: false });
+    expect(withoutRepeatedQuestion(comments[1], [record()])).toBe(ABOVE_NOT_KEPT);
+    expect(withoutRepeatedQuestion(`${NOT_KEPT_ON_THE_TASK}\n\n${comments[0]}`, [record()])).toContain(NOT_KEPT_ON_THE_TASK);
   });
 });
