@@ -588,9 +588,9 @@ jobs:
           retention-days: 7
 
       # The trace is the only way to see what the page looked like when a run fails on a machine
-      # nobody can open
+      # nobody can open; also when the second pass then saved the job
       - uses: actions/upload-artifact@v7
-        if: failure()
+        if: ${{ failure() || hashFiles('e2e/.artifacts-first-pass/**') != '' }}
         with:
           name: playwright-artifacts-${{ matrix.server }}-${{ matrix.shard }}
           path: |

@@ -93,6 +93,7 @@ describe("the e2e jobs", () => {
   it("only run the second pass after a failed first one, and keep the first pass's traces", () => {
     expect(workflow).toContain("cp -R e2e/.artifacts e2e/.artifacts-first-pass");
     expect(workflow).toMatch(/path: \|\n\s+e2e\/\.artifacts\n\s+e2e\/\.artifacts-first-pass/);
+    expect(workflow).toMatch(/if: \$\{\{ failure\(\) \|\| hashFiles\('e2e\/\.artifacts-first-pass\/\*\*'\) != '' \}\}\n {8}with:\n {10}name: playwright-artifacts-/);
   });
 });
 

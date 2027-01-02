@@ -85,7 +85,7 @@ export const DEV_SERVER_SPECS = {
     "users-copy-and-ui.spec.ts",
     "users-screen.spec.ts",
   ],
-  /** They hold back the first of two reads, and only development's React mounts a screen twice */
+  /** They hold back one of two reads of the same data, and only development's React mounts a screen twice */
   "double mount": [
     "my-tasks.spec.ts",
     "own-display-name.spec.ts",

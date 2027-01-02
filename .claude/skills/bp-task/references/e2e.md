@@ -12,9 +12,9 @@
 
 Every spec must be listed in `e2e/groups.ts`. A spec in no group runs nowhere, and `groups.test.ts` fails.
 
-CI cuts a group into jobs by the seconds in `e2e/spec-times.json`; a new spec counts as the median one. When the jobs of one group drift apart, refresh the file from a green run of `main`, as `scripts/spec-times.ts` says.
+CI cuts the specs of all the groups it runs into jobs, one list per server, by the seconds in `e2e/spec-times.json`; a new spec counts as the median one. When the planned minutes of the jobs and the real ones drift apart, refresh the file from a green run of `main`, as `scripts/spec-times.ts` says.
 
-Every spec is also listed in `e2e/servers.ts`: in `PRODUCTION_SPECS`, which CI runs against a production build, or in `DEV_SERVER_SPECS` when it needs a route under `/api/e2e/` or has the app call a stub on this machine, both of which production refuses. `servers.test.ts` fails for a spec in neither. `E2E_PROD=1 npx playwright test e2e/<name>.spec.ts` runs one the way CI does; without it you get the dev server.
+Every spec is also listed in `e2e/servers.ts`: in `PRODUCTION_SPECS`, which CI runs against a production build, or in `DEV_SERVER_SPECS` when it needs a route under `/api/e2e/`, has the app call a stub on this machine (production refuses both), or relies on React mounting a screen twice, which only development does. `servers.test.ts` fails for a spec in neither. `E2E_PROD=1 npx playwright test e2e/<name>.spec.ts` runs one the way CI does; without it you get the dev server.
 
 Own Mongo and own ports per task. Sibling sessions run suites at the same time, and `seed()` wipes the whole database it points at:
 
