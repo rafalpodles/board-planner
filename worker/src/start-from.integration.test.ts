@@ -34,6 +34,7 @@ function git(cwd: string, ...args: string[]): string {
 }
 
 const IMPLEMENT: SnapshotEntry = { key: "implement", kind: "step", name: "Implement", prompt: "make the change", capability: "edit" };
+const POLISH: SnapshotEntry = { ...IMPLEMENT, key: "polish", name: "Polish" };
 const TESTS: SnapshotEntry = { key: "test-run", kind: "gate", name: "Tests", gateKind: "test-run" };
 const SIZE: SnapshotEntry = { key: "diff-size", kind: "gate", name: "Size", gateKind: "diff-size" };
 const PUSH: SnapshotEntry = { key: "push", kind: "step", name: "Push", deterministic: true };
@@ -120,10 +121,11 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     )(`acme/${name}`);
 
   async function run(
-    over: { startFrom?: string; writes?: Record<string, string>; sequence?: SnapshotEntry[]; gateSays?: string; onStep?: (path: string) => void; into?: number; openDecision?: PipelineDeps["openDecision"]; picture?: string } = {},
+    over: { startFrom?: string; writes?: Record<string, string>; sequence?: SnapshotEntry[]; gateSays?: string; onStep?: (path: string) => void; into?: number; openDecision?: PipelineDeps["openDecision"]; picture?: string; asksAtStep?: number } = {},
   ) {
     const reporter = {
       blocked: vi.fn<Reporter["blocked"]>(async () => {}),
+      asked: vi.fn<Reporter["asked"]>(async () => {}),
       gateRejected: vi.fn<Reporter["gateRejected"]>(async () => {}),
       released: vi.fn<Reporter["released"]>(async () => {}),
       requeued: vi.fn<Reporter["requeued"]>(async () => {}),
@@ -146,6 +148,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     const judged: DiffStats[] = [];
     const tested: string[][] = [];
     const recordRun = vi.fn<NonNullable<PipelineDeps["recordRun"]>>();
+    let steps = 0;
     const executor: Executor = {
       execute: async ({ worktreePath, repositories, onPictures }) => {
         if (over.picture) onPictures?.([{ fileId: "6a9d0f0b5d781bded2cb9901", from: "description", path: "/tmp/p/picture-1.png", mark: markOf(Buffer.from(over.picture)) }]);
@@ -155,6 +158,10 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
           writeFileSync(join(path, file), text);
         }
         over.onStep?.(path);
+        steps += 1;
+        if (steps === over.asksAtStep) {
+          return { kind: "result", result: { status: "needs_answer", summary: "", filesChanged: [], testsAdded: [], blockedReason: "", question: { text: "Which database?" } } };
+        }
         return { kind: "result", result: { status: "completed", summary: "Changed it.", filesChanged: [], testsAdded: [], blockedReason: "" } };
       },
     };
@@ -435,6 +442,45 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
 
     expect(done.tested.map((files) => files.sort())).toEqual([["a.txt", "agent.txt", "theirs.txt"], ["a.txt"]]);
     expect(done.reporter.redOnBase.mock.calls[0][1]).toMatchObject({ kind: "red-on-base", baseSha: before, tests: ["a test"] });
+  });
+
+  describe("when a step ends with a question after another had committed", () => {
+    async function asking() {
+      let worktree = "";
+      const done = await run({ asksAtStep: 2, sequence: [IMPLEMENT, POLISH, PUSH], picture: "a screenshot", onStep: (path) => { worktree = path; } });
+      return { done, worktree };
+    }
+    const branches = () => git(clone(), "for-each-ref", "--format=%(refname:short)", "refs/heads").split("\n");
+
+    it("records the run as blocked with its pictures and no push, and says the commit is in the worktree", async () => {
+      const { done, worktree } = await asking();
+
+      expect(done.record).toMatchObject({ outcome: "blocked", detail: "Which database?", pictures: 1, pullRequests: [], pushedCommits: [] });
+      expect(done.reporter.asked.mock.calls[0][2]).toMatch(/is not pushed\. It is only on the worker host, in .*The next run replaces it/);
+      expect(done.reporter.asked.mock.calls[0][2]).toContain(worktree);
+    });
+
+    it("replaces the worker's own commit in the next run, and keeps what somebody added to it", async () => {
+      await asking();
+      expect((await run({ asksAtStep: 1 })).notes).toEqual([]);
+      expect(branches()).toEqual([BRANCH, "main"]);
+
+      const { worktree } = await asking();
+      const theirs = commit(worktree, "theirs.txt", "a correction\n");
+      const next = await run();
+
+      const kept = `bp-1/kept-${theirs.slice(0, 10)}`;
+      expect(git(clone(), "rev-parse", kept)).toBe(theirs);
+      expect(next.notes).toEqual([expect.stringContaining(`\`${kept}\``)]);
+    });
+  });
+
+  it("stops at tests that fail on base before a later step can ask anything", async () => {
+    const done = await run({ asksAtStep: 2, sequence: [IMPLEMENT, TESTS, POLISH] });
+
+    expect(done.reporter.redOnBase).toHaveBeenCalledOnce();
+    expect(done.reporter.asked).not.toHaveBeenCalled();
+    expect(done.record).toMatchObject({ outcome: "machineFault" });
   });
 
   describe("given a picture of the task", () => {

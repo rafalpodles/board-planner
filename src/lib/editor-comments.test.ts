@@ -6,7 +6,7 @@ vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("./db", () => ({ connectDB: vi.fn() }));
 
 const { EDITOR_COMMENTS_LIMIT, editorCommentsSince } = await import("./editor-comments");
-const { lastQuestionOf } = await import("./last-question");
+const { lastQuestionOf, lastStopOf } = await import("./last-question");
 
 type Row = Record<string, unknown>;
 const ORGANISATION = new Types.ObjectId("000000000000000000000001");
@@ -285,6 +285,13 @@ describe("a question answered on the task itself (BP-1267)", () => {
       comments: [{ author: "anna Name", username: "anna", body: "Mongo\n\nthe cluster is there", createdAt: at(5) }],
       olderLeftOut: false,
     });
+  });
+
+  it("counts from when it was asked, not from when the run ended, so a comment beside the answer is one too", async () => {
+    rows.Task[0].question = answered(person("anna", "member"));
+    run("blocked", "r1", 3, "Which database?");
+
+    expect(await lastStopOf(db, PROJECT, TASK)).toMatchObject({ outcome: "blocked", askedAt: at(0) });
   });
 
   it("stands among the comments in the order they were written", async () => {
