@@ -146,6 +146,81 @@ describe("watchBoard (BP-1248)", () => {
     expect(late).toHaveBeenCalledTimes(1);
   });
 
+  it("goes round once when a watcher leaves and comes back from its own call", async () => {
+    const { db } = organisation();
+    let calls = 0;
+    let stop = () => {};
+    const again = () => {
+      if (++calls > 50) throw new Error("called without end");
+      stop();
+      stop = watch(db, OTHER, again);
+    };
+    watch(db, OTHER, vi.fn());
+    stop = watch(db, OTHER, again);
+    await second();
+    expect(calls).toBe(1);
+    await second();
+    expect(calls).toBe(2);
+  });
+
+  it("leaves a board somebody opened again alone when the one before is ended a second time", async () => {
+    const { db } = organisation();
+    const stop = watch(db, OTHER, vi.fn());
+    stop();
+    const reopened = vi.fn();
+    watch(db, OTHER, reopened);
+    stop();
+    await second();
+    expect(reopened).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops reading the organisation whose last watcher left, and only that one", async () => {
+    const left = organisation();
+    const stays = organisation();
+    const stop = watch(left.db, BOARD, vi.fn());
+    watch(stays.db, BOARD, vi.fn());
+    stop();
+    await second();
+    expect([left.asked, stays.asked]).toEqual([[], [[BOARD]]]);
+  });
+
+  it("knows a board by its id in capitals too", async () => {
+    const { db, versions, asked } = organisation();
+    const onChange = vi.fn();
+    watch(db, OTHER.toUpperCase(), onChange);
+    await second();
+    expect(asked).toEqual([[OTHER]]);
+    versions.set(OTHER, 8);
+    await second();
+    expect(onChange).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses an id that is none at the door, so that the organisation's other boards are still read", async () => {
+    const { db, asked } = organisation();
+    watch(db, BOARD, vi.fn());
+    expect(() => watch(db, "BP", vi.fn())).toThrow();
+    await second();
+    expect(asked).toEqual([[BOARD]]);
+  });
+
+  it("writes one line for each organisation that cannot be read, and another when it fails again", async () => {
+    const first = organisation();
+    const other = organisation();
+    watch(first.db, BOARD, vi.fn());
+    watch(other.db, BOARD, vi.fn());
+    first.read.mockRejectedValue(new Error("refused"));
+    await vi.advanceTimersByTimeAsync(5 * BOARD_WATCH_MS);
+    expect(console.error).toHaveBeenCalledTimes(1);
+
+    other.read.mockRejectedValueOnce(new Error("refused"));
+    await vi.advanceTimersByTimeAsync(5 * BOARD_WATCH_MS);
+    expect(console.error).toHaveBeenCalledTimes(2);
+
+    other.read.mockRejectedValueOnce(new Error("refused"));
+    await second();
+    expect(console.error).toHaveBeenCalledTimes(3);
+  });
+
   it("waits for a slow answer before it asks again", async () => {
     const { db, asked, read } = organisation();
     let answer = (_rows: object[]) => {};
