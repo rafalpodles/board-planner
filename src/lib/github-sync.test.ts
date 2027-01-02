@@ -2213,6 +2213,17 @@ describe("reading one pull request again (BP-1289)", () => {
     expect(written()).toMatchObject({ "linkedPRs.$[link].ci": "success", "linkedPRs.$[link].ciPassed": true });
   });
 
+  it("keeps the failed check's page with a stored outcome, and replaces it with a read one's", async () => {
+    const failed = { ci: "failure", ciLabel: "e2e", ciPassed: false, ciUrl: "https://ci.test/7" };
+    await rereadPullRequest(db, project(), link(failed));
+    expect(written()).toMatchObject({ "linkedPRs.$[link].ciLabel": "late", "linkedPRs.$[link].ciUrl": null });
+
+    taskUpdateMany.mockClear();
+    answers = () => json({}, 500);
+    await rereadPullRequest(db, project(), link(failed));
+    expect(written()).toMatchObject({ "linkedPRs.$[link].ciLabel": "e2e", "linkedPRs.$[link].ciUrl": "https://ci.test/7" });
+  });
+
   it("does not leave it when the branch has moved to another commit", async () => {
     answers = () => json({}, 500);
 
