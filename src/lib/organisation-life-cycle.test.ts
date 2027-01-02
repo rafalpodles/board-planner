@@ -61,6 +61,11 @@ describe("what an export row keeps (BP-893)", () => {
 });
 
 describe("the fields an export reads although the schema hides them (BP-893)", () => {
+  it("leaves out a board's version, which only this server's own processes read (BP-1248)", async () => {
+    const { hiddenPaths } = await import("./organisation-life-cycle");
+    expect(hiddenPaths("Project")).not.toContain("+boardVersion");
+  });
+
   it("reaches into subdocuments, so a task's decision, its patch and its attempts are not lost", async () => {
     const { hiddenPaths } = await import("./organisation-life-cycle");
 
@@ -70,6 +75,5 @@ describe("the fields an export reads although the schema hides them (BP-893)", (
     expect(hiddenPaths("Worker")).toContain("+credentialHash");
     // An agent session's hold: raw tasks are spread into many answers, and its keys belong in none (BP-1246)
     expect(hiddenPaths("Task")).toEqual(expect.arrayContaining(["+hold", "+hold.sessionHash", "+hold.credentialHash", "+holdTakenBack", "+holdTakenBack.sessionHash", "+holdTakenBack.credentialHash"]));
-    expect(hiddenPaths("Project")).not.toContain("+boardVersion");
   });
 });

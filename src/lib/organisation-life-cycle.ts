@@ -33,9 +33,6 @@ export const NOT_EXPORTED: Record<string, string> = {
 
 const CREDENTIAL_FIELD = /hash$/i;
 
-// A counter for this server's own processes, which means nothing in a copy
-const NOT_DATA: Record<string, string[]> = { Project: ["boardVersion"] };
-
 // A receiver's address often carries its own token, and an agent session's key is nobody's data
 const NOT_EXPORTED_PATHS: Record<string, string[][]> = {
   Project: [["webhooks", "*", "url"]],
@@ -52,6 +49,9 @@ export function modelOf(db: ScopedDb, name: string) {
   if (!model) throw new Error(`${name} is a scoped model with no entry in SCOPED_MODELS`);
   return model;
 }
+
+// A counter for this server's own processes, which means nothing in a copy
+const NOT_DATA: Record<string, string[]> = { Project: ["boardVersion"] };
 
 // A field the schema hides from every read is still the organisation's data, nested ones included
 export function hiddenPaths(name: string): string[] {
