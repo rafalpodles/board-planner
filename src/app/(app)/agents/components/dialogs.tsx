@@ -16,18 +16,22 @@ const MINE = "mine";
 // Owns the failure, so every dialog that uses it gets one. Each onCreate awaits a write and then
 // closes; without a catch here a refusal was an unhandled rejection — the dialog stayed open with
 // the typed prompt still in it, the button re-enabled, and nothing said why (BP-345 review).
-function Footer({
+export function Footer({
   onCancel,
   onCreate,
   disabled,
   busy,
   onBusy,
+  label = "Create",
+  busyLabel = "Creating…",
 }: {
   onCancel: () => void;
   onCreate: () => Promise<void> | void;
   disabled: boolean;
   busy: boolean;
   onBusy: (busy: boolean) => void;
+  label?: string;
+  busyLabel?: string;
 }) {
   const [error, setError] = useState("");
 
@@ -37,7 +41,7 @@ function Footer({
   return (
     <>
       {error && (
-        <p role="alert" className="mt-2 text-dense text-danger">
+        <p role="alert" className="mt-2 break-words text-dense text-danger">
           {error}
         </p>
       )}
@@ -59,7 +63,7 @@ function Footer({
             }
           }}
         >
-          {busy ? "Creating…" : "Create"}
+          {busy ? busyLabel : label}
         </Button>
       </DialogActions>
     </>

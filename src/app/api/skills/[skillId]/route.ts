@@ -1,0 +1,60 @@
+import { NextResponse } from "next/server";
+import { connectDB } from "@/lib/db";
+import { logInstanceAudit } from "@/lib/instanceAudit";
+import { machineRefusal } from "@/lib/machine-refusal";
+import { withAdmin, withAuth } from "@/lib/middleware";
+import { readAuthenticatedJsonBody } from "@/lib/request-body";
+import { parseSkillDraft } from "@/lib/skill-rules";
+import { deleteSkill, findSkill, skillSize, toApiSkill, updateSkill } from "@/lib/skills";
+
+const notFound = () => NextResponse.json({ error: "Skill not found" }, { status: 404 });
+
+export const GET = withAuth(async (_request, { params, db }) => {
+  await connectDB();
+  const skill = await findSkill(db, (await params).skillId);
+  return skill ? NextResponse.json(await toApiSkill(db, skill)) : notFound();
+});
+
+export const PUT = withAdmin(async (request, { params, user, db }) => {
+  const refused = machineRefusal(user);
+  if (refused) return refused;
+  await connectDB();
+  const { skillId } = await params;
+  const read = await readAuthenticatedJsonBody(request);
+  if (!read.ok) return read.response;
+  const { revision } = read.value;
+  if (!Number.isInteger(revision)) {
+    return NextResponse.json({ error: "revision is required: the one the skill had when it was read" }, { status: 400 });
+  }
+  const parsed = parseSkillDraft(read.value);
+  if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
+
+  const written = await updateSkill(db, skillId, user._id, revision, parsed.draft);
+  if (!written.ok) return NextResponse.json({ error: written.error }, { status: written.status });
+  if (written.changes.length > 0) {
+    await logInstanceAudit(db, {
+      action: "skill_updated",
+      user: user._id,
+      actorUsername: user.username,
+      target: written.skill.name,
+      detail: written.changes.join("; "),
+    });
+  }
+  return NextResponse.json(await toApiSkill(db, written.skill));
+});
+
+export const DELETE = withAdmin(async (_request, { params, user, db }) => {
+  const refused = machineRefusal(user);
+  if (refused) return refused;
+  await connectDB();
+  const removed = await deleteSkill(db, (await params).skillId);
+  if (!removed) return notFound();
+  await logInstanceAudit(db, {
+    action: "skill_deleted",
+    user: user._id,
+    actorUsername: user.username,
+    target: removed.name,
+    detail: skillSize(removed),
+  });
+  return NextResponse.json({ ok: true });
+});

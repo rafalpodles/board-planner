@@ -134,8 +134,8 @@ export function Modal({
             : "max-h-[90vh] rounded-t-2xl border border-border p-4 sm:rounded-2xl sm:p-6"
         }`}>
         {!bare && (
-          <div className="flex shrink-0 items-center justify-between mb-4">
-            <h2 id={titleId} className="text-title-md">{title}</h2>
+          <div className="flex shrink-0 items-center justify-between gap-2 mb-4">
+            <h2 id={titleId} className="min-w-0 break-words text-title-md">{title}</h2>
             {/* aria-disabled rather than `disabled`: a disabled button leaves the tab order, and in a
                 confirm dialog mid-delete every other control is disabled too — the dialog would have
                 no tab stop left, and a keyboard user's focus would drop to the body mid-request. This

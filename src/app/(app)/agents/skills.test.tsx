@@ -1,0 +1,262 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import type { ApiSkill, ApiSkillSummary } from "@/types";
+
+const { api, who } = vi.hoisted(() => ({
+  api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() },
+  who: { isAdmin: true },
+}));
+vi.mock("@/hooks/use-api", () => ({ useApi: () => api }));
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ isAdmin: who.isAdmin }) }));
+vi.mock("@/hooks/use-projects", () => ({ useProjects: () => ({ projects: [] }) }));
+vi.mock("./store", () => ({ useStore: () => ({ loading: false, allAgents: [], allSteps: [], allGates: [] }) }));
+
+const { default: AgentsPage } = await import("./page");
+const { useSkills } = await import("./skills-store");
+
+const URL = "/api/skills";
+const HOSTILE = '<img src=x onerror="alert(1)">';
+const summary: ApiSkillSummary = {
+  _id: "s1",
+  name: "release-notes",
+  description: HOSTILE,
+  source: { kind: "manual", address: "", commit: "" },
+  revision: 4,
+  editedBy: { username: "anna", fullName: "Anna" },
+  editedAt: "2027-01-02T10:00:00.000Z",
+  files: [{ path: "SKILL.md", bytes: 1024 }, { path: "a.md", bytes: 1024 }],
+  bytes: 2048,
+};
+const detail: ApiSkill = { ...summary, files: [{ path: "a.md", text: "A", bytes: 1 }, { path: "SKILL.md", text: HOSTILE, bytes: 5 }] };
+
+let stored: ApiSkillSummary[];
+beforeEach(() => {
+  vi.clearAllMocks();
+  who.isAdmin = true;
+  stored = [summary];
+  api.get.mockImplementation(async (url: string) => (url === URL ? stored : detail));
+  api.post.mockResolvedValue(detail);
+  api.put.mockResolvedValue(detail);
+  api.del.mockResolvedValue({ ok: true });
+});
+afterEach(cleanup);
+
+const button = (name: string) => screen.getByRole("button", { name });
+const inDialog = (name: string) => within(screen.getByRole("dialog")).getByRole("button", { name });
+const openTab = async () => {
+  render(<AgentsPage />);
+  fireEvent.click(screen.getByRole("tab", { name: "Skills" }));
+  await screen.findByText("release-notes");
+};
+const openSkill = async () => {
+  await openTab();
+  fireEvent.click(button("release-notes"));
+  await screen.findByLabelText("Instructions (SKILL.md)");
+};
+const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const valueOf = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
+
+describe("the skills tab", () => {
+  it("is read when it is first opened, and once", async () => {
+    render(<AgentsPage />);
+    expect(api.get).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("tab", { name: "Skills" }));
+    await screen.findByText("release-notes");
+    fireEvent.click(screen.getByRole("tab", { name: "Steps" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Skills" }));
+    expect(api.get.mock.calls).toEqual([[URL]]);
+  });
+
+  it("lists each skill with its size, what the library uses of its limits, and who does not read it yet", async () => {
+    await openTab();
+    expect(screen.getByText("2 files · 2 KB")).toBeTruthy();
+    expect(screen.getByTestId("skills-usage").textContent).toBe("1 of 30 skills, 2 KB of 1 MB");
+    expect(screen.getByText(/agents do not read them yet, and the PM agent does not get them in this version/)).toBeTruthy();
+  });
+
+  it("shows a skill's words as text", async () => {
+    await openTab();
+    expect(screen.getByText(HOSTILE)).toBeTruthy();
+    expect(document.querySelector("img")).toBeNull();
+  });
+
+  it("says when the list could not be read, and reads it again", async () => {
+    api.get.mockRejectedValueOnce(new Error("no"));
+    render(<AgentsPage />);
+    fireEvent.click(screen.getByRole("tab", { name: "Skills" }));
+    await screen.findByTestId("skills-error");
+    expect(screen.queryByText("No skills yet.")).toBeNull();
+    fireEvent.click(button("Retry"));
+    expect(await screen.findByText("release-notes")).toBeTruthy();
+  });
+
+  it("keeps the list it has when a later read fails, and says so", async () => {
+    await openTab();
+    api.get.mockRejectedValueOnce(new Error("no"));
+    fireEvent.click(button("Delete release-notes"));
+    fireEvent.click(inDialog("Delete"));
+    const stale = await screen.findByTestId("skills-stale");
+    expect(screen.getByText("2 files · 2 KB")).toBeTruthy();
+    fireEvent.click(within(stale).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.queryByTestId("skills-stale")).toBeNull());
+  });
+
+  it("is not put back by an older answer that arrives late", async () => {
+    const answers: ((rows: ApiSkillSummary[]) => void)[] = [];
+    api.get.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const { result } = renderHook(() => useSkills(true));
+    act(() => void result.current.reload());
+    await act(async () => answers[1]([]));
+    await act(async () => answers[0]([summary]));
+    expect(result.current.skills).toEqual([]);
+  });
+});
+
+describe("somebody who is not an admin", () => {
+  beforeEach(() => {
+    who.isAdmin = false;
+  });
+
+  it("sees the skills, who writes them, and no way to add or delete one", async () => {
+    await openTab();
+    expect(screen.getByText("An admin authors skills")).toBeTruthy();
+    for (const name of ["New Skill", "Delete release-notes"]) expect(screen.queryByRole("button", { name })).toBeNull();
+  });
+
+  it("reads a skill whole and changes nothing in it", async () => {
+    await openSkill();
+    expect(screen.getByText("An admin changes skills. You can read this one here.")).toBeTruthy();
+    expect(valueOf("Instructions (SKILL.md)")).toBe(HOSTILE);
+    expect(valueOf("File Name")).toBe("a.md");
+    const fields = screen.getByRole("dialog").querySelectorAll<HTMLInputElement>("input, textarea");
+    expect([...fields].map((field) => field.readOnly)).toEqual([true, true, true, true, true]);
+    for (const name of ["Save", "+ Add File", "Remove a.md"]) expect(screen.queryByRole("button", { name })).toBeNull();
+    fireEvent.click(inDialog("Done"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("a new skill", () => {
+  const openNew = async () => {
+    await openTab();
+    fireEvent.click(button("New Skill"));
+  };
+
+  it("takes the name and description out of a pasted SKILL.md, and is saved whole", async () => {
+    await openNew();
+    const text = "---\nname: review\ndescription: Reviews a change\n---\nLook.";
+    type("Instructions (SKILL.md)", text);
+    expect([valueOf("Name"), valueOf("Description")]).toEqual(["review", "Reviews a change"]);
+
+    fireEvent.click(button("+ Add File"));
+    type("File Name", "references/a.md");
+    type("Text", "A");
+    fireEvent.click(inDialog("Create"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(api.post).toHaveBeenCalledWith(URL, {
+      name: "review",
+      description: "Reviews a change",
+      files: [{ path: "SKILL.md", text }, { path: "references/a.md", text: "A" }],
+    });
+    expect(api.get).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a name already typed", async () => {
+    await openNew();
+    type("Name", "mine");
+    type("Description", "my words");
+    type("Instructions (SKILL.md)", "---\nname: theirs\ndescription: their words\n---\n");
+    expect([valueOf("Name"), valueOf("Description")]).toEqual(["mine", "my words"]);
+  });
+
+  it("names the number of files it may hold once it holds that many", async () => {
+    await openNew();
+    for (let i = 1; i < 20; i++) fireEvent.click(button("+ Add File"));
+    expect(screen.queryByRole("button", { name: "+ Add File" })).toBeNull();
+    expect(screen.getByRole("status").textContent).toMatch(/at most 20 files/);
+  });
+
+  it("says what is wrong without asking the server, and keeps what was typed", async () => {
+    await openNew();
+    type("Name", "Bad Name");
+    fireEvent.click(inDialog("Create"));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/lower-case letters/);
+    expect(api.post).not.toHaveBeenCalled();
+    expect(valueOf("Name")).toBe("Bad Name");
+  });
+
+  it("starts empty the next time", async () => {
+    await openNew();
+    type("Name", "left-behind");
+    fireEvent.click(inDialog("Cancel"));
+    fireEvent.click(button("New Skill"));
+    expect(valueOf("Name")).toBe("");
+  });
+});
+
+describe("an opened skill", () => {
+  it("says who edited it last and when", async () => {
+    await openSkill();
+    expect(screen.getByText("Edited by anna on 2 Jan 2027")).toBeTruthy();
+  });
+
+  it("covers the page while it is read, so nothing else can be opened over it", async () => {
+    let answer!: (skill: ApiSkill) => void;
+    await openTab();
+    api.get.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    fireEvent.click(button("release-notes"));
+    expect(within(screen.getByRole("dialog", { name: "release-notes" })).queryByRole("textbox")).toBeNull();
+    await act(async () => answer(detail));
+    expect(valueOf("Name")).toBe("release-notes");
+  });
+
+  it("says why it could not be read, and reads it again", async () => {
+    await openTab();
+    api.get.mockRejectedValueOnce(new Error("Skill not found"));
+    fireEvent.click(button("release-notes"));
+    expect((await screen.findByTestId("skill-error")).textContent).toContain("Skill not found");
+    expect(api.get.mock.calls.map(([url]) => url)).toEqual([URL, `${URL}/s1`, URL]);
+    fireEvent.click(inDialog("Retry"));
+    expect(await screen.findByLabelText("Instructions (SKILL.md)")).toBeTruthy();
+  });
+
+  it("is saved on the version that was read, and a refusal stands beside the text", async () => {
+    await openSkill();
+    expect(valueOf("Instructions (SKILL.md)")).toBe(HOSTILE);
+    fireEvent.click(button("Remove a.md"));
+    type("Instructions (SKILL.md)", "New");
+    api.put.mockRejectedValueOnce(new Error("Somebody else changed this skill"));
+    stored = [{ ...summary, revision: 5, description: "theirs" }];
+    fireEvent.click(inDialog("Save"));
+    expect((await screen.findByRole("alert")).textContent).toBe("Somebody else changed this skill");
+    expect(api.put).toHaveBeenCalledWith(`${URL}/s1`, { name: "release-notes", description: HOSTILE, files: [{ path: "SKILL.md", text: "New" }], revision: 4 });
+    expect(valueOf("Instructions (SKILL.md)")).toBe("New");
+    expect(screen.getByText("theirs")).toBeTruthy();
+  });
+});
+
+describe("deleting a skill", () => {
+  it("waits for the answer to the question, then leaves the focus on New Skill", async () => {
+    await openTab();
+    const cross = button("Delete release-notes");
+    cross.focus();
+    fireEvent.click(cross);
+    expect(screen.getByRole("dialog", { name: "Delete release-notes?" })).toBeTruthy();
+    expect(api.del).not.toHaveBeenCalled();
+    stored = [];
+    fireEvent.click(inDialog("Delete"));
+    expect(await screen.findByText("No skills yet.")).toBeTruthy();
+    expect(api.del).toHaveBeenCalledWith(`${URL}/s1`);
+    await waitFor(() => expect(document.activeElement).toBe(button("New Skill")));
+  });
+
+  it("keeps the question open with the reason when it is refused", async () => {
+    await openTab();
+    api.del.mockRejectedValueOnce(new Error("Interactive session required"));
+    fireEvent.click(button("Delete release-notes"));
+    fireEvent.click(inDialog("Delete"));
+    expect((await screen.findByRole("alert")).textContent).toBe("Interactive session required");
+    expect(screen.getByText("2 files · 2 KB")).toBeTruthy();
+  });
+});

@@ -1,0 +1,266 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { DialogActions } from "@/components/ui/DialogActions";
+import { Input } from "@/components/ui/Input";
+import { LoadFailed } from "@/components/ui/LoadFailed";
+import { Modal } from "@/components/ui/Modal";
+import { Loading } from "@/components/ui/Spinner";
+import { Textarea } from "@/components/ui/Textarea";
+import {
+  frontmatterOf,
+  parseSkillDraft,
+  SKILL_DESCRIPTION_MAX,
+  SKILL_ENTRY_FILE,
+  SKILL_MAX_FILES,
+  SKILL_NAME_MAX,
+  SKILL_PATH_MAX,
+  type SkillDraft,
+} from "@/lib/skill-rules";
+import { Footer } from "./dialogs";
+import type { ApiSkill, ApiSkillSummary } from "@/types";
+
+interface FileRow {
+  key: number;
+  path: string;
+  text: string;
+}
+
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+const entryOf = (skill?: ApiSkill) => skill?.files.find((file) => file.path === SKILL_ENTRY_FILE)?.text ?? "";
+
+function SkillFields({
+  skill,
+  readOnly = false,
+  busy,
+  onBusy,
+  onCancel,
+  onSubmit,
+}: {
+  skill?: ApiSkill;
+  readOnly?: boolean;
+  busy: boolean;
+  onBusy: (busy: boolean) => void;
+  onCancel: () => void;
+  onSubmit: (draft: SkillDraft) => Promise<void>;
+}) {
+  const [name, setName] = useState(skill?.name ?? "");
+  const [description, setDescription] = useState(skill?.description ?? "");
+  const [instructions, setInstructions] = useState(entryOf(skill));
+  const [files, setFiles] = useState<FileRow[]>(() =>
+    (skill?.files ?? []).filter((file) => file.path !== SKILL_ENTRY_FILE).map(({ path, text }, key) => ({ key, path, text }))
+  );
+  const nextKey = useRef(files.length);
+
+  function changeInstructions(text: string) {
+    if (!instructions) {
+      const pasted = frontmatterOf(text);
+      if (!name) setName(pasted.name);
+      if (!description) setDescription(pasted.description);
+    }
+    setInstructions(text);
+  }
+
+  const editFile = (key: number, patch: Partial<FileRow>) =>
+    setFiles((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+
+  async function submit() {
+    const parsed = parseSkillDraft({
+      name,
+      description,
+      files: [{ path: SKILL_ENTRY_FILE, text: instructions }, ...files.map(({ path, text }) => ({ path, text }))],
+    });
+    if (!parsed.ok) throw new Error(parsed.error);
+    await onSubmit(parsed.draft);
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      {readOnly && (
+        <p className="text-dense text-text-muted">An admin changes skills. You can read this one here.</p>
+      )}
+      {skill && (
+        <p className="text-meta text-text-muted">
+          Edited by {skill.editedBy?.username ?? "a deleted user"} on {day(skill.editedAt)}
+        </p>
+      )}
+      <Input
+        label="Name"
+        value={name}
+        maxLength={SKILL_NAME_MAX}
+        placeholder="release-notes"
+        autoFocus={!skill}
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        readOnly={readOnly}
+        required={!readOnly}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <Textarea
+        label="Description"
+        value={description}
+        maxLength={SKILL_DESCRIPTION_MAX}
+        placeholder="What the skill does, and when an agent should use it"
+        rows={2}
+        readOnly={readOnly}
+        onChange={(e) => setDescription(e.target.value)}
+      />
+      <Textarea
+        label={`Instructions (${SKILL_ENTRY_FILE})`}
+        value={instructions}
+        placeholder={readOnly ? undefined : `Paste a whole ${SKILL_ENTRY_FILE}, or write here`}
+        rows={10}
+        className="font-mono sm:text-sm"
+        spellCheck={false}
+        readOnly={readOnly}
+        onChange={(e) => changeInstructions(e.target.value)}
+      />
+      {files.map((file, at) => {
+        const label = file.path || `file ${at + 1}`;
+        return (
+          <fieldset key={file.key} className="space-y-2 rounded-lg border border-border p-3">
+            <legend className="sr-only">{label}</legend>
+            <div className="flex flex-wrap items-end gap-2">
+              <Input
+                label="File Name"
+                wrapperClassName="min-w-0 flex-1"
+                value={file.path}
+                maxLength={SKILL_PATH_MAX}
+                placeholder="references/format.md"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                readOnly={readOnly}
+                onChange={(e) => editFile(file.key, { path: e.target.value })}
+              />
+              {!readOnly && (
+                <Button
+                  variant="dangerSecondary"
+                  aria-label={`Remove ${label}`}
+                  onClick={() => setFiles((rows) => rows.filter((row) => row.key !== file.key))}
+                >
+                  Remove
+                </Button>
+              )}
+            </div>
+            <Textarea
+              label="Text"
+              value={file.text}
+              rows={6}
+              className="font-mono sm:text-sm"
+              spellCheck={false}
+              readOnly={readOnly}
+              onChange={(e) => editFile(file.key, { text: e.target.value })}
+            />
+          </fieldset>
+        );
+      })}
+      {readOnly ? (
+        <DialogActions className="mt-2">
+          <Button variant="secondary" onClick={onCancel}>
+            Done
+          </Button>
+        </DialogActions>
+      ) : (
+        <>
+          {files.length + 1 >= SKILL_MAX_FILES ? (
+            <p role="status" className="text-meta text-text-muted">
+              A skill may hold at most {SKILL_MAX_FILES} files, {SKILL_ENTRY_FILE} among them.
+            </p>
+          ) : (
+            <Button
+              variant="secondary"
+              size="sm"
+              className="self-start"
+              onClick={() => setFiles((rows) => [...rows, { key: nextKey.current++, path: "", text: "" }])}
+            >
+              + Add File
+            </Button>
+          )}
+          <Footer
+            onCancel={onCancel}
+            busy={busy}
+            onBusy={onBusy}
+            disabled={!name.trim()}
+            onCreate={submit}
+            {...(skill ? { label: "Save", busyLabel: "Saving…" } : {})}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+export function NewSkillDialog({ onClose, onCreate }: { onClose: () => void; onCreate: (draft: SkillDraft) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal open onClose={onClose} closeDisabled={busy} title="New Skill" size="lg">
+      <SkillFields
+        busy={busy}
+        onBusy={setBusy}
+        onCancel={onClose}
+        onSubmit={async (draft) => {
+          await onCreate(draft);
+          onClose();
+        }}
+      />
+    </Modal>
+  );
+}
+
+export function EditSkillDialog({
+  skill,
+  readOnly,
+  onRead,
+  onSave,
+  onClose,
+}: {
+  skill: ApiSkillSummary;
+  readOnly: boolean;
+  onRead: (id: string) => Promise<ApiSkill>;
+  onSave: (id: string, draft: SkillDraft, revision: number) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [stored, setStored] = useState<ApiSkill | null>(null);
+  const [failure, setFailure] = useState("");
+  const { _id } = skill;
+
+  const read = useCallback(async () => {
+    setFailure("");
+    try {
+      setStored(await onRead(_id));
+    } catch (err) {
+      setFailure((err instanceof Error && err.message) || "Failed to load the skill.");
+    }
+  }, [_id, onRead]);
+
+  useEffect(() => {
+    void read();
+  }, [read]);
+
+  return (
+    <Modal open onClose={onClose} closeDisabled={busy} title={skill.name} size="lg">
+      {stored ? (
+        <SkillFields
+          skill={stored}
+          readOnly={readOnly}
+          busy={busy}
+          onBusy={setBusy}
+          onCancel={onClose}
+          onSubmit={async (draft) => {
+            await onSave(_id, draft, stored.revision);
+            onClose();
+          }}
+        />
+      ) : failure ? (
+        <LoadFailed testId="skill-error" message={failure} onRetry={read} />
+      ) : (
+        <Loading label="Loading the skill" className="py-8" />
+      )}
+    </Modal>
+  );
+}

@@ -32,6 +32,9 @@ const LABELS: Partial<Record<InstanceAuditAction, string>> = {
   role_created: "Role created",
   role_updated: "Role changed",
   role_deleted: "Role deleted",
+  skill_created: "Skill created",
+  skill_updated: "Skill changed",
+  skill_deleted: "Skill deleted",
   user_created: "Account created",
   user_deleted: "Account deleted",
   // The direction is in `detail`, the way the address change carries old → new

@@ -20,6 +20,8 @@ interface ConfirmDialogProps {
   loadingLabel?: string;
   loading?: boolean;
   error?: string;
+  /** Where focus lands when what opened the dialog was deleted with its row */
+  returnFocusTo?: React.RefObject<HTMLElement | null>;
 }
 
 export function ConfirmDialog({
@@ -32,10 +34,11 @@ export function ConfirmDialog({
   loadingLabel = "Deleting…",
   loading = false,
   error,
+  returnFocusTo,
 }: ConfirmDialogProps) {
   const messageId = useId();
   return (
-    <Modal open={open} onClose={onClose} closeDisabled={loading} title={title} describedBy={messageId}>
+    <Modal open={open} onClose={onClose} closeDisabled={loading} title={title} describedBy={messageId} returnFocusTo={returnFocusTo}>
       {/* What the dialog asks is often the whole point (a count, a consequence): it is the
           description, so it is read with the title rather than left for a reader to find */}
       <p id={messageId} className="text-sm text-text-muted mb-6">{message}</p>

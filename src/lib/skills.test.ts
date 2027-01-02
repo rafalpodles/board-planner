@@ -1,0 +1,243 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { Types } from "mongoose";
+import type { ScopedDb } from "./db-scope";
+import type { ISkill } from "@/types";
+import { LIBRARY_MAX_SKILLS, SKILL_FILE_MAX_BYTES, textBytes, type SkillDraft } from "./skill-rules";
+import { createSkill, deleteSkill, findSkill, listSkills, updateSkill } from "./skills";
+
+const ANNA = new Types.ObjectId();
+const BEN = new Types.ObjectId();
+const KB = 1024;
+
+type Filter = { _id?: unknown; revision?: number };
+
+let store: ISkill[];
+// When set, every count waits until this many are asking, so each save passes its first check together
+let barrier: { size: number; waiting: (() => void)[] } | null;
+
+async function meet() {
+  if (!barrier) return;
+  const held = barrier;
+  await new Promise<void>((go) => {
+    held.waiting.push(go);
+    if (held.waiting.length === held.size) {
+      barrier = null;
+      held.waiting.forEach((release) => release());
+    }
+  });
+}
+
+const fits = (row: ISkill, filter: Filter) =>
+  (filter._id === undefined || String(row._id) === String(filter._id)) &&
+  (filter.revision === undefined || row.revision === filter.revision);
+const lean = (value: unknown) => ({ lean: async () => (value ? { ...(value as object) } : null) });
+
+const db = {
+  Skill: {
+    async aggregate() {
+      await meet();
+      return [...store]
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((row) => ({ ...row, files: row.files.map(({ path, text }) => ({ path, bytes: textBytes(text) })) }));
+    },
+    async create(doc: Omit<ISkill, "_id">) {
+      if (store.some((row) => row.name === doc.name)) throw Object.assign(new Error("dup"), { code: 11000 });
+      const row = { ...doc, previous: null, _id: new Types.ObjectId() } as ISkill;
+      store.push(row);
+      return { toObject: () => ({ ...row }) };
+    },
+    findOne: (filter: Filter) => lean(store.find((row) => fits(row, filter))),
+    findOneAndUpdate(filter: Filter, { $set }: { $set: Partial<ISkill> }) {
+      const row = store.find((candidate) => fits(candidate, filter));
+      if (row) Object.assign(row, $set);
+      return lean(row);
+    },
+    async updateOne(filter: Filter, { $set }: { $set: Partial<ISkill> }) {
+      Object.assign(store.find((row) => fits(row, filter)) ?? {}, $set);
+    },
+    async deleteOne(filter: Filter) {
+      store = store.filter((row) => !fits(row, filter));
+    },
+    findOneAndDelete(filter: Filter) {
+      const row = store.find((candidate) => fits(candidate, filter));
+      store = store.filter((candidate) => candidate !== row);
+      return lean(row);
+    },
+  },
+  User: {
+    find: () => ({ select: () => ({ lean: async () => [{ _id: ANNA, username: "anna", fullName: "Anna" }] }) }),
+  },
+} as unknown as ScopedDb;
+
+const draft = (name: string, bytes = 10, description = "d"): SkillDraft => {
+  const files = [];
+  for (let left = bytes, at = 0; left > 0; left -= SKILL_FILE_MAX_BYTES, at++) {
+    files.push({ path: at === 0 ? "SKILL.md" : `f${at}.md`, text: "x".repeat(Math.min(left, SKILL_FILE_MAX_BYTES)) });
+  }
+  return { name, description, files };
+};
+const create = (name: string, bytes?: number) => createSkill(db, ANNA, draft(name, bytes));
+const stored = () => store.reduce((sum, row) => sum + row.files.reduce((total, file) => total + textBytes(file.text), 0), 0);
+
+beforeEach(() => {
+  store = [];
+  barrier = null;
+});
+
+describe("adding a skill", () => {
+  it("keeps who wrote it, when, and that it was written here", async () => {
+    const written = await create("one");
+    expect(written).toMatchObject({ ok: true, changes: ["1 file, 10 B"] });
+    expect(store[0]).toMatchObject({ name: "one", revision: 1, editedBy: ANNA, previous: null, source: { kind: "manual", address: "", commit: "" } });
+    expect(store[0].editedAt).toBeInstanceOf(Date);
+  });
+
+  it("refuses a second skill of one name", async () => {
+    await create("one");
+    expect(await create("one")).toMatchObject({ ok: false, status: 409, error: "There is already a skill called one" });
+  });
+
+  it("refuses the thirty-first skill", async () => {
+    for (let i = 0; i < LIBRARY_MAX_SKILLS; i++) expect((await create(`s${i}`)).ok).toBe(true);
+    expect(await create("more")).toMatchObject({ ok: false, status: 400, error: "The library may hold at most 30 skills" });
+    expect(store).toHaveLength(LIBRARY_MAX_SKILLS);
+  });
+
+  it("refuses what would take the library past 1 MB", async () => {
+    for (let i = 0; i < 4; i++) expect((await create(`s${i}`, 256 * KB)).ok).toBe(true);
+    expect(await create("more", 1)).toMatchObject({ ok: false, error: expect.stringMatching(/at most 1 MB/) });
+  });
+
+  it("never leaves the library past 1 MB, however many are saved at once", async () => {
+    for (let i = 0; i < 3; i++) await create(`s${i}`, 256 * KB);
+    barrier = { size: 4, waiting: [] };
+    const results = await Promise.all(["a", "b", "c", "d"].map((name) => create(name, 200 * KB)));
+    expect(results.filter((result) => result.ok).length).toBeLessThanOrEqual(1);
+    expect(stored()).toBeLessThanOrEqual(1024 * KB);
+  });
+});
+
+describe("changing a skill", () => {
+  const first = async (bytes?: number) => {
+    const written = await create("one", bytes);
+    if (!written.ok) throw new Error(written.error);
+    return String(written.skill._id);
+  };
+  const update = (id: string, revision: number, next: SkillDraft) => updateSkill(db, id, BEN, revision, next);
+
+  it("keeps exactly one previous version, whole", async () => {
+    const id = await first();
+    await update(id, 1, draft("one", 20));
+    expect(await update(id, 2, draft("two", 30))).toMatchObject({ ok: true, changes: ["Renamed from one", "SKILL.md changed"] });
+    expect(store[0]).toMatchObject({ name: "two", revision: 3, editedBy: BEN });
+    expect(store[0].previous).toMatchObject({ name: "one", revision: 2, editedBy: BEN, files: draft("one", 20).files });
+    expect(store[0].previous).not.toHaveProperty("previous");
+  });
+
+  it("says which files were added, changed and removed", async () => {
+    const id = await first(100 * KB);
+    const next = { name: "one", description: "new", files: [{ path: "SKILL.md", text: "other" }, { path: "extra.md", text: "" }] };
+    expect(await update(id, 1, next)).toMatchObject({ changes: ["Description changed", "SKILL.md changed", "extra.md added", "f1.md removed"] });
+  });
+
+  it("does not count a save that changes nothing, so the previous version stays", async () => {
+    const id = await first();
+    await update(id, 1, draft("one", 20));
+    expect(await update(id, 2, draft("one", 20))).toMatchObject({ ok: true, changes: [] });
+    expect(store[0]).toMatchObject({ revision: 2, previous: { revision: 1 } });
+  });
+
+  it("refuses an edit made on an older version", async () => {
+    const id = await first();
+    await update(id, 1, draft("one", 20));
+    expect(await update(id, 1, draft("one", 30))).toMatchObject({ ok: false, status: 409, error: expect.stringMatching(/Copy your text first/) });
+    expect(stored()).toBe(20);
+  });
+
+  it("lets one of two simultaneous edits through", async () => {
+    const id = await first();
+    barrier = { size: 2, waiting: [] };
+    const results = await Promise.all([update(id, 1, draft("one", 20)), update(id, 1, draft("one", 30))]);
+    expect(results.map((result) => (result.ok ? 200 : result.status)).sort()).toEqual([200, 409]);
+    expect(store[0].revision).toBe(2);
+  });
+
+  it("stops following GitHub once edited here, and not by a save that changes nothing", async () => {
+    const source = { kind: "github" as const, address: "https://github.com/o/r/tree/main/s", commit: "abc" };
+    const written = await createSkill(db, ANNA, draft("one"), source);
+    if (!written.ok) throw new Error(written.error);
+    const id = String(written.skill._id);
+    expect(await update(id, 1, draft("one"))).toMatchObject({ changes: [] });
+    expect(store[0].source).toEqual(source);
+    await update(id, 1, draft("one", 20));
+    expect(store[0].source.kind).toBe("manual");
+    expect(store[0].previous?.source).toEqual(source);
+  });
+
+  it("counts a move to another branch of the same address as a change", async () => {
+    const source = { kind: "github" as const, address: "https://github.com/o/r", ref: "main", path: "s", commit: "abc" };
+    const written = await createSkill(db, ANNA, draft("one"), source);
+    if (!written.ok) throw new Error(written.error);
+    const again = (next: typeof source) => updateSkill(db, String(written.skill._id), BEN, 1, draft("one"), next);
+    expect(await again({ ...source })).toMatchObject({ changes: [] });
+    expect(await again({ ...source, ref: "feat/x" })).toMatchObject({ skill: { revision: 2, source: { ref: "feat/x" } } });
+  });
+
+  it("refuses another skill's name", async () => {
+    const id = await first();
+    await create("two");
+    expect(await update(id, 1, draft("two"))).toMatchObject({ ok: false, status: 409 });
+  });
+
+  const fill = async (count: number, bytes: number) => {
+    const ids: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const written = await create(`s${i}`, bytes);
+      if (!written.ok) throw new Error(written.error);
+      ids.push(String(written.skill._id));
+    }
+    return ids;
+  };
+
+  it("puts the old version back when edits saved together pass 1 MB", async () => {
+    const ids = await fill(5, 200 * KB);
+    barrier = { size: 2, waiting: [] };
+    const results = await Promise.all([0, 1].map((i) => update(ids[i], 1, draft(`s${i}`, 220 * KB, "grown"))));
+    expect(stored()).toBeLessThanOrEqual(1024 * KB);
+    const refused = results.flatMap((result, i) => (result.ok ? [] : [i]));
+    expect(refused.length).toBeGreaterThan(0);
+    for (const i of refused) {
+      expect(results[i]).toMatchObject({ status: 400, error: expect.stringMatching(/at most 1 MB/) });
+      expect(store[i]).toMatchObject({ description: "d", revision: 1, editedBy: ANNA, previous: null, files: draft("x", 200 * KB).files });
+    }
+  });
+
+  it("lets a library that is over the limit shrink, and not grow", async () => {
+    const ids = await fill(4, 256 * KB);
+    store.push({ ...store[0], _id: new Types.ObjectId(), name: "over" });
+    expect(await update(ids[1], 1, draft("s1", 255 * KB))).toMatchObject({ ok: true });
+    expect(await update(ids[1], 2, draft("s1", 256 * KB))).toMatchObject({ ok: false });
+  });
+});
+
+describe("reading and removing", () => {
+  it("lists the skills by name with sizes and no text", async () => {
+    await create("two", 20);
+    await create("one");
+    const list = await listSkills(db);
+    expect(list.map((skill) => [skill.name, skill.bytes, skill.editedBy?.username])).toEqual([["one", 10, "anna"], ["two", 20, "anna"]]);
+    expect(JSON.stringify(list)).not.toContain("xxx");
+  });
+
+  it("finds and removes nothing by what is not an id, or by an id nothing has", async () => {
+    await create("one");
+    const id = String(store[0]._id);
+    for (const other of ["nope", new Types.ObjectId().toHexString()]) {
+      expect(await findSkill(db, other)).toBeNull();
+      expect(await deleteSkill(db, other)).toBeNull();
+      expect(await updateSkill(db, other, ANNA, 1, draft("one", 5))).toMatchObject({ status: 404 });
+    }
+    expect(await deleteSkill(db, id)).toMatchObject({ name: "one" });
+    expect(store).toEqual([]);
+  });
+});

@@ -305,6 +305,10 @@ describe("what a person authored for the machines", () => {
         { _id: "ro1", name: "Triager", createdBy: JAN },
         { _id: "ro2", name: "Lead", createdBy: OLA },
       ],
+      Skill: [
+        { _id: "sk1", name: "one", editedBy: JAN, previous: { name: "one", editedBy: OLA } },
+        { _id: "sk2", name: "two", editedBy: OLA, previous: { name: "two", editedBy: JAN } },
+      ],
     });
 
   it("deletes the person's personal agents and keeps every other agent", async () => {
@@ -348,6 +352,15 @@ describe("what a person authored for the machines", () => {
     expect(rows("Role").map((r) => [r.name, r.createdBy])).toEqual([
       ["Triager", null],
       ["Lead", OLA],
+    ]);
+  });
+
+  it("keeps a skill the person wrote, edited by nobody, and leaves the other author named (BP-1262)", async () => {
+    const { db, rows } = seed();
+    await eraseAccountTraces(db, USER);
+    expect(rows("Skill")).toEqual([
+      { _id: "sk1", name: "one", editedBy: null, previous: { name: "one", editedBy: OLA } },
+      { _id: "sk2", name: "two", editedBy: OLA, previous: { name: "two", editedBy: null } },
     ]);
   });
 
@@ -580,6 +593,8 @@ describe("references an earlier deletion left behind", () => {
         "OAuthConsent.user",
         "PmMessage.triggeredBy",
         "Role.createdBy",
+        "Skill.editedBy",
+        "Skill.previous.editedBy",
         "Task.assignedBy",
         "Task.assignee",
         "Task.hold.from.assignedBy",

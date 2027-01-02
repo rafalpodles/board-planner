@@ -31,6 +31,7 @@ import { ProjectAuditLog } from "@/models/projectAuditLog";
 import { Role } from "@/models/role";
 import { Session } from "@/models/session";
 import { Settings } from "@/models/settings";
+import { Skill } from "@/models/skill";
 import { Sprint } from "@/models/sprint";
 import { Task } from "@/models/task";
 import { TrackerLink } from "@/models/trackerLink";
@@ -75,6 +76,7 @@ export const SCOPED_MODELS = {
   Role: () => Role,
   Session: () => Session,
   Settings: () => Settings,
+  Skill: () => Skill,
   Sprint: () => Sprint,
   Task: () => Task,
   TrackerLink: () => TrackerLink,
