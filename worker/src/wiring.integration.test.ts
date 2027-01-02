@@ -690,7 +690,7 @@ describe("a task an earlier run stopped on, answered by a person (BP-1266)", () 
     expect(report.pictures).toEqual([{ path: expect.stringMatching(/picture-1\.png$/), bytes: PICTURE }]);
     expect(report.pictures[0].path.startsWith(REPO_ROOT)).toBe(false);
     expect(existsSync(report.pictures[0].path)).toBe(false);
-    expect(report.prompts[0]).toContain("/api/uploads/6512f0a1b2c3d4e5f6a70011 (from the description): the worker could not get it from the board");
+    expect(report.prompts[0]).toContain("- the worker could not get it from the board: /api/uploads/6512f0a1b2c3d4e5f6a70011");
   });
 
   it("tells the board that the run ended with a question of its own", () => {

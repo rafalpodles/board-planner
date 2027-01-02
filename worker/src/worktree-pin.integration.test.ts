@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { ApiClient } from "./api.js";
@@ -351,7 +351,9 @@ describe.skipIf(process.platform !== "darwin")("a worktree whose .git file a con
       it("says what to do and where the worktree is, however many files hold it and however long their names", async () => {
         const h = run(async (path, { onPictures }) => {
           onPictures?.([picture]);
-          for (let n = 10; n < 50; n++) writeFileSync(join(path, `${"a long 'name' ".repeat(15)}${n}.png`), SHOT);
+          const deep = join(path, "a long 'name' ".repeat(15), "b".repeat(200));
+          mkdirSync(deep, { recursive: true });
+          for (let n = 10; n < 50; n++) writeFileSync(join(deep, `${n}.png`), SHOT);
         });
         await h.done;
 

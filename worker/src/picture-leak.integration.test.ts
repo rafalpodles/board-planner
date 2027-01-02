@@ -26,10 +26,6 @@ describe.each(["sha1", "sha256"])("what the worker commits after a step that was
     git("commit", "-qm", "base");
     base = git("rev-parse", "HEAD");
   };
-  const rebaseWithout = (...paths: string[]) => {
-    for (const path of paths) rmSync(join(repo, path));
-    rebase();
-  };
   const commit = (pictures = [given], runner = createRunner()) => commitAll(runner, gitPath, repo, "BP-1: work", IDENTITY, base, undefined, pictures);
 
   beforeEach(() => {
@@ -96,9 +92,16 @@ describe.each(["sha1", "sha256"])("what the worker commits after a step that was
     put("encoded.png", SHOT);
     put("text.png", SHOT);
     expect(await commit()).toMatch(/^[0-9a-f]{40,64}$/);
+  });
 
-    rebaseWithout("old.png", "encoded.png", "text.png");
+  it("may bring back earlier bytes, though git stores them differently here", async () => {
+    put("old.png", SHOT);
+    rebase();
+    rmSync(join(repo, "old.png"));
+    rebase();
+    put(".gitattributes", "*.png working-tree-encoding=ISO-8859-1\n");
     put("encoded.png", SHOT);
+
     expect(await commit()).toMatch(/^[0-9a-f]{40,64}$/);
   });
 
