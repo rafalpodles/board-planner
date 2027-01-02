@@ -1,5 +1,5 @@
 import mongoose, { Schema, Model } from "mongoose";
-import { AGENT_RUN_OUTCOMES, IAgentRun, RUN_CHECK_RESULTS, SentTaskContext } from "@/types";
+import { AGENT_RUN_OUTCOMES, IAgentRun, RUN_CHECK_RESULTS, RUN_SKILL_SOURCES, RunSkill, SentTaskContext } from "@/types";
 import { withOrganisation } from "@/lib/organisation-field";
 
 const checkSchema = new Schema(
@@ -26,6 +26,21 @@ const pushedCommitSchema = new Schema(
 
 const taskContextSchema = new Schema<SentTaskContext>(
   { epic: Boolean, links: Number, fields: Number, cut: Boolean, characters: Number },
+  { _id: false }
+);
+
+const skillSchema = new Schema<RunSkill>(
+  {
+    name: { type: String, required: true },
+    source: {
+      kind: { type: String, enum: RUN_SKILL_SOURCES, required: true },
+      address: { type: String, default: "" },
+      ref: { type: String },
+      path: { type: String },
+      commit: { type: String, default: "" },
+    },
+    revision: { type: Number },
+  },
   { _id: false }
 );
 
@@ -63,6 +78,8 @@ const agentRunSchema = new Schema<IAgentRun>(
     repairCostUsd: { type: Number },
     taskContext: { type: taskContextSchema, default: undefined },
     pictures: { type: Number },
+    skills: { type: [skillSchema], default: undefined },
+    skillsUnsupported: { type: Boolean },
   },
   { timestamps: true }
 );

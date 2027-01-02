@@ -57,6 +57,7 @@ beforeEach(() => {
     problem: null,
     leftOut: [],
     leftOutMore: 0,
+    agents: 0,
   };
   detail = { ...rows[1], files: [{ path: "SKILL.md", text: "now", bytes: 3 }], previous: text({ "SKILL.md": "then" }, { description: "Before" }) };
   api.get.mockImplementation(async (url: string) => (url === "/api/skills" ? rows : url.endsWith("/update") ? update : detail));
@@ -243,6 +244,17 @@ describe("the changes of an update", () => {
     await openUpdate();
     expect(dialog().getByText("Left out: type not supported").parentElement?.textContent).toBe("logo.png Left out: type not supported");
     expect(dialog().getByText("2 more files left out")).toBeTruthy();
+  });
+
+  it("say how many agents they reach, when there are any", async () => {
+    await openUpdate();
+    expect(dialog().queryByText(/^Used by/)).toBeNull();
+    for (const [agents, said] of [[1, "Used by 1 agent."], [3, "Used by 3 agents."]] as const) {
+      cleanup();
+      update = { ...update, agents };
+      await openUpdate();
+      expect(dialog().getByText(said)).toBeTruthy();
+    }
   });
 
   it("name the lines when only their ends changed", async () => {

@@ -1,6 +1,7 @@
 import { normaliseComposition, sequenceOf } from "./agent-rules";
-import { ProviderId, StepCapability } from "@/types";
+import { ClaimedSkill, ProviderId, StepCapability } from "@/types";
 import { DEFAULT_PROVIDER } from "./agent-kinds";
+import { claimedSkills } from "./agent-skills";
 import type { ScopedDb } from "@/lib/db-scope";
 
 /**
@@ -39,6 +40,8 @@ export interface AgentSnapshot {
   agentId: string;
   name: string;
   sequence: SnapshotEntry[];
+  /** Only for a worker that can use them. Within the library's own limits, so never more than 30 skills and 1 MB */
+  skills?: ClaimedSkill[];
 }
 
 /**
@@ -55,7 +58,8 @@ export async function snapshotFor(
   db: ScopedDb,
   projectId: string,
   taskAgentId: unknown,
-  machineOwnerId: string | null
+  machineOwnerId: string | null,
+  { withSkills = false }: { withSkills?: boolean } = {}
 ): Promise<AgentSnapshot | null> {
   const agentId = taskAgentId ? String(taskAgentId) : "";
   if (!agentId) return null;
@@ -129,5 +133,10 @@ export async function snapshotFor(
     );
   }
 
-  return { agentId: String(agent._id), name: agent.name, sequence };
+  return {
+    agentId: String(agent._id),
+    name: agent.name,
+    sequence,
+    ...(withSkills ? { skills: await claimedSkills(db, agent.skills ?? []) } : {}),
+  };
 }

@@ -41,8 +41,12 @@ export async function accountExport(db: ScopedDb, user: IdentifiedSubject) {
       .sort({ createdAt: -1, _id: -1 })
       .limit(ACTIVITY_EXPORT_LIMIT + 1)
       .lean(),
-    db.Agent.find({ scope: "user", owner: userId }).select("name description composition createdAt").sort({ createdAt: 1 }).lean(),
+    db.Agent.find({ scope: "user", owner: userId }).select("name description composition skills createdAt").sort({ createdAt: 1 }).lean(),
   ]);
+
+  const chosen = agents.flatMap((agent) => agent.skills ?? []);
+  const skills = chosen.length > 0 ? await db.Skill.find({ _id: { $in: chosen } }).select("name").lean() : [];
+  const skillNames = new Map(skills.map((skill) => [String(skill._id), skill.name]));
 
   const activityTruncated = activity.length > ACTIVITY_EXPORT_LIMIT;
   const changes = activity.slice(0, ACTIVITY_EXPORT_LIMIT).reverse();
@@ -161,6 +165,7 @@ export async function accountExport(db: ScopedDb, user: IdentifiedSubject) {
       description: x.description,
       createdAt: x.createdAt,
       steps: normaliseComposition(x.composition),
+      skills: (x.skills ?? []).flatMap((id) => skillNames.get(String(id)) ?? []),
     })),
   };
 }

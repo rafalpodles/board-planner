@@ -5,7 +5,7 @@ import { protocolOf, resolveProjectId, withWorker } from "@/lib/middleware";
 import { claimNextTask, releaseExpiredTasks } from "@/lib/task-service";
 import { BoardCannotClaim } from "@/lib/claim-refusal";
 import { ownerReachableProjectIds, verdictFor } from "@/lib/worker-service";
-import { capabilitiesOf } from "@/lib/worker-capabilities";
+import { capabilitiesOf, SKILLS } from "@/lib/worker-capabilities";
 import { snapshotFor } from "@/lib/agent-snapshot";
 import { agentsBeyond, lackedBy } from "@/lib/agent-providers";
 import { agentsWithGates, commandGatesFrom, gateAmong, GATES_STEPPED_OVER_HEADER } from "@/lib/command-gates";
@@ -134,7 +134,7 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
   // point before it runs at which anyone can ask whether the machine about to run it is that
   // person's own.
   const [agent, lastQuestion, taskContext, namedFiles] = await Promise.all([
-    snapshotFor(db, projectId, task.agent, machineOwnerId),
+    snapshotFor(db, projectId, task.agent, machineOwnerId, { withSkills: capabilities.includes(SKILLS) }),
     // The task is held by now, so a failure here would strand it for the lease over something extra
     lastQuestionOf(db, projectId, String(task._id)).catch((error) => {
       console.error(`Could not read the last question of ${projectId}/${String(task._id)}; claimed without it`, error);

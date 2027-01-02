@@ -8,6 +8,7 @@ import { check } from "@/lib/grants";
 import { compositionRefusal, toApiAgent } from "@/lib/agent-service";
 import { taskKeyOf } from "@/lib/task-key";
 import { isRunnable, normaliseComposition } from "@/lib/agent-rules";
+import { chosenSkills } from "@/lib/agent-skills";
 import { AgentComposition, IUser } from "@/types";
 // The editor shows these before you save, but the editor is not the only way in.
 async function refusalFor(db: ScopedDb, composition: AgentComposition) {
@@ -141,6 +142,11 @@ export const PUT = withAuth(async (request, { params, user, db }) => {
       if (uses.total > 0) return stillInUse(uses);
     }
     agent.composition = composition;
+  }
+  if (body.skills !== undefined) {
+    const skills = await chosenSkills(db, body.skills);
+    if ("error" in skills) return NextResponse.json({ error: skills.error }, { status: 400 });
+    agent.skills = skills.ids;
   }
 
   await agent.save();

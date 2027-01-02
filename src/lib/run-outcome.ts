@@ -1,4 +1,4 @@
-import { AgentRunOutcome } from "@/types";
+import { AgentRunOutcome, RunSkill } from "@/types";
 
 // One definition for every view that reads a finished run: the project's recent runs and the
 // fleet's run history.
@@ -41,6 +41,15 @@ export const COST_PLUS_NOTE = "A plus after a cost: part of it was not reported,
 export function costLabel({ costUsd, costComplete }: { costUsd: number | null; costComplete?: boolean }): string {
   if (costUsd === null) return "Not reported";
   return `$${Math.max(costUsd, 0.01).toFixed(2)}${costComplete === false ? "+" : ""}`;
+}
+
+const SKILL_ORIGINS: Record<RunSkill["source"]["kind"], string> = { manual: "", github: "from GitHub", repository: "from the repository" };
+
+/** The skills a run was given, each with its version and where it came from; empty when there is nothing to say */
+export function skillsLabel({ skills = [], skillsUnsupported }: { skills?: RunSkill[]; skillsUnsupported?: boolean }): string {
+  const named = skills.map(({ name, source, revision }) => [name, revision ? `v${revision}` : "", SKILL_ORIGINS[source.kind]].filter(Boolean).join(" "));
+  const missing = skillsUnsupported ? "Without the agent's skills: this machine is too old for them." : "";
+  return [named.length > 0 ? `Skills: ${named.join(", ")}` : "", missing].filter(Boolean).join(". ");
 }
 
 /**

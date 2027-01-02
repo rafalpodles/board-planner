@@ -1,6 +1,8 @@
 import type {
   ApiAgent,
   ApiAgentBlock,
+  ApiSkill,
+  ApiSkillSummary,
   ApiCustomField,
   ApiProjectCategory,
   ApiProjectColumn,
@@ -521,6 +523,14 @@ export class PlannerClient {
 
   async listAgentBlocks(): Promise<ApiAgentBlock[]> {
     return this.remember("agent-blocks", () => this.request("GET", "/api/agent-blocks") as Promise<ApiAgentBlock[]>);
+  }
+
+  async listSkills(): Promise<ApiSkillSummary[]> {
+    return this.remember("skills", () => this.request("GET", "/api/skills") as Promise<ApiSkillSummary[]>);
+  }
+
+  async getSkill(skillId: string): Promise<ApiSkill> {
+    return (await this.request("GET", `/api/skills/${seg(skillId)}`)) as ApiSkill;
   }
 
   async createAgentBlock(data: Record<string, unknown>): Promise<ApiAgentBlock> {

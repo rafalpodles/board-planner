@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { isValidObjectId } from "mongoose";
+import { stillUsedBy } from "@/lib/agent-label";
+import { agentsWithSkill } from "@/lib/agent-skills";
 import { connectDB } from "@/lib/db";
 import { logInstanceAudit } from "@/lib/instanceAudit";
 import { machineRefusal } from "@/lib/machine-refusal";
@@ -52,6 +55,9 @@ export const DELETE = withAdmin(async (request, { params, user, db }) => {
   if (!read.ok) return read.response;
   const { revision } = read.value;
   if (!Number.isInteger(revision)) return revisionRequired();
+
+  const users = isValidObjectId(skillId) ? await agentsWithSkill(db, skillId) : [];
+  if (users.length > 0) return NextResponse.json({ error: stillUsedBy(users, String(user._id)) }, { status: 409 });
 
   const removed = await deleteSkill(db, skillId, revision);
   if (!removed.ok) return NextResponse.json({ error: removed.error }, { status: removed.status });

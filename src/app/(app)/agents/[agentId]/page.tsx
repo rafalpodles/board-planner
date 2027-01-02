@@ -27,12 +27,13 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { agentProblems } from "@/lib/agent-rules";
-import type { AgentComposition } from "@/types";
+import type { AgentComposition, ApiSkillSummary } from "@/types";
 import { BUCKETS } from "../catalog";
 import { useStore } from "../store";
-import { sameComposition, useComposition } from "../useComposition";
-import { BlockBody, Bucket, Palette } from "../components/blocks";
-import { AUTO_SCROLL, collisionDetection } from "../drag";
+import { useSkills } from "../skills-store";
+import { sameComposition, sameSkills, useChosenSkills, useComposition } from "../useComposition";
+import { BlockBody, Bucket, Palette, SKILL_PREFIX, SkillBody, SkillBucket } from "../components/blocks";
+import { AUTO_SCROLL, accepting, collisionDetection } from "../drag";
 
 const ARROWS: string[] = [
   KeyboardCode.Down,
@@ -74,7 +75,7 @@ const keyboardCoordinates: KeyboardCoordinateGetter = (event, args) => {
   event.preventDefault();
   if (!active || !collisionRect) return;
 
-  const ahead = droppableContainers.getEnabled().filter((container) => {
+  const ahead = accepting(active.id, droppableContainers.getEnabled()).filter((container) => {
     const rect = droppableRects.get(container.id);
     if (!rect) return false;
     switch (event.code) {
@@ -137,6 +138,10 @@ export default function AgentDetailPage() {
   );
 
   const { shown: saved, show: showSaved } = useShownBriefly();
+
+  const library = useSkills(true);
+  const skills = useChosenSkills(agent?.skills);
+  const [draggedSkill, setDraggedSkill] = useState<ApiSkillSummary | null>(null);
   const [refusal, setRefusal] = useState("");
   // `store.renameAgent` and `PUT /api/agents/:id`'s name/description have existed since the
   // catalog was written and nothing ever called them, so a typo in an agent's name was permanent
@@ -146,9 +151,10 @@ export default function AgentDetailPage() {
 
   // What this page last saved, until the catalog reports the agent again: a save can land while the
   // read after it fails, and the stale copy is then no baseline to compare against
-  const [savedAs, setSavedAs] = useState<AgentComposition | null>(null);
+  const [savedAs, setSavedAs] = useState<{ composition: AgentComposition; skills: string[] } | null>(null);
   useEffect(() => setSavedAs(null), [agent?.composition]);
-  const unsaved = mayEdit && !!agent && !sameComposition(composition, savedAs ?? agent.composition);
+  const stored = savedAs ?? agent;
+  const unsaved = mayEdit && !!stored && !(sameComposition(composition, stored.composition) && sameSkills(skills.chosen, stored.skills));
   useLeaveGuard(unsaved, "This agent has changes that are not saved. Leave without saving them?");
 
   const sensors = useSensors(
@@ -222,8 +228,9 @@ export default function AgentDetailPage() {
                 onClick={async () => {
                   setRefusal("");
                   try {
-                    await store.saveComposition(agent._id, composition);
-                    setSavedAs(composition);
+                    const content = { composition, skills: skills.chosen };
+                    await store.saveAgent(agent._id, content);
+                    setSavedAs(content);
                     showSaved();
                   } catch (error) {
                     setRefusal(error instanceof Error ? error.message : "Could not save");
@@ -329,8 +336,16 @@ export default function AgentDetailPage() {
           sensors={sensors}
           collisionDetection={collisionDetection}
           autoScroll={AUTO_SCROLL}
-          onDragStart={onDragStart}
-          onDragEnd={onDragEnd}
+          onDragStart={(event) => {
+            onDragStart(event);
+            setDraggedSkill(library.skills?.find(({ _id }) => `${SKILL_PREFIX}${_id}` === event.active.id) ?? null);
+          }}
+          onDragCancel={() => setDraggedSkill(null)}
+          onDragEnd={(event) => {
+            if (!draggedSkill) return onDragEnd(event);
+            setDraggedSkill(null);
+            if (event.over) skills.add(draggedSkill._id);
+          }}
         >
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
             <div>
@@ -346,17 +361,32 @@ export default function AgentDetailPage() {
                   onRemove={remove}
                 />
               ))}
+              <SkillBucket
+                chosen={skills.chosen}
+                library={library.skills}
+                failed={library.failed}
+                busy={library.refreshing}
+                onRetry={library.reload}
+                onRemove={mayEdit ? skills.remove : undefined}
+              />
             </div>
 
             {mayEdit && (
-              <Palette steps={store.allSteps} gates={store.allGates} onAdd={addTo} />
+              <Palette
+                steps={store.allSteps}
+                gates={store.allGates}
+                skills={library.skills ?? []}
+                chosen={skills.chosen}
+                onAdd={addTo}
+                onAddSkill={skills.add}
+              />
             )}
           </div>
 
           <DragOverlay>
-            {dragging && (
+            {(dragging || draggedSkill) && (
               <div className="rounded-lg border border-primary bg-bg-card px-3 py-2 shadow-lg">
-                <BlockBody block={dragging} />
+                {dragging ? <BlockBody block={dragging} /> : draggedSkill && <SkillBody skill={draggedSkill} />}
               </div>
             )}
           </DragOverlay>

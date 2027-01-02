@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { ClientRect, CollisionDetection, DroppableContainer } from "@dnd-kit/core";
-import { collisionDetection, landsAfter } from "./drag";
+import { accepting, collisionDetection, landsAfter } from "./drag";
 
 type Args = Parameters<CollisionDetection>[0];
 
@@ -98,5 +98,16 @@ describe("which side of the card a drop lands", () => {
 
   it("is not claimed when there is no pointer", () => {
     expect(collide(null, rect(365, 30)).some(landsAfter)).toBe(false);
+  });
+});
+
+describe("accepting", () => {
+  const places = ["bucket:delivery", "push", "bucket:skills"].map((id) => ({ id }));
+  const ids = (active: string) => accepting(active, places).map(({ id }) => id);
+
+  it("keeps a skill out of the steps and gates, and them out of the skills", () => {
+    expect(ids("skill:s1")).toEqual(["bucket:skills"]);
+    expect(ids("new:push")).toEqual(["bucket:delivery", "push"]);
+    expect(ids("push")).toEqual(["bucket:delivery", "push"]);
   });
 });

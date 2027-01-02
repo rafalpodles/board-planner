@@ -7,12 +7,20 @@ import {
   pointerWithin,
   rectIntersection,
 } from "@dnd-kit/core";
-import { BUCKET_PREFIX } from "./components/blocks";
+import { BUCKET_PREFIX, SKILL_PREFIX, SKILLS_BUCKET } from "./components/blocks";
 
 // No horizontal scrolling, and a 5% band instead of dnd-kit's 20%, which covered Delivery's cards (BP-745)
 export const AUTO_SCROLL: AutoScrollOptions = { threshold: { x: 0, y: 0.05 } };
 
-const isBucket = (id: string | number) => String(id).startsWith(BUCKET_PREFIX);
+type Id = string | number;
+
+const isBucket = (id: Id) => String(id).startsWith(BUCKET_PREFIX);
+
+/** A skill goes among the agent's skills and nowhere else, and nothing else goes there */
+export function accepting<T extends { id: Id }>(active: Id, places: readonly T[]): T[] {
+  const isSkill = String(active).startsWith(SKILL_PREFIX);
+  return places.filter(({ id }) => (id === SKILLS_BUCKET) === isSkill);
+}
 
 function pointAt({ x, y }: { x: number; y: number }): ClientRect {
   return { top: y, bottom: y, left: x, right: x, width: 0, height: 0 };
@@ -24,7 +32,8 @@ export function landsAfter(collision: Collision | null | undefined): boolean {
 }
 
 // In a gap between cards, the nearest card of the bucket under the pointer rather than the bucket
-export const collisionDetection: CollisionDetection = (args) => {
+export const collisionDetection: CollisionDetection = (all) => {
+  const args = { ...all, droppableContainers: accepting(all.active.id, all.droppableContainers) };
   const byPointer = pointerWithin(args);
   if (byPointer.length === 0) return rectIntersection(args);
 

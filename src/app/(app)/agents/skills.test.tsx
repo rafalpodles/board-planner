@@ -72,7 +72,7 @@ describe("the skills tab", () => {
     await openTab();
     expect(screen.getByText("2 files · 2 KB")).toBeTruthy();
     expect(screen.getByTestId("skills-usage").textContent).toBe("1 of 30 skills, 2 KB of 10 MB");
-    expect(screen.getByText("Instructions for agents. Not in use yet.")).toBeTruthy();
+    expect(screen.getByText("Instructions for agents.")).toBeTruthy();
   });
 
   it("shows a skill's words as text", async () => {

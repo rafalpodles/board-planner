@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { costLabel, endState, endedBadly, mergeWasRefused } from "./run-outcome";
+import { costLabel, endState, endedBadly, mergeWasRefused, skillsLabel } from "./run-outcome";
 import { AGENT_RUN_OUTCOMES, AgentRunOutcome } from "@/types";
 
 const ended = (outcome: AgentRunOutcome, refusedBy = "") => ({ outcome, refusedBy });
@@ -113,4 +113,21 @@ it("never says a cost nobody reported was zero", () => {
   expect(costLabel({ costUsd: null, costComplete: false })).toBe("Not reported");
   expect(costLabel({ costUsd: 0.001, costComplete: true })).toBe("$0.01");
   expect(costLabel({ costUsd: 1.2, costComplete: false })).toBe("$1.20+");
+});
+
+describe("the skills of a run", () => {
+  it("are named with version and source, or said to be out of the machine's reach, or not mentioned", () => {
+    const from = (kind: "manual" | "github" | "repository") => ({ kind, address: "", commit: "" });
+    expect(
+      skillsLabel({
+        skills: [
+          { name: "notes", source: from("manual"), revision: 2 },
+          { name: "review", source: from("github"), revision: 7 },
+          { name: "review", source: from("repository") },
+        ],
+      })
+    ).toBe("Skills: notes v2, review v7 from GitHub, review from the repository");
+    expect(skillsLabel({ skillsUnsupported: true })).toBe("Without the agent's skills: this machine is too old for them.");
+    expect([skillsLabel({}), skillsLabel({ skills: [] })]).toEqual(["", ""]);
+  });
 });

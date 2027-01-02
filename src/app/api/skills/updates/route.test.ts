@@ -11,6 +11,8 @@ const { getAuthUser, logInstanceAudit, updates, library } = vi.hoisted(() => ({
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getAuthUser, RateLimitError: class extends Error {} }));
 vi.mock("@/lib/instanceAudit", () => ({ logInstanceAudit }));
+const agentCount = vi.fn();
+vi.mock("@/lib/agent-skills", () => ({ agentCount: (...args: unknown[]) => agentCount(...args) }));
 vi.mock("@/lib/skills", () => ({ ...library, CHANGED_MEANWHILE }));
 vi.mock("@/lib/skill-updates", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/skill-updates")>()),
@@ -25,7 +27,7 @@ const restore = await import("../[skillId]/restore/route");
 const C = "c".repeat(40);
 const ADMIN = { _id: "u1", username: "anna", role: "admin" };
 const SOURCE = { kind: "github", address: "https://github.com/acme/skills", ref: "main", path: "a", commit: "b".repeat(40) };
-const SKILL = { name: "a", revision: 3, source: SOURCE };
+const SKILL = { _id: "s1", name: "a", revision: 3, source: SOURCE };
 const DRAFT = { name: "a", description: "d", files: [{ path: "SKILL.md", text: "x" }] };
 const SHOWN = { revision: 3, commit: C, files: [{ path: "SKILL.md", sha: C }] };
 const refused = (status: number, error: string) => new SkillSourceRefused(status, error);
@@ -50,6 +52,7 @@ beforeEach(() => {
   library.restoreSkill.mockResolvedValue({ ok: true, skill: { name: "a" }, changes: ["Previous version restored"] });
   updates.checkSkills.mockResolvedValue([{ skillId: "s1", commit: C }]);
   updates.readUpdate.mockResolvedValue({ commit: C });
+  agentCount.mockResolvedValue(2);
   updates.readShown.mockResolvedValue({ draft: DRAFT, source: { ...SOURCE, commit: C } });
 });
 
@@ -81,6 +84,11 @@ describe.each([
   it("answers an admin in the app", async () => {
     expect((await call(handler, body)).status).toBe(200);
   });
+});
+
+it("says with an update how many agents use the skill", async () => {
+  expect(await answer(update.GET)).toEqual([200, { commit: C, agents: 2 }]);
+  expect(agentCount).toHaveBeenCalledWith(expect.anything(), "s1");
 });
 
 describe("GitHub's refusals", () => {

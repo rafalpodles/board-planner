@@ -200,7 +200,7 @@ async function newlyLeftOut(repository: Repository, { commit, path }: SkillSourc
 }
 
 /** The newest version of one skill, beside the stored one */
-export async function readUpdate(organisation: unknown, skill: Installed, limitMs = LOOK_MS): Promise<SkillUpdate> {
+export async function readUpdate(organisation: unknown, skill: Installed, limitMs = LOOK_MS): Promise<Omit<SkillUpdate, "agents">> {
   const { owner, repo, ref, path } = followed(skill.source);
   const repository = { owner, repo, count: await counterFor(organisation, LOOKS_STOP_AT), deadline: AbortSignal.timeout(limitMs) };
   const { commit, folder } = await listingAtRef(repository, ref);

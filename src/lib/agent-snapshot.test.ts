@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { LIBRARY_MAX_SKILLS } from "./skill-rules";
 
 const agentFindOne = vi.fn();
 const blockFind = vi.fn();
@@ -6,6 +7,8 @@ const blockFind = vi.fn();
 vi.mock("@/models/agent", () => ({
   Agent: { findOne: (...a: unknown[]) => agentFindOne(...a) },
 }));
+const skillFind = vi.fn();
+vi.mock("@/models/skill", () => ({ Skill: { find: (...a: unknown[]) => skillFind(...a) } }));
 vi.mock("@/models/agentBlock", () => ({
   AgentBlock: { find: (...a: unknown[]) => blockFind(...a) },
 }));
@@ -196,5 +199,56 @@ describe("snapshotFor and whose machine is asking", () => {
     expect(await snapshotFor(scopedToDefaultOrganisation(), "p1", "a1", MACHINE_OWNER)).toBeNull();
 
     expect(String(logged.mock.calls[0]?.[0])).toContain(COMPOSER);
+  });
+});
+
+describe("the skills of a claim", () => {
+  const [NOTES, REVIEW, GONE] = ["6aa5093477594ac4be8677e1", "6aa5093477594ac4be8677e2", "6aa5093477594ac4be8677e3"];
+  const SOURCE = { kind: "manual", address: "", commit: "" };
+  const row = (_id: string, name: string, revision: number) => ({
+    _id,
+    name,
+    description: `About ${name}`,
+    source: SOURCE,
+    revision,
+    files: [{ path: "SKILL.md", text: `Do ${name}.`, _id: "x" }],
+    previous: { name: "before" },
+    editedBy: "u1",
+  });
+  const claim = (withSkills?: boolean) =>
+    snapshotFor(scopedToDefaultOrganisation(), "p1", "a1", MACHINE_OWNER, withSkills === undefined ? undefined : { withSkills });
+
+  beforeEach(() => {
+    skillFind.mockReset();
+    skillFind.mockReturnValue(lean([row(NOTES, "notes", 2), row(REVIEW, "review", 7)]));
+  });
+
+  it("are the agent's, whole and as they are now, in the order they were chosen", async () => {
+    agentFindOne.mockReturnValue(lean({ ...AGENT, skills: [REVIEW, GONE, NOTES] }));
+    const snapshot = await claim(true);
+    expect(snapshot?.skills).toEqual([
+      { id: REVIEW, name: "review", description: "About review", source: SOURCE, revision: 7, files: [{ path: "SKILL.md", text: "Do review." }] },
+      { id: NOTES, name: "notes", description: "About notes", source: SOURCE, revision: 2, files: [{ path: "SKILL.md", text: "Do notes." }] },
+    ]);
+    expect(skillFind.mock.calls[0][0]).toMatchObject({ _id: { $in: [REVIEW, GONE, NOTES] } });
+  });
+
+  it("are none for an agent without any, whose library is not read", async () => {
+    agentFindOne.mockReturnValue(lean(AGENT));
+    expect((await claim(true))?.skills).toEqual([]);
+    expect(skillFind).not.toHaveBeenCalled();
+  });
+
+  it("are all there when the agent has the whole library", async () => {
+    const ids = Array.from({ length: LIBRARY_MAX_SKILLS }, (_, i) => `6aa5093477594ac4be8678${String(i).padStart(2, "0")}`);
+    agentFindOne.mockReturnValue(lean({ ...AGENT, skills: ids }));
+    skillFind.mockReturnValue(lean(ids.map((id, i) => row(id, `skill-${i}`, 1))));
+    expect((await claim(true))?.skills).toHaveLength(LIBRARY_MAX_SKILLS);
+  });
+
+  it("are not sent where nobody asked for them", async () => {
+    agentFindOne.mockReturnValue(lean({ ...AGENT, skills: [NOTES] }));
+    expect(await claim()).not.toHaveProperty("skills");
+    expect(skillFind).not.toHaveBeenCalled();
   });
 });

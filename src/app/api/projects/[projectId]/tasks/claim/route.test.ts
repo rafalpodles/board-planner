@@ -198,7 +198,7 @@ describe("POST /tasks/claim", () => {
     await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
 
     expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", OWNER, null, []);
-    expect(snapshotFor).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, undefined, OWNER);
+    expect(snapshotFor).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, undefined, OWNER, { withSkills: false });
   });
 
   // The fleet route populates `owner`, and String() on a populated document is its inspect output —
@@ -213,7 +213,7 @@ describe("POST /tasks/claim", () => {
     await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
 
     expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", OWNER, null, []);
-    expect(snapshotFor).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, undefined, OWNER);
+    expect(snapshotFor).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, undefined, OWNER, { withSkills: false });
   });
 
   it("resolves a project key before asking the verdict or the claim", async () => {
@@ -836,5 +836,23 @@ describe("claiming for a checkout that cannot run the command gates", () => {
 
     expect(response.status).toBe(400);
     expect(claimNextTask).not.toHaveBeenCalled();
+  });
+});
+
+describe("the skills of the task's agent", () => {
+  const claim = (capabilities?: string) =>
+    POST(request(capabilities ? { ...authed, "x-cp-capabilities": capabilities } : authed), { params: Promise.resolve({ projectId: "CP" }) });
+
+  it("are asked for only when the worker says it can use them, and a worker that cannot still gets its task", async () => {
+    for (const [capabilities, withSkills] of [["gate-commands,skills", true], ["gate-commands", false], [undefined, false]] as const) {
+      expect((await claim(capabilities)).status).toBe(200);
+      expect((snapshotFor.mock.calls as unknown[][]).at(-1)?.[4]).toEqual({ withSkills });
+    }
+  });
+
+  it("reach the worker inside the agent", async () => {
+    const skills = [{ id: "s1", name: "review", description: "d", source: { kind: "manual", address: "", commit: "" }, revision: 2, files: [{ path: "SKILL.md", text: "x" }] }];
+    snapshotFor.mockResolvedValueOnce({ agentId: "a1", name: "Default", sequence: [], skills } as never);
+    expect((await (await claim("skills")).json()).agent.skills).toEqual(skills);
   });
 });

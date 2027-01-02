@@ -15,6 +15,9 @@ export const GATE_COMMANDS = "gate-commands";
 /** Ends one run when the board asks, and goes on to the next task (BP-1278) */
 export const STOP_RUN = "stop-run";
 
+/** Hands a run the skills its claim came with. One without it is sent none, runs all the same, and its record says so */
+export const SKILLS = "skills";
+
 const MAX_CAPABILITIES = 16;
 const CAPABILITY = /^[a-z][a-z0-9-]{0,63}$/;
 

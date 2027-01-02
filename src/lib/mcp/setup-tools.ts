@@ -22,6 +22,7 @@ import {
 import type { McpProject, PlannerClient } from "./planner-client";
 import { clientFrom, json, type RegisterTool } from "./tool-kit";
 import { strictInput, NOTHING_TO_CHANGE } from "./strict-input";
+import { findSkill } from "./skill-tools";
 import { COLOUR_PARAM, columnSummary, fieldSummary, findColumn, findField, requireOwner } from "./board-config";
 import {
   columnsInOrder,
@@ -79,13 +80,31 @@ const blockLine = (block: ApiAgentBlock) => ({
     : { capability: block.capability, provider: block.provider, model: block.model, prompt: block.prompt }),
 });
 
-const agentLine = (agent: { name: string; scope: string; projectName?: string | null; description?: string; composition?: Record<string, { key: string; params?: Record<string, string> }[]> }) => ({
+const agentLine = (agent: { name: string; scope: string; projectName?: string | null; description?: string; composition?: Record<string, { key: string; params?: Record<string, string> }[]> }, skills: string[] | undefined) => ({
   name: agent.name,
   scope: agent.scope,
   ...(agent.projectName ? { project: agent.projectName } : {}),
   description: agent.description ?? "",
   composition: agent.composition,
+  skills,
 });
+
+const SKILLS_PARAM = z
+  .array(z.string())
+  .describe("The skills every writing step of its runs gets, by name (list_skills lists them). The list replaces the one it has; [] is none");
+
+// The agent is saved by now, so a library that cannot be read only leaves the names out
+async function skillNames(client: PlannerClient, ids: string[] = []): Promise<string[] | undefined> {
+  if (ids.length === 0) return [];
+  const library = await client.listSkills().catch(() => null);
+  if (!library) return undefined;
+  return ids.map((id) => library.find((skill) => skill._id === id)?.name ?? "a deleted skill");
+}
+
+const skillIds = async (client: PlannerClient, names: string[]) => {
+  const library = names.length > 0 ? await client.listSkills() : [];
+  return names.map((name) => findSkill(name, library)._id);
+};
 
 const templateLine = (t: ApiTaskTemplate) => ({
   name: t.name,
@@ -422,11 +441,12 @@ export function registerSetupTools(registerTool: RegisterTool): void {
           description: z.string().optional(),
           project: PROJECT_PARAM.optional().describe("Project key, for a board's agent; omit for a personal one"),
           composition: COMPOSITION_PARAM,
+          skills: SKILLS_PARAM.optional(),
         },
         { writes: true }
       ),
     },
-    async ({ name, description, project, composition }, extra) => {
+    async ({ name, description, project, composition, skills }, extra) => {
       const client = clientFrom(extra);
       const projectId = project ? (await client.getProjectByKey(project))._id : undefined;
       const agent = await client.createAgent({
@@ -434,8 +454,9 @@ export function registerSetupTools(registerTool: RegisterTool): void {
         ...(description !== undefined ? { description } : {}),
         ...(projectId ? { projectId } : {}),
         composition: compositionFrom(composition as CompositionInput, await client.listAgentBlocks()),
+        ...(skills !== undefined ? { skills: await skillIds(client, skills) } : {}),
       });
-      return json(agentLine(agent));
+      return json(agentLine(agent, await skillNames(client, agent.skills)));
     }
   );
 
@@ -443,9 +464,9 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     "update_agent",
     {
       description:
-        "Rename an agent, change its description, or replace what it runs. A board's agent needs a role on the board that allows it, a " +
+        "Rename an agent, change its description, or replace what it runs or the skills it has. A board's agent needs a role on the board that allows it, a " +
         "personal one its owner, a global one an instance admin. Emptying an agent that tasks or a board still name is " +
-        "refused. Only what is named changes; composition replaces the whole sequence.",
+        "refused. Only what is named changes; composition replaces the whole sequence, and skills the whole list.",
       inputSchema: strictInput(
         {
           agent: z.string().describe("The agent, by name; list_agents lists them"),
@@ -453,12 +474,13 @@ export function registerSetupTools(registerTool: RegisterTool): void {
           name: z.string().optional().describe("The new name"),
           description: z.string().optional(),
           composition: COMPOSITION_PARAM.optional(),
+          skills: SKILLS_PARAM.optional(),
         },
         { writes: true }
       ),
     },
-    async ({ agent, project, name, description, composition }, extra) => {
-      if (name === undefined && description === undefined && composition === undefined) {
+    async ({ agent, project, name, description, composition, skills }, extra) => {
+      if (name === undefined && description === undefined && composition === undefined && skills === undefined) {
         throw new Error(`update_agent ${NOTHING_TO_CHANGE}`);
       }
       const client = clientFrom(extra);
@@ -470,8 +492,9 @@ export function registerSetupTools(registerTool: RegisterTool): void {
         ...(composition !== undefined
           ? { composition: compositionFrom(composition as CompositionInput, await client.listAgentBlocks()) }
           : {}),
+        ...(skills !== undefined ? { skills: await skillIds(client, skills) } : {}),
       });
-      return json(agentLine(updated));
+      return json(agentLine(updated, await skillNames(client, updated.skills)));
     }
   );
 
