@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { GitHubTokenRejected, syncGithubPullRequests } from "@/lib/github-sync";
-import { GitHubRateLimited, GitHubRefused } from "@/lib/github";
-import { BlockedDestinationError } from "@/lib/safe-fetch";
+import { spokeForGitHub } from "@/lib/github";
 import { withProjectPermission } from "@/lib/middleware";
 import { syncGithubDeployments } from "@/lib/github-deployments";
 import { getOrganisation } from "@/lib/organisation";
@@ -14,13 +13,6 @@ import { isDatabaseUnreachable } from "@/lib/db-errors";
 function firstLine(err: unknown): string {
   const message = err instanceof Error ? err.message : "no answer";
   return message.split("\n")[0].slice(0, 200);
-}
-
-function spokeForGitHub(err: unknown): boolean {
-  if (err instanceof GitHubRefused || err instanceof GitHubRateLimited || err instanceof BlockedDestinationError) return true;
-  if (err instanceof TypeError && err.message === "fetch failed") return true;
-  if (err instanceof SyntaxError) return true;
-  return err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
 }
 
 export const POST = withProjectPermission("repository.sync", async (request, { params, user, db }) => {

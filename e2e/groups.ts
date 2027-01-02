@@ -144,6 +144,8 @@ export const GROUPS = {
     "failed-read-states.spec.ts",
     "agents-catalog.spec.ts",
     "skill-library.spec.ts",
+    "skills-from-github.spec.ts",
+    "skill-updates.spec.ts",
     "agent-editor-permissions.spec.ts",
     "compose-without-a-mouse.spec.ts",
     "agent-picker-scoping.spec.ts",
