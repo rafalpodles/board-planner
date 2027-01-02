@@ -666,11 +666,8 @@ describe("the last run that stopped at the merge", () => {
 });
 
 describe("what the board says beside it", () => {
-  it("expects reports where workers run or one has run", async () => {
-    expect((await proofOf([link(1)]))!.expectsReports).toBe(false);
+  it("expects reports where an agent has run on the task, whether or not the board runs workers", async () => {
     project = { ...project, worker: { enabled: true } };
-    expect((await proofOf([link(1)]))!.expectsReports).toBe(true);
-    project = { ...project, worker: { enabled: true, lockedByInstance: true } };
     expect((await proofOf([link(1)]))!.expectsReports).toBe(false);
     runs = [run(1)];
     expect((await proofOf([link(1)]))!.expectsReports).toBe(true);

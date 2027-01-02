@@ -145,6 +145,7 @@ export function ReviewRow({ row, board, viewerId, known, held, titleRef, onShown
           prs={links}
           approvals={approvals}
           proof={proof && { ...proof, pullRequests: proof.pullRequests.filter(({ state }) => state !== null), omitted: undefined }}
+          approvalAsked={row.approvalAsked}
           mayApprove={row.may.approve}
           onApprovals={(url, now) => {
             links.filter((link) => link.url === url).forEach((link) => onApprovals(link, now));

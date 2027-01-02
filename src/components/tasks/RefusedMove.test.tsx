@@ -79,7 +79,7 @@ describe("a move a column's rules refuse", () => {
           column: { id: "done", label: "Done" },
           missing: [
             { rule: "approved", reason: "not_approved", pullRequest: 7, text: "nobody has approved its pull request #7 on this board: a person approves it on the task, under Linked Work" },
-            { rule: "approved", reason: "approval_out_of_date", pullRequest: 8, text: "its pull request #8 was approved at aaaaaaa, and its latest commit is bbbbbbb: a person approves it on the task, under Linked Work" },
+            { rule: "approved", reason: "approval_out_of_date", pullRequest: 8, text: "its pull request #8 was approved, and there are new commits since: a person approves it on the task, under Linked Work" },
           ],
         },
       })

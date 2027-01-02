@@ -681,7 +681,7 @@ describe.skipIf(!uri)("a person's approval of a pull request, through the real r
       host.calls.length = 0;
       const refused = await move(approved, who);
       expect(missing(refused)).toEqual([409, "approved:unread"]);
-      expect(refused.body.error).toContain("its pull request #7 was approved at aaaaaaa, and whether that is still its latest commit is not known. This is what");
+      expect(refused.body.error).toContain("its pull request #7 was approved, and whether there are new commits since is not known. This is what");
       expect(refused.body.error).toContain(`this account or token has asked ${on} too often in the last ten minutes`);
       expect(refused.body.error).toMatch(wait);
       expect(host.calls).toEqual([]);
@@ -771,7 +771,7 @@ describe.skipIf(!uri)("a person's approval of a pull request, through the real r
       await sync(B);
       const refused = await move(id);
       expect(missing(refused), JSON.stringify(refused.body)).toEqual([409, "approved:approval_out_of_date"]);
-      expect(refused.body.error).toMatch(/was not moved to Done: its pull request #7 was approved at aaaaaaa, and its latest commit is bbbbbbb: a person approves it on the task, under Linked Work\.$/);
+      expect(refused.body.error).toMatch(/was not moved to Done: its pull request #7 was approved, and there are new commits since: a person approves it on the task, under Linked Work\.$/);
       await approve(id, "member", B);
       expect((await move(id)).status).toBe(200);
     });
@@ -878,7 +878,7 @@ describe.skipIf(!uri)("a person's approval of a pull request, through the real r
       await approve(id);
       const bring = (over: object) =>
         runImport(db, projectId, ids.admin, { source: "jira", tasks: [{ id: "J-1", title: "An issue", status: "Done" }] } as never, {} as never, { dryRun: false, ...over });
-      expect((await bring({ through: { source: "sync", detail: "jira" } })).notImported).toMatchObject([{ what: expect.stringContaining("whether that is still its latest commit is not known") }]);
+      expect((await bring({ through: { source: "sync", detail: "jira" } })).notImported).toMatchObject([{ what: expect.stringContaining("whether there are new commits since is not known") }]);
       expect((await db.Task.findById(id).lean())!.status).toBe("in_review");
       await bring({ byPerson: true });
       expect((await db.Task.findById(id).lean())!.status).toBe("done");
@@ -1010,7 +1010,7 @@ describe.skipIf(!uri)("a person's approval of a pull request, through the real r
         host.calls.length = 0;
         const refused = await move(id);
         expect(missing(refused)).toEqual([409, "approved:approval_out_of_date"]);
-        expect(refused.body.error).toMatch(/its latest commit is bbbbbbb: a person approves it on the task, under Linked Work\.$/);
+        expect(refused.body.error).toMatch(/was approved, and there are new commits since: a person approves it on the task, under Linked Work\.$/);
         expect(host.calls).toHaveLength(1);
       }
       push(A);

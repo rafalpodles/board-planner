@@ -2022,6 +2022,8 @@ export interface ApiReviewRow {
   /** On a review: what the board has read and is not closed */
   linkedPRs?: ApiLinkedPR[];
   approvals?: ApiPullRequestApproval[];
+  /** A done column still asks for an approval, so a merged pull request can be approved too */
+  approvalAsked?: true;
   /** With the few reports a row shows; the others are counted in `omitted` */
   proof?: Omit<ApiTaskProof, "lastRunWithoutPullRequest">;
   question?: ApiTaskQuestion;
@@ -2990,7 +2992,7 @@ export interface ApiTaskProof {
   pullRequests: ApiPullRequestProof[];
   /** Pull requests only a run named, left out of the list when there are too many */
   omitted?: number;
-  /** The board runs workers or one has run, so a pull request nobody reported on is worth saying */
+  /** An agent has run on the task, so a pull request nobody reported on is worth saying */
   expectsReports: boolean;
   /** Since when GitHub refuses the board's token: what is known of an open pull request stopped there */
   githubRejectedAt?: string;

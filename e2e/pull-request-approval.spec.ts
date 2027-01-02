@@ -17,7 +17,7 @@ const PROJECT = `/api/projects/${PROJECT_ID}`;
 const TASK_API = `${PROJECT}/tasks/${SIBLING_TASK_ID}`;
 const [FIRST, SECOND] = ["c0ffee1", "decade2"].map((start) => start.padEnd(40, "0"));
 
-const pull = (sha: string) => ({
+const pull = (sha: string, over: object = {}) => ({
   number: 41,
   title: "Keep the header visible",
   state: "open",
@@ -26,10 +26,11 @@ const pull = (sha: string) => ({
   head: { ref: `${PROJECT_KEY}-${SIBLING_TASK_NUMBER}/keep-the-header`, sha },
   base: { ref: "main" },
   updated_at: "2026-09-01T00:00:00Z",
+  ...over,
 });
 
-async function headIs(request: APIRequestContext, sha: string) {
-  expect((await request.post(`${GITHUB_STUB_URL}/control`, { data: { pulls: [pull(sha)] } })).status()).toBe(200);
+async function headIs(request: APIRequestContext, sha: string, over?: object) {
+  expect((await request.post(`${GITHUB_STUB_URL}/control`, { data: { pulls: [pull(sha, over)] } })).status()).toBe(200);
 }
 
 async function sync(request: APIRequestContext) {
@@ -38,7 +39,7 @@ async function sync(request: APIRequestContext) {
 }
 
 const approval = (page: Page) => page.getByTestId("pr-approval");
-const approveAt = (page: Page, sha: string) => page.getByRole("button", { name: `Approve ${sha.slice(0, 7)} of pull request #41 into main` });
+const approve = (page: Page) => page.getByRole("button", { name: "Approve #41 into main", exact: true });
 const withdraw = (page: Page) => page.getByRole("button", { name: "Withdraw Approval of pull request #41" });
 const moveToDone = (page: Page) => page.request.patch(`${TASK_API}/status`, { headers: SAME_ORIGIN, data: { status: "done" } });
 
@@ -49,7 +50,7 @@ test.beforeEach(async ({ request }) => {
   await sync(request);
 });
 
-test("an approval names the person and the commit, a later commit ends it, and a column that asks for one is held to it", async ({ page, request }) => {
+test("an approval names the person, a later commit ends it, and a column that asks for one is held to it", async ({ page, request }) => {
   await signIn(page);
   const { category } = (await storedTask(SIBLING_TASK_NUMBER)) as unknown as { category: string };
   const set = await page.request.put(PROJECT, { headers: SAME_ORIGIN, data: { columnRules: [{ column: "done", rule: "approved", categories: [category] }] } });
@@ -58,9 +59,10 @@ test("an approval names the person and the commit, a later commit ends it, and a
 
   await page.goto(TASK);
   await expect(approval(page)).toContainText("Not approved · into main");
-  await approveAt(page, FIRST).click();
-  await expect(approval(page)).toContainText(/Approved by .+ at c0ffee1/);
-  await expect(approveAt(page, FIRST)).toHaveCount(0);
+  await expect(approve(page)).toHaveText("Approve #41");
+  await approve(page).click();
+  await expect(approval(page)).toContainText(/Approved by .+/);
+  await expect(approve(page)).toHaveCount(0);
 
   await headIs(request, SECOND);
   await sync(request);
@@ -70,8 +72,8 @@ test("an approval names the person and the commit, a later commit ends it, and a
   expect(refused.status()).toBe(409);
   expect((await refused.json()).ruleConflict.missing).toMatchObject([{ rule: "approved", reason: "approval_out_of_date" }]);
 
-  await approveAt(page, SECOND).click();
-  await expect(approval(page)).toContainText(/Approved by .+ at decade2/);
+  await approve(page).click();
+  await expect(approval(page)).toContainText(/Approved by .+/);
   await withdraw(page).click();
   await expect(approval(page)).toContainText("Not approved");
 
@@ -83,24 +85,54 @@ test("an approval names the person and the commit, a later commit ends it, and a
     ["approval_given", `${FIRST} main`, URL],
   ]);
 
-  await approveAt(page, SECOND).click();
-  await expect(approval(page)).toContainText(/Approved by .+ at decade2/);
+  await approve(page).click();
+  await expect(approval(page)).toContainText(/Approved by .+/);
   expect((await moveToDone(page)).status()).toBe(200);
 });
 
-test("a commit that came after the page was opened is not approved unseen: the page shows it instead", async ({ page, request }) => {
+test("a commit that came after the page was opened is not approved unseen: the page says so, and the next press is about it", async ({ page, request }) => {
   await signIn(page, "member");
   await page.goto(TASK);
-  await expect(approveAt(page, FIRST)).toBeVisible();
+  await expect(approve(page)).toBeVisible();
   await headIs(request, SECOND);
-  await approveAt(page, FIRST).click();
+  await approve(page).click();
 
   await expect(approval(page).getByRole("alert")).toHaveText("New commits since. Nothing was approved.");
-  await expect(approval(page)).toContainText("Not approved: its latest commit is decade2, going into main");
+  await expect(approval(page)).toContainText("Not approved · into main");
   expect((await (await page.request.get(TASK_API)).json()).approvals).toEqual([]);
-  await approveAt(page, SECOND).click();
-  await expect(approval(page)).toContainText(/Approved by .+ at decade2/);
+  await approve(page).click();
+  await expect(approval(page)).toContainText(/Approved by .+/);
   await expect(approval(page).getByRole("alert")).toHaveCount(0);
+  expect((await (await page.request.get(TASK_API)).json()).approvals).toMatchObject([{ commit: SECOND, outOfDate: false }]);
+});
+
+test("a merged one is past approving, unless the done column still asks for it", async ({ page, request }) => {
+  await headIs(request, FIRST, { state: "closed", merged_at: "2026-09-02T00:00:00Z", updated_at: "2026-09-02T00:00:00Z" });
+  await sync(request);
+  await signIn(page);
+  await page.goto(TASK);
+  const link = page.getByRole("link", { name: /#41 Keep the header visible/ });
+  await expect(link).toContainText("merged");
+  await expect(approval(page)).toHaveCount(0);
+  await expect(page.getByText("Agent Checks")).toHaveCount(0);
+
+  const { category } = (await storedTask(SIBLING_TASK_NUMBER)) as unknown as { category: string };
+  const set = await page.request.put(PROJECT, { headers: SAME_ORIGIN, data: { columnRules: [{ column: "done", rule: "approved", categories: [category] }] } });
+  expect(set.status(), await set.text()).toBe(200);
+  await page.reload();
+  await expect(approval(page)).toContainText("Not approved · into main");
+  await approve(page).click();
+  await expect(approval(page)).toContainText(/Approved by .+/);
+  expect((await moveToDone(page)).status()).toBe(200);
+  await page.reload();
+  await expect(approval(page)).toContainText(/Approved by .+/);
+  await expect(approve(page)).toHaveCount(0);
+
+  await withdraw(page).click();
+  await expect(approval(page)).toContainText("No approval");
+  await page.reload();
+  await expect(link).toContainText("merged");
+  await expect(approval(page)).toHaveCount(0);
 });
 
 test("a token may neither give one nor take one away", async ({ page, request }) => {

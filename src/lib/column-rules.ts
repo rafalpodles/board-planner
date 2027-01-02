@@ -62,6 +62,14 @@ export function rulesOf(board: RuleBoard | null | undefined, column: string): IC
   return rules.length > 0 && roleOf(board, column) === "done" ? rules : [];
 }
 
+/** Whether a task that is not done yet needs an approval to enter a done column */
+export function asksForApproval(board: RuleBoard | null | undefined, { category, status }: { category?: string; status: string }): boolean {
+  if (roleOf(board, status) === "done") return false;
+  return (board?.columnRules ?? []).some(
+    ({ column, rule, categories }) => rule === "approved" && categories.includes(category ?? "") && roleOf(board, column) === "done"
+  );
+}
+
 /** Why a machine may not give a task this category: a done column asks something of the old one and not of the new one */
 export function leavesRules(board: RuleBoard | null | undefined, before: string | undefined, after: string): string | null {
   const left = (board?.columnRules ?? []).filter(({ categories }) => categories.includes(before ?? "") && !categories.includes(after));
@@ -109,7 +117,6 @@ function ciShortfall(pr: Link, base: string): Omit<RuleShortfall, "rule"> | null
   }
 }
 
-const shortCommit = (commit: string) => commit.slice(0, 7);
 const WHERE_TO_APPROVE = "a person approves it on the task, under Linked Work";
 
 function approvedShortfall(pr: Link, base: string, approval: GivenApproval | null): Omit<RuleShortfall, "rule"> | null {
@@ -122,14 +129,14 @@ function approvedShortfall(pr: Link, base: string, approval: GivenApproval | nul
   const since =
     approval.commit === pr.headSha
       ? `was approved for going into ${echo(approval.baseBranch)}, and it goes into ${echo(pr.baseBranch)} now`
-      : `was approved at ${shortCommit(approval.commit)}, and its latest commit is ${shortCommit(pr.headSha)}`;
+      : "was approved, and there are new commits since";
   return { reason: "approval_out_of_date", text: `${named} ${since}: ${WHERE_TO_APPROVE}` };
 }
 
 const unconfirmedApproval = (pr: Link): RuleShortfall => ({
   rule: "approved",
   reason: "unread",
-  text: `its pull request #${pr.number} was approved at ${shortCommit(pr.headSha ?? "")}, and whether that is still its latest commit is not known`,
+  text: `its pull request #${pr.number} was approved, and whether there are new commits since is not known`,
   pullRequest: pr.number,
 });
 

@@ -5,6 +5,7 @@ import { useSeen } from "@/hooks/use-seen";
 import { PullRequestState } from "@/components/tasks/PullRequestBadge";
 import { formatDay } from "@/lib/connection-health";
 import { repositoryOfPullRequest } from "@/lib/repo-match";
+import { pullRequestNumber } from "@/lib/review-row";
 import type { ApiLinkedPR, ApiPullRequestApproval, ApiTaskProof } from "@/types";
 import { PullRequestApproval, shownOf } from "./PullRequestApproval";
 import { PullRequestProof } from "./PullRequestProof";
@@ -22,6 +23,8 @@ interface LinkedPullRequestsProps {
   prs: readonly ApiLinkedPR[];
   approvals?: readonly ApiPullRequestApproval[];
   proof?: Omit<ApiTaskProof, "lastRunWithoutPullRequest">;
+  /** `asksForApproval` of the task */
+  approvalAsked?: boolean;
   mayApprove: boolean;
   /** What one pull request's approvals are now */
   onApprovals: (url: string, approvals: ApiPullRequestApproval[]) => void;
@@ -31,13 +34,13 @@ interface LinkedPullRequestsProps {
 }
 
 /** A task's pull requests, each with what is proven about it and who approved it */
-export function LinkedPullRequests({ projectId, taskId, prs, approvals, proof: taskProof, mayApprove, onApprovals, onChanged, held = false }: LinkedPullRequestsProps) {
+export function LinkedPullRequests({ projectId, taskId, prs, approvals, proof: taskProof, approvalAsked = false, mayApprove, onApprovals, onChanged, held = false }: LinkedPullRequestsProps) {
   const ordered = [...prs].sort(byAddress);
   const approvalOf = (pr: ApiLinkedPR) => approvals?.find(({ url }) => url === pr.url);
   const { pullRequests: proofs = [], expectsReports = false, omitted = 0, githubRejectedAt } = taskProof ?? {};
   const proofOf = (pr: ApiLinkedPR) => proofs.find(({ url }) => url === pr.url);
   // The proof stands above the button, so a new report moves it as well
-  const seen = useSeen(ordered.map((pr) => `${shownOf(pr, approvalOf(pr))} ${JSON.stringify(proofOf(pr))}`).join("\n"));
+  const seen = useSeen(ordered.map((pr) => `${shownOf(pr, approvalOf(pr))} ${approvalAsked} ${JSON.stringify(proofOf(pr))}`).join("\n"));
   const unread = proofs.filter((proof) => proof.state === null);
   if (ordered.length === 0 && unread.length === 0) return null;
   const mayHaveMoved = unread.length > 0 || ordered.some((pr) => pr.state === "open" && pr.provider !== "gitlab");
@@ -51,7 +54,7 @@ export function LinkedPullRequests({ projectId, taskId, prs, approvals, proof: t
           <div key={`${pr.provider ?? "github"}-${pr.url}`} className="flex flex-col gap-1.5">
             <a href={pr.url} target="_blank" rel="noopener noreferrer" className={ROW}>
               <span className="min-w-0 flex-1 truncate">
-                #{pr.number} {pr.title}
+                {pullRequestNumber(pr)} {pr.title}
               </span>
               {pr.provider === "gitlab" && (
                 <span
@@ -72,6 +75,7 @@ export function LinkedPullRequests({ projectId, taskId, prs, approvals, proof: t
               pr={pr}
               approval={approvalOf(pr)}
               seen={seen && !held}
+              approvalAsked={approvalAsked}
               mayApprove={mayApprove}
               onSaved={(approvals) => onApprovals(pr.url, approvals)}
               onChanged={onChanged}

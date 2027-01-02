@@ -30,10 +30,12 @@ const text = () => document.body.textContent ?? "";
 /** What is drawn, and what a screen reader is given in its place */
 const drawn = () => document.querySelector("p > [aria-hidden]")?.textContent;
 const spoken = () => document.querySelector("p > .sr-only")?.textContent?.replace(/on (2 Jan|Jan 2),? 2027, \d+:\d\d(\s[AP]M)?/, "on that day");
-const approve = () => screen.queryByRole("button", { name: /^Approve def5678 of pull request #12( into .+)?$/ });
+const approve = () => screen.queryByRole("button", { name: /^Approve #12( into .+)?$/ });
 const withdraw = () => screen.queryByRole("button", { name: "Withdraw Approval of pull request #12" });
 const click = (button: HTMLElement | null) => act(async () => button!.click());
 const waits = (button: HTMLElement | null) => button!.getAttribute("aria-disabled") === "true";
+/** Nothing a person reads about an approval names a commit */
+const names = () => [text(), ...[...document.querySelectorAll("[title], [aria-label]")].flatMap((each) => [each.getAttribute("title"), each.getAttribute("aria-label")])].join(" ");
 const look = () => act(async () => void (await vi.advanceTimersByTimeAsync(SEEN_AFTER_MS)));
 
 const refused = (status: number, message: string) => Object.assign(new Error(message), { status });
@@ -63,12 +65,12 @@ afterEach(() => {
 });
 
 describe("PullRequestApproval", () => {
-  it("names the commit on the button and the branch beside it, and sends both", async () => {
+  it("names the pull request on the button and the branch beside it, and sends the commit that is on the screen", async () => {
     const { onChanged } = draw();
     expect(drawn()).toBe("Not approved · into main");
-    expect(spoken()).toBe("Not approved: its latest commit is def5678, going into main");
-    expect(approve()!.textContent).toBe("Approve\u00a0def5678");
-    expect(approve()!.getAttribute("aria-label")).toBe("Approve def5678 of pull request #12 into main");
+    expect(spoken()).toBe("Not approved, going into main");
+    expect(approve()!.textContent).toBe("Approve #12");
+    expect(approve()!.getAttribute("aria-label")).toBe("Approve #12 into main");
     await click(approve());
     expect(api.post).toHaveBeenCalledWith(ROUTE, { url: URL, commit: HEAD, baseBranch: "main" });
     expect(onChanged).toHaveBeenCalledOnce();
@@ -80,16 +82,16 @@ describe("PullRequestApproval", () => {
     expect(api.post).toHaveBeenCalledWith(ROUTE, { url: URL, commit: HEAD, baseBranch: "release/2.0" });
     cleanup();
     draw({ pr: pr({ baseBranch: undefined }) });
-    expect([drawn(), spoken()]).toEqual(["Not approved", "Not approved: its latest commit is def5678"]);
+    expect([drawn(), spoken()]).toEqual(["Not approved", "Not approved"]);
     await click(approve());
     expect(api.post).toHaveBeenLastCalledWith(ROUTE, { url: URL, commit: HEAD, baseBranch: null });
   });
 
-  it("says who approved and at which commit, and offers to withdraw it only", async () => {
+  it("says who approved, and offers to withdraw it only", async () => {
     const given = approval();
     const { onChanged } = draw({ approval: given });
-    expect(drawn()).toBe("✓ Approved by Maya Lin at def5678");
-    expect(spoken()).toBe("Approved by Maya Lin at def5678, going into main, on that day");
+    expect(drawn()).toBe("✓ Approved by Maya Lin");
+    expect(spoken()).toBe("Approved by Maya Lin, going into main, on that day");
     expect(document.querySelector("p > [aria-hidden]")!.getAttribute("title")).toBe(document.querySelector("p > .sr-only")!.textContent);
     expect(approve()).toBeNull();
     await click(withdraw());
@@ -97,11 +99,11 @@ describe("PullRequestApproval", () => {
     expect(onChanged).toHaveBeenCalledOnce();
   });
 
-  it("shows one that a later commit has put out of date, both commits named to a screen reader, offers the later one, and withdraws the one given", async () => {
+  it("shows one that a later commit has put out of date, offers to approve again, and withdraws the one given", async () => {
     const given = approval({ commit: "abc1234ffff", outOfDate: true });
     draw({ approval: given });
     expect(drawn()).toBe("Approval out of date: new commits since");
-    expect(spoken()).toBe("Approval out of date: Maya Lin approved abc1234 on that day, and its latest commit is def5678, going into main");
+    expect(spoken()).toBe("Approval out of date: Maya Lin approved it on that day, and there are new commits since");
     expect(approve()).not.toBeNull();
     await click(withdraw());
     expect(api.del).toHaveBeenCalledWith(ROUTE, { url: URL, commit: "abc1234ffff", at: given.at });
@@ -131,7 +133,7 @@ describe("PullRequestApproval", () => {
     expect(spoken()).toBe("Not approved: its latest commit is not known");
     await click(screen.getByRole("button", { name: "Read Latest Commit of pull request #12" }));
     expect(api.post).toHaveBeenCalledExactlyOnceWith(ROUTE, { url: URL, commit: null });
-    expect(spoken()).toBe("Not approved: its latest commit is def5678, going into main");
+    expect(spoken()).toBe("Not approved, going into main");
     expect(screen.queryByRole("alert")).toBeNull();
     await look();
     await click(approve());
@@ -146,7 +148,7 @@ describe("PullRequestApproval", () => {
   });
 
   it.each([
-    ["Approve\u00a0def5678", "Approving…", {}],
+    ["Approve #12", "Approving…", {}],
     ["Read Latest Commit", "Reading…", { pr: pr({ headSha: null }) }],
     ["Withdraw Approval", "Withdrawing…", { approval: approval() }],
   ])("says what %s is doing until the task has been read again, and a second press sends nothing", async (what, working, shown) => {
@@ -174,7 +176,7 @@ describe("PullRequestApproval", () => {
     expect(document.activeElement).toBe(document.body);
     act(() => approve()!.focus());
     await click(approve());
-    expect(focused()).toEqual(["P", expect.stringContaining("Approved by Maya Lin at def5678, going into main")]);
+    expect(focused()).toEqual(["P", expect.stringContaining("Approved by Maya Lin, going into main")]);
     cleanup();
 
     const reading = later();
@@ -182,7 +184,7 @@ describe("PullRequestApproval", () => {
     act(() => withdraw()!.focus());
     await click(withdraw());
     await reading.done();
-    expect(focused()).toEqual(["P", expect.stringContaining("Not approved: its latest commit is def5678")]);
+    expect(focused()).toEqual(["P", "No approvalNo approval"]);
     cleanup();
 
     const again = later();
@@ -231,7 +233,7 @@ describe("PullRequestApproval", () => {
 
   it("keeps a refusal through the reading it asked for, and drops it once the commit or the approval changes after that", async () => {
     const props = { projectId: "p1", taskId: "t1", mayApprove: true, onChanged: () => {} };
-    for (const next of [{ pr: pr({ headSha: "fff0000" }) }, { pr: pr(), approval: approval() }, { pr: pr({ state: "merged" }) }, { pr: pr({ baseBranch: "release" }) }]) {
+    for (const next of [{ pr: pr({ headSha: "fff0000" }) }, { pr: pr(), approval: approval() }, { pr: pr({ state: "merged" }), approvalAsked: true }, { pr: pr({ baseBranch: "release" }) }]) {
       api.post.mockRejectedValue(refused(409, "It has changed."));
       const { rerender } = render(<PullRequestApproval {...props} pr={pr()} />);
       await click(approve());
@@ -246,7 +248,7 @@ describe("PullRequestApproval", () => {
     await click(approve());
     expect(screen.getByRole("alert").textContent).toBe("It has changed.");
     await reading.done();
-    expect(text()).toContain("its latest commit is abc1234");
+    expect(approve()).not.toBeNull();
     expect(screen.getByRole("alert").textContent).toBe("It has changed.");
   });
 
@@ -264,6 +266,7 @@ describe("PullRequestApproval", () => {
     onPage(() => ({ pr: pr({ state: "closed" }) }));
     await click(approve());
     expect(screen.getByRole("alert").textContent).toBe("It was closed without merging. Nothing was approved.");
+    expect(text()).not.toContain("Not approved");
     expect(screen.queryAllByRole("button")).toEqual([]);
   });
 
@@ -306,19 +309,19 @@ describe("PullRequestApproval", () => {
   it("says that it goes into another branch than the one approved", () => {
     draw({ approval: approval({ baseBranch: "dev", outOfDate: true }) });
     expect(drawn()).toBe("Approval out of date: now goes into main");
-    expect(spoken()).toBe("Approval out of date: Maya Lin approved def5678 on that day, when it went into dev, and it goes into main now");
+    expect(spoken()).toBe("Approval out of date: Maya Lin approved it on that day, when it went into dev, and it goes into main now");
     expect(approve()).not.toBeNull();
   });
 
   it("names the branch of the approval, and none where that was not known", () => {
     draw({ pr: pr({ baseBranch: null }), approval: approval({ baseBranch: "dev" }) });
-    expect(spoken()).toBe("Approved by Maya Lin at def5678, going into dev, on that day");
+    expect(spoken()).toBe("Approved by Maya Lin, going into dev, on that day");
     cleanup();
     draw({ approval: approval({ baseBranch: null }) });
-    expect(spoken()).toBe("Approved by Maya Lin at def5678, on that day");
+    expect(spoken()).toBe("Approved by Maya Lin, on that day");
     cleanup();
     draw({ approval: approval({ baseBranch: null, outOfDate: true }) });
-    expect(spoken()).toBe("Approval out of date: Maya Lin approved def5678 on that day, and it goes into main now");
+    expect(spoken()).toBe("Approval out of date: Maya Lin approved it on that day, and it goes into main now");
   });
 
   it("tells a screen reader how it stands after a press that left the focus nowhere", async () => {
@@ -328,7 +331,7 @@ describe("PullRequestApproval", () => {
     expect(document.activeElement).toBe(document.body);
     await click(approve());
     expect(document.querySelector('[aria-live="polite"]')).toBe(live);
-    expect(live.textContent).toContain("Approved by Maya Lin at def5678, going into main, on ");
+    expect(live.textContent).toContain("Approved by Maya Lin, going into main, on ");
   });
 
   it("keeps its words as time passes, which a screen reader would read out each time", () => {
@@ -365,22 +368,67 @@ describe("PullRequestApproval", () => {
   it("claims no later commit when the latest one is not known", () => {
     draw({ pr: pr({ headSha: null }), approval: approval({ outOfDate: true }) });
     expect(drawn()).toBe("Approval not confirmed");
-    expect(spoken()).toBe("Approval not confirmed: Maya Lin approved def5678 on that day, and its latest commit is not known");
+    expect(spoken()).toBe("Approval not confirmed: Maya Lin approved it on that day, and its latest commit is not known");
   });
 
-  it("says nothing under a closed one, unless it was approved: that can be withdrawn", () => {
-    draw({ pr: pr({ state: "closed" }) });
-    expect(text()).toBe("");
+  it.each(["closed", "merged"] as const)("says nothing under a %s one, unless it was approved: that stays, and can be withdrawn", (state) => {
+    draw({ pr: pr({ state }) });
+    expect(document.body.querySelector("[data-testid=pr-approval]")).toBeNull();
     cleanup();
-    draw({ pr: pr({ state: "closed" }), approval: approval({ commit: "abc1234ffff", outOfDate: true }) });
-    expect(approve()).toBeNull();
-    expect(withdraw()).not.toBeNull();
+    draw({ pr: pr({ state }), approval: approval() });
+    expect(drawn()).toBe("✓ Approved by Maya Lin");
+    expect(screen.getAllByRole("button")).toEqual([withdraw()]);
+    cleanup();
+    draw({ pr: pr({ state }), approval: approval({ commit: "abc1234ffff", outOfDate: true }) });
+    expect(drawn()).toBe("Approval out of date: new commits since");
+    expect(screen.getAllByRole("button")).toEqual([withdraw()]);
   });
 
-  it("offers a merged one and a draft", () => {
-    draw({ pr: pr({ state: "merged" }) });
+  it("offers a merged one while its task needs the approval to be done, and never a closed one", async () => {
+    draw({ pr: pr({ state: "merged" }), approvalAsked: true });
+    expect(drawn()).toBe("Not approved · into main");
+    await click(approve());
+    expect(api.post).toHaveBeenCalledWith(ROUTE, { url: URL, commit: HEAD, baseBranch: "main" });
+    cleanup();
+    draw({ pr: pr({ state: "merged" }), approval: approval({ outOfDate: true }), approvalAsked: true });
     expect(approve()).not.toBeNull();
     cleanup();
+    draw({ pr: pr({ state: "merged", headSha: null }), approvalAsked: true });
+    expect(screen.getByRole("button", { name: "Read Latest Commit of pull request #12" })).toBeTruthy();
+    cleanup();
+    draw({ pr: pr({ state: "closed" }), approvalAsked: true });
+    expect(text()).toBe("");
+  });
+
+  it("says that nothing is approved once the approval of a merged one is withdrawn", async () => {
+    onPage(() => ({ pr: pr({ state: "merged" }) }), { pr: pr({ state: "merged" }), approval: approval() });
+    await click(withdraw());
+    expect([drawn(), spoken()]).toEqual(["No approval", "No approval"]);
+    expect(screen.queryAllByRole("button")).toEqual([]);
+  });
+
+  it("names a merge request as GitLab writes it", () => {
+    const onGitlab = pr({ provider: "gitlab" });
+    draw({ pr: onGitlab, approval: approval({ outOfDate: true, commit: "abc1234ffff" }) });
+    expect(screen.getAllByRole("button").map((each) => [each.textContent, each.getAttribute("aria-label")])).toEqual([
+      ["Withdraw Approval", "Withdraw Approval of pull request !12"],
+      ["Approve !12", "Approve !12 into main"],
+    ]);
+  });
+
+  it.each([
+    ["none", {}],
+    ["one", { approval: approval() }],
+    ["one of an earlier commit", { approval: approval({ commit: "abc1234ffff", outOfDate: true }) }],
+    ["one for another branch", { approval: approval({ baseBranch: "dev", outOfDate: true }) }],
+    ["one nobody can confirm", { pr: pr({ headSha: null }), approval: approval({ outOfDate: true }) }],
+  ])("names no commit where there is %s", (_what, over) => {
+    draw(over);
+    expect(names()).toContain("pprov");
+    expect(names()).not.toMatch(/def5678|abc1234/);
+  });
+
+  it("offers a draft", () => {
     draw({ pr: pr({ draft: true }) });
     expect(approve()).not.toBeNull();
   });

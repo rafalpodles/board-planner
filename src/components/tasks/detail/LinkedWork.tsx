@@ -22,6 +22,7 @@ interface LinkedWorkProps {
   readOnly?: boolean;
   canCreate?: boolean;
   canSync?: boolean;
+  approvalAsked?: boolean;
   mayApprove?: boolean;
   mayEditTask?: (other: { createdBy?: unknown; assignee?: unknown; status: string }) => boolean;
   mayMoveTask?: (other: { createdBy?: unknown; assignee?: unknown; status: string }) => boolean;
@@ -41,6 +42,7 @@ export function LinkedWork({
   readOnly = false,
   canCreate = true,
   canSync = true,
+  approvalAsked,
   mayApprove = false,
   mayEditTask,
   mayMoveTask,
@@ -123,6 +125,7 @@ export function LinkedWork({
         prs={prs}
         approvals={task.approvals}
         proof={task.proof}
+        approvalAsked={approvalAsked}
         mayApprove={mayApprove}
         onApprovals={onApprovals}
         onChanged={onChanged}

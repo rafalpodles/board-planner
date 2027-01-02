@@ -313,6 +313,18 @@ describe.skipIf(!uri)("reviewQueue against a real mongod", () => {
       expect(await titles()).toEqual(["half approved", "approved on another board only"]);
     });
 
+    it("do not wait for the approval of a merged one, unless the done column asks for it", async () => {
+      await task("the open one approved", { linkedPRs: [link(1), link(2, { state: "merged" })] }, day(1));
+      await task("merged and never approved", { linkedPRs: [link(3, { state: "merged" })] }, day(2));
+      await approve(1, HEAD);
+      expect(await only()).toMatchObject({ title: "merged and never approved" });
+      expect(await only()).not.toHaveProperty("approvalAsked");
+
+      await db.Project.updateOne({ _id: mine }, { $set: { columnRules: [{ column: "done", rule: "approved", categories: ["feature"] }] } });
+      const { rows } = await reviewQueue(db, ann);
+      expect(rows.map(({ title, approvalAsked }) => [title, approvalAsked])).toEqual([["the open one approved", true], ["merged and never approved", true]]);
+    });
+
     it("carry the few reports a row shows, a refusal before a pass, and count the others", async () => {
       const id = await task("to review", { linkedPRs: [link(1)] });
       const NEWER = "d".repeat(40);

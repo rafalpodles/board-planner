@@ -4,12 +4,20 @@ import type { ApiCheckReport, ApiLinkedPR, ApiPullRequestApproval } from "@/type
 export const underReview = <L extends Pick<ApiLinkedPR, "state">>(links: readonly L[] | null | undefined): L[] =>
   (links ?? []).filter(({ state }) => state !== "closed");
 
+/** Merged, it is past approving, unless its task still needs the approval to be done (`asksForApproval`) */
+export const mayBeApproved = ({ state }: Pick<ApiLinkedPR, "state">, approvalAsked: boolean): boolean =>
+  state === "open" || (state === "merged" && approvalAsked);
+
+/** As its own host writes it */
+export const pullRequestNumber = ({ provider, number }: Pick<ApiLinkedPR, "provider" | "number">): string => `${provider === "gitlab" ? "!" : "#"}${number}`;
+
 type Links = readonly Pick<ApiLinkedPR, "url" | "state">[];
 
-/** Every pull request of the task is approved as it stands now. A task with none is never done this way. */
-export function isReviewed(links: Links | null | undefined, approvals: readonly ApiPullRequestApproval[] | undefined): boolean {
+/** Nothing of the task is left to approve, and something was. A task where nothing was is never done this way. */
+export function isReviewed(links: Links | null | undefined, approvals: readonly ApiPullRequestApproval[] | undefined, approvalAsked: boolean): boolean {
   const open = underReview(links);
-  return open.length > 0 && open.every(({ url }) => approvals?.some((approval) => approval.url === url && !approval.outOfDate));
+  const isApproved = ({ url }: Links[number]) => !!approvals?.some((approval) => approval.url === url && !approval.outOfDate);
+  return open.some(isApproved) && open.every((link) => isApproved(link) || !mayBeApproved(link, approvalAsked));
 }
 
 export const isRefusal = ({ checks, refusedBy }: Pick<ApiCheckReport, "checks" | "refusedBy">): boolean =>

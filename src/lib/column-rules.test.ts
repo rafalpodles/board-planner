@@ -3,6 +3,7 @@ import sift from "sift";
 import type { IColumnRule, ILinkedPR } from "@/types";
 import type { GivenApproval } from "./approval";
 import {
+  asksForApproval,
   asUnread,
   describeRuleChanges,
   judgeRules,
@@ -122,7 +123,7 @@ describe("judgeRules", () => {
 
     it.each([
       [{ linkedPRs: [change()] }, "nobody has approved its pull request #7 on this board: a person approves it on the task, under Linked Work"],
-      [{ linkedPRs: [change({ headSha: later })], approvals: [approval()] }, "its pull request #7 was approved at aaaaaaa, and its latest commit is bbbbbbb: a person approves it on the task, under Linked Work"],
+      [{ linkedPRs: [change({ headSha: later })], approvals: [approval()] }, "its pull request #7 was approved, and there are new commits since: a person approves it on the task, under Linked Work"],
       [{ linkedPRs: [change()], approvals: [approval({ baseBranch: "dev" })] }, "its pull request #7 was approved for going into dev, and it goes into main now: a person approves it on the task, under Linked Work"],
     ])("says what is missing and where a person gives it", (over, text) => {
       expect(judgeRules(board([rule("approved")]), "shipped", task(over as RuledTask)).missing.map((shortfall) => shortfall.text)).toEqual([text]);
@@ -139,7 +140,7 @@ describe("judgeRules", () => {
       const url = `${REPO}/pull/7`;
       const verdict = (rules: IColumnRule[], over: RuledTask = {}, state: ILinkedPR["state"] = "open", by?: { byPerson: boolean }) =>
         judgeRules(board(rules), "shipped", task({ linkedPRs: [change({ state, ciPassed: true })], approvals: [approval()], ...over }), by);
-      const unconfirmed = { unconfirmed: true, missing: [{ rule: "approved", reason: "unread", text: "its pull request #7 was approved at aaaaaaa, and whether that is still its latest commit is not known", pullRequest: 7 }] };
+      const unconfirmed = { unconfirmed: true, missing: [{ rule: "approved", reason: "unread", text: "its pull request #7 was approved, and whether there are new commits since is not known", pullRequest: 7 }] };
       expect(verdict([rule("approved"), rule("ci")])).toMatchObject({ toAsk: url, ...unconfirmed });
       const asked = verdict([rule("approved")], { asked: [url] });
       expect(asked).toMatchObject(unconfirmed);
@@ -151,6 +152,19 @@ describe("judgeRules", () => {
       const unticked = verdict([rule("approved"), rule("checklist")], { checklist: [{}] });
       expect(unticked.missing.map((shortfall) => shortfall.rule)).toEqual(["checklist"]);
       expect(unticked).not.toHaveProperty("unconfirmed");
+    });
+
+    it.each([
+      ["a task on its way there", {}, {}, true],
+      ["one that is in it", {}, { status: "shipped" }, false],
+      ["one in another done column", {}, { status: "dropped" }, false],
+      ["a category the rule does not name", {}, { category: "Docs" }, false],
+      ["no category", {}, { category: undefined }, false],
+      ["another rule", { columnRules: [rule("merged")] }, {}, false],
+      ["a column that is not done any more", { columnRules: [rule("approved", undefined, "review")] }, {}, false],
+      ["a board with no rules", { columnRules: undefined }, {}, false],
+    ])("asks for an approval or not: %s", (_what, over, of, asks) => {
+      expect(asksForApproval({ ...board([rule("approved")]), ...over }, { category: "Bug", status: "review", ...of })).toBe(asks);
     });
 
     it("is met at the latest commit, merged or not", () => {
