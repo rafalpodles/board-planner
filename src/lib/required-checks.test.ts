@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchChecks, type ParsedPR, requiredChecksOf, withChecks } from "./github";
-import { type RequiredCheck, requiredChecksReader } from "./required-checks";
+import { type RequiredChecks, requiredChecksReader } from "./required-checks";
 
 const ACTIONS = 15368;
 
@@ -37,8 +37,9 @@ const classic = (contexts: string[], checks: { context: string; app_id: number |
 let commit: { runs: unknown[]; status: unknown };
 let rules: Record<string, unknown>;
 let branches: Record<string, unknown>;
-let refused: { match: string; status: number; headers?: Record<string, string> } | null;
+let refused: { match: string; status: number; headers?: Record<string, string>; body?: string } | null;
 let asked: string[];
+let queries: Record<string, string>;
 
 beforeEach(() => {
   commit = { runs: [], status: posted() };
@@ -46,15 +47,17 @@ beforeEach(() => {
   branches = {};
   refused = null;
   asked = [];
+  queries = {};
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.stubGlobal(
     "fetch",
     vi.fn(async (address: string) => {
-      const { pathname } = new URL(String(address));
+      const { pathname, search } = new URL(String(address));
       const path = pathname.replace("/repos/o/r/", "");
+      queries[path] = search;
       asked.push(path);
       if (refused && path.startsWith(refused.match)) {
-        return new Response("no", { status: refused.status, headers: refused.headers });
+        return new Response(refused.body ?? "no", { status: refused.status, headers: refused.headers });
       }
       const branch = decodeURIComponent(path.split("/").at(-1)!);
       const body = path.startsWith("rules/branches/")
@@ -86,8 +89,8 @@ const pr = (over: Partial<ParsedPR> = {}): ParsedPR => ({
 });
 
 const judged = async (over: Partial<ParsedPR> = {}) => {
-  const [{ ci, ciLabel, ciPassed }] = await withChecks([pr(over)], "o", "r", "t");
-  return { ci, ciLabel, ciPassed };
+  const [{ ci, ciLabel, ciPassed, ciNotReported }] = await withChecks([pr(over)], "o", "r", "t");
+  return { ci, ciLabel, ciPassed, ...(ciNotReported ? { ciNotReported } : {}) };
 };
 const without = async () => {
   const { ci, ciLabel, ciPassed } = await fetchChecks("o", "r", "sha1", "t");
@@ -96,7 +99,9 @@ const without = async () => {
 
 const passed = (ciLabel: string) => ({ ci: "success", ciLabel, ciPassed: true });
 const failed = (ciLabel: string) => ({ ci: "failure", ciLabel, ciPassed: false });
-const waiting = (ciLabel: string) => ({ ci: "running", ciLabel, ciPassed: false });
+const running = (ciLabel: string) => ({ ci: "running", ciLabel, ciPassed: false });
+const notReported = (ciLabel: string) => ({ ...running(ciLabel), ciNotReported: true });
+const unknown = { ci: "unknown", ciLabel: null, ciPassed: false };
 
 describe("a commit onto a branch that requires checks", () => {
   beforeEach(() => {
@@ -125,27 +130,27 @@ describe("a commit onto a branch that requires checks", () => {
 
   it("waits for a required one that is running, has not reported, or went stale", async () => {
     commit.runs = [run("unit", "success"), run("CI passed", null)];
-    expect(await judged()).toEqual(waiting("CI passed"));
+    expect(await judged()).toEqual(running("CI passed"));
 
     commit.runs = [run("unit", "success")];
     expect(await without()).toEqual(passed("unit"));
-    expect(await judged()).toEqual(waiting("CI passed"));
+    expect(await judged()).toEqual(notReported("CI passed"));
 
     commit.runs = [run("unit", "success"), run("CI passed", "stale")];
-    expect(await judged()).toEqual(waiting("CI passed"));
+    expect(await judged()).toEqual(notReported("CI passed"));
   });
 
   it("waits when nothing at all has run, or only a job nobody requires failed", async () => {
-    expect(await judged()).toEqual(waiting("CI passed"));
+    expect(await judged()).toEqual(notReported("CI passed"));
 
     commit.runs = [run("macOS", "cancelled")];
-    expect(await judged()).toEqual(waiting("CI passed"));
+    expect(await judged()).toEqual(notReported("CI passed"));
   });
 
   it("needs every required one, and names the one that is missing", async () => {
     rules.main = [ruleset({ context: "CI passed" }), ruleset({ context: "licence" })];
     commit.runs = [run("CI passed", "success")];
-    expect(await judged()).toEqual(waiting("licence"));
+    expect(await judged()).toEqual(notReported("licence"));
 
     commit.status = posted(["licence", "success"]);
     expect(await judged()).toMatchObject({ ci: "success", ciPassed: true });
@@ -156,7 +161,7 @@ describe("a commit onto a branch that requires checks", () => {
     expect(await judged()).toEqual(failed("CI passed"));
 
     commit.runs = [run("CI passed", "success"), run("CI passed", null)];
-    expect(await judged()).toEqual(waiting("CI passed"));
+    expect(await judged()).toEqual(running("CI passed"));
   });
 
   it("needs both a run and a status of the required name to pass", async () => {
@@ -164,20 +169,27 @@ describe("a commit onto a branch that requires checks", () => {
     expect(await judged()).toEqual(failed("CI passed"));
 
     commit.status = posted(["CI passed", "pending"]);
-    expect(await judged()).toEqual(waiting("CI passed"));
+    expect(await judged()).toEqual(running("CI passed"));
   });
 
   it("accepts a skipped one as GitHub does, without calling a commit where all were skipped a pass", async () => {
     commit.runs = [run("CI passed", "skipped"), run("unit", "success")];
-    expect(await judged()).toMatchObject({ ci: "success", ciPassed: false });
+    expect(await judged()).toEqual({ ci: "success", ciLabel: "unit", ciPassed: false });
 
+    commit.runs = [run("CI passed", "skipped"), run("macOS", "cancelled")];
+    expect(await judged()).toEqual({ ci: "success", ciLabel: "macOS", ciPassed: false });
+
+    commit.runs = [run("CI passed", "skipped"), run("unit", "skipped")];
+    expect(await judged()).toEqual({ ci: "success", ciLabel: null, ciPassed: false });
+
+    commit.runs = [run("CI passed", "skipped"), run("unit", "success")];
     rules.main = [ruleset({ context: "CI passed" }, { context: "unit" })];
     expect(await judged()).toEqual(passed("unit"));
   });
 
   it("does not match a name by its case or its beginning", async () => {
     commit.runs = [run("ci passed", "success"), run("CI passed (2)", "success")];
-    expect(await judged()).toEqual(waiting("CI passed"));
+    expect(await judged()).toEqual(notReported("CI passed"));
   });
 });
 
@@ -188,10 +200,10 @@ describe("a required check tied to one app", () => {
 
   it("is not met by another app's run of that name", async () => {
     commit.runs = [run("CI passed", "success", { app: { id: 7 } })];
-    expect(await judged()).toEqual(waiting("CI passed"));
+    expect(await judged()).toEqual(notReported("CI passed"));
 
     commit.runs = [run("CI passed", "success", { app: null })];
-    expect(await judged()).toEqual(waiting("CI passed"));
+    expect(await judged()).toEqual(notReported("CI passed"));
 
     commit.runs = [run("CI passed", "failure", { app: { id: 7 } }), run("CI passed", "success")];
     expect(await judged()).toEqual(passed("CI passed"));
@@ -202,7 +214,7 @@ describe("a required check tied to one app", () => {
     expect(await judged()).toEqual(failed("macOS"));
 
     commit = { runs: [run("macOS", "success")], status: posted(["CI passed", "pending"]) };
-    expect(await judged()).toEqual(waiting("CI passed"));
+    expect(await judged()).toEqual(running("CI passed"));
   });
 });
 
@@ -214,7 +226,7 @@ describe("evidence that was read in part", () => {
   it("is unknown, not failed, when what was read failed only where nothing is required", async () => {
     commit.runs = [run("macOS", "cancelled"), run("CI passed", "success")];
     refused = { match: "commits/sha1/status", status: 500 };
-    expect(await judged()).toEqual({ ci: "unknown", ciLabel: null, ciPassed: false });
+    expect(await judged()).toEqual(unknown);
   });
 
   it("still fails on a required failure it did read", async () => {
@@ -223,13 +235,70 @@ describe("evidence that was read in part", () => {
     expect(await judged()).toEqual(failed("CI passed"));
   });
 
-  it("leaves every check to decide when more statuses were posted than one page lists", async () => {
-    commit = { runs: [run("CI passed", "success"), run("macOS", "cancelled")], status: { ...posted(["a", "success"]), total_count: 31 } };
+  it("asks for a hundred statuses, and past that counts every check as well as the required ones", async () => {
+    const more = { ...posted(["a", "success"]), total_count: 101 };
+    commit = { runs: [run("CI passed", "success"), run("macOS", "cancelled")], status: more };
     expect(await judged()).toEqual(failed("macOS"));
+    expect(queries["commits/sha1/status"]).toBe("?per_page=100");
+
+    commit = { runs: [run("unit", "success")], status: more };
+    expect(await judged()).toEqual(notReported("CI passed"));
+
+    commit = { runs: [run("CI passed", "success")], status: more };
+    expect(await judged()).toEqual(passed("CI passed"));
+
+    commit = { runs: [run("CI passed", "success")], status: { ...more, state: "failure" } };
+    expect(await judged()).toMatchObject({ ci: "failure", ciPassed: false });
   });
 });
 
-describe("when what is required is not known", () => {
+describe("a list of required checks that was read only in part", () => {
+  const gate = ruleset({ context: "CI passed" });
+  const inPart: [string, () => void][] = [
+    ["the branch is refused, as it is without Contents access", () => void (refused = { match: "branches/", status: 403 })],
+    ["the branch is gone", () => void (refused = { match: "branches/", status: 404 })],
+    ["a protected branch does not say what it requires", () => void (branches.main = { protected: true })],
+    ["a protected branch says it in a shape nobody knows", () => void (branches.main = { protected: true, protection: { required_status_checks: { contexts: "all" } } })],
+    ["another required check has no name", () => void (rules.main = [ruleset({ context: "CI passed" }, {} as never)])],
+    ["there is a full page of rules", () => void (rules.main = [gate, ...Array(99).fill({ type: "deletion" })])],
+    ...["workflows", "code_scanning", "code_quality", "code_coverage", "required_deployments", "license_compliance_scanning", "not_invented_yet"].map(
+      (type): [string, () => void] => [`a ruleset also has ${type}`, () => void (rules.main = [gate, { type }])]
+    ),
+    ["the rulesets are refused and classic protection names it", () => {
+      refused = { match: "rules/", status: 403 };
+      branches.main = classic(["CI passed"]);
+    }],
+  ];
+
+  it.each(inPart)("needs the known ones and every other check to pass when %s", async (_why, arrange) => {
+    rules.main = [gate];
+    arrange();
+
+    commit.runs = [run("unit", "success")];
+    expect(await without()).toEqual(passed("unit"));
+    expect(await judged()).toEqual(notReported("CI passed"));
+
+    commit.runs = [run("unit", "success"), run("CI passed", null)];
+    expect(await judged()).toEqual(running("CI passed"));
+
+    commit.runs = [run("macOS", "cancelled"), run("CI passed", "success")];
+    expect(await judged()).toEqual(failed("macOS"));
+
+    commit.runs = [run("macOS", "cancelled")];
+    expect(await judged()).toEqual(failed("macOS"));
+
+    commit.runs = [run("macOS", "cancelled"), run("CI passed", "failure")];
+    expect(await judged()).toEqual(failed("CI passed"));
+
+    commit.runs = [run("unit", "success"), run("CI passed", "success")];
+    expect(await judged()).toMatchObject({ ci: "success", ciPassed: true });
+
+    commit.runs = [run("unit", "success"), run("CI passed", "skipped")];
+    expect(await judged()).toMatchObject({ ci: "success", ciPassed: false });
+  });
+});
+
+describe("when nothing is known to be required", () => {
   const commits: { runs: unknown[]; status: unknown }[] = [
     { runs: [run("macOS", "cancelled"), run("CI passed", "success")], status: posted() },
     { runs: [run("unit", "success")], status: posted() },
@@ -237,52 +306,64 @@ describe("when what is required is not known", () => {
     { runs: [run("unit", "skipped")], status: posted() },
     { runs: [], status: posted() },
   ];
-  const sameAsToday = async () => {
+  const everyCheckCounts = async () => {
     for (const each of commits) {
       commit = each;
       expect(await judged()).toEqual(await without());
     }
   };
 
-  it("answers as before when nothing is required", async () => {
+  it("counts every check when nothing is required", async () => {
     rules.main = [{ type: "pull_request", parameters: {} }, { type: "deletion" }, { type: "non_fast_forward" }];
-    await sameAsToday();
+    await everyCheckCounts();
     expect(asked).toContain("branches/main");
   });
 
-  it.each([
-    ["the rulesets are refused", { match: "rules/", status: 403 }],
-    ["the rulesets are not found", { match: "rules/", status: 404 }],
-    ["GitHub is out of requests", { match: "rules/", status: 403, headers: { "x-ratelimit-remaining": "0" } }],
-    ["the branch is refused, as it is without Contents access", { match: "branches/", status: 403 }],
-    ["the branch is gone", { match: "branches/", status: 404 }],
-  ])("answers as before when %s", async (_why, refusal) => {
+  it.each([403, 404])("counts every check when the rulesets answer %i", async (status) => {
     rules.main = [ruleset({ context: "CI passed" })];
-    refused = refusal;
-    await sameAsToday();
+    refused = { match: "rules/", status };
+    await everyCheckCounts();
   });
 
-  it.each([
-    ["a rule of a kind that requires checks without naming them", () => void (rules.main = [ruleset({ context: "CI passed" }), { type: "workflows" }])],
-    ["a full page of rules", () => void (rules.main = [ruleset({ context: "CI passed" }), ...Array(99).fill({ type: "deletion" })])],
-    ["rules that are not a list", () => void (rules.main = { message: "moved" })],
-    ["a required check with no name", () => void (rules.main = [{ type: "required_status_checks", parameters: { required_status_checks: [{}] } }])],
-    ["a protected branch that does not say what it requires", () => void (branches.main = { protected: true })],
-  ])("answers as before with %s", async (_what, arrange) => {
-    rules.main = [ruleset({ context: "CI passed" })];
-    arrange();
-    await sameAsToday();
+  it("counts every check when the rulesets are not a list", async () => {
+    rules.main = { message: "moved" };
+    await everyCheckCounts();
   });
 
-  it("answers as before for a pull request with no base branch, and asks nothing about it", async () => {
+  it("counts every check for a pull request with no base branch, and asks nothing about it", async () => {
     commit = commits[0];
     expect(await judged({ baseBranch: null })).toEqual(await without());
     expect(asked.filter((path) => !path.startsWith("commits/"))).toEqual([]);
   });
 });
 
+describe("when GitHub gives no answer this time about what is required", () => {
+  it.each([
+    ["an error", { status: 502 }],
+    ["the hourly limit", { status: 403, headers: { "x-ratelimit-remaining": "0" } }],
+    ["a limit with a time to wait", { status: 429, headers: { "retry-after": "60" } }],
+    ["a limit only its message names", { status: 403, body: "You have exceeded a secondary rate limit." }],
+  ])("is unknown and not read, whatever the checks say, on %s", async (_why, refusal) => {
+    rules.main = [ruleset({ context: "CI passed" })];
+    for (const match of ["rules/", "branches/"]) {
+      for (const conclusion of ["success", "failure"]) {
+        commit.runs = [run("CI passed", conclusion)];
+        refused = { match, ...refusal };
+        const [answer] = await withChecks([pr()], "o", "r", "t");
+        expect(answer).toMatchObject({ ...unknown, ciReadAt: null, requirementsUnread: true, missingAccess: [] });
+      }
+    }
+  });
+
+  it("still says what the token may not read", async () => {
+    vi.mocked(fetch).mockImplementation(async (address) => new Response("no", { status: String(address).includes("/commits/") ? 403 : 502 }));
+    const [answer] = await withChecks([pr()], "o", "r", "t");
+    expect(answer).toMatchObject({ ci: "unknown", ciReadAt: null, missingAccess: ["checks", "statuses"] });
+  });
+});
+
 describe("what a base branch requires", () => {
-  const required = (branch = "main"): Promise<RequiredCheck[]> => requiredChecksOf("o", "r", "t")(branch);
+  const required = (branch = "main"): Promise<RequiredChecks | null> => requiredChecksOf("o", "r", "t")(branch);
 
   it("is read from its rulesets and its classic protection together", async () => {
     rules.main = [ruleset({ context: "CI passed", integration_id: ACTIONS }, { context: "licence" })];
@@ -291,13 +372,28 @@ describe("what a base branch requires", () => {
       { context: "lint", app_id: -1 },
     ]);
 
-    expect(await required()).toEqual([
-      { name: "CI passed", appId: ACTIONS },
-      { name: "licence", appId: null },
-      { name: "build", appId: ACTIONS },
-      { name: "lint", appId: null },
-      { name: "old", appId: null },
-    ]);
+    expect(await required()).toEqual({
+      checks: [
+        { name: "CI passed", appId: ACTIONS },
+        { name: "licence", appId: null },
+        { name: "build", appId: ACTIONS },
+        { name: "lint", appId: null },
+        { name: "old", appId: null },
+      ],
+      partial: false,
+    });
+    expect(queries["rules/branches/main"]).toBe("?per_page=100");
+  });
+
+  it.each([
+    "creation", "update", "deletion", "required_linear_history", "merge_queue", "required_signatures", "pull_request",
+    "non_fast_forward", "commit_message_pattern", "commit_author_email_pattern", "committer_email_pattern",
+    "branch_name_pattern", "tag_name_pattern", "file_path_restriction", "max_file_path_length",
+    "file_extension_restriction", "max_file_size", "copilot_code_review", "repository_create", "repository_delete",
+    "repository_transfer", "repository_visibility",
+  ])("is the whole list beside a %s rule, which is about no check", async (type) => {
+    rules.main = [{ type }, ruleset({ context: "CI passed" })];
+    expect(await required()).toEqual({ checks: [{ name: "CI passed", appId: null }], partial: false });
   });
 
   it("is read for the branch each pull request is onto", async () => {
@@ -325,10 +421,10 @@ describe("what a base branch requires", () => {
 
   it("asks once about a branch GitHub refuses, too", async () => {
     const ask = vi.fn().mockRejectedValue(new Error("no"));
-    const read = requiredChecksReader(ask);
+    const read = requiredChecksReader(ask, () => false);
 
-    expect(await Promise.all([read("main"), read("main")])).toEqual([[], []]);
-    expect(await read("main")).toEqual([]);
+    expect(await Promise.all([read("main"), read("main")])).toEqual([null, null]);
+    expect(await read("main")).toBeNull();
     expect(ask).toHaveBeenCalledTimes(1);
   });
 });

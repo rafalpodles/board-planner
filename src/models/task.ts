@@ -95,6 +95,7 @@ const taskSchema = new Schema<ITask>(
         ciLabel: { type: String, default: null },
         headSha: { type: String, default: null },
         ciPassed: { type: Boolean, default: false },
+        ciNotReported: { type: Boolean, default: false },
         ciReadAt: { type: Date, default: null },
         baseBranch: { type: String, default: null },
         draft: { type: Boolean, default: false },

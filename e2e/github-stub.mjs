@@ -18,7 +18,7 @@ import { readBody, serve } from "./stub-guard.mjs";
  *   checks — `{ [sha]: { check_runs: [...], status: {...} } }`, what each commit's checks say
  *   rules — `{ [branch]: [...] }`, the active ruleset rules of a base branch, `[]` for one not named (BP-1311)
  *   protection — `{ [branch]: { contexts, checks } }`, the status checks its classic protection requires
- *   rulesForbidden — answer both of those 403, as a token that may not read them gets
+ *   rulesRefusedWith — the status both of those answer: 403 for a token that may not read them, 502 for a bad moment
  *   checksForbidden — answer every commit's checks 403, as a token without that permission gets (BP-1289)
  *   deployments — `[{ id, sha, ref, environment, created_at, statuses: [...] }]`, what the
  *                  deployments listing and each deployment's statuses answer (BP-878)
@@ -57,7 +57,7 @@ let checks = {};
 let checksForbidden = false;
 let rules = {};
 let protection = {};
-let rulesForbidden = false;
+let rulesRefusedWith = null;
 let deployments = [];
 let deploymentsLimited = false;
 let deploymentsRefused = false;
@@ -115,7 +115,7 @@ serve({
       checksForbidden = body.checksForbidden === true;
       rules = body.rules ?? {};
       protection = body.protection ?? {};
-      rulesForbidden = body.rulesForbidden === true;
+      rulesRefusedWith = body.rulesRefusedWith ?? null;
       deployments = body.deployments ?? [];
       deploymentsLimited = body.deploymentsLimited === true;
       deploymentsRefused = body.deploymentsRefused === true;
@@ -192,7 +192,7 @@ serve({
       checksForbidden = false;
       rules = {};
       protection = {};
-      rulesForbidden = false;
+      rulesRefusedWith = null;
       deployments = [];
       deploymentsLimited = false;
       deploymentsRefused = false;
@@ -315,8 +315,8 @@ serve({
 
     const baseBranch = /^\/repos\/[^/]+\/[^/]+\/(rules\/branches|branches)\/([^/]+)$/.exec(pathname);
     if (baseBranch) {
-      if (rulesForbidden) {
-        json(res, { message: "Resource not accessible by personal access token" }, 403);
+      if (rulesRefusedWith) {
+        json(res, { message: "Resource not accessible by personal access token" }, rulesRefusedWith);
         return;
       }
       const name = decodeURIComponent(baseBranch[2]);

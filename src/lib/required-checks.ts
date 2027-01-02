@@ -4,13 +4,18 @@ export interface RequiredCheck {
   appId: number | null;
 }
 
+export interface RequiredChecks {
+  checks: RequiredCheck[];
+  /** The branch requires, or may require, something that is not among `checks`. */
+  partial: boolean;
+}
+
 /** Asks GitHub for a path under `/repos/{owner}/{repo}/` and throws when it is refused. */
 type Ask = (path: string) => Promise<unknown>;
 
 const RULES_PAGE = 100;
 
-// Everything else a ruleset can ask for may be one more check with no name here (`workflows`,
-// `code_scanning`, a type GitHub adds later), so a branch with one is not judged by the named checks alone
+// Any other type may be one more check with no name here: `workflows`, `code_scanning`, one GitHub adds later
 const RULES_WITHOUT_CHECKS = new Set([
   "creation",
   "update",
@@ -30,65 +35,79 @@ const RULES_WITHOUT_CHECKS = new Set([
   "file_extension_restriction",
   "max_file_size",
   "copilot_code_review",
+  "repository_create",
+  "repository_delete",
+  "repository_transfer",
+  "repository_visibility",
 ]);
 
 /**
- * The checks each base branch of one repository requires, each branch asked about once. Empty when it
- * requires none and when the whole list could not be read: both leave a commit judged by every check on it.
+ * What each base branch of one repository requires, each branch asked about once. Null when GitHub gave no
+ * answer this time; an answer it will keep giving, such as no access, leaves the list partial instead.
  */
-export function requiredChecksReader(ask: Ask): (branch: string | null) => Promise<RequiredCheck[]> {
-  const asked = new Map<string, Promise<RequiredCheck[]>>();
+export function requiredChecksReader(
+  ask: Ask,
+  isLasting: (refusal: unknown) => boolean
+): (branch: string | null) => Promise<RequiredChecks | null> {
+  const asked = new Map<string, Promise<RequiredChecks | null>>();
+  const part = async (path: string, read: (body: unknown) => RequiredChecks) => {
+    try {
+      return read(await ask(path));
+    } catch (refusal) {
+      return isLasting(refusal) ? UNREADABLE : null;
+    }
+  };
+  const readBranch = async (branch: string) => {
+    const name = encodeURIComponent(branch);
+    const byRulesets = await part(`rules/branches/${name}?per_page=${RULES_PAGE}`, fromRulesets);
+    const byProtection = byRulesets && (await part(`branches/${name}`, fromProtection));
+    return byProtection && together([byRulesets, byProtection]);
+  };
   return async (branch) => {
-    if (!branch) return [];
-    const answer = asked.get(branch) ?? readRequiredChecks(ask, branch);
+    if (!branch) return UNREADABLE;
+    const answer = asked.get(branch) ?? readBranch(branch);
     asked.set(branch, answer);
     return answer;
   };
 }
 
-async function readRequiredChecks(ask: Ask, branch: string): Promise<RequiredCheck[]> {
-  const name = encodeURIComponent(branch);
-  try {
-    const byRulesets = fromRulesets(await ask(`rules/branches/${name}?per_page=${RULES_PAGE}`));
-    if (!byRulesets) return [];
-    const byProtection = fromProtection(await ask(`branches/${name}`));
-    return byProtection ? [...byRulesets, ...byProtection] : [];
-  } catch {
-    return [];
-  }
-}
+const UNREADABLE: RequiredChecks = { checks: [], partial: true };
 
-function fromRulesets(body: unknown): RequiredCheck[] | null {
-  if (!Array.isArray(body) || body.length >= RULES_PAGE) return null;
-  const required: RequiredCheck[] = [];
-  for (const rule of body) {
-    if (rule?.type !== "required_status_checks") {
-      if (!RULES_WITHOUT_CHECKS.has(rule?.type)) return null;
-      continue;
-    }
-    const checks = named(rule.parameters?.required_status_checks, "integration_id");
-    if (!checks) return null;
-    required.push(...checks);
-  }
-  return required;
+const together = (parts: RequiredChecks[]): RequiredChecks => ({
+  checks: parts.flatMap(({ checks }) => checks),
+  partial: parts.some(({ partial }) => partial),
+});
+
+function fromRulesets(body: unknown): RequiredChecks {
+  if (!Array.isArray(body)) return UNREADABLE;
+  const rules = body.map((rule) =>
+    rule?.type === "required_status_checks"
+      ? named(rule.parameters?.required_status_checks, "integration_id")
+      : { checks: [], partial: !RULES_WITHOUT_CHECKS.has(rule?.type) }
+  );
+  return together([...rules, { checks: [], partial: body.length >= RULES_PAGE }]);
 }
 
 /** Classic branch protection, from the branch itself: its own endpoint needs Administration access. */
-function fromProtection(body: unknown): RequiredCheck[] | null {
+function fromProtection(body: unknown): RequiredChecks {
   const branch = body as {
     protected?: boolean;
     protection?: { required_status_checks?: { contexts?: unknown; checks?: unknown } };
   } | null;
   const required = branch?.protection?.required_status_checks;
-  if (!required) return branch?.protected === false ? [] : null;
-  const checks = named(required.checks ?? [], "app_id");
+  if (!required) return { checks: [], partial: branch?.protected !== false };
+  const byApp = named(required.checks ?? [], "app_id");
   const contexts = required.contexts ?? [];
-  if (!checks || !Array.isArray(contexts) || !contexts.every((context) => typeof context === "string")) return null;
-  const withoutApp = contexts.filter((context) => !checks.some((check) => check.name === context));
-  return [...checks, ...withoutApp.map((name) => ({ name, appId: null }))];
+  if (!Array.isArray(contexts)) return { ...byApp, partial: true };
+  const withoutApp = contexts.filter((context) => !byApp.checks.some((check) => check.name === context));
+  return together([byApp, named(withoutApp.map((context) => ({ context })), "app_id")]);
 }
 
-function named(list: unknown, app: "integration_id" | "app_id"): RequiredCheck[] | null {
-  if (!Array.isArray(list) || !list.every((check) => typeof check?.context === "string")) return null;
-  return list.map((check) => ({ name: check.context, appId: check[app] > 0 ? check[app] : null }));
+function named(list: unknown, app: "integration_id" | "app_id"): RequiredChecks {
+  if (!Array.isArray(list)) return UNREADABLE;
+  const readable = list.filter((check) => typeof check?.context === "string");
+  return {
+    checks: readable.map((check) => ({ name: check.context, appId: check[app] > 0 ? check[app] : null })),
+    partial: readable.length < list.length,
+  };
 }

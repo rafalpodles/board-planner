@@ -1418,6 +1418,7 @@ describe("what CI said, after the merge (BP-1289)", () => {
   let rows: Row[];
   let github: Record<string, unknown>;
   let asked: string[];
+  let rules: Record<string, unknown>;
   let access: string[] | undefined;
   let during: () => void;
 
@@ -1446,6 +1447,7 @@ describe("what CI said, after the merge (BP-1289)", () => {
   beforeEach(() => {
     rows = [row(5)];
     github = {};
+    rules = {};
     access = undefined;
     during = () => {};
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -1453,10 +1455,15 @@ describe("what CI said, after the merge (BP-1289)", () => {
       "fetch",
       vi.fn(async (url: string) => {
         during();
+        if (String(url).includes("/branches/")) {
+          const branch = String(url).includes("/rules/") && /branches\/([^?]+)/.exec(String(url))![1];
+          const answer = branch ? (rules[branch] ?? []) : { protected: false };
+          return typeof answer === "number" ? new Response("no", { status: answer }) : new Response(JSON.stringify(answer));
+        }
         const sha = /commits\/([^/]+)\//.exec(String(url))![1];
         if (String(url).includes("/check-runs")) asked.push(sha);
         if (typeof github[sha] === "number") return new Response("no", { status: github[sha] as number });
-        const body = String(url).endsWith("/status") ? { state: "pending", statuses: [] } : (github[sha] ?? runs());
+        const body = String(url).includes("/status?") ? { state: "pending", statuses: [] } : (github[sha] ?? runs());
         return new Response(JSON.stringify(body), { status: 200 });
       })
     );
@@ -1751,6 +1758,106 @@ describe("what CI said, after the merge (BP-1289)", () => {
     expect(rows[0].linkedPRs.find((l) => l.url === prUrl(1))).toMatchObject({ ci: "failure", ciLabel: "late", ciPassed: false });
   });
 
+  describe("when the base branch decides which checks count (BP-1311)", () => {
+    const requires = (...contexts: string[]) => [
+      { type: "required_status_checks", parameters: { required_status_checks: contexts.map((context) => ({ context })) } },
+    ];
+    const onto = (pull: typeof open | typeof merged, ref: string) => ({ ...pull, base: { ref } });
+
+    it("does not take a green read on another base for the branch it merged into", async () => {
+      github[HEAD] = runs("success");
+      rules.main = requires("gate");
+      await round(onto(open, "stack"));
+      expect(stored()).toMatchObject({ ci: "success", ciPassed: true, baseBranch: "stack" });
+
+      await round(merged);
+
+      expect(asked).toEqual([HEAD]);
+      expect(stored()).toMatchObject({ state: "merged", ci: "running", ciLabel: "gate", ciNotReported: true, ciPassed: false, baseBranch: "main" });
+    });
+
+    it.each([["green", "success"], ["red", "failure"]])("does not carry a %s from the old base when the new one cannot be read", async (_look, conclusion) => {
+      github[HEAD] = runs(conclusion);
+      await round(onto(open, "stack"));
+      rules.main = 502;
+      await round(open);
+      expect(stored()).toMatchObject({ ci: "unknown", ciPassed: false, ciReadAt: null, baseBranch: "main" });
+
+      github[HEAD] = runs(conclusion);
+      await round(onto(open, "stack"));
+      github[HEAD] = 500;
+      rules = {};
+      await round(open);
+      expect(stored()).toMatchObject({ ci: "unknown", ciPassed: false, ciReadAt: null });
+    });
+
+    it.each([
+      ["green", runs("success"), { ci: "success", ciPassed: true }],
+      ["red", runs("failure"), { ci: "failure", ciLabel: "job-0" }],
+      ["running", runs(null), { ci: "running", ciLabel: "job-0", ciNotReported: false }],
+      ["not reported", runs(), { ci: "running", ciLabel: "job-0", ciNotReported: true }],
+    ])("keeps a stored %s, and when it was read, while GitHub does not say what is required", async (_look, answer, expected) => {
+      rules.main = requires("job-0");
+      github[HEAD] = answer;
+      await round(open);
+      const readAt = stored().ciReadAt;
+      expect(stored()).toMatchObject(expected);
+
+      rules.main = 502;
+      github[HEAD] = runs("skipped", "success");
+      expect(await round(open)).toMatchObject({ tasksWritten: 0 });
+      expect(stored()).toMatchObject({ ...expected, ciReadAt: readAt });
+    });
+
+    it("still owes a merged one its look when GitHub did not say what is required", async () => {
+      rules.main = requires("job-0");
+      github[HEAD] = runs(null);
+      await round(open);
+      github[HEAD] = runs("success");
+      rules.main = 502;
+
+      for (let i = 0; i < 2; i++) {
+        await round(merged);
+        expect(asked).toEqual([HEAD]);
+        expect(stored()).toMatchObject({ state: "merged", ci: "running", ciPassed: false, ciReadAt: null });
+      }
+
+      rules.main = requires("job-0");
+      await round(merged);
+      expect(stored()).toMatchObject({ ci: "success", ciPassed: true, ciReadAt: expect.any(Date) });
+      await round(merged);
+      expect(asked).toEqual([]);
+    });
+
+    it("owes it to one never read before, too, and to one GitHub was out of requests for", async () => {
+      rules.main = 502;
+      github[HEAD] = runs("success");
+      await round(merged);
+      expect(stored()).toMatchObject({ ci: "unknown", ciReadAt: null });
+
+      rules = {};
+      github[HEAD] = 429;
+      vi.mocked(fetch).mockImplementationOnce(async () => new Response("[]"));
+      vi.mocked(fetch).mockImplementationOnce(async () => new Response(JSON.stringify({ protected: false })));
+      vi.mocked(fetch).mockImplementationOnce(async () => new Response("You have exceeded a secondary rate limit", { status: 403 }));
+      vi.mocked(fetch).mockImplementationOnce(async () => new Response("You have exceeded a secondary rate limit", { status: 403 }));
+      await round(merged);
+      expect(stored()).toMatchObject({ ci: "unknown", ciReadAt: null });
+      expect(savedAccess()).not.toEqual(["checks", "statuses"]);
+
+      github[HEAD] = runs("success");
+      await round(merged);
+      expect(stored()).toMatchObject({ ci: "success", ciPassed: true });
+    });
+
+    it("records what the token may not read although the required checks were not read", async () => {
+      rules.main = 502;
+      github[HEAD] = 403;
+      await round(open);
+      expect(savedAccess()).toEqual(["checks", "statuses"]);
+    });
+  });
+
   describe("when the repository was renamed on GitHub and the board still names it the old way", () => {
     const renamed = (pull: Record<string, unknown>) => ({ ...pull, html_url: `https://github.com/o/renamed/pull/${pull.number}` });
 
@@ -1869,7 +1976,7 @@ describe("what CI said, after the merge (BP-1289)", () => {
       github = { [HEAD]: 403, docs: 500 };
       vi.mocked(fetch).mockImplementation((async (url: string) => {
         if (url.includes("docs")) return new Response("no", { status: 500 });
-        return url.endsWith("/status")
+        return url.includes("/status?")
           ? new Response(JSON.stringify({ state: "pending", statuses: [] }))
           : new Response("no", { status: 403 });
       }) as never);
@@ -1918,7 +2025,7 @@ describe("reading one pull request again (BP-1289)", () => {
 
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
   const checks = (conclusion: string) => (url: string) =>
-    url.endsWith("/status") ? json({ state: "pending", statuses: [] }) : json({ check_runs: [{ name: "late", status: "completed", conclusion }] });
+    url.includes("/status?") ? json({ state: "pending", statuses: [] }) : json({ check_runs: [{ name: "late", status: "completed", conclusion }] });
   const written = () => (taskUpdateMany.mock.calls[0] as [unknown, { $set: Record<string, unknown> }])[1].$set;
 
   beforeEach(() => {
@@ -1985,7 +2092,7 @@ describe("reading one pull request again (BP-1289)", () => {
 
   it("judges it by the checks its base branch requires", async () => {
     answers = (url) =>
-      url.endsWith("/status")
+      url.includes("/status?")
         ? json({ state: "pending", statuses: [] })
         : json({ check_runs: [{ name: "macOS", status: "completed", conclusion: "cancelled" }, { name: "gate", status: "completed", conclusion: "success" }] });
     const plain = vi.mocked(fetch).getMockImplementation()!;
@@ -1997,6 +2104,19 @@ describe("reading one pull request again (BP-1289)", () => {
     });
 
     expect(await rereadPullRequest(db, project(), link())).toMatchObject({ ci: "success", ciLabel: "gate", ciPassed: true });
+  });
+
+  it("answers unknown when GitHub does not say what is required, and leaves the stored outcome", async () => {
+    answers = checks("success");
+    const plain = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => (String(url).includes("/rules/") ? json({}, 502) : plain(url, init)));
+
+    const fresh = await rereadPullRequest(db, project(), link({ ci: "failure", ciPassed: false }));
+
+    expect(fresh).toMatchObject({ ci: "unknown", ciPassed: false, ciReadAt: null });
+    expect(fresh).not.toHaveProperty("requirementsUnread");
+    expect(written()).toMatchObject({ "linkedPRs.$[link].ci": "failure", "linkedPRs.$[link].ciReadAt": new Date("2026-08-02") });
+    expect(Object.keys(written())).not.toContain("linkedPRs.$[link].requirementsUnread");
   });
 
   it("has nothing to read for a merge request or a board with no token", async () => {

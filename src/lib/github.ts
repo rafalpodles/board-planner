@@ -1,7 +1,7 @@
 import { escapeRegex } from "./escape-regex";
 import { githubApiBase } from "./github-host";
 import { MAX_RESPONSE_BYTES, readBoundedJson, readBoundedText, safeFetch } from "@/lib/safe-fetch";
-import { type RequiredCheck, requiredChecksReader } from "./required-checks";
+import { type RequiredChecks, requiredChecksReader } from "./required-checks";
 
 /**
  * Every GitHub call goes through `safeFetch`, which re-checks the destination at each redirect hop
@@ -59,16 +59,21 @@ export interface PullRequestChecks {
    * Where the base branch requires checks, only those are counted.
    */
   ciPassed: boolean;
+  /** `ciLabel` is required and has not reported, which `running` alone would call started. */
+  ciNotReported?: boolean;
 }
 
 /** A read permission the project's token lacks, in the two halves GitHub splits CI results into. */
 export type CiAccess = "checks" | "statuses";
 
 export interface CommitChecks extends PullRequestChecks {
-  /** When GitHub was asked; null when the token was not allowed to, so a merged commit keeps its one look. */
+  /** When GitHub was asked; null when it refused the token, was out of requests or did not say what is
+   *  required, so a merged commit keeps its one look. */
   ciReadAt: Date | null;
   /** What GitHub refused this token, `[]` when it refused nothing, absent when it gave no clear answer. */
   missingAccess?: CiAccess[];
+  /** GitHub did not say this time what the base branch requires, so what was stored stands. */
+  requirementsUnread?: boolean;
 }
 
 interface CheckRun {
@@ -279,7 +284,7 @@ async function refusal(res: Response, perCommit = false): Promise<Error> {
     (perCommit ? console.warn : console.error)(`GitHub API ${res.status}: ${body.slice(0, 500)}`);
   }
 
-  const limited = rateLimit(res);
+  const limited = rateLimit(res, body);
   // "account", not "token": the limit is counted per GitHub account, so the branch that burnt it
   // is often a different board using the same person's credential. Saying "this token" sends the
   // reader to check the one in front of them, which is the mistake CLAUDE.md was corrected for.
@@ -368,7 +373,7 @@ function rateLimitedUntil(res: Response, now = Date.now()): Date {
   if (retryAfter && /^\d+$/.test(retryAfter)) return new Date(now + Number(retryAfter) * 1000);
   if (retryAfter && !Number.isNaN(Date.parse(retryAfter))) return new Date(Date.parse(retryAfter));
   const resets = Number(res.headers.get("x-ratelimit-reset"));
-  if (resets > 0) return new Date(resets * 1000);
+  if (resets > 0 && res.headers.get("x-ratelimit-remaining") === "0") return new Date(resets * 1000);
   return new Date(now + RATE_LIMIT_FALLBACK_MS);
 }
 
@@ -379,9 +384,10 @@ function rateLimitedUntil(res: Response, now = Date.now()): Date {
  * `x-ratelimit-remaining: 0`, and a **secondary** limit with 403 or 429, a `retry-after` in
  * seconds, and a remaining count that is often **not** zero. Keying on 403-with-zero-remaining
  * alone — which is what this did — sent the other two into "GitHub answered 403", the message that
- * tells a reader to go and check their token. Waiting is the answer to all three.
+ * tells a reader to go and check their token. Waiting is the answer to all three, and to a secondary
+ * limit that carries neither header and is told only by its message.
  */
-function rateLimit(res: Response): string | null {
+function rateLimit(res: Response, body: string): string | null {
   if (res.status !== 403 && res.status !== 429) return null;
 
   // `retry-after` is seconds **or** an HTTP date (RFC 9110). GitHub sends seconds, but
@@ -400,7 +406,7 @@ function rateLimit(res: Response): string | null {
       ? `it resets at ${new Date(Number(resets) * 1000).toISOString()}`
       : "it resets shortly";
   }
-  return null;
+  return /rate limit/i.test(body) ? "wait a minute before retrying" : null;
 }
 
 /**
@@ -512,42 +518,61 @@ export function reduceChecks(
 }
 
 /**
- * The same reduction over the checks the base branch requires and no others, a required one that has
- * not reported counting as running. Null when the evidence cannot say whether they passed.
+ * The same reduction over the checks the base branch requires, a required one that has not reported
+ * counting as running. Where the list is partial it can only take a pass away: every check on the commit
+ * has to pass too, as it does where nothing is required.
  *
  * Every run of a required name has to pass, not the newest: two workflows can each have a job of that
  * name, and a check run does not say which workflow it belongs to.
  */
-export function reduceRequired(
-  required: RequiredCheck[],
-  runs: CheckRun[],
-  status: CommitStatus | null
-): PullRequestChecks | null {
-  const found = required.map((check) => ({
+export function reduceRequired(required: RequiredChecks, runs: CheckRun[], status: CommitStatus | null): PullRequestChecks {
+  const every = reduceChecks(runs, status);
+  if (required.checks.length === 0) return every;
+
+  const found = required.checks.map((check) => ({
     ...check,
     runs: runs.filter((run) => run.name === check.name && (check.appId === null || run.app?.id === check.appId)),
     statuses: (status?.statuses ?? []).filter((s) => s.context === check.name),
   }));
-  const ownRuns = [...new Set(found.flatMap((check) => check.runs))];
+  const known = reduceFound(found);
+  if (known.ci === "failure") return known;
+
+  // `/status` lists at most a hundred contexts, and the rest are seen only in its `state`
+  const partial = required.partial || (!!status && (status.total_count ?? 0) > status.statuses.length);
+  if (known.ci === "running") return partial && every.ci === "failure" ? every : known;
+
+  // A commit status does not say which app posted it
+  const byStatusOnly = found.some((check) => check.appId !== null && check.runs.length === 0);
+  if (partial || byStatusOnly) return { ...every, ciPassed: every.ciPassed && known.ciPassed };
+  return { ...known, ciLabel: known.ciLabel ?? whatRan(runs, status) };
+}
+
+type FoundCheck = { name: string; runs: CheckRun[]; statuses: CommitStatus["statuses"] };
+
+function reduceFound(found: FoundCheck[]): PullRequestChecks {
+  const runs = [...new Set(found.flatMap((check) => check.runs))];
   const statuses = [...new Set(found.flatMap((check) => check.statuses))];
   const failed = statuses.some((s) => s.state === "failure" || s.state === "error");
   const open = statuses.find((s) => s.state !== "success");
   const reduced = reduceChecks(
-    ownRuns,
+    runs,
     statuses.length > 0 ? { state: failed ? "failure" : open ? "pending" : "success", statuses } : null
   );
   if (reduced.ci === "failure" || reduced.ci === "running") return reduced;
 
-  const waitingFor = (name: string): PullRequestChecks => ({ ...reduceChecks([], null), ci: "running", ciLabel: name });
-  const undecided = ownRuns.find((run) => !ACCEPTED.has(run.conclusion ?? ""))?.name ?? open?.context;
-  if (undecided !== undefined) return waitingFor(undecided);
-  // `/status` lists one page of contexts, so a required one may be on the next
-  if (status && (status.total_count ?? 0) > status.statuses.length) return null;
-  const missing = found.find((check) => check.runs.length === 0 && check.statuses.length === 0);
-  if (missing) return waitingFor(missing.name);
-  // A commit status does not say which app posted it
-  if (found.some((check) => check.appId !== null && check.runs.length === 0)) return null;
-  return reduced;
+  const waitingFor =
+    runs.find((run) => !ACCEPTED.has(run.conclusion ?? ""))?.name ??
+    open?.context ??
+    found.find((check) => check.runs.length === 0 && check.statuses.length === 0)?.name;
+  if (waitingFor === undefined) return reduced;
+  return { ...reduceChecks([], null), ci: "running", ciLabel: waitingFor, ciNotReported: true };
+}
+
+/** A name for a commit whose required checks were all skipped. Null only when everything else was, too. */
+function whatRan(runs: CheckRun[], status: CommitStatus | null): string | null {
+  const ran = runs.filter((run) => run.conclusion === null || !NEUTRAL.has(run.conclusion));
+  const passed = ran.find((run) => run.conclusion === "success")?.name ?? status?.statuses.find((s) => s.state === "success")?.context;
+  return passed ?? ran[0]?.name ?? status?.statuses[0]?.context ?? null;
 }
 
 /**
@@ -562,7 +587,7 @@ export async function fetchChecks(
   repo: string,
   sha: string,
   token: string,
-  required: RequiredCheck[] = []
+  required: RequiredChecks | null = NOTHING_REQUIRED
 ): Promise<CommitChecks> {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
@@ -582,15 +607,13 @@ export async function fetchChecks(
   // network, and that is exactly when half an answer must not be read as a whole one.
   const [runs, status] = await Promise.allSettled([
     fetchCheckRuns(base, headers),
-    fetchJson<CommitStatus>(`${base}/status`, headers),
+    fetchJson<CommitStatus>(`${base}/status?per_page=100`, headers),
   ]);
 
   const checks = runs.status === "fulfilled" ? runs.value : { runs: [], complete: false, refusal: runs.reason };
   const wholeStory = checks.complete && status.status === "fulfilled";
   const statuses = status.status === "fulfilled" ? status.value : null;
-  const reduced =
-    (required.length > 0 ? reduceRequired(required, checks.runs, statuses) : null) ??
-    reduceChecks(checks.runs, statuses);
+  const reduced = reduceRequired(required ?? NOTHING_REQUIRED, checks.runs, statuses);
 
   // One rule where there were two special cases, and it is the only one that survives thinking
   // about what a partial read can and cannot establish.
@@ -606,21 +629,29 @@ export async function fetchChecks(
   // commit-status endpoint happened to be green. That is the mirror of the bug paging was added
   // for, and worse, because the evidence had been collected before being dropped.
   const answer: PullRequestChecks =
-    reduced.ci === "failure" || wholeStory ? reduced : { ci: "unknown", ciLabel: null, ciPassed: false };
+    required && (reduced.ci === "failure" || wholeStory) ? reduced : { ci: "unknown", ciLabel: null, ciPassed: false };
   const lacking: CiAccess[] = [
     ...(isForbidden(checks.refusal) ? (["checks"] as const) : []),
     ...(status.status === "rejected" && isForbidden(status.reason) ? (["statuses"] as const) : []),
   ];
+  const limited = [checks.refusal, status.status === "rejected" && status.reason].some((err) => err instanceof GitHubRateLimited);
+  const notAnswered = !required || limited || lacking.length > 0;
   return {
     ...answer,
-    ciReadAt: answer.ci === "unknown" && lacking.length > 0 ? null : new Date(),
+    ciReadAt: answer.ci === "unknown" && notAnswered ? null : new Date(),
+    ...(required ? {} : { requirementsUnread: true }),
     missingAccess: lacking.length > 0 || wholeStory ? lacking : undefined,
   };
 }
 
-/** The checks a base branch of this repository requires, asked about once per branch for as long as the reader is kept. */
+const NOTHING_REQUIRED: RequiredChecks = { checks: [], partial: false };
+
+/** What a base branch of this repository requires, asked about once per branch for as long as the reader is kept. */
 export function requiredChecksOf(owner: string, repo: string, token: string) {
-  return requiredChecksReader((path) => fetchJson(`${API_BASE()}/repos/${owner}/${repo}/${path}`, headersFor(token)));
+  return requiredChecksReader(
+    (path) => fetchJson(`${API_BASE()}/repos/${owner}/${repo}/${path}`, headersFor(token)),
+    (refusal) => refusal instanceof GitHubRefused && (refusal.status === 403 || refusal.status === 404)
+  );
 }
 
 // A rate limit is a 403 too, and `refusal` has already told it apart

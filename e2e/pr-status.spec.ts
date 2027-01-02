@@ -62,7 +62,7 @@ async function github(
     pulls: unknown[];
     checks?: Record<string, unknown>;
     rules?: Record<string, unknown[]>;
-    rulesForbidden?: boolean;
+    rulesRefusedWith?: number;
   }
 ) {
   const response = await request.post(`${GITHUB_STUB_URL}/control`, {
@@ -410,14 +410,14 @@ test.describe("a base branch that requires checks", () => {
     ]);
   });
 
-  test("is still running while the required check has not reported", async ({ page, request }) => {
+  test("waits for the required check by name while it has not reported", async ({ page, request }) => {
     await github(request, { pulls: [onMain], checks: { [HEAD]: passing }, rules: requires("CI passed") });
     await syncNow(request);
 
     await signIn(page);
     await page.goto(`/projects/${PROJECT_KEY}`);
     await expect(state(page)).toHaveAttribute("data-look", "running");
-    await expect(state(page).getByText(/CI passed running/)).toBeAttached();
+    await expect(state(page).getByText(/CI passed has not reported/)).toBeAttached();
     expect(await storedLink(request)).toMatchObject({ ci: "running", ciPassed: false });
   });
 
@@ -426,11 +426,23 @@ test.describe("a base branch that requires checks", () => {
       pulls: [onMain],
       checks: { [HEAD]: { check_runs: [cancelled, gate] } },
       rules: requires("CI passed"),
-      rulesForbidden: true,
+      rulesRefusedWith: 403,
     });
     await syncNow(request);
 
     expect(await storedLink(request)).toMatchObject({ ci: "failure", ciLabel: "macOS", ciPassed: false });
+  });
+
+  test("keeps the last answer while GitHub does not say what is required", async ({ request }) => {
+    const checks = { [HEAD]: { check_runs: [cancelled, gate] } };
+    await github(request, { pulls: [onMain], checks, rules: requires("CI passed") });
+    await syncNow(request);
+    const before = await storedLink(request);
+    expect(before).toMatchObject({ ci: "success", ciPassed: true });
+
+    await github(request, { pulls: [onMain], checks, rulesRefusedWith: 502 });
+    expect(await syncNow(request)).toMatchObject({ tasksWritten: 0 });
+    expect(await storedLink(request)).toEqual(before);
   });
 });
 

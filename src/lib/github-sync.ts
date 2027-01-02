@@ -6,6 +6,7 @@ import { decryptSecret } from "@/lib/encryption";
 import {
   type CheckedPR,
   type CiAccess,
+  type CommitChecks,
   fetchChecks,
   fetchPull,
   fetchPullRequest,
@@ -91,8 +92,11 @@ export function syncTickMs(raw = process.env.GITHUB_SYNC_TICK_MS): number {
  * requests the ordering is deterministic, so the same ones are starved on every tick and their
  * badges would read "?" for ever; one transient 502 does the same to a single badge.
  *
- * Only when the head commit is the same one. A different commit makes the old answer an answer
- * about something else, and `unknown` is then the truth.
+ * Only when the head commit and the base branch are the same. Another commit, or a branch that requires
+ * other checks, makes the old answer an answer about something else, and `unknown` is then the truth.
+ *
+ * When only what the base branch requires could not be read, whatever was stored stands, `running`
+ * included: the next round asks about the same pull request again.
  */
 function carryForward(
   fresh: Answered & { url: string },
@@ -100,7 +104,13 @@ function carryForward(
   /** The address the project's own spelling of the repository gives this pull request */
   alias = fresh.url
 ): StoredChecks {
-  const answer = { ci: fresh.ci, ciLabel: fresh.ciLabel, ciPassed: fresh.ciPassed, ciReadAt: fresh.ciReadAt };
+  const answer = {
+    ci: fresh.ci,
+    ciLabel: fresh.ciLabel,
+    ciNotReported: fresh.ciNotReported ?? false,
+    ciPassed: fresh.ciPassed,
+    ciReadAt: fresh.ciReadAt,
+  };
   const merged = fresh.state === "merged";
   // By url, not by number: since BP-631 a repointed project's task legitimately holds both
   // repositories' links, and two of them can wear the same number. Matching on the number picked
@@ -112,7 +122,7 @@ function carryForward(
   // answer there would never get another.
   const previous = (stored ?? [])
     .filter((link) => (link.provider ?? "github") === "github" && (link.url === fresh.url || link.url === alias))
-    .filter((link) => !!fresh.headSha && link.headSha === fresh.headSha)
+    .filter((link) => !!fresh.headSha && answersFor(link, fresh))
     .sort((one, other) => readTime(other) - readTime(one))
     .at(0);
 
@@ -123,8 +133,11 @@ function carryForward(
   if (overtaken && previous.ci) return storedChecks(previous, fresh);
   if (fresh.ci !== "unknown" && !nobodyAsked) return answer;
 
-  if (previous?.ci && (CARRYABLE.has(previous.ci) || settled || (nobodyAsked && previous.state === "merged"))) {
-    return storedChecks(previous, fresh);
+  const stands = fresh.requirementsUnread === true;
+  if (previous?.ci && (stands || CARRYABLE.has(previous.ci) || settled || (nobodyAsked && previous.state === "merged"))) {
+    const kept = storedChecks(previous, fresh);
+    // A build that was still going at the merge is owed its one look until GitHub answers
+    return stands && merged && !settled ? { ...kept, ciReadAt: null } : kept;
   }
   // An open one GitHub did not answer about has not been read. A merged one keeps the attempt, which
   // is what stops it being asked about again.
@@ -135,6 +148,7 @@ function storedChecks(link: ILinkedPR, fresh: StoredChecks): StoredChecks {
   return {
     ci: link.ci ?? "none",
     ciLabel: link.ciLabel ?? null,
+    ciNotReported: link.ciNotReported ?? false,
     ciPassed: link.ciPassed ?? false,
     ciReadAt: link.ciReadAt ?? fresh.ciReadAt,
   };
@@ -142,16 +156,20 @@ function storedChecks(link: ILinkedPR, fresh: StoredChecks): StoredChecks {
 
 const readTime = (checks: { ciReadAt?: Date | null }) => (checks.ciReadAt ? new Date(checks.ciReadAt).getTime() : 0);
 
-type StoredChecks = Pick<CheckedPR, "ci" | "ciLabel" | "ciPassed" | "ciReadAt">;
-type Answered = StoredChecks & Pick<CheckedPR, "state" | "headSha">;
+type StoredChecks = Pick<CheckedPR, "ci" | "ciLabel" | "ciNotReported" | "ciPassed" | "ciReadAt">;
+type Answered = StoredChecks & Pick<CheckedPR, "state" | "headSha" | "baseBranch" | "requirementsUnread">;
+
+/** An answer is about a commit and about what the branch it goes into requires. A link stored before BP-1289 names no branch. */
+const answersFor = (link: ILinkedPR, pr: { headSha: string | null; baseBranch: string | null }) =>
+  link.headSha === pr.headSha && (link.baseBranch ?? pr.baseBranch) === pr.baseBranch;
 
 /**
  * Whether a merged pull request has its last answer: an outcome read before the merge, or whatever
  * the one look after it found. `ciReadAt` is absent on a link stored before BP-1289, and null on one
  * the cap skipped or the token was refused; none of them has had its look.
  */
-function isSettled(link: ILinkedPR, pr: { headSha: string | null }): boolean {
-  if (!link.ciReadAt || !pr.headSha || link.headSha !== pr.headSha) return false;
+function isSettled(link: ILinkedPR, pr: { headSha: string | null; baseBranch: string | null }): boolean {
+  if (!link.ciReadAt || !pr.headSha || !answersFor(link, pr)) return false;
   return link.state === "merged" || CARRYABLE.has(link.ci ?? "none");
 }
 
@@ -285,6 +303,7 @@ type Signable = {
   ciLabel?: string | null;
   headSha?: string | null;
   ciPassed?: boolean;
+  ciNotReported?: boolean;
   ciReadAt?: Date | null;
   baseBranch?: string | null;
   draft?: boolean;
@@ -320,6 +339,7 @@ function signature(link: Signable): string {
     link.ciLabel ?? null,
     link.headSha ?? null,
     link.ciPassed ?? false,
+    link.ciNotReported ?? false,
     // Whether it was read, not when: the same answer read again five minutes later is not a change,
     // and storing the moment would write every task with an open pull request on every tick
     !!link.ciReadAt,
@@ -758,7 +778,7 @@ async function storeRound(
   };
 }
 
-export type RereadPullRequest = Omit<CheckedPR, "matchedTaskNumbers" | "missingAccess">;
+export type RereadPullRequest = Omit<CheckedPR, "matchedTaskNumbers" | "missingAccess" | "requirementsUnread">;
 
 /**
  * Asks GitHub about one linked pull request now, stores the answer on every task of the project that
@@ -790,7 +810,7 @@ export async function rereadPullRequest(
     // is the address the sync stored
     if (!named && pull.url !== link.url) continue;
 
-    const { missingAccess: _missingAccess, ...checks } = pull.headSha
+    const { missingAccess: _missingAccess, requirementsUnread, ...checks }: CommitChecks = pull.headSha
       ? await fetchChecks(
           parsed.owner,
           parsed.repo,
@@ -800,7 +820,7 @@ export async function rereadPullRequest(
         )
       : { ci: "unknown" as const, ciLabel: null, ciPassed: false, ciReadAt: null };
     const fresh = { ...pull, ...checks };
-    const stored = { ...fresh, ...carryForward({ ...fresh, url: link.url }, [link]), url: link.url };
+    const stored = { ...fresh, ...carryForward({ ...fresh, requirementsUnread, url: link.url }, [link]), url: link.url };
     await db.Task.updateMany(
       { project: project._id, linkedPRs: { $elemMatch: { url: link.url, provider: { $in: ["github", null] } } } },
       { $set: Object.fromEntries(Object.entries(stored).map(([field, value]) => [`linkedPRs.$[link].${field}`, value])) },

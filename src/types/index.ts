@@ -1282,6 +1282,8 @@ export interface ILinkedPR {
   // Since BP-1289, so absent on a link no sync has rewritten since
   /** Something ran and passed. `ci` alone is not proof: it reads `success` when every check was skipped. */
   ciPassed?: boolean;
+  /** `ciLabel` is a required check that has not reported. Only ever with `ci: "running"`. */
+  ciNotReported?: boolean;
   /** When `ci` was first read; reading the same again does not move it. On a merged pull request a value
    *  means a sync will not ask about it again. */
   ciReadAt?: Date | null;
@@ -1306,6 +1308,8 @@ export interface ApiLinkedPR {
   // Since BP-1289, so absent on a link no sync has rewritten since
   /** Something ran and passed. `ci` alone is not proof: it reads `success` when every check was skipped. */
   ciPassed?: boolean;
+  /** `ciLabel` is a required check that has not reported. Only ever with `ci: "running"`. */
+  ciNotReported?: boolean;
   /** When `ci` was first read; reading the same again does not move it. On a merged pull request a value
    *  means a sync will not ask about it again. */
   ciReadAt?: string | null;
