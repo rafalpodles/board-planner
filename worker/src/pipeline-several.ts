@@ -4,7 +4,7 @@ import { refusedAtPush } from "./gates/protected-paths.js";
 import { createBudget } from "./budget.js";
 import { commitAll, TamperedCheckoutError } from "./commit.js";
 import { branchFor, WORKER_BRANCH_SLUG } from "./decisions.js";
-import { Delivery, pushFault } from "./delivery.js";
+import { Delivery, pushFault, UnansweredPushError } from "./delivery.js";
 import { Runner } from "./exec.js";
 import { WorktreeRef } from "./executor.js";
 import { WorkerConfig } from "./config.js";
@@ -17,6 +17,7 @@ import {
   hitUsageLimit,
   keptWorktree,
   MIN_ENTRY_MS,
+  passOver,
   phaseFor,
   PipelineDeps,
   quietly,
@@ -30,7 +31,7 @@ import {
 } from "./pipeline.js";
 import { unexpectedHistory } from "./provenance.js";
 import { createRunCost } from "./run-cost.js";
-import { DeliveredPullRequest, pullRequestsOf, recordFor } from "./run-record.js";
+import { describedOnPushedCommit, onTheRemote, recordFor } from "./run-record.js";
 import { scrub } from "./scrub.js";
 import { failedToMerge, RunState } from "./steps.js";
 import { StreamEvent } from "./stream.js";
@@ -39,7 +40,7 @@ import { OutcomeKind } from "./telemetry.js";
 import { gitArgs, localGitEnv, requireGitPath } from "./git-safety.js";
 import { pinGit } from "./worktree-pin.js";
 import { Workspace, Worktree } from "./workspace.js";
-import { ClaimedTask, SnapshotEntry } from "./types.js";
+import { ClaimedTask, JudgedCheck, SnapshotEntry } from "./types.js";
 import { StepOutcome } from "./steps.js";
 
 /**
@@ -48,6 +49,8 @@ import { StepOutcome } from "./steps.js";
  * built for it.
  */
 export interface RepositoryRunDeps {
+  /** The board's own id for it, which a record names it by. */
+  id: string;
   /** What the board calls it. Server-supplied, so it is cleaned before it reaches a comment. */
   name: string;
   /** The server's address for it, which is what its visibility is asked of; never the checkout's own config. */
@@ -137,7 +140,7 @@ export async function runTaskInRepositories(
 
   const startedAt = now();
   const cost = createRunCost();
-  let opened: () => DeliveredPullRequest[] = () => [];
+  let reached = () => onTheRemote([]);
   let stoppedAtMerge = false;
   let taskContext: SentTaskContext | undefined;
   const onContext = (sent: SentTaskContext): void => {
@@ -153,7 +156,7 @@ export async function runTaskInRepositories(
       task.projectId,
       recordFor(task, outcome, scrub(detail ?? ""), startedAt, now(), cost.usd, reason ? scrub(reason) : undefined, {
         costReported: cost.reported,
-        pullRequests: opened(),
+        ...reached(),
         stoppedAtMerge,
         taskContext,
       }),
@@ -223,7 +226,7 @@ export async function runTaskInRepositories(
     ignoredBeforeSteps: { kind: "listed", files: new Map<string, string>() },
   }));
 
-  opened = () => pullRequestsOf(legs.map((leg) => leg.state));
+  reached = () => onTheRemote(legs.map((leg) => ({ ...leg.state, repositoryId: leg.repo.id })));
 
   let keepWorktrees = false;
   const where = (): string =>
@@ -242,6 +245,7 @@ export async function runTaskInRepositories(
       ? `\n\nWhat the run committed in ${stuck.map((leg) => leg.label).join(", ")} is not pushed${kept()}`
       : "";
   };
+  const settleStop = () => (legs.some((leg) => leg.state.pushedCommit !== "") ? settle : undefined);
   const end = async (ending: Ending): Promise<RunDisposition> => {
     if (ending.keep) keepWorktrees = true;
     settle(ending.outcome, ending.detail, ending.reason);
@@ -276,7 +280,7 @@ export async function runTaskInRepositories(
     }
 
     for (const [position, entry] of task.agent.sequence.entries()) {
-      if (await releaseIfAborted(deps, reporter, task, landed())) return;
+      if (await releaseIfAborted(deps, reporter, task, landed(), settleStop())) return;
 
       if (budget.exhausted() || budget.remaining() < MIN_ENTRY_MS) {
         settle("requeued", "the run hit its ceiling");
@@ -293,12 +297,12 @@ export async function runTaskInRepositories(
         const outcome = entry.deterministic
           ? await deliver(entry)
           : await modelStep(entry, position);
-        stoppedAtMerge = failedToMerge(entry, outcome) && opened().length > 0;
+        stoppedAtMerge = failedToMerge(entry, outcome) && legs.some((leg) => leg.state.prUrl);
 
         if (outcome.kind !== "ok" && legs.some((leg) => leg.state.committed || leg.state.uncommittedWork)) {
           keepWorktrees = true;
         }
-        if (!anyMerged() && (await releaseIfAborted(deps, reporter, task, landed()))) return;
+        if (!anyMerged() && (await releaseIfAborted(deps, reporter, task, landed(), settleStop()))) return;
 
         const ended = await settleStep(outcome, entry);
         if (ended !== undefined) return ended.disposition;
@@ -329,7 +333,7 @@ export async function runTaskInRepositories(
       }
     }
 
-    if (!anyMerged() && (await releaseIfAborted(deps, reporter, task, landed()))) return;
+    if (!anyMerged() && (await releaseIfAborted(deps, reporter, task, landed(), settleStop()))) return;
 
     const delivered = legs.filter((leg) => leg.state.prUrl);
     const urls = delivered.map((leg) => leg.state.prUrl).join(", ");
@@ -425,7 +429,6 @@ export async function runTaskInRepositories(
           );
           if (sha) {
             leg.state.commits.push(sha);
-            leg.state.checks.splice(0);
             changed.push(leg);
           }
           leg.state.committed = leg.state.committed || sha !== "";
@@ -490,6 +493,7 @@ export async function runTaskInRepositories(
             try {
               await leg.delivery.push(leg.worktree.path, branch, commit, leg.worktree.baseSha);
             } catch (error) {
+              if (error instanceof UnansweredPushError) leg.state.pushedCommit = null;
               return { kind: "error", message: `${leg.label}: ${pushFault(error)}` };
             }
             leg.state.pushed = true;
@@ -509,7 +513,7 @@ export async function runTaskInRepositories(
             const mayCarryProse = privacy.get(leg) === true || legs.every((other) => other === leg || privacy.get(other) === false);
             const summary = mayCarryProse ? leg.state.summary : GENERIC_SUMMARY;
             try {
-              leg.state.prUrl = await leg.delivery.openPr(leg.worktree.path, branch, task, summary, leg.state.checks);
+              leg.state.prUrl = await leg.delivery.openPr(leg.worktree.path, branch, task, summary, describedOnPushedCommit(leg.state));
             } catch (error) {
               return { kind: "error", message: `${leg.label}: ${String(error)}` };
             }
@@ -754,6 +758,9 @@ export async function runTaskInRepositories(
       }
       const legGate = index === 0 ? gate : (deps.gateFor(entry, runner, budget.forEntry(gateCapFor(config)), gateOptions) ?? gate);
       const diff = await deps.collectDiff(runner, leg.worktree.path, leg.worktree.baseSha);
+      const pass = await passOver(runner, deps.gitPath, entry, leg.worktree.path, (message) =>
+        deps.logError?.(`${task.taskKey}, ${leg.label}: ${message}`),
+      );
       const startedGate = now();
       const verdict = await legGate.run({
         worktreePath: leg.worktree.path,
@@ -766,14 +773,17 @@ export async function runTaskInRepositories(
         signal: deps.signal,
         onCost: cost.add,
       });
-      if (await releaseIfAborted(deps, reporter, task)) return { outcome: "released", report: async () => {}, disposition: undefined };
+      const judged = (result: JudgedCheck["result"]): JudgedCheck => ({
+        name: gate.name,
+        result,
+        commit: diff.headSha,
+        commands: verdict.commands ?? [],
+        durationMs: Math.max(0, now() - startedGate),
+      });
+      if (await releaseIfAborted(deps, reporter, task, "", settleStop())) return { outcome: "released", report: async () => {}, disposition: undefined };
       if (verdict.ok) {
         leg.ignoredBeforeSteps = await ignoredFiles(runner, deps.gitPath, leg.worktree.path);
-        leg.state.checks.push({
-          name: gate.name,
-          commands: verdict.commands ?? [],
-          durationMs: Math.max(0, now() - startedGate),
-        });
+        leg.state.checks.push(judged(pass));
         continue;
       }
 
@@ -798,6 +808,7 @@ export async function runTaskInRepositories(
         });
       }
 
+      leg.state.checks.push(judged("refused"));
       // Refused: nothing is pushed in any repository. A branch carrying what a gate refused is not
       // offered for a person's decision here yet, since that marker is one worktree; the change is in
       // the worktrees, and the patch is in this comment.

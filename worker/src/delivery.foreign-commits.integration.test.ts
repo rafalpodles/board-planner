@@ -151,6 +151,23 @@ describe("a rerun and the commits somebody else pushed to its branch", () => {
     expect(error.message).toContain("Delete either branch once nobody needs it");
   });
 
+  it("takes a push that landed without an answer for what it is, and a later run may replace it", async () => {
+    const checkout = clone("api", "checkout");
+    const first = attempt(checkout, "first");
+    const real = createRunner();
+    const run: typeof real.run = async (command, args, opts) => {
+      const answer = await real.run(command, args, opts);
+      return args.includes("push") ? { ...answer, code: -1, timedOut: true } : answer;
+    };
+    await createDelivery({ ...real, run }, gitPath, GH_PATH, "main", undefined, createPushedCommits(file, () => {})("acme/api"))
+      .push(checkout, BRANCH, first, base(checkout));
+    expect(remoteHead("api", BRANCH)).toBe(first);
+
+    const second = attempt(checkout, "second");
+    await delivery("api").push(checkout, BRANCH, second, base(checkout));
+    expect(remoteHead("api", BRANCH)).toBe(second);
+  });
+
   it("does not move the person's own tracking ref while reading whose commits they are", async () => {
     const checkout = clone("api", "checkout");
     await delivery("api").push(checkout, BRANCH, attempt(checkout, "first"), base(checkout));

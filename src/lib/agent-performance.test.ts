@@ -124,6 +124,17 @@ describe("what became of a delivered pull request", () => {
       expect(only([readOnly()], [link()])).toMatchObject({ merged: NONE, unlinked: 0 });
     });
 
+    // BP-1257: its push moved the branch of the pull request another run opened
+    it("takes none for a commit it only pushed, refused or not", () => {
+      for (const outcome of ["refused", "delivered"] as const) {
+        const pushed = { ...readOnly({ outcome }), pushedCommits: [{ commit: SENT }] };
+        const rows = count([delivered({ pullRequests: [{ url: URL, commit: OTHER }] }), pushed], [link()]);
+
+        expect(rows.find((row) => row.id === "a1")!.merged).toEqual({ ...NONE, unknown: 1 });
+        expect(rows.find((row) => row.id === "a2")).toMatchObject({ merged: NONE, unlinked: 0 });
+      }
+    });
+
     it("is not missing a link it never had", () => {
       expect(only([readOnly()])).toMatchObject({ merged: NONE, unlinked: 0 });
     });

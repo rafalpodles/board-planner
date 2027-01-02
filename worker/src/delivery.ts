@@ -6,7 +6,7 @@ import { GIT_SAFE_ENV, refuseOptionShapedPositionals, NO_GLOBAL_CONFIG, requireG
 import { nestedRepositories } from "./hidden-files.js";
 import { NOTHING_PUSHED, Pushed, PushedCommits } from "./pushed-commits.js";
 import { plantedConfig } from "./repos.js";
-import { ClaimedTask, PassedCheck } from "./types.js";
+import { ClaimedTask, JudgedCheck, PassedCheck } from "./types.js";
 import { scrub } from "./scrub.js";
 import { requireToolPath } from "./tool-path.js";
 
@@ -19,6 +19,8 @@ const PR_URL = /https?:\/\/[^\s"'<>]*\/pull\/\d+/g;
 // A whole url and nothing else: what is written into a description is checked against this, not
 // against whatever a caller thought was one.
 const PR_URL_EXACT = /^https?:\/\/[^\s"'<>@]+\/pull\/\d+$/;
+
+export type DescribedCheck = PassedCheck & Partial<Pick<JudgedCheck, "result">>;
 
 /**
  * The branch holds commits this worker has no record of pushing, so it was not touched. `savedTo` is
@@ -38,6 +40,9 @@ export class BranchTakenError extends Error {
     this.name = "BranchTakenError";
   }
 }
+
+/** The push got no answer and reading the remote did not settle it, so the commit may be there. */
+export class UnansweredPushError extends Error {}
 
 export function pushFault(error: unknown): string {
   return error instanceof BranchTakenError ? error.message : String(error);
@@ -63,7 +68,7 @@ export interface Delivery {
     task: PrSubject,
     summary: string,
     // The gates the run passed before this pull request, listed under the summary (BP-780)
-    checks?: PassedCheck[],
+    checks?: DescribedCheck[],
   ): Promise<string>;
   /** `headSha` is the commit the run pushed: GitHub merges that commit or nothing. */
   merge(worktreePath: string, prUrl: string, headSha: string): Promise<MergeOutcome>;
@@ -98,12 +103,22 @@ function outputTail(result: CommandResult): string {
   return `[output truncated to the last ${MAX_OUTPUT_CHARS} characters]\n${output.slice(-MAX_OUTPUT_CHARS)}`;
 }
 
-function failure(label: string, result: CommandResult, note = ""): Error {
+class CommandFailure extends Error {
+  constructor(
+    message: string,
+    readonly timedOut: boolean,
+  ) {
+    super(message);
+  }
+}
+
+function failure(label: string, result: CommandResult, note = ""): CommandFailure {
   const suffix = note ? ` (${note})` : "";
-  if (result.timedOut)
-    return new Error(`${label} timed out after ${TIMEOUT_MS}ms${suffix}`);
-  return new Error(
-    `${label} failed (exit ${result.code})${suffix}: ${outputTail(result)}`,
+  return new CommandFailure(
+    result.timedOut
+      ? `${label} timed out after ${TIMEOUT_MS}ms${suffix}`
+      : `${label} failed (exit ${result.code})${suffix}: ${outputTail(result)}`,
+    result.timedOut,
   );
 }
 
@@ -126,7 +141,7 @@ function prTitle(task: PrSubject): string {
 // Scrubbed here as well as on the board path. The PR body is the more public sink of the two —
 // on a public repository a secret the agent quoted is published verbatim, while the board copy
 // already showed [redacted] (BP-306).
-export function prBody(summary: string, checks: PassedCheck[] = []): string {
+export function prBody(summary: string, checks: DescribedCheck[] = []): string {
   const passed = checksSection(checks);
   const room = MAX_BODY_CHARS - (passed ? passed.length + 2 : 0);
   // The agent writes the summary, so a heading of the worker's own in it is removed: only the
@@ -166,9 +181,12 @@ export function formatDuration(ms: number): string {
 }
 
 // Written by the worker, not by the agent: what the agent says it ran is not evidence of what ran.
-function checksSection(checks: PassedCheck[]): string {
+function checksSection(checks: DescribedCheck[]): string {
   if (checks.length === 0) return "";
   const lines = checks.map((check) => {
+    if (check.result === "files-changed") {
+      return `- **${check.name}**: no result for this commit, because the files it ran on could not be shown to be the commit's`;
+    }
     const ran = check.commands.length
       ? `: ${check.commands.map((command) => `\`${scrub(command)}\``).join(", ")}`
       : "";
@@ -668,7 +686,19 @@ export function createDelivery(
       const heads = await remoteHeads(worktreePath, address, branch);
       const standing = await standingOf(worktreePath, address, branch, next, heads);
       if (standing.kind === "already-there") return;
-      if (standing.kind === "free") return pushOver(worktreePath, branch, next, heads.get(branch));
+      if (standing.kind === "free") {
+        try {
+          return await pushOver(worktreePath, branch, next, heads.get(branch));
+        } catch (error) {
+          if (error instanceof RefusedRefError) throw error;
+          const after = await remoteHeads(worktreePath, address, branch).catch(() => null);
+          if (after?.get(branch) === commit) return pushedCommits.pushed(branch, next);
+          // A remote still working on a push that timed out can take the commit after this read
+          const timedOut = error instanceof CommandFailure && error.timedOut;
+          if (after && !timedOut && after.get(branch) === heads.get(branch)) throw error;
+          throw new UnansweredPushError((error as Error).message);
+        }
+      }
 
       let savedTo = "";
       let notSaved = "";

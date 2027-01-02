@@ -75,6 +75,24 @@ is told that the worker runs these checks after it, so its summary does not clai
 never run. A Claude Code step is also told it has no shell, which it has not; a Codex step is not,
 because Codex reads and edits the repository through its own shell (BP-1138).
 
+The run's record sends the board the same by name and result, with the address of each pull request
+and the commit pushed to it. Only a gate with a result for exactly that commit is listed, and a gate
+that is not listed has not passed: it ran before a later commit, could not run, was never reached, or
+is a `build` or `test-run` that passed on files the worker could not show to be the commit's, because
+an earlier gate had changed them or `git status` failed. The last of these is named in the pull
+request, and in the worker's log with the reason. A gate that passed started on the commit's files;
+what it changed while it ran, and files git ignores, are not checked (BP-1257).
+
+A commit the run pushed to the task's branch without opening a pull request for it is named apart, in
+`pushedCommits`, with the same results and, in a run over several repositories, the board's id of the
+repository. A refused run pushes one for inspection, and the pull request of an earlier run may then
+carry it. It is no delivery. A run stopped after it pushed leaves a record too; one stopped before
+that leaves none. A push that gets no answer counts as landed when the remote then has the commit;
+when that stays open, the record has no `pushedCommits` at all: the remote cannot be read, the branch
+has moved to another commit, or the push timed out, which a slow remote may still finish. An empty list says
+that this run pushed none, and not that nothing newer is on the branch: a worker that crashed leaves
+no record, and neither does the push of a refused change a person accepted.
+
 ## Configuration
 
 Bootstrap is everything the worker needs before it can even register — where the server is, how

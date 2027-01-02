@@ -1043,6 +1043,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
           const repositoryConfig = configFor(task.projectId, index);
           if (!repositoryConfig) throw new Error(`no checkout is bound for repository ${index} of project ${task.projectId}`);
           return {
+            id: repository.id,
             name: repository.name,
             remote: repository.remote,
             config: repositoryConfig,

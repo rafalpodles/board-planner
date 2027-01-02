@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { createDelivery, prBody, repositoryOf } from "./delivery.js";
+import { createDelivery, prBody, repositoryOf, UnansweredPushError } from "./delivery.js";
 import { CommandResult, RunOpts } from "./exec.js";
 import { ClaimedTask } from "./types.js";
 import { claimedTask } from "./__fixtures__/task.js";
@@ -175,6 +175,71 @@ describe("push", () => {
     await expect(createDelivery(runner, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT, "")).rejects.toThrow(
       /timed out/
     );
+  });
+
+  describe("when the push gets no answer", () => {
+    const BEFORE = "b".repeat(40);
+    const branchAt = (commit: string, branch = "cp-158/worker") => `${commit}\trefs/heads/${branch}\n`;
+    const TIMED_OUT = { code: -1, timedOut: true };
+    const HUNG_UP = { code: 128, stderr: "fatal: the remote end hung up unexpectedly" };
+    const unanswered = (after: Partial<CommandResult>, how: Partial<CommandResult> = TIMED_OUT, before = "") => {
+      const answers: Partial<CommandResult>[] = [{ stdout: before }, after];
+      const { runner, run } = fakeCli({ "git push": how });
+      const asked = vi.fn();
+      const pushed = { ours: () => [{ commit: BEFORE, base: BEFORE }], pushing: vi.fn(), pushed: vi.fn() };
+      const answering = {
+        run: async (...args: Parameters<typeof run>): Promise<CommandResult> => {
+          if (!withoutConfigFlags(args[1]).includes("ls-remote")) return run(...args);
+          asked();
+          return { ...ok, ...answers.shift() };
+        },
+      };
+      const push = createDelivery(answering as typeof runner, gitPath, ghPath, "main", undefined, pushed).push("/wt", "cp-158/worker", COMMIT, BEFORE);
+      return { push, asked, pushed };
+    };
+    const COMMIT = "c".repeat(40);
+
+    it.each([["timed out", TIMED_OUT], ["hung up", HUNG_UP]])("counts one that %s as landed when the remote then has the commit", async (_how, how) => {
+      const { push, asked, pushed } = unanswered({ stdout: branchAt(COMMIT) }, how);
+      await push;
+      expect(asked).toHaveBeenCalledTimes(2);
+      expect(pushed.pushed).toHaveBeenCalledWith("cp-158/worker", { commit: COMMIT, base: BEFORE });
+    });
+
+    it.each([
+      ["still has no such branch", "", ""],
+      ["still has the branch where it was", branchAt(BEFORE), branchAt(BEFORE)],
+      ["has the commit on another branch only", "", branchAt(COMMIT, "cp-158/worker-2")],
+    ])("fails as a push that did not land when it was cut off and the remote %s", async (_what, before, stdout) => {
+      const { push, asked, pushed } = unanswered({ stdout }, HUNG_UP, before);
+      const error = await push.catch((thrown: unknown) => thrown);
+      expect(String(error)).toMatch(/hung up unexpectedly/);
+      expect(error).not.toBeInstanceOf(UnansweredPushError);
+      expect(asked).toHaveBeenCalledTimes(2);
+      expect(pushed.pushed).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["it timed out and the remote still has no such branch, which a slow one can add later", TIMED_OUT, "", { stdout: "" }],
+      ["it timed out and the branch is where it was", TIMED_OUT, branchAt(BEFORE), { stdout: branchAt(BEFORE) }],
+      ["it was cut off and the branch has moved to another commit", HUNG_UP, branchAt(BEFORE), { stdout: branchAt("d".repeat(40)) }],
+      ["it was cut off and the branch is gone", HUNG_UP, branchAt(BEFORE), { stdout: "" }],
+      ["it timed out and the remote cannot be read", TIMED_OUT, "", { code: 128, stderr: "could not resolve host" }],
+      ["it was cut off and the remote cannot be read", HUNG_UP, "", { code: 128, stderr: "could not resolve host" }],
+    ])("says that it is not known when %s", async (_what, how, before, after) => {
+      const { push, asked, pushed } = unanswered(after, how, before);
+      const error = await push.catch((thrown: unknown) => thrown);
+      expect(error).toBeInstanceOf(UnansweredPushError);
+      expect(String(error)).toMatch(how === TIMED_OUT ? /git push timed out/ : /hung up unexpectedly/);
+      expect(asked).toHaveBeenCalledTimes(2);
+      expect(pushed.pushed).not.toHaveBeenCalled();
+    });
+  });
+
+  it("does not ask the remote again after a push it refused", async () => {
+    const { runner, run } = fakeCli({ "git push": { code: 1, stderr: "! [rejected] (stale info)" } });
+    await expect(createDelivery(runner, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT, "")).rejects.toThrow(/stale info/);
+    expect(run.mock.calls.filter(([, args]) => withoutConfigFlags(args).includes("ls-remote"))).toHaveLength(1);
   });
 
   // bindRepository scanned this config before the agent ever saw the checkout, and the agent holds
@@ -877,6 +942,18 @@ describe("the checks listed on a pull request", () => {
         "- **test-run**: `npm test` (12 s)",
       ].join("\n")
     );
+  });
+
+  it("says why a gate that ran over files not shown to be the commit's has no result, and never what it ran", () => {
+    const body = prBody("done", [
+      { name: "build", commands: ["npm run build"], durationMs: 1000, result: "passed" },
+      { name: "test-run", commands: ["npm test"], durationMs: 1000, result: "files-changed" },
+    ]);
+
+    expect(body.split("\n").slice(-2)).toEqual([
+      "- **build**: `npm run build` (1 s)",
+      "- **test-run**: no result for this commit, because the files it ran on could not be shown to be the commit's",
+    ]);
   });
 
   it("leaves the body as the summary alone when no gate ran", async () => {

@@ -2481,9 +2481,32 @@ export const AGENT_RUN_OUTCOMES = [
 ] as const;
 export type AgentRunOutcome = (typeof AGENT_RUN_OUTCOMES)[number];
 
+export const RUN_CHECK_RESULTS = ["passed", "refused"] as const;
+
+export interface RunCheck {
+  /** The gate's key, as in `refusedBy` */
+  name: string;
+  result: (typeof RUN_CHECK_RESULTS)[number];
+}
+
 export interface DeliveredPullRequest {
   url: string;
   commit: string;
+  /**
+   * What the run's gates said of `commit` and of no other. A gate that is not in the list has no result
+   * for it, which is not a pass. Absent when nobody reported them. A gate that passed started on
+   * the commit's files; what it changed while it ran, and files git ignores, are not checked.
+   */
+  checks?: RunCheck[];
+}
+
+/** What a run pushed to the task's branch without a pull request of its own. Never a delivery. */
+export interface PushedCommit {
+  commit: string;
+  /** The repository's address, when the run was in several and the board knows the one it named */
+  repository?: string;
+  /** As in `DeliveredPullRequest` */
+  checks?: RunCheck[];
 }
 
 /** What a run's coding steps were told around the task, beside its own text. */
@@ -2515,6 +2538,8 @@ export interface IAgentRun {
   costReported?: boolean;
   /** Absent from an older worker. The commit is the one the run pushed, and may be blank. */
   pullRequests?: DeliveredPullRequest[];
+  /** Absent from an older worker, and when the worker could not tell whether its push landed. */
+  pushedCommits?: PushedCommit[];
   /** The merge step is what failed, every pull request being open. Absent from an older worker. */
   stoppedAtMerge?: boolean;
   repairs?: number;
@@ -2536,6 +2561,15 @@ export interface ApiAgentRun {
   /** Recorded as failed, though it opened its pull request and stopped only at the merge */
   mergeRefused?: boolean;
   minutes: number;
+  /**
+   * Sent with an enrolled machine's credential, which the machine's owner could use too. When false, what
+   * the record says of its checks is the word of whoever posted it.
+   */
+  fromWorker: boolean;
+  /** Absent when the record does not say */
+  pullRequests?: DeliveredPullRequest[];
+  /** Absent when the record does not say */
+  pushedCommits?: PushedCommit[];
   /** Null when the run named no price, which includes one that called no model */
   costUsd: number | null;
   /** False when the run cost more than `costUsd`, or may have */

@@ -2,7 +2,7 @@ import { OutcomeKind } from "./telemetry.js";
 import { scrub } from "./scrub.js";
 import { RunState } from "./steps.js";
 import { SentTaskContext } from "./task-context.js";
-import { ClaimedTask } from "./types.js";
+import { ClaimedTask, JudgedCheck } from "./types.js";
 
 // The worker's own vocabulary is about what it did; the board's is about what came of it. Only
 // gateRejected differs, and it differs because "refused" is the word a report groups by.
@@ -42,8 +42,10 @@ export interface RunRecord {
   costUsd: number;
   /** False when a model call of this run named no price, so `costUsd` is not all of it. */
   costReported?: boolean;
-  /** Every pull request this run opened or moved, with the commit it pushed there. */
+  /** Every pull request this run opened or moved, with the commit it pushed there, blank when that is not known. */
   pullRequests?: DeliveredPullRequest[];
+  /** What this run pushed to the task's branch without opening a pull request for it: no delivery. Absent when not known. */
+  pushedCommits?: PushedCommit[];
   /** The run had opened every pull request it meant to, and its merge step is what failed. */
   stoppedAtMerge?: boolean;
   /** What repairing its own refused checks took (BP-1273). */
@@ -56,12 +58,55 @@ export interface RunRecord {
 export interface DeliveredPullRequest {
   url: string;
   commit: string;
+  /** What the gates said of `commit`, and of no other. A gate with no result for it is absent. */
+  checks: RunCheck[];
 }
 
-export function pullRequestsOf(states: Pick<RunState, "prUrl" | "pushedCommit">[]): DeliveredPullRequest[] {
-  return states
+export interface PushedCommit {
+  /** The board's id for the repository, of a run in several. */
+  repositoryId?: string;
+  commit: string;
+  checks: RunCheck[];
+}
+
+export interface RunCheck {
+  name: string;
+  result: "passed" | "refused";
+}
+
+type Pushed = Pick<RunState, "pushedCommit" | "checks">;
+
+function onPushedCommit({ pushedCommit, checks }: Pushed): JudgedCheck[] {
+  return checks.filter((check) => check.commit === pushedCommit);
+}
+
+/** For the pull request's description, which says of a `files-changed` one why it is no pass. */
+export function describedOnPushedCommit(state: Pushed): JudgedCheck[] {
+  return onPushedCommit(state).filter((check) => check.result !== "refused");
+}
+
+function resultsOnPushedCommit(state: Pushed): RunCheck[] {
+  return onPushedCommit(state).flatMap(({ name, result }) => (result === "files-changed" ? [] : [{ name, result }]));
+}
+
+type Reached = Pushed & Pick<RunState, "prUrl"> & { repositoryId?: string };
+
+/** With a push whose result is not known, the commits are left out: a list would claim to be all of them. */
+export function onTheRemote(states: Reached[]): Pick<RunRecord, "pullRequests" | "pushedCommits"> {
+  const pullRequests = states
     .filter((state) => state.prUrl)
-    .map((state) => ({ url: scrub(state.prUrl), commit: state.pushedCommit }));
+    .map((state) => ({ url: scrub(state.prUrl), commit: state.pushedCommit ?? "", checks: resultsOnPushedCommit(state) }));
+  if (states.some((state) => state.pushedCommit === null)) return { pullRequests };
+  const pushedCommits = states.flatMap((state) =>
+    state.pushedCommit && !state.prUrl
+      ? [{
+          ...(state.repositoryId ? { repositoryId: state.repositoryId } : {}),
+          commit: state.pushedCommit,
+          checks: resultsOnPushedCommit(state),
+        }]
+      : [],
+  );
+  return { pullRequests, pushedCommits };
 }
 
 /**
@@ -79,7 +124,7 @@ export function recordFor(
    * attempt does not start cold; `detail` used to be left blank here for exactly the field it now
    * fills. */
   reason?: string,
-  facts: Pick<RunRecord, "costReported" | "pullRequests" | "stoppedAtMerge" | "taskContext"> = {}
+  facts: Pick<RunRecord, "costReported" | "pullRequests" | "pushedCommits" | "stoppedAtMerge" | "taskContext"> = {}
 ): RunRecord {
   const refused = kind === "gateRejected";
   return {

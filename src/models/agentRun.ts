@@ -1,6 +1,28 @@
 import mongoose, { Schema, Model } from "mongoose";
-import { AGENT_RUN_OUTCOMES, IAgentRun, SentTaskContext } from "@/types";
+import { AGENT_RUN_OUTCOMES, IAgentRun, RUN_CHECK_RESULTS, SentTaskContext } from "@/types";
 import { withOrganisation } from "@/lib/organisation-field";
+
+const checkSchema = new Schema(
+  { name: { type: String, required: true }, result: { type: String, enum: RUN_CHECK_RESULTS, required: true } },
+  { _id: false }
+);
+const pullRequestSchema = new Schema(
+  {
+    url: { type: String, required: true },
+    commit: { type: String, default: "" },
+    checks: { type: [checkSchema], default: undefined },
+  },
+  { _id: false }
+);
+
+const pushedCommitSchema = new Schema(
+  {
+    commit: { type: String, required: true },
+    repository: { type: String },
+    checks: { type: [checkSchema], default: undefined },
+  },
+  { _id: false }
+);
 
 const taskContextSchema = new Schema<SentTaskContext>(
   { epic: Boolean, links: Number, fields: Number, cut: Boolean, characters: Number },
@@ -34,10 +56,8 @@ const agentRunSchema = new Schema<IAgentRun>(
     finishedAt: { type: Date, required: true },
     costUsd: { type: Number, default: 0 },
     costReported: { type: Boolean },
-    pullRequests: {
-      type: [new Schema({ url: { type: String, required: true }, commit: { type: String, default: "" } }, { _id: false })],
-      default: undefined,
-    },
+    pullRequests: { type: [pullRequestSchema], default: undefined },
+    pushedCommits: { type: [pushedCommitSchema], default: undefined },
     stoppedAtMerge: { type: Boolean },
     repairs: { type: Number },
     repairCostUsd: { type: Number },

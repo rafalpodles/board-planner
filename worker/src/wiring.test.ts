@@ -520,7 +520,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
             return answer(committed.has(opts.cwd) ? "" : " M src/a.ts\n");
           }
           if (command === GIT_PATH && args.includes("rev-list")) return answer(`${commit}\n`);
-          if (command === GIT_PATH && args.includes("rev-parse") && args.at(-1) === "HEAD") return answer(`${commit}\n`);
+          if (command === GIT_PATH && args.includes("rev-parse") && (args.at(-1) === "HEAD" || (committed.has(opts.cwd) && args.at(-1) === "HEAD^{commit}"))) return answer(`${commit}\n`);
           if (command === GIT_PATH && args.includes("diff") && args.includes("--numstat")) return answer("1\t0\tsrc/a.ts\n");
           if (command === GIT_PATH && args.includes("diff") && !args.includes("--raw")) {
             return answer("diff --git a/src/a.ts b/src/a.ts\n+one\n");
@@ -3005,6 +3005,22 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
 
         expect(run.localConfig?.().projects.map((p) => p.blocked)).toEqual([""]);
       });
+    });
+
+    // BP-1257
+    it("records what a run pushed under the board's own id of each repository", async () => {
+      const sequence = [
+        { key: "implement", kind: "step", name: "Implement", prompt: "p", capability: "edit" },
+        { key: "push", kind: "step", name: "Push", deterministic: true },
+      ] as ClaimedTask["agent"]["sequence"];
+      const run = await runOneTask(undefined, undefined, {
+        repos: [REPO, OTHER_REPO],
+        assignments: several(),
+        deliverable: true,
+        tasks: [{ ...CLAIMED, agent: { agentId: "a1", name: "Pushes", sequence } }],
+      });
+
+      expect(run.api.postRun.mock.calls[0]?.[1]).toMatchObject({ pushedCommits: [{ repositoryId: "r-demo" }, { repositoryId: "r-other" }] });
     });
 
     it("reaps what an earlier run left in every checkout, not only the primary's", async () => {

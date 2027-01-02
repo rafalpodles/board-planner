@@ -5,9 +5,9 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ApiClient } from "./api.js";
-import { BranchTakenError, Delivery } from "./delivery.js";
+import { BranchTakenError, Delivery, UnansweredPushError } from "./delivery.js";
 import { collectDiff } from "./diff.js";
-import { createRunner } from "./exec.js";
+import { createRunner, Runner } from "./exec.js";
 import { Executor } from "./executor.js";
 import { PipelineDeps } from "./pipeline.js";
 import { RepositoryRunDeps, runTaskInRepositories, SeveralRepositoriesDeps } from "./pipeline-several.js";
@@ -47,6 +47,8 @@ function taskWith(...sequence: SnapshotEntry[]): ClaimedTask {
  * real diffs. Only what has to be is stood in for: the agent (it writes files), the gates, delivery
  * to GitHub and the board.
  */
+const CONTEXT_SENT = { epic: true, links: 1, fields: 2, cut: false, characters: 640 };
+
 describe("a run across several repositories", () => {
   let dir: string;
   const names = ["api", "web"] as const;
@@ -79,12 +81,18 @@ describe("a run across several repositories", () => {
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
+  function watchedRunner(onGit: (args: string[], cwd: string) => void): Runner {
+    const real = createRunner();
+    return { ...real, run: async (command, args, opts) => { const answer = await real.run(command, args, opts); onGit(args, opts.cwd); return answer; } };
+  }
+
   function build(over: {
     write?: (worktrees: Record<Name, string>, call: number) => void;
     gates?: Partial<Record<string, Gate["run"]>>;
     delivery?: Partial<Record<Name, Partial<Delivery>>>;
     createFails?: Name;
     signal?: AbortSignal;
+    onGit?: (args: string[], cwd: string) => void;
     now?: () => number;
     ceilingMs?: number;
     commands?: { buildCommand?: string; testCommand?: string };
@@ -141,6 +149,7 @@ describe("a run across several repositories", () => {
       };
       deliveries[name] = delivery;
       return {
+        id: `id-${name}`,
         name,
         remote: origins[name],
         config: workerConfig({ repoPath: clones[name], worktreeRoot: join(dir, "cp-worktrees"), baseBranch: "main" }),
@@ -151,7 +160,8 @@ describe("a run across several repositories", () => {
 
     const seen: { repositories?: { name: string; path: string }[]; cwd?: string; brief?: Parameters<Executor["execute"]>[0]["brief"] }[] = [];
     const executor: Executor = {
-      execute: vi.fn(async ({ repositories: refs, worktreePath, brief }: Parameters<Executor["execute"]>[0]) => {
+      execute: vi.fn(async ({ repositories: refs, worktreePath, brief, onContext }: Parameters<Executor["execute"]>[0]) => {
+        onContext?.(CONTEXT_SENT);
         seen.push({ repositories: refs?.map((r) => ({ name: r.name, path: r.path })), cwd: worktreePath, brief });
         const byName = Object.fromEntries((refs ?? []).map((r) => [r.name, r.path])) as Record<Name, string>;
         over.write?.(byName, seen.length - 1);
@@ -185,7 +195,7 @@ describe("a run across several repositories", () => {
       collectDiff: (runner, path, baseSha) => collectDiff(runner, gitPath, path, baseSha),
       gateFor,
       gitPath,
-      runner: createRunner(),
+      runner: over.onGit ? watchedRunner(over.onGit) : createRunner(),
       recordRun: vi.fn(),
       signal: over.signal,
       logError: vi.fn(),
@@ -256,7 +266,7 @@ describe("a run across several repositories", () => {
     expect(reason).toContain("web: `bp-1/worker` holds commits by Jan");
     expect(reason).toContain("on other branches, with no pull request opened from them: api `bp-1/worker-2`, web `bp-1/worker-3`. Delete a branch once nobody needs it");
     expect(reason.indexOf("bp-1/worker-3")).toBeLessThan(reason.indexOf("by Jan"));
-    expect(vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1]).toMatchObject({ outcome: "failed", stoppedAtMerge: false, pullRequests: [] });
+    expect(vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1]).toMatchObject({ outcome: "failed", stoppedAtMerge: false, pullRequests: [], pushedCommits: [] });
   });
 
   it("does not deny the pull requests an earlier step of the run opened", async () => {
@@ -277,8 +287,8 @@ describe("a run across several repositories", () => {
       outcome: "failed",
       stoppedAtMerge: false,
       pullRequests: [
-        { url: "https://github.com/acme/api/pull/3", commit: pushedTo(run, "api")[0][2] },
-        { url: "https://github.com/acme/web/pull/9", commit: pushedTo(run, "web")[0][2] },
+        { url: "https://github.com/acme/api/pull/3", commit: pushedTo(run, "api")[0][2], checks: [] },
+        { url: "https://github.com/acme/web/pull/9", commit: pushedTo(run, "web")[0][2], checks: [] },
       ],
     });
   });
@@ -294,8 +304,8 @@ describe("a run across several repositories", () => {
     const [api, web] = names.map((name) => pushedTo(run, name).map((call) => call[2]));
     expect([api.length, web.length]).toEqual([2, 2]);
     expect(vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1].pullRequests).toEqual([
-      { url: "https://github.com/acme/api/pull/3", commit: api[1] },
-      { url: "https://github.com/acme/web/pull/9", commit: web[0] },
+      { url: "https://github.com/acme/api/pull/3", commit: api[1], checks: [] },
+      { url: "https://github.com/acme/web/pull/9", commit: web[0], checks: [] },
     ]);
   });
 
@@ -697,10 +707,130 @@ describe("a run across several repositories", () => {
       costReported: false,
       stoppedAtMerge: true,
       pullRequests: [
-        { url: "https://github.com/acme/api/pull/3", commit: pushedTo(run, "api")[0][2] },
-        { url: "https://github.com/acme/web/pull/9", commit: pushedTo(run, "web")[0][2] },
+        { url: "https://github.com/acme/api/pull/3", commit: pushedTo(run, "api")[0][2], checks: [{ name: "Size", result: "passed" }] },
+        { url: "https://github.com/acme/web/pull/9", commit: pushedTo(run, "web")[0][2], checks: [{ name: "Size", result: "passed" }] },
       ],
     });
+  });
+
+  // BP-1257
+  it("records each repository's own checks beside its own commit", async () => {
+    const run = build({
+      write: (w, call) => {
+        write(w.web, "web.txt", `w${call}\n`);
+        if (call === 0) write(w.api, "api.txt", "a\n");
+      },
+      gates: { review: async ({ worktreePath }) => ({ ok: !existsSync(join(worktreePath, "web.txt")), reason: "no" }) },
+    });
+    const review: SnapshotEntry = { key: "review", kind: "gate", name: "Review", gateKind: "review" };
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, TESTS, IMPLEMENT, GATE, PUSH, PR, review));
+
+    const [api, web] = [pushedTo(run, "api")[0][2], pushedTo(run, "web")[0][2]];
+    expect(api).not.toBe(web);
+    expect(vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1]).toMatchObject({
+      outcome: "refused",
+      pullRequests: [
+        {
+          url: "https://github.com/acme/api/pull/3",
+          commit: api,
+          checks: [{ name: "Tests", result: "passed" }, { name: "Size", result: "passed" }, { name: "Review", result: "passed" }],
+        },
+        {
+          url: "https://github.com/acme/web/pull/9",
+          commit: web,
+          checks: [{ name: "Size", result: "passed" }, { name: "Review", result: "refused" }],
+        },
+      ],
+    });
+    const listed = (name: Name) => vi.mocked(run.deliveries[name].openPr).mock.calls[0][4]?.map((check) => check.name);
+    expect(listed("api")).toEqual(["Tests", "Size"]);
+    expect(listed("web")).toEqual(["Size"]);
+  });
+
+  const BUILD: SnapshotEntry = { key: "build", kind: "gate", name: "Build", gateKind: "build" };
+
+  it.each([
+    { what: "Tests over a file Build rewrote", first: BUILD, second: TESTS, change: (path: string) => write(path, "README.md", "repaired\n") },
+    { what: "Build over a file Tests rewrote", first: TESTS, second: BUILD, change: (path: string) => write(path, "README.md", "repaired\n") },
+    {
+      what: "Tests over a new file the checkout's config hides",
+      first: BUILD,
+      second: TESTS,
+      change: (path: string) => write(path, "README.new", "n\n"),
+      config: ["status.showUntrackedFiles", "no"],
+    },
+    {
+      what: "Tests over a changed mode the checkout's config hides",
+      first: BUILD,
+      second: TESTS,
+      change: (path: string) => chmodSync(join(path, "README.md"), 0o755),
+      config: ["core.fileMode", "false"],
+    },
+  ])("records no pass of $what", async ({ first, second, change, config }) => {
+    if (config) git(clones.api, "config", ...config);
+    const run = build({
+      write: (w) => { write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); },
+      gates: {
+        [first.key]: async ({ worktreePath }) => {
+          if (existsSync(join(worktreePath, "api.txt"))) change(worktreePath);
+          return { ok: true, reason: "" };
+        },
+      },
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, first, second, GATE, PUSH, PR));
+
+    const record = vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1];
+    const passed = ({ name }: SnapshotEntry) => ({ name, result: "passed" });
+    expect(record).toMatchObject({ outcome: "delivered" });
+    expect(record.pullRequests?.map(({ checks }) => checks)).toEqual([
+      [passed(first), passed(GATE)],
+      [passed(first), passed(second), passed(GATE)],
+    ]);
+    expect(vi.mocked(run.deliveries.api.openPr).mock.calls[0][4]?.[1]).toMatchObject({ name: second.name, result: "files-changed" });
+    expect(vi.mocked(run.deps.logError!).mock.calls.flat().filter((line) => line.includes("README"))).toHaveLength(1);
+  });
+
+  it("does not say it stopped at the merge when it had no pull request to merge", async () => {
+    const run = build({ write: (w) => write(w.api, "api.txt", "a\n") });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, PUSH, MERGE));
+
+    expect(vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1]).toMatchObject({ outcome: "failed", stoppedAtMerge: false, pullRequests: [] });
+  });
+
+  it("names by repository a commit it pushed there without opening a pull request", async () => {
+    const run = build({
+      write: (w) => { write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); },
+      delivery: { web: { openPr: vi.fn(async () => { throw new Error("gh pr create failed (exit 1)"); }) } },
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, TESTS, PUSH, PR));
+
+    const record = vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1];
+    const checks = [{ name: "Tests", result: "passed" }];
+    expect(record).toMatchObject({ outcome: "failed", taskContext: CONTEXT_SENT });
+    expect(record.pullRequests).toEqual([{ url: "https://github.com/acme/api/pull/3", commit: pushedTo(run, "api")[0][2], checks }]);
+    expect(record.pushedCommits).toEqual([{ repositoryId: "id-web", commit: pushedTo(run, "web")[0][2], checks }]);
+  });
+
+  it("names every commit it had pushed when a later check refuses one, and none when nothing was pushed", async () => {
+    const both = (w: Record<Name, string>) => { write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); };
+    const refuses = { "diff-size": async ({ worktreePath }: { worktreePath: string }) => ({ ok: !existsSync(join(worktreePath, "web.txt")), reason: "no" }) };
+    const after = build({ write: both, gates: refuses });
+    const before = build({ write: both, gates: refuses });
+
+    await runTaskInRepositories(after.deps, taskWith(IMPLEMENT, PUSH, GATE, PR));
+    await runTaskInRepositories(before.deps, taskWith(IMPLEMENT, GATE, PUSH, PR));
+
+    const of = (run: ReturnType<typeof build>) => vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1];
+    expect(of(after)).toMatchObject({ outcome: "refused", pullRequests: [] });
+    expect(of(after).pushedCommits).toEqual([
+      { repositoryId: "id-api", commit: pushedTo(after, "api")[0][2], checks: [{ name: "Size", result: "passed" }] },
+      { repositoryId: "id-web", commit: pushedTo(after, "web")[0][2], checks: [{ name: "Size", result: "refused" }] },
+    ]);
+    expect(of(before)).toMatchObject({ outcome: "refused", pushedCommits: [] });
   });
 
   it("does not say it stopped at the merge when the second pull request could not be opened", async () => {
@@ -860,6 +990,84 @@ describe("a run across several repositories", () => {
     for (const name of names) expect(linkedWorktrees(name)).toBe(0);
   });
 
+  it("says nothing of pushed commits when one push got no answer and reading that remote did not settle it", async () => {
+    const run = build({
+      write: (w) => { write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); },
+      delivery: { web: { push: vi.fn().mockRejectedValue(new UnansweredPushError("git push timed out after 120000ms")) } },
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, PUSH, PR));
+
+    const record = vi.mocked(run.deps.recordRun).mock.calls[0][1];
+    expect(pushedTo(run, "api")).toHaveLength(1);
+    expect(record).toMatchObject({ outcome: "failed", pullRequests: [] });
+    expect(record).not.toHaveProperty("pushedCommits");
+  });
+
+  it.each([
+    ["the run's first push", [PUSH, PR], 1],
+    ["a push after its pull requests were open", [PUSH, PR, { ...IMPLEMENT, name: "Polish" }, PUSH], 2],
+  ])("leaves a record of pushes it cannot answer for when it is stopped during %s", async (_when, rest, unansweredAt) => {
+    const controller = new AbortController();
+    let pushes = 0;
+    const run = build({
+      write: (w, call) => { write(w.api, `api${call}.txt`, "a\n"); write(w.web, `web${call}.txt`, "w\n"); },
+      delivery: { api: { push: vi.fn(async () => {
+        if (++pushes < unansweredAt) return;
+        controller.abort();
+        throw new UnansweredPushError("git push timed out after 120000ms");
+      }) } },
+      signal: controller.signal,
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, ...rest));
+
+    expect(run.deps.recordRun).toHaveBeenCalledTimes(1);
+    const record = vi.mocked(run.deps.recordRun).mock.calls[0][1];
+    expect(record).toMatchObject({ outcome: "released", detail: "the run was stopped" });
+    expect(record).not.toHaveProperty("pushedCommits");
+    expect(record.pullRequests).toEqual(unansweredAt === 1 ? [] : [
+      { url: "https://github.com/acme/api/pull/3", commit: "", checks: [] },
+      { url: "https://github.com/acme/web/pull/9", commit: pushedTo(run, "web")[0][2], checks: [] },
+    ]);
+  });
+
+  it.each([
+    ["in its first push", "push"],
+    ["in a step after it", "step"],
+    ["in a gate after it", "gate"],
+    ["between two steps after it", "tree"],
+    ["once its last step is done", "end"],
+    ["at the last pull request", "pr"],
+  ])("records what it had pushed when the run is stopped %s", async (_when, at) => {
+    const controller = new AbortController();
+    const stop = (here: string) => { if (here === at) controller.abort(); };
+    let polished = 0;
+    const run = build({
+      // commitAll asks for the status of each worktree first; the third one is the check of the tree after the step
+      onGit: (args) => { if (polished > 0 && args.includes("status") && ++polished > 3) { stop("tree"); stop("end"); } },
+      write: (w, call) => { if (call > 0) { polished = 1; return stop("step"); } write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); },
+      gates: { "diff-size": async () => { stop("gate"); return { ok: true, reason: "" }; } },
+      delivery: {
+        api: { push: vi.fn(async () => stop("push")) },
+        web: { openPr: vi.fn(async () => { stop("pr"); return "https://github.com/acme/web/pull/9"; }) },
+      },
+      signal: controller.signal,
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, TESTS, PUSH, { ...IMPLEMENT, name: "Polish" }, ...(at === "end" ? [] : [GATE, PR])));
+
+    const checks = [{ name: "Tests", result: "passed" }, ...(at === "pr" ? [{ name: "Size", result: "passed" }] : [])];
+    const [api, web] = names.map((name) => pushedTo(run, name)[0][2]);
+    expect(run.deps.recordRun).toHaveBeenCalledTimes(1);
+    const record = vi.mocked(run.deps.recordRun).mock.calls[0][1];
+    expect(record).toMatchObject({ outcome: "released", detail: "the run was stopped" });
+    expect([record.pullRequests, record.pushedCommits]).toEqual(at === "pr"
+      ? [[{ url: "https://github.com/acme/api/pull/3", commit: api, checks }, { url: "https://github.com/acme/web/pull/9", commit: web, checks }], []]
+      : [[], [{ repositoryId: "id-api", commit: api, checks }, { repositoryId: "id-web", commit: web, checks }]]);
+    expect(run.reporter.released).toHaveBeenCalledTimes(1);
+  });
+
   it("stops between steps and hands the task back when the run is aborted", async () => {
     const controller = new AbortController();
     const run = build({ write: (w) => { write(w.api, "api.txt", "a\n"); controller.abort(); }, signal: controller.signal });
@@ -867,6 +1075,7 @@ describe("a run across several repositories", () => {
     await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, PUSH, PR));
 
     expect(run.reporter.released).toHaveBeenCalled();
+    expect(run.deps.recordRun).not.toHaveBeenCalled();
     for (const name of names) expect(pushedTo(run, name)).toHaveLength(0);
   });
 });

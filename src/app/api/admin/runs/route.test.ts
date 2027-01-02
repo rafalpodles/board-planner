@@ -135,6 +135,15 @@ describe("GET /api/admin/runs", () => {
     expect(run.projectName).toBe("");
   });
 
+  // populate() answers null for a deleted machine and for a record no machine sent alike
+  it("still knows a worker's record once its machine is deleted, and a person's for what it is", async () => {
+    mockRuns([runDoc({ worker: null, runId: "run-1" }), runDoc({ worker: null }), runDoc()]);
+
+    const runs = await (await call()).json();
+
+    expect(runs.map((run: { fromWorker: boolean }) => run.fromWorker)).toEqual([true, false, true]);
+  });
+
   it("does not call a live project deleted", async () => {
     mockRuns([runDoc()]);
 

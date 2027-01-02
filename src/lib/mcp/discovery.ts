@@ -1,4 +1,5 @@
 import { taskKeyOf } from "@/lib/task-key";
+import type { DeliveredPullRequest, PushedCommit } from "@/types";
 
 const SHOWN = 300;
 const clip = (value: string) => (value.length > SHOWN ? `${value.slice(0, SHOWN)}…` : value);
@@ -42,6 +43,9 @@ type Run = {
   outcome: string;
   refusedBy?: string;
   mergeRefused?: boolean;
+  fromWorker?: boolean;
+  pullRequests?: DeliveredPullRequest[];
+  pushedCommits?: PushedCommit[];
   detail?: string;
   minutes?: number;
   costUsd?: number | null;
@@ -57,6 +61,10 @@ export const runLines = (runs: Run[]) =>
     outcome: run.outcome,
     refusedBy: run.refusedBy || null,
     mergeRefused: run.mergeRefused ?? false,
+    fromWorker: run.fromWorker ?? false,
+    pullRequests: run.pullRequests?.map((pull) => ({ url: pull.url, commit: pull.commit || null, checks: pull.checks ?? null })) ?? null,
+    pushedCommits:
+      run.pushedCommits?.map(({ commit, repository, checks }) => ({ commit, repository: repository ?? null, checks: checks ?? null })) ?? null,
     detail: clip(run.detail ?? ""),
     minutes: run.minutes ?? 0,
     costUsd: run.costUsd ?? null,

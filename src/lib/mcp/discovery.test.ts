@@ -47,6 +47,23 @@ describe("runLines", () => {
     expect(ok.detail).toBe(`${"x".repeat(300)}…`);
     expect(refused).toMatchObject({ refusedBy: "review-gate", agent: "", minutes: 0, costUsd: null, costComplete: false, mergeRefused: false, finishedAt: null });
   });
+
+  // BP-1257
+  it("keeps each check beside its commit, and says null for what nobody reported", () => {
+    const url = "https://github.com/acme/web/pull/7";
+    const checks = [{ name: "build", result: "passed" as const }];
+    const [worker, older, oldest] = runLines([
+      { taskKey: "BP-1", outcome: "delivered", fromWorker: true, pullRequests: [{ url, commit: "a".repeat(40), checks }], pushedCommits: [{ commit: "b".repeat(40), repository: url, checks }] },
+      { taskKey: "BP-2", outcome: "delivered", fromWorker: true, pullRequests: [{ url, commit: "" }], pushedCommits: [{ commit: "b".repeat(40) }] },
+      { taskKey: "BP-3", outcome: "delivered" },
+    ]);
+
+    expect(worker).toMatchObject({ fromWorker: true, pullRequests: [{ url, commit: "a".repeat(40), checks }] });
+    expect(older.pullRequests).toEqual([{ url, commit: null, checks: null }]);
+    expect(worker.pushedCommits).toEqual([{ commit: "b".repeat(40), repository: url, checks }]);
+    expect(older.pushedCommits).toEqual([{ commit: "b".repeat(40), repository: null, checks: null }]);
+    expect(oldest).toMatchObject({ fromWorker: false, pullRequests: null, pushedCommits: null });
+  });
 });
 
 describe("noticeLines", () => {

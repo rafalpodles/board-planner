@@ -11,5 +11,9 @@ describe("what a run was told around its task, on its record", () => {
 
     expect(built({ taskContext }).taskContext).toEqual(taskContext);
     expect(built({}).taskContext).toBeUndefined();
+
+    const checks = [{ name: "build", result: "passed" }];
+    const kept = built({ taskContext, pullRequests: [{ url: "https://x/pull/7", commit: "c", checks }], pushedCommits: [{ commit: "d", checks }] });
+    expect(kept).toMatchObject({ taskContext, pullRequests: [{ commit: "c", checks }], pushedCommits: [{ commit: "d", checks }] });
   });
 });

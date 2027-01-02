@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import type { MergeOutcome } from "./delivery.js";
 import { TamperedCheckoutError } from "./commit.js";
 import { runStep, StepContext } from "./steps.js";
-import { ExecutionResult, SnapshotEntry } from "./types.js";
+import { ExecutionResult, JudgedCheck, SnapshotEntry } from "./types.js";
 
 const base = { key: "implement", kind: "step" as const, name: "Implement" };
 
@@ -13,6 +13,8 @@ const completed: ExecutionResult = {
   testsAdded: [],
   blockedReason: "",
 };
+
+const passed = (name: string, commit: string): JudgedCheck => ({ name, result: "passed", commit, commands: [`npm run ${name}`], durationMs: 5 });
 
 function ctx(over: Partial<StepContext> = {}) {
   const state = over.state ?? {
@@ -364,22 +366,28 @@ describe("runStep — a worker action", () => {
   });
 
   // Review of BP-780: Implement → test-run → Implement listed test-run as passed on code it never saw
-  it("forgets the checks a later commit made stale", async () => {
-    const c = ctx();
-    c.state.checks.push({ name: "test-run", commands: ["npm test"], durationMs: 5 });
+  it("leaves a check a later commit made stale out of the pull request", async () => {
+    const c = ctx({ commit: vi.fn(async () => "sha2") });
+    c.state.commits.push("sha1");
+    c.state.checks.push(passed("test-run", "sha1"));
 
     await runStep(entry({ capability: "edit" }), c);
+    await runStep(entry({ key: "push", deterministic: true }), c);
+    await runStep(entry({ key: "pull-request", deterministic: true }), c);
 
-    expect(c.state.checks).toEqual([]);
+    expect(c.delivery.openPr.mock.calls[0][4]).toEqual([]);
   });
 
   it("keeps the checks when a step commits nothing", async () => {
     const c = ctx({ commit: vi.fn(async () => "") });
-    c.state.checks.push({ name: "test-run", commands: ["npm test"], durationMs: 5 });
+    c.state.commits.push("sha1");
+    c.state.checks.push(passed("test-run", "sha1"));
 
     await runStep(entry({ capability: "edit" }), c);
+    await runStep(entry({ key: "push", deterministic: true }), c);
+    await runStep(entry({ key: "pull-request", deterministic: true }), c);
 
-    expect(c.state.checks).toHaveLength(1);
+    expect(c.delivery.openPr.mock.calls[0][4]).toHaveLength(1);
   });
 
   it("tells a model step which gates follow it in the sequence", async () => {
@@ -422,13 +430,13 @@ describe("runStep — a worker action", () => {
 
   it("gives the pull request the checks the run passed", async () => {
     const c = ctx();
-    c.state.checks.push({ name: "build", commands: ["npm run build"], durationMs: 5 });
+    c.state.pushedCommit = "sha1";
+    const build = passed("build", "sha1");
+    c.state.checks.push(build, { ...passed("review", "sha1"), result: "refused" });
 
     await runStep(entry({ key: "pull-request", deterministic: true }), c);
 
-    expect(c.delivery.openPr).toHaveBeenCalledWith("/wt", c.branch, c.task, "", [
-      { name: "build", commands: ["npm run build"], durationMs: 5 },
-    ]);
+    expect(c.delivery.openPr).toHaveBeenCalledWith("/wt", c.branch, c.task, "", [build]);
   });
 
   it("remembers the pull request url, and that a merge happened", async () => {
