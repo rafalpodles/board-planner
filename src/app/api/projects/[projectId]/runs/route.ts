@@ -21,7 +21,7 @@ const CHECK_NAME = /^[\w.-]{1,100}$/;
 
 // All of them or none: with one left out, what remains could read as everything having passed
 function checksIn(value: unknown): RunCheck[] | undefined {
-  if (!Array.isArray(value) || value.length > MAX_CHECKS) return undefined;
+  if (!Array.isArray(value)) return undefined;
   const checks = value.flatMap((entry) => {
     const { name, result: said } = (entry ?? {}) as Record<string, unknown>;
     const result = RUN_CHECK_RESULTS.find((known) => known === said);

@@ -7,6 +7,7 @@ const commit = "a".repeat(40);
 
 const built = (pullRequests: unknown) =>
   new AgentRun({
+    organisation: new Types.ObjectId(),
     project: new Types.ObjectId(),
     task: new Types.ObjectId(),
     taskKey: "BP-1",

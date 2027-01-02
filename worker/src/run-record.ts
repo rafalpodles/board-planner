@@ -65,7 +65,7 @@ export type RunCheck = Pick<JudgedCheck, "name" | "result">;
 type Pushed = Pick<RunState, "pushedCommit" | "checks">;
 
 function onPushedCommit({ pushedCommit, checks }: Pushed): JudgedCheck[] {
-  return pushedCommit ? checks.filter((check) => check.commit === pushedCommit) : [];
+  return checks.filter((check) => check.commit === pushedCommit);
 }
 
 export function passedOnPushedCommit(state: Pushed): JudgedCheck[] {

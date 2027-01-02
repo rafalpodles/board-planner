@@ -163,3 +163,36 @@ test("a run's detail is for who manages the board's workers, and how it ended fo
   });
   expect((await asOwner.json())[0]).toMatchObject({ detail: "the diff is too large" });
 });
+
+// BP-1257
+test("a record keeps each check beside the commit it judged, and says when no worker sent it", async ({ request }) => {
+  const asWorker = { Authorization: `Bearer ${WORKER_CREDENTIAL}`, "X-Worker-Id": String(WORKER_ID), "X-CP-Protocol": "1" };
+  const asMember = { Authorization: `Bearer ${MEMBER_API_TOKEN}` };
+  const api = { url: "https://github.com/acme/api/pull/3", commit: "a".repeat(40) };
+  const web = { url: "https://github.com/acme/web/pull/9", commit: "b".repeat(40) };
+  const build = { name: "build", result: "passed" };
+  const review = { name: "review", result: "refused" };
+  const post = async (headers: Record<string, string>, minutesAgo: number, pullRequests: unknown) => {
+    const at = new Date(Date.now() - minutesAgo * 60_000).toISOString();
+    const response = await request.post(`/api/projects/${PROJECT_ID}/runs`, {
+      headers,
+      data: { taskId: String(HELD_TASK_ID), taskKey: HELD_TASK_KEY, outcome: "delivered", fromWorker: true, startedAt: at, finishedAt: at, pullRequests },
+    });
+    expect(response.status(), await response.text()).toBe(201);
+  };
+  await post(asWorker, 1, [{ ...api, checks: [build] }, { ...web, checks: [build, review] }]);
+  await post(asWorker, 2, [{ ...api, checks: [] }]);
+  await post(asWorker, 3, [api]);
+  await post(asMember, 4, [{ ...api, checks: [build] }]);
+
+  const response = await request.get(`/api/projects/${PROJECT_ID}/runs?limit=4`, { headers: asMember });
+  expect(response.status(), await response.text()).toBe(200);
+  const runs = (await response.json()) as { fromWorker: boolean; pullRequests: unknown }[];
+
+  expect(runs.map(({ fromWorker, pullRequests }) => ({ fromWorker, pullRequests }))).toEqual([
+    { fromWorker: true, pullRequests: [{ ...api, checks: [build] }, { ...web, checks: [build, review] }] },
+    { fromWorker: true, pullRequests: [{ ...api, checks: [] }] },
+    { fromWorker: true, pullRequests: [api] },
+    { fromWorker: false, pullRequests: [{ ...api, checks: [build] }] },
+  ]);
+});
