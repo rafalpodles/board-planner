@@ -299,6 +299,27 @@ describe("a refused run", () => {
   });
 });
 
+describe("a run that stopped with a question", () => {
+  const asking = (over: object) => run(50, { outcome: "blocked", ...over });
+
+  it("is no refusal: what its checks said of the current commit stands", async () => {
+    runs = [asking({ pullRequests: [on(1, HEAD, [passed])] })];
+    const proof = await first([link(1)]);
+    expect(proof).toMatchObject({ verdict: "proven", against: [], reports: [{ standing: "current", checks: [passed] }] });
+    expect(proof.reports[0]).not.toHaveProperty("refusedBy");
+  });
+
+  it("withholds the proof when it pushed a commit the board has not seen", async () => {
+    runs = [asking({ pullRequests: [], pushedCommits: [{ commit: OLDER, checks: [passed] }] })];
+    expect(await first([link(1)])).toMatchObject({ verdict: "notProven", against: ["newerCommit"] });
+  });
+
+  it("is named as the last run while no pull request speaks for it", async () => {
+    runs = [asking({ pullRequests: [] })];
+    expect((await proofOf([]))!).toMatchObject({ pullRequests: [], lastRunWithoutPullRequest: { outcome: "blocked", machine: "laptop" } });
+  });
+});
+
 describe("a commit a run pushed without a pull request", () => {
   const SECOND = "https://github.com/acme/site";
   const pushing = (minute: number, entry: Record<string, unknown> | null, over = {}) =>

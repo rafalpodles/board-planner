@@ -754,6 +754,30 @@ describe("GET: an epic's progress", () => {
   });
 });
 
+describe("GET: what is proven about the task", () => {
+  const proof = { pullRequests: [], lastRunWithoutPullRequest: null };
+  const task = { _id: TASK, decision: null, relations: [], linkedPRs: [], toObject: () => ({ taskNumber: 1 }) };
+
+  async function served(proofs: Map<string, unknown>) {
+    taskFindOne.mockReturnValue({
+      select: () => ({ populate: () => ({ populate: () => Promise.resolve(task) }) }),
+    });
+    workerFindOne.mockReturnValue({ select: () => ({ lean: async () => null }) });
+    taskProofs.mockResolvedValueOnce(proofs);
+    const res = await GET(new Request(`https://app.example.com/api/projects/p1/tasks/${TASK}`), ctx());
+    return res.json();
+  }
+
+  it("is served with the task, asked of its own board", async () => {
+    expect((await served(new Map([[TASK, proof]]))).proof).toEqual(proof);
+    expect(taskProofs).toHaveBeenCalledWith(expect.anything(), "p1", [task]);
+  });
+
+  it("is left out of a task with neither a pull request nor a run", async () => {
+    expect(await served(new Map())).not.toHaveProperty("proof");
+  });
+});
+
 describe("DELETE .../tasks/:taskId and an agent session's hold (BP-1246)", () => {
   const now = () => new Date();
   const hold = () => ({ user: "u2", client: "Claude Code", sessionHash: "s", credentialHash: "c", takenAt: now(), renewedAt: now() });
@@ -788,29 +812,5 @@ describe("DELETE .../tasks/:taskId and an agent session's hold (BP-1246)", () =>
     reads({ ...free, hold: hold() });
     taskDeleteOne.mockResolvedValue({ deletedCount: 1 });
     expect((await DELETE(deleteRequest(), ctx())).status).toBe(200);
-  });
-});
-
-describe("GET: what is proven about the task", () => {
-  const proof = { pullRequests: [], lastRunWithoutPullRequest: null };
-  const task = { _id: TASK, decision: null, relations: [], linkedPRs: [], toObject: () => ({ taskNumber: 1 }) };
-
-  async function served(proofs: Map<string, unknown>) {
-    taskFindOne.mockReturnValue({
-      select: () => ({ populate: () => ({ populate: () => Promise.resolve(task) }) }),
-    });
-    workerFindOne.mockReturnValue({ select: () => ({ lean: async () => null }) });
-    taskProofs.mockResolvedValueOnce(proofs);
-    const res = await GET(new Request(`https://app.example.com/api/projects/p1/tasks/${TASK}`), ctx());
-    return res.json();
-  }
-
-  it("is served with the task, asked of its own board", async () => {
-    expect((await served(new Map([[TASK, proof]]))).proof).toEqual(proof);
-    expect(taskProofs).toHaveBeenCalledWith(expect.anything(), "p1", [task]);
-  });
-
-  it("is left out of a task with neither a pull request nor a run", async () => {
-    expect(await served(new Map())).not.toHaveProperty("proof");
   });
 });
