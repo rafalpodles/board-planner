@@ -103,7 +103,7 @@ const NOTHING_RAN = { check_runs: [], status: { state: "pending", statuses: [] }
 
 const gitHash = (kind, text) => createHash("sha1").update(`${kind} ${Buffer.byteLength(text)}\0`).update(text).digest("hex");
 
-/** The five reads a skill takes: the repository, its branches, a folder, a tree and a file */
+/** The reads a skill takes: the repository, its branches, a folder, a tree and a file */
 function answerSource(res, path, searchParams) {
   const { branches = {}, commits = {}, links = [], scripts = [] } = source;
   const notFound = () => json(res, { message: "Not Found" }, 404);
@@ -139,9 +139,12 @@ function answerSource(res, path, searchParams) {
     return at ? json(res, { type: "dir", sha: at.sha, path: wanted }) : notFound();
   }
 
-  const tree = /^\/git\/trees\/([0-9a-f]+)$/.exec(path);
+  const tree = /^\/git\/trees\/([^/]+)$/.exec(path);
   if (tree) {
-    const at = commits[tree[1]] ? { commit: tree[1], folder: "" } : folders.find(({ sha }) => sha === tree[1]);
+    // Asked for by a branch, GitHub answers with that branch's commit
+    const asked = decodeURIComponent(tree[1]);
+    const hash = asked.startsWith("refs/heads/") ? branches[asked.slice("refs/heads/".length)] : asked;
+    const at = commits[hash] ? { commit: hash, folder: "" } : folders.find(({ sha }) => sha === hash);
     if (!at) return notFound();
     const within = at.folder && `${at.folder}/`;
     const entries = Object.entries(commits[at.commit])
@@ -153,7 +156,7 @@ function answerSource(res, path, searchParams) {
         sha: gitHash("blob", text),
         size: Buffer.byteLength(text),
       }));
-    return json(res, { sha: tree[1], truncated: false, tree: entries });
+    return json(res, { sha: hash, truncated: false, tree: entries });
   }
 
   const blob = /^\/git\/blobs\/([0-9a-f]+)$/.exec(path);
