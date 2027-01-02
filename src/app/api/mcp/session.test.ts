@@ -199,11 +199,13 @@ describe("the body of a POST to /api/mcp (BP-1299)", () => {
   });
 
   it.each<[string, Record<string, string>]>([
-    ["says so", { "content-length": String(LIMIT + 1) }],
+    ["says so", { "content-length": String(LIMIT + 512 * 1024) }],
     ["says nothing, as a chunked request does", {}],
     ["claims to be small", { "content-length": "20" }],
-  ])("refuses one over the limit that %s", async (_, headers) => {
-    const response = await post(streamOf(LIMIT + 1).stream, headers);
+  ])("refuses one over the limit that %s, having read it out so the client can hear why", async (_, headers) => {
+    const total = LIMIT + 512 * 1024;
+    const { stream, state } = streamOf(total);
+    const response = await post(stream, headers);
 
     expect(response.status).toBe(413);
     expect(await response.json()).toEqual({
@@ -211,6 +213,7 @@ describe("the body of a POST to /api/mcp (BP-1299)", () => {
       error: { code: -32000, message: `Payload Too Large: Request body must not exceed ${LIMIT} bytes` },
       id: null,
     });
+    expect(state.pulled).toBe(total);
   });
 
   it("serves one of exactly the limit", async () => {
