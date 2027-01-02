@@ -52,12 +52,13 @@ function CiLink({ href, children }: { href: string | null; children: string }) {
 }
 
 function WhatCiSaid({ proof, provider }: { proof: ApiPullRequestProof; provider: ApiLinkedPR["provider"] }) {
-  const { state, commit, ci, ciUrl, failedCheck, against } = proof;
+  const { state, commit, ci, ciUrl, failedCheck, waitingFor, against } = proof;
   if (state === null) return "the board has not read this pull request";
   if (provider === "gitlab") return "the board reads no CI from GitLab";
   if (!commit || !ci) return "its latest commit is not known";
   if (ci === "none") return `no CI result for ${short(commit)}`;
   if (ci === "unknown") return `CI was not read for ${short(commit)}`;
+  if (waitingFor) return `the required check "${waitingFor}" has not reported on ${short(commit)}`;
   if (ci === "failure" && failedCheck) {
     return (
       <>

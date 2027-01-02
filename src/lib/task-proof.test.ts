@@ -361,13 +361,15 @@ describe("where CI's result opens", () => {
     ["failed, the check not named", { ci: "failure", ciLabel: null, ciUrl: null }, { ciUrl: CHECKS }],
     ["passed", { ci: "success", ...named }, { ciUrl: CHECKS }],
     ["is running", { ci: "running", ...named }, { ciUrl: CHECKS }],
+    ["waits for a required check that has not reported", { ci: "running", ...named, ciNotReported: true }, { ciUrl: null, waitingFor: "e2e" }],
+    ["failed, which a stale flag does not change", { ci: "failure", ...named, ciNotReported: true }, { ciUrl: "https://ci.test/7", failedCheck: "e2e" }],
     ["has no result", { ci: "none", ...named }, { ciUrl: null }],
     ["was not read", { ci: "unknown", ...named }, { ciUrl: null }],
     ["is GitLab's", { provider: "gitlab", ci: "failure", ...named }, { ciUrl: null }],
     ["is for a commit not known", { headSha: null, ci: "failure", ...named }, { ciUrl: null }],
   ])("when CI %s", async (_when, over, expected) => {
-    const { ciUrl, failedCheck } = await first([link(1, over)]);
-    expect({ ciUrl, failedCheck }).toEqual(expected);
+    const { ciUrl, failedCheck, waitingFor } = await first([link(1, over)]);
+    expect({ ciUrl, failedCheck, waitingFor }).toEqual(expected);
   });
 
   it("is nowhere for a pull request the board has not read", async () => {

@@ -49,6 +49,8 @@ describe("the first line", () => {
   it.each([
     [{}, "✓ Proven: CI passed on a1b2c3d"],
     [{ verdict: "waiting", ci: "running" }, "● Not Proven Yet: CI is running on a1b2c3d"],
+    [{ verdict: "waiting", ci: "running", waitingFor: "CI passed" }, '● Not Proven Yet: the required check "CI passed" has not reported on a1b2c3d'],
+    [{ verdict: "notProven", ci: "running", waitingFor: "gate", against: ["fork"] }, 'Not Proven: the required check "gate" has not reported on a1b2c3d, and it comes from a fork'],
     [{ verdict: "notProven", ci: "failure" }, "✕ Not Proven: CI failed on a1b2c3d"],
     [{ verdict: "notProven", ci: "failure", failedCheck: "e2e" }, "✕ Not Proven: CI failed in e2e on a1b2c3d"],
     [{ verdict: "notProven", ci: "none" }, "Not Proven: no CI result for a1b2c3d"],
@@ -127,6 +129,7 @@ describe("the link to CI", () => {
   it.each([
     [{ ci: "none" }, undefined],
     [{ ci: "unknown" }, undefined],
+    [{ ci: "running", waitingFor: "gate" }, undefined],
     [{ ci: null, commit: null }, "gitlab"],
     [{ ci: null, commit: null, state: null }, undefined],
   ] as [Partial<ApiPullRequestProof>, "gitlab" | undefined][])("is not there for %o", (over, provider) => {

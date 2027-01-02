@@ -2639,6 +2639,8 @@ export interface ApiPullRequestProof {
   ciUrl: string | null;
   /** The check that failed, when CI failed and GitHub named it */
   failedCheck?: string;
+  /** The required check that has not reported, when CI is waiting for one. There is nothing to open then. */
+  waitingFor?: string;
   /** Those for `commit` first, a refusal before a pass, then the newest */
   reports: ApiCheckReport[];
   /** Reports left out of the list, when there are too many */

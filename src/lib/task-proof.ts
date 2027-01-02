@@ -146,8 +146,11 @@ function verdictOn(link: Link | null, ci: ApiPullRequestProof["ci"], against: Pr
   return ci === "running" ? "waiting" : "notProven";
 }
 
+const requiredStillMissing = (link: Link | null, ci: ApiPullRequestProof["ci"]) =>
+  ci === "running" && link?.ciNotReported ? link.ciLabel : null;
+
 function ciPage(link: Link | null, ci: ApiPullRequestProof["ci"]): string | null {
-  if (!link || (ci !== "failure" && ci !== "success" && ci !== "running")) return null;
+  if (!link || (ci !== "failure" && ci !== "success" && ci !== "running") || requiredStillMissing(link, ci)) return null;
   return (ci === "failure" && link.ciUrl) || `${link.url.replace(/\/+$/, "")}/checks`;
 }
 
@@ -155,6 +158,7 @@ function proofOf(link: Link | null, url: string, records: Records): ApiPullReque
   const ci = ciOf(link);
   const reports = reportsOn(url, link, records);
   const against = link ? againstIt(link, reports, records) : [];
+  const waitingFor = requiredStillMissing(link, ci);
   return {
     url,
     state: link?.state ?? null,
@@ -166,6 +170,7 @@ function proofOf(link: Link | null, url: string, records: Records): ApiPullReque
     ci,
     ciUrl: ciPage(link, ci),
     ...(ci === "failure" && link?.ciLabel ? { failedCheck: link.ciLabel } : {}),
+    ...(waitingFor ? { waitingFor } : {}),
     reports: reports.slice(0, MAX_REPORTS),
     ...(reports.length > MAX_REPORTS ? { omitted: reports.length - MAX_REPORTS } : {}),
   };
