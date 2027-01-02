@@ -601,8 +601,10 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   // Once per poll while claude cannot run and Codex is not usable either, so that `codex login`, like
   // `claude auth login`, needs no restart
   async function askCodexAgain(): Promise<void> {
-    // A refresh forgets where a Codex that does not start is, and the end of its hold has to ask it
-    if (!preflight || !claudeUnusable() || codexRunnable() || codexHeldForNotStarting()) return;
+    if (!preflight || !claudeUnusable() || codexRunnable()) return;
+    // A refresh forgets where a Codex that does not start is, and the end of its hold has to ask it. One
+    // that is no longer there has to be looked for
+    if (codexHeldForNotStarting() && existsSync(preflight.paths.codex ?? "")) return;
     try {
       preflight = await refreshCodexSession({ runner: deps.runner, env: deps.env, isExecutable: deps.isExecutable }, preflight);
     } catch (error) {

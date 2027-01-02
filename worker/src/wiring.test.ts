@@ -617,7 +617,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       // What `claude auth status` answers, and what the agent's spawn does in place of its usual run
       claudeAuth?: (nth: number) => CommandResult;
       // What `--version` inside the sandbox answers, for the one CLI named; it starts otherwise
-      startProbe?: { cli: "claude" | "codex"; answer: (nth: number) => CommandResult };
+      startProbe?: { cli: "claude" | "codex"; answer: (nth: number, path: string) => CommandResult };
       agentResult?: (args: string[]) => CommandResult | undefined;
       // A Codex installed and signed in, on disk, since whether it still is is asked of the disk
       codexHome?: string;
@@ -756,7 +756,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
             return Promise.resolve({ code: 0, stdout: opts.prView, stderr: "", timedOut: false });
           }
           if (opts.startProbe && isStartProbe(command, args) && args[args.length - 2].endsWith(`/${opts.startProbe.cli}`)) {
-            return Promise.resolve(opts.startProbe.answer(startsAsked++));
+            return Promise.resolve(opts.startProbe.answer(startsAsked++, args[args.length - 2]));
           }
           if (opts.claudeAuth && command.endsWith("/claude") && args[0] === "auth") {
             return Promise.resolve(opts.claudeAuth(claudeAsked++));
@@ -1343,6 +1343,31 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         expect(api.release).toHaveBeenCalledTimes(2);
         expect(asks).toEqual([0, 0, 20, 40, 60]);
         expect(offeredAt).toEqual([60, 70]);
+      });
+
+      it("is found where it was installed anew, on a machine with nothing but Codex", async () => {
+        const [home, elsewhere] = [signedInCodex(), signedInCodex()];
+        const offeredAt: number[] = [];
+        let minute = 0;
+        const opts = {
+          unresolvedTools: ["claude"],
+          codexHome: home,
+          startProbe: { cli: "codex" as const, answer: (nth: number, path: string) => (nth === 0 || path.startsWith(elsewhere) ? started : not) },
+          codexResult: () => not,
+          tasks: [ON_CODEX],
+          passes: 4,
+          clockJumpOnSleepMs: 10 * 60_000,
+          onSleep: () => {
+            if (capabilities().includes("agent-codex")) offeredAt.push(minute);
+            minute += 10;
+            if (minute !== 10) return;
+            rmSync(join(home, "codex"));
+            opts.codexHome = elsewhere;
+          },
+        };
+        await runOneTask(undefined, undefined, opts);
+
+        expect(offeredAt).toEqual([20, 30]);
       });
     });
 
