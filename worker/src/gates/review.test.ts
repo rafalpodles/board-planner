@@ -221,6 +221,7 @@ describe("reviewGate", () => {
         "Diff under review:",
         patch,
         "",
+        "",
       ].join("\n")
     );
   });
