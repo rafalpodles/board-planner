@@ -21,7 +21,7 @@
     "src/ee/connectors/tracker/round.ts": "jira/sync.ts: a background round that wrote, any round that broke off; the project middleware for a button's success",
     "src/ee/connectors/tracker/send.ts": "as tracker/round.ts, which calls it",
     "src/ee/connectors/tracker/settle.ts": "as tracker/round.ts, which calls it",
-    "src/lib/account-erasure.ts": "account-removal.ts, once the account is gone; the boot's orphan clean-up (migration 0005) does not, see src/migrations",
+    "src/lib/account-erasure.ts": "account-removal.ts, once the erasure is over, also when it or the delete after it failed; the boot's orphan clean-up (migration 0005) does not, see src/migrations",
     "src/lib/board-config/categories.ts": "the project middleware: only project routes call it",
     "src/lib/board-config/columns.ts": "the project middleware: only project routes call it",
     "src/lib/board-config/custom-fields.ts": "the project middleware: only project routes call it",

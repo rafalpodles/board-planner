@@ -41,6 +41,7 @@ describe.skipIf(!uri)("the board's version, on a real database (BP-1248)", () =>
     vi.stubEnv("ORGANISATION_DOMAIN", "");
     vi.stubEnv("PUBLIC_ORIGIN", ORIGIN);
     vi.stubEnv("OPENROUTER_API_KEY", "stand-in");
+    vi.stubEnv("ENCRYPTION_KEY", "11".repeat(32));
     await (await import("./db")).connectDB();
     db = (await import("./db-scope")).scopedToDefaultOrganisation();
     elsewhere = await MongoClient.connect(uri!);
@@ -74,6 +75,8 @@ describe.skipIf(!uri)("the board's version, on a real database (BP-1248)", () =>
     const mine = await db.Project.distinct("_id", { createdBy: admin._id });
     await db.Task.deleteMany({ project: { $in: mine } });
     await db.PmMessage.deleteMany({ project: { $in: mine } });
+    await db.TrackerLink.deleteMany({ project: { $in: mine } });
+    await db.TrackerSync.deleteMany({ project: { $in: mine } });
     await db.ActivityLog.deleteMany({ project: { $in: mine } });
     await db.Project.deleteMany({ _id: { $in: mine } });
   }
@@ -165,6 +168,31 @@ describe.skipIf(!uri)("the board's version, on a real database (BP-1248)", () =>
     expect(await res.json()).toMatchObject({ created: 1000 });
     expect(await version()).toBe(1);
   }, 60_000);
+
+  it.each(["the Sync button", "a background round"])("moves when %s put a page on the board and then lost it to another Jira project", async (who) => {
+    const { encryptSecret } = await import("./encryption");
+    const { syncInBackground, syncProjectWithJira } = await import("@/ee/connectors/jira/sync");
+    const { forgetWhereItWas } = await import("@/ee/connectors/updates");
+    const jira = { jiraHost: "https://team.atlassian.net", jiraEmail: "sync@example.com", jiraProjectKey: "ABC", jiraToken: encryptSecret("stand-in", db.organisation) };
+    await db.Project.updateOne({ _id: projectId }, { $set: jira });
+    await db.TrackerSync.create({ project: projectId, source: "Jira", target: "https://team.atlassian.net ABC", syncedAt: new Date(), finishedSince: new Date(0) } as never);
+    const status = { id: "1", name: "To Do", statusCategory: { key: "new" } };
+    const now = new Date().toISOString();
+    const page = { issues: [{ id: "10001", key: "ABC-1", fields: { summary: "From Jira", status, issuetype: { name: "Task" }, created: now, updated: now } }], nextPageToken: "two" };
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (!String(url).includes("/search/jql")) return Response.json([{ id: "1", name: "Task", statuses: [status] }]);
+      await forgetWhereItWas(db, projectId, { jiraProjectKey: "XYZ" }, jira);
+      return Response.json(page);
+    });
+    try {
+      if (who === "the Sync button") expect((await syncProjectWithJira(db, projectId)).status).toBe(409);
+      else await expect(syncInBackground(db, projectId)).rejects.toThrow("the board was disconnected meanwhile");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(await db.Task.countDocuments({ project: projectId, title: "From Jira" })).toBe(1);
+    expect(await version()).toBe(1);
+  });
 
   it("is in no answer, no export and no project read whole", async () => {
     await call("PUT", `/api/projects/${projectId}/tasks/${taskId}`, { title: "Uno" });

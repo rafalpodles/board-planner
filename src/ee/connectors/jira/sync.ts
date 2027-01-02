@@ -66,9 +66,9 @@ async function round(db: ScopedDb, board: Board): Promise<RoundResult> {
     await note({ syncedAt: new Date(), error: "", pausedUntil: null, refusedSecret: "" });
     return result;
   } catch (err) {
-    if (err instanceof ConnectorRefusal && err.status === 409) throw err;
-    // It may have written before it broke off
+    // It may have written before it broke off, a round that lost the board half-way (409) included
     await raiseBoardVersion(db, board.projectId);
+    if (err instanceof ConnectorRefusal && err.status === 409) throw err;
     const refusal = err instanceof JiraRefusal ? err : null;
     const wait = refusal?.retryAfterMs;
     const reason = wait && refusal?.jiraStatus === 429 ? SLOW_DOWN : err instanceof ConnectorRefusal ? err.message : BROKE_OFF;
