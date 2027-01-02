@@ -370,6 +370,25 @@ describe.skipIf(!uri)("stopping one run, against a real mongod", () => {
     expect(after.execution.attempts).toBe(1);
   });
 
+  it("is moved to review by a stop whatever Done asks for, and a stopped run that had merged waits there when Done refuses it", async () => {
+    await db.Project.updateOne({ _id: projectId }, { $set: { columnRules: [{ column: "shipped", rule: "checklist", categories: ["feature"] }] } });
+    const task = { category: "feature", checklist: [{ text: "It works", done: false }] };
+
+    const stopped = await runningTask(task);
+    await ask(stopped);
+    await tasks.settleStoppedRun(db, projectId, stopped, { workerId, runId: "run-1" });
+    expect(await read(stopped)).toMatchObject({ status: "checking", execution: { attempts: 0 } });
+    expect((await history(stopped)).map((row) => row.action)).toEqual(["stop_asked", "status_changed"]);
+
+    const merged = await runningTask(task);
+    await ask(merged);
+    expect((await tasks.changeStatus(db, projectId, merged, "shipped", bob, { workerId })).ok).toBe(true);
+    const { status, execution } = await read(merged);
+    expect({ status, runId: execution.runId, stop: execution.stop }).toEqual({ status: "checking", runId: undefined, stop: undefined });
+    expect((await history(merged)).map((row) => row.action)).toEqual(["stop_asked", "rule_refused", "status_changed"]);
+    expect(await stop.stopsFor(db, workerId)).toEqual([]);
+  });
+
   it("sends a stopped run whose machine never answered to review once its lease is over, attempt back", async () => {
     await machineUser();
     const taskId = await runningTask({}, { startedAt: LONG_AGO, stop: { runId: "run-1", by: ann, at: new Date() } });
