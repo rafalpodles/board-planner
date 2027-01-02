@@ -19,6 +19,8 @@ interface CriteriaSectionProps {
   /** The board, so a key written in a criterion renders as a link to that task */
   scope?: ReferenceScope | null;
   readOnly?: boolean;
+  /** Beside proof, the ticks have to say that they are not any */
+  besideProof?: boolean;
 }
 
 // Stable identity, so a criteria list without triggers does not rebuild them every render
@@ -26,7 +28,7 @@ const EMPTY: Trigger[] = [];
 
 let lastClientKey = 0;
 
-export function CriteriaSection({ items, onChange, triggers, scope, readOnly = false }: CriteriaSectionProps) {
+export function CriteriaSection({ items, onChange, triggers, scope, readOnly = false, besideProof = false }: CriteriaSectionProps) {
   // One at a time: a criterion shows its rendered text until somebody asks to change it
   const [editing, setEditing] = useState<number | null>(null);
   const [draft, setDraft] = useState("");
@@ -53,6 +55,9 @@ export function CriteriaSection({ items, onChange, triggers, scope, readOnly = f
           </>
         )}
       </div>
+      {besideProof && items.length > 0 && (
+        <p className="text-xs text-text-muted">Ticked by whoever works the task. Nothing checks it.</p>
+      )}
 
       <div className="flex flex-col">
         {items.map((item, i) => (

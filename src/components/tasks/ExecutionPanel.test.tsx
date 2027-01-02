@@ -140,3 +140,32 @@ describe("naming the machine", () => {
     expect(screen.getByText(/w-laptop/)).toBeTruthy();
   });
 });
+
+describe("the last run, when no pull request speaks for it", () => {
+  const lastRun = {
+    outcome: "refused" as const,
+    refusedBy: "review",
+    mergeRefused: false,
+    fromWorker: true,
+    machine: "build-mini",
+    owner: "ann",
+    at: new Date(Date.now() - 20 * 60_000).toISOString(),
+  };
+
+  it("says how it ended and whose machine said so", () => {
+    render(<ExecutionPanel lastRun={lastRun} />);
+    expect(screen.getByText("Refused: review").className).toContain("text-danger");
+    expect(screen.getByTestId("last-run").textContent).toContain("reported by build-mini, ann's machine, 20m ago");
+  });
+
+  it("gives way to a run that is going on", () => {
+    render(<ExecutionPanel execution={payload()} lastRun={lastRun} />);
+    expect(screen.queryByTestId("last-run")).toBeNull();
+    expect(screen.getByText("gates:build")).toBeTruthy();
+  });
+
+  it("shows nothing for a task no run was made for", () => {
+    const { container } = render(<ExecutionPanel lastRun={null} />);
+    expect(container.innerHTML).toBe("");
+  });
+});

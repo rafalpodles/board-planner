@@ -181,3 +181,29 @@ describe("refreshing", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /Refresh PR Status/ })).toBeTruthy());
   });
 });
+
+describe("what is proven about a pull request (BP-1291)", () => {
+  const proof = (over: { url: string } & Record<string, unknown>) => ({ state: "open", commit: "a1b2c3d4", verdict: "proven", ci: "success", reports: [], ...over });
+  const unread = proof({ url: "https://github.com/o/r/pull/40", state: null, commit: null, verdict: "notProven", ci: null });
+
+  it("sits under the pull request it is about", () => {
+    const links = [12, 13].map((number) => ({ ...task().linkedPRs[0], number, url: `https://github.com/o/r/pull/${number}` }));
+    const about13 = proof({ url: links[1].url });
+    renderSection({ task: task({ linkedPRs: links, proof: { pullRequests: [about13], lastRunWithoutPullRequest: null } } as never) });
+
+    const shown = screen.getByTestId("pr-proof");
+    expect(shown.parentElement!.querySelector("a")!.getAttribute("href")).toBe(links[1].url);
+  });
+
+  it("shows one a run reported and the board has not read, to a reader too", () => {
+    renderSection({ readOnly: true, task: task({ linkedPRs: [], proof: { pullRequests: [unread], lastRunWithoutPullRequest: null } } as never) });
+
+    expect(screen.getByRole("link", { name: "o/r/pull/40" }).getAttribute("href")).toBe(unread.url);
+    expect(screen.getByTestId("pr-proof").textContent).toContain("the board has not read this pull request");
+  });
+
+  it("adds nothing to a task with no proof", () => {
+    renderSection({ task: task({ linkedPRs: [] }) });
+    expect(screen.queryByTestId("pr-proof")).toBeNull();
+  });
+});

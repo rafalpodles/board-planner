@@ -121,7 +121,7 @@ export async function allBlocks(db: ScopedDb) {
 }
 
 // A machine deleted since populates as null, and only a machine's record has a runId
-const sentByWorker = (run: IAgentRun) => Boolean(run.worker || run.runId);
+export const sentByWorker = (run: Pick<IAgentRun, "worker" | "runId">) => Boolean(run.worker || run.runId);
 
 export function toApiRun(run: IAgentRun, { withDetail = true }: { withDetail?: boolean } = {}): ApiAgentRun {
   const ms = run.finishedAt.valueOf() - run.startedAt.valueOf();

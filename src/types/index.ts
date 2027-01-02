@@ -1839,6 +1839,8 @@ export interface ApiTask {
   triage?: ApiTaskTriage;
   /** Machines have spent every attempt on it; no claim takes it again (GET task only) */
   attemptsExhausted?: boolean;
+  /** Absent when the task has neither a pull request nor a finished run (GET task only) */
+  proof?: ApiTaskProof;
   /** Set while the task is archived: hidden from every list until someone restores it */
   archivedAt?: string | null;
   archivedBy?: ApiUserSummary | string | null;
@@ -2567,6 +2569,49 @@ export interface SentTaskContext {
   /** Something did not fit */
   cut: boolean;
   characters: number;
+}
+
+/** What one run record says of one pull request. Who sent it is stated, not vouched for: see `fromWorker`. */
+export interface ApiCheckReport {
+  /** The commit the checks judged; null when the record does not name one */
+  commit: string | null;
+  /** Judged a commit that is not the pull request's head. Null when one of the two is not known. */
+  outOfDate: boolean | null;
+  /** Null when nobody reported them. A gate that is not in the list has no result, which is not a pass. */
+  checks: RunCheck[] | null;
+  /** False: posted with a person's credential and no machine behind it */
+  fromWorker: boolean;
+  /** Null when no machine sent it, or when that machine has been removed since */
+  machine: string | null;
+  owner: string | null;
+  at: string;
+}
+
+export interface ApiPullRequestProof {
+  url: string;
+  /** Null for a pull request a run reported and the board has not read yet */
+  state: ApiLinkedPR["state"] | null;
+  /** Its head as the board last read it: the commit that would be merged, or was */
+  commit: string | null;
+  /**
+   * `proven` only when CI passed on `commit` and no check refused that same commit. A passing report
+   * never proves anything, since whoever enrolled a machine can send one. Null once closed unmerged.
+   */
+  verdict: "proven" | "waiting" | "notProven" | null;
+  /** What CI said of `commit`. Null when the board has no way to read it. */
+  ci: CiState | null;
+  /** Those for `commit` first, a refusal before a pass, then the newest */
+  reports: ApiCheckReport[];
+  /** Reports left out of the list, when there are too many */
+  omitted?: number;
+}
+
+export interface ApiTaskProof {
+  pullRequests: ApiPullRequestProof[];
+  /** The newest run, when it reported on none of the pull requests above: one that was refused, say */
+  lastRunWithoutPullRequest:
+    | (Pick<ApiAgentRun, "outcome" | "refusedBy" | "mergeRefused"> & Pick<ApiCheckReport, "fromWorker" | "machine" | "owner" | "at">)
+    | null;
 }
 
 export interface IAgentRun {
