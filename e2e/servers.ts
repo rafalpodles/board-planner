@@ -122,6 +122,7 @@ export const PRODUCTION_SPECS: readonly string[] = [
   "avatar-colours.spec.ts",
   "board-feed-notifications.spec.ts",
   "board-irreversible.spec.ts",
+  "board-live.spec.ts",
   "board-load.spec.ts",
   "board-move-without-drag.spec.ts",
   "board-owner-invitations.spec.ts",
