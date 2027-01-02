@@ -11,7 +11,7 @@ import { Delivery } from "./delivery.js";
 import { collectDiff } from "./diff.js";
 import { createRunner, Runner } from "./exec.js";
 import { ExecuteOptions, Executor } from "./executor.js";
-import { blobIdsOf } from "./picture-leak.js";
+import { markOf } from "./picture-leak.js";
 import { gitArgs, localGitEnv } from "./git-safety.js";
 import { hiddenFromGit } from "./hidden-files.js";
 import { PipelineDeps, runTask } from "./pipeline.js";
@@ -327,7 +327,7 @@ describe.skipIf(process.platform !== "darwin")("a worktree whose .git file a con
 
     describe("a step that was given a picture of the task (BP-1287)", () => {
       const SHOT = Buffer.from("\x89PNG\r\n\x1a\nwhat the person saw", "latin1");
-      const picture = { fileId: "6a9d0f0b5d781bded2cb9901", from: "description" as const, path: "/tmp/p/picture-1.png", blobs: blobIdsOf(SHOT) };
+      const picture = { fileId: "6a9d0f0b5d781bded2cb9901", from: "description" as const, path: "/tmp/p/picture-1.png", mark: markOf(SHOT) };
       const twice = { ...task, agent: { ...task.agent, sequence: [IMPLEMENT, IMPLEMENT, SIZE, PUSH] } };
 
       it("ends the run for a person when it put the picture in the change, pushing nothing and keeping the worktree", async () => {
@@ -348,9 +348,23 @@ describe.skipIf(process.platform !== "darwin")("a worktree whose .git file a con
         expect(git(parent, "rev-parse", "refs/heads/bp-1/worker").trim()).toBe(worktree.baseSha);
       });
 
+      it("says what to do and where the worktree is, however many files hold it and however long their names", async () => {
+        const h = run(async (path, { onPictures }) => {
+          onPictures?.([picture]);
+          for (let n = 10; n < 50; n++) writeFileSync(join(path, `${"a long 'name' ".repeat(15)}${n}.png`), SHOT);
+        });
+        await h.done;
+
+        const reason = h.reporter.failed.mock.calls[0][1];
+        expect(reason.length).toBeLessThan(2000);
+        expect(reason).toMatch(/10\.png" \(\/api\/uploads\/6a9d0f0b5d781bded2cb9901\), .*14\.png" \([^)]*\) and 35 more\./);
+        expect(reason).toContain("add the file to the base branch yourself, then run the task again.");
+        expect(reason).toContain("Nothing was pushed. The worktree is kept at");
+      });
+
       it("knows the picture at every later commit of the run, and records how many it gave", async () => {
         const h = run(async (path, { onPictures }, call) => {
-          onPictures?.([call === 0 ? picture : { ...picture, fileId: "6a9d0f0b5d781bded2cb9902", blobs: blobIdsOf(Buffer.from("another")) }]);
+          onPictures?.([call === 0 ? picture : { ...picture, fileId: "6a9d0f0b5d781bded2cb9902", mark: markOf(Buffer.from("another")) }]);
           writeFileSync(join(path, call === 0 ? "a.ts" : "shot.png"), call === 0 ? "export {};\n" : SHOT);
         }, twice);
         await h.done;

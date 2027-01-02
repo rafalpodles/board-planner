@@ -6,6 +6,7 @@ import { PROTECTED_PATHS_BRIEF } from "./gates/protected-paths.js";
 import { NO_RUN } from "./agents/agent.js";
 import { claudeAgent } from "./agents/claude.js";
 import { createExecutor, type ExecuteOptions } from "./executor.js";
+import { markOf } from "./picture-leak.js";
 import { NO_PICTURES, type PictureSource, type StepPictures } from "./pictures.js";
 import { SANDBOX_COMMAND } from "./sandbox.js";
 import { UNCONFINED_ESCAPE_HATCH } from "./env.js";
@@ -793,9 +794,10 @@ describe("createExecutor", () => {
   describe("the pictures the task names (BP-1287)", () => {
     const FILE = { fileId: "6a9d0f0b5d781bded2cb9901", from: "description" as const };
     const DIR = join(userInfo().homedir, "tmp", "cp-pictures-1-a");
+    const MARK = markOf(Buffer.from("a picture"));
     const given = (over: Partial<StepPictures> = {}) => {
       const remove = vi.fn();
-      const pictures = { ...NO_PICTURES, dir: DIR, given: [{ ...FILE, path: `${DIR}/picture-1.png`, blobs: ["b1"] }], remove, ...over };
+      const pictures = { ...NO_PICTURES, dir: DIR, given: [{ ...FILE, path: `${DIR}/picture-1.png`, mark: MARK }], remove, ...over };
       return { remove, source: vi.fn<PictureSource>().mockResolvedValue(pictures) };
     };
     const ran = () => runnerReturning({ code: 0, stdout: completed(FIXTURE_RESULT), stderr: "", timedOut: false });
@@ -858,7 +860,7 @@ describe("createExecutor", () => {
 
       await createExecutor(config, runner, CLAUDE_PATH, undefined, source).execute({ ...options, brief, onPictures });
 
-      expect(onPictures).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ fileId: FILE.fileId, blobs: ["b1"] })]);
+      expect(onPictures).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ fileId: FILE.fileId, mark: MARK })]);
       const args = argsOf(run);
       expect(args[args.lastIndexOf("-p") + 1]).toContain(`${DIR}/picture-1.png`);
     });
@@ -870,7 +872,7 @@ describe("createExecutor", () => {
       await createExecutor(config, runner, CLAUDE_PATH).execute({ ...options, task: claimedTask({ taskContext: { fields: [], epic, links: [] } }) });
 
       const args = argsOf(run);
-      expect(args[args.lastIndexOf("-p") + 1]).toMatch(/Any \/api\/uploads address in the text above is a file you do not have: do not guess what it shows\.$/);
+      expect(args[args.lastIndexOf("-p") + 1]).toMatch(/Any uploaded file the text above names by its address .* is one you do not have: do not guess what it shows\.$/);
     });
 
     it("are not fetched for a step this machine cannot run", async () => {

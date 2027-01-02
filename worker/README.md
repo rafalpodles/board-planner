@@ -74,18 +74,21 @@ uploaded files that the description, the acceptance criteria and the comments na
 comments count by the rule above, whenever they were written. Before each coding step the worker asks
 the board for them, one at a time, and the board gives a file only to the machine that holds this run of
 this task, and only one of the same board. They go into `cp-pictures-<pid>-…` in the temp directory, outside every
-checkout. The step can read them and nothing more; they are removed as it ends, however it ends, and what
+checkout. The files are read-only, and they are removed as it ends, however it ends, and what
 a killed worker left is removed at the next start. PNG, JPEG, GIF and WebP, told by their bytes: at most ten a step,
 5 MB each and 20 MB together: those in the answers to what last stopped the task first, then the
 description, the criteria, and the other comments from the newest. The prompt names each file left out and why, and
-says that any other upload address in it is a file the agent does not have. The review gate is
+says when its text names an uploaded file by address that the agent does not have. The review gate is
 not given them. A picture that cannot be fetched fails no run: on a board older than this worker, or one
 that does not answer, the step works without.
 
 A change may not hold a given picture. Codex has a shell and could copy one into the worktree, so every
-commit of the run is checked: a staged file with the same bytes ends the run for a person, naming the
-file, unless the base commit or its history already holds those bytes. A picture that was converted,
-resized or encoded into another file is not recognised. The run's record says how many pictures it was given.
+commit of the run is checked: a staged file with the same bytes, in the worktree or as git stores it,
+ends the run for a person, naming the file, unless the base commit or its history already holds those
+bytes. When the history cannot be read within a minute, the run ends for a person too. A picture that was
+converted, resized or encoded into another file is not recognised. To have a picture of the task in the
+repository, add it to the base branch yourself and run the task again; the prompt tells the agent to stop
+and say so when the task asks for that. The run's record says how many pictures it was given.
 Both tools were measured to open a picture by its path under this worker's
 profile: Claude Code 2.1.358 with `Read`, Codex 0.167.0 with `view_image`.
 

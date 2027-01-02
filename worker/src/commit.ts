@@ -238,7 +238,7 @@ export async function commitAll(
   if (add.code !== 0)
     throw new Error(`git add failed: ${add.stderr || add.stdout}`);
 
-  await refuseStagedPictures(git, baseSha, pictures);
+  await refuseStagedPictures(git, worktreePath, baseSha, pictures);
 
   const commit = await git(["commit", "--no-verify", "-m", message]);
   if (commit.code !== 0)
