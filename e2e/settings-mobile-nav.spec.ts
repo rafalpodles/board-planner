@@ -208,7 +208,7 @@ test.describe("on a desktop", () => {
     // The control, in the same test: the same shell, the same section change, made deliberately
     await page
       .locator('[data-settings-nav="sidebar"]')
-      .getByRole("button", { name: "Board" })
+      .getByRole("button", { name: "Board", exact: true })
       .click();
     await expect(page).toHaveURL(/section=board/);
     await expect.poll(scrolls).toBe(1);
