@@ -76,7 +76,7 @@ describe("the sentence it carries", () => {
     );
     expect(pullRequestSummary(pr({ ci: "success", ciLabel: "e2e" }))).toContain("e2e passed");
     expect(pullRequestSummary(pr({ ci: "running", ciLabel: "e2e" }))).toContain("e2e running");
-    expect(pullRequestSummary(pr({ ci: "running", ciLabel: "e2e", ciNotReported: true }))).toContain("e2e has not reported");
+    expect(pullRequestSummary(pr({ ci: "running", ciLabel: "e2e", ciNotReported: true }))).toContain("not reported: e2e");
   });
 
   it("still says what happened when nothing named the check", () => {

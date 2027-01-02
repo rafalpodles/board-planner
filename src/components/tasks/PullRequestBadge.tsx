@@ -46,7 +46,7 @@ export function pullRequestStatusText(
     merged: "merged",
     closed: "closed without merging",
     open: "open",
-    running: pr.ciNotReported ? `${what} has not reported` : `${what} running`,
+    running: pr.ciNotReported ? `not reported: ${what}` : `${what} running`,
     success: `${what} passed`,
     failure: `${what} failed`,
     // The one state GitHub never reports. "Not read" rather than "could not be read", because it

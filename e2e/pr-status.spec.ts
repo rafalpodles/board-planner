@@ -417,7 +417,7 @@ test.describe("a base branch that requires checks", () => {
     await signIn(page);
     await page.goto(`/projects/${PROJECT_KEY}`);
     await expect(state(page)).toHaveAttribute("data-look", "running");
-    await expect(state(page).getByText(/CI passed has not reported/)).toBeAttached();
+    await expect(state(page).getByText(/not reported: CI passed/)).toBeAttached();
     expect(await storedLink(request)).toMatchObject({ ci: "running", ciPassed: false });
   });
 
