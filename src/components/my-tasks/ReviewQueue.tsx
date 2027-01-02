@@ -5,7 +5,7 @@ import { ReviewRow } from "@/components/my-tasks/ReviewRow";
 import { EmptyState } from "@/components/settings/SettingsCard";
 import { Button } from "@/components/ui/Button";
 import { useSeen } from "@/hooks/use-seen";
-import { approvalsNow, asItStands, isReviewed, type KnownApprovals } from "@/lib/review-row";
+import { approvalsNow, asItStands, isReviewed, underReview, type KnownApprovals } from "@/lib/review-row";
 import type { ApiLinkedPR, ApiPullRequestApproval, ApiReviewQueue, ApiReviewRow } from "@/types";
 
 const SHOWN_AT_FIRST = 10;
@@ -65,7 +65,7 @@ export function ReviewQueue({ queue, viewerId }: { queue: ApiReviewQueue; viewer
 
   function approvalsOf(row: ApiReviewRow) {
     const links = latest.current.links.get(row._id) ?? row.linkedPRs ?? [];
-    return { links, approvals: approvalsNow(latest.current.known, row.project, links, row.approvals) };
+    return { links, approvals: approvalsNow(latest.current.known, row.project, underReview(links), row.approvals) };
   }
 
   function approvedBy(row: ApiReviewRow): string {
@@ -75,13 +75,13 @@ export function ReviewQueue({ queue, viewerId }: { queue: ApiReviewQueue; viewer
   }
 
   /** Whether the row went: with it go the others that had only the same pull request to wait for */
-  function leaveWhenReviewed(row: ApiReviewRow): boolean {
+  function leaveWhenReviewed(row: ApiReviewRow, did = approvedBy): boolean {
     const reviewed = [row, ...queue.rows.filter((other) => other !== row)].filter((each) => {
       if (each.waitsFor !== "review" || latest.current.gone.has(each._id)) return false;
       const { links, approvals } = approvalsOf(each);
       return isReviewed(links, approvals, each.approvalAsked);
     });
-    if (reviewed.length > 0) finish(row, reviewed, approvedBy);
+    if (reviewed.length > 0) finish(row, reviewed, did);
     return reviewed[0] === row;
   }
 
@@ -114,6 +114,7 @@ export function ReviewQueue({ queue, viewerId }: { queue: ApiReviewQueue; viewer
               onRead={(links, approvals) => {
                 latest.current.links.set(row._id, links);
                 learn(row.project, links, approvals);
+                leaveWhenReviewed(row, () => "has nothing left to approve");
               }}
               onApproved={() => leaveWhenReviewed(row)}
               onAnswered={() => finish(row, [row], () => "answered")}

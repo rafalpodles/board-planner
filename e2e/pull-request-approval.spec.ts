@@ -98,7 +98,7 @@ test("a commit that came after the page was opened is not approved unseen: the p
   await approve(page).click();
 
   await expect(approval(page).getByRole("alert")).toHaveText("New commits since. Nothing was approved.");
-  await expect(approval(page)).toContainText("New commits since · into main");
+  await expect(approval(page)).toContainText("Not approved · into main");
   expect((await (await page.request.get(TASK_API)).json()).approvals).toEqual([]);
   await approve(page).click();
   await expect(approval(page)).toContainText(/Approved by .+/);

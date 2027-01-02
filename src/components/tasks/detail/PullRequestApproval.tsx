@@ -92,6 +92,8 @@ export function PullRequestApproval({
   // What a press would approve without a word of it having changed: a button names no commit
   const [lookedAt, setLookedAt] = useState(pr.headSha);
   if (!lookedAt && pr.headSha) setLookedAt(pr.headSha);
+  // A refusal has said of this one that it is new
+  const [toldOf, setToldOf] = useState<string | null>(null);
   const standing = useRef<HTMLParagraphElement>(null);
   const hadFocus = useRef(false);
   const shown = shownOf(pr, approval);
@@ -110,7 +112,7 @@ export function PullRequestApproval({
 
   const offersApprove = mayApprove && !settled && (!approval || approval.outOfDate);
   const { headSha } = pr;
-  const isNews = offersApprove && !!headSha && !!lookedAt && headSha !== lookedAt && approval?.commit !== lookedAt;
+  const isNews = offersApprove && !!headSha && !!lookedAt && headSha !== lookedAt && headSha !== toldOf && approval?.commit !== lookedAt;
   const offersWithdraw = mayApprove && !!approval;
   const full = `${isNews ? `${NEW_COMMITS}. ` : ""}${inFull(pr, approval, settled)}`;
   const waits = doing !== null || !seen;
@@ -143,9 +145,15 @@ export function PullRequestApproval({
   const number = pullRequestNumber(pr);
   const approve = (event: MouseEvent) =>
     send(event, "approve", async () => {
-      const answer = await api.post(route, { url: pr.url, commit: headSha, baseBranch: pr.baseBranch ?? null });
-      setLookedAt(headSha);
-      return answer;
+      try {
+        const answer = await api.post(route, { url: pr.url, commit: headSha, baseBranch: pr.baseBranch ?? null });
+        setLookedAt(headSha);
+        return answer;
+      } catch (err) {
+        const { commit } = (err as { body?: { commit?: string } }).body ?? {};
+        if (commit && commit !== headSha) setToldOf(commit);
+        throw err;
+      }
     });
   const readCommit = (event: MouseEvent) => send(event, "read", () => api.post(route, { url: pr.url, commit: null }));
   const withdraw = (event: MouseEvent) =>

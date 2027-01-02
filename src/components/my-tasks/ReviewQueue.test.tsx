@@ -160,12 +160,54 @@ describe("approving", () => {
     expect(api.post).toHaveBeenLastCalledWith("/api/projects/p1/tasks/t1/approval", { url: link(1).url, commit: "c".repeat(40), baseBranch: "main" });
   });
 
-  it("keeps one that somebody else approved first, and says so", async () => {
-    api.post.mockRejectedValue(conflict("Bob approved it first."));
-    api.get.mockResolvedValue({ linkedPRs: [link(1)], approvals: [approval(1)] });
-    show([row(1), row(2)]);
-    await press(/^Approve/, 1);
-    expect(within(rowOf(1)).getByRole("alert").textContent).toBe("Bob approved it first.");
+  const closed = (n: number) => link(n, { state: "closed" });
+  const mergedNow = (n: number) => link(n, { state: "merged" });
+  it.each([
+    ["the other pull request was merged", false, [link(1), link(8)], { linkedPRs: [link(1), mergedNow(8)], approvals: [approval(1)] }],
+    ["the other pull request was closed", false, [link(1), link(8)], { linkedPRs: [link(1), closed(8)], approvals: [approval(1)] }],
+    ["its only pull request was closed", true, [link(1)], { linkedPRs: [closed(1)], approvals: [] }],
+    ["its only pull request was merged", true, [link(1)], { linkedPRs: [mergedNow(1)], approvals: [] }],
+    ["somebody else approved it first", true, [link(1)], { linkedPRs: [link(1)], approvals: [approval(1, BOB)] }],
+  ])("lets a task go that turns out to have nothing left to approve, and does not call it approved: %s", async (_what, isRefused, links, now) => {
+    if (isRefused) api.post.mockRejectedValue(conflict());
+    else approves(1);
+    api.get.mockResolvedValue(now);
+    show([row(1, { linkedPRs: links as never }), row(2), row(3)]);
+    await look();
+    const button = within(rowOf(1)).getByRole("button", { name: /^Approve #1 / });
+    button.focus();
+    await act(async () => fireEvent.click(button));
+    expect(titles()).toEqual(["Task 2", "Task 3"]);
+    expect(screen.getByRole("status").textContent).toBe("ONE-1 has nothing left to approve");
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Task 2" }));
+  });
+
+  it("keeps a task whose merged pull request the done column still asks about, though another was closed", async () => {
+    api.post.mockRejectedValue(conflict());
+    api.get.mockResolvedValue({ linkedPRs: [closed(1), mergedNow(8)], approvals: [] });
+    show([row(1, { linkedPRs: [link(1), link(8)] as never, approvalAsked: [link(8).url] })]);
+    await press(/^Approve #1 /, 1);
+    expect(titles()).toEqual(["Task 1"]);
+    expect(within(rowOf(1)).getByRole("button", { name: /^Approve #8 / })).toBeTruthy();
+  });
+
+  it("does not name who approved a pull request that was closed since", async () => {
+    approves(1);
+    api.get.mockResolvedValue({ linkedPRs: [link(1), link(2), closed(8)], approvals: [approval(1), approval(8, BOB)] });
+    show([row(1, { linkedPRs: [link(1), link(2), link(8)] as never, approvals: [approval(8, BOB)] })]);
+    await press(/^Approve #1 /, 1);
+    await look();
+    approves(2);
+    await press(/^Approve #2 /, 1);
+    expect(screen.getByRole("status").textContent).toBe("ONE-1 approved");
+  });
+
+  it("keeps a task whose pull requests were all unlinked: a person has to look", async () => {
+    api.post.mockRejectedValue(conflict());
+    api.get.mockResolvedValue({ linkedPRs: [], approvals: [] });
+    show([row(1)]);
+    await press(/^Approve #1 /, 1);
+    expect(titles()).toEqual(["Task 1"]);
   });
 
   it("is not offered for a merged one, and does not wait for it once the others are approved", async () => {

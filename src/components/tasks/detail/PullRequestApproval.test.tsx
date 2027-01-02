@@ -284,6 +284,41 @@ describe("PullRequestApproval", () => {
       expect(drawn()).toBe("New commits since · into main");
     });
 
+    it("are left to the refusal that says them, and said again of those that come after it", async () => {
+      api.post.mockRejectedValue(Object.assign(refused(409, "New commits since. Nothing was approved."), { body: { commit: LATER } }));
+      let show = (_next: ApiLinkedPR) => {};
+      function Page() {
+        const [now, setNow] = useState(pr());
+        show = setNow;
+        return <PullRequestApproval projectId="p1" taskId="t1" mayApprove pr={now} onChanged={() => setNow(at(LATER))} />;
+      }
+      render(<Page />);
+      await click(approve());
+      expect(text().match(/New commits since/g)).toHaveLength(1);
+      expect(drawn()).toBe("Not approved · into main");
+      act(() => show(at("fff0000")));
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(drawn()).toBe("New commits since · into main");
+    });
+
+    it("are said once too when the task could not be read again", async () => {
+      api.post.mockRejectedValue(Object.assign(refused(409, "New commits since. Nothing was approved."), { body: { commit: LATER } }));
+      page({});
+      await click(approve());
+      expect(text().match(/New commits since/g)).toHaveLength(1);
+      expect(drawn()).toBe("Not approved · into main");
+    });
+
+    it("stay said beside a refusal about something else", async () => {
+      api.post.mockRejectedValue(Object.assign(refused(409, "It goes into next now. Nothing was approved."), { body: { commit: LATER } }));
+      const show = page({});
+      show({ pr: at(LATER) });
+      await look();
+      await click(approve());
+      expect(screen.getByRole("alert").textContent).toBe("It goes into next now. Nothing was approved.");
+      expect(drawn()).toBe("New commits since · into main");
+    });
+
     it("are said of an approval that was out of date already, and not where the line says it by itself", () => {
       const old = approval({ commit: "9990000", outOfDate: true });
       const show = page({ approval: old });
