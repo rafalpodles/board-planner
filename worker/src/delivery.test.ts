@@ -972,6 +972,16 @@ describe("the checks listed on a pull request", () => {
     expect(valueOf(argsOf(run), "--body")).toBe("did the thing");
   });
 
+  it("says what a continued run continued from, with the checks or without them, and keeps it when the summary is cut", () => {
+    const start = "c".repeat(40);
+    const checks = [{ name: "build", commands: ["npm run build"], durationMs: 1000 }];
+
+    expect(prBody("x".repeat(40_000), checks, start)).toContain("This run continued from `cccccccccc`. The commits up to it were there before; the checks judged the whole change");
+    expect(prBody("done", [], start)).toContain("This run continued from `cccccccccc`");
+    expect(prBody("done", [], start)).not.toContain("checks judged");
+    expect(prBody("done", checks)).not.toContain("continued");
+  });
+
   it("keeps the list when a long summary has to be cut, and says truly how much was kept", () => {
     const body = prBody("x".repeat(40_000), [{ name: "build", commands: ["npm run build"], durationMs: 1000 }]);
 

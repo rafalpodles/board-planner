@@ -41,4 +41,19 @@ describe("unexpectedHistory", () => {
     expect(reason).toContain("1 commit(s)");
     expect(reason).toContain("this run made 2");
   });
+
+  it("counts a continued run's commits from the one it continued from, which has to be there still", async () => {
+    const asked: string[][] = [];
+    const runner = (ancestor: number) => ({
+      run: async (_c: string, args: string[]) => {
+        asked.push(args);
+        if (args.includes("merge-base")) return { code: ancestor, stdout: "", stderr: "", timedOut: false };
+        return { code: 0, stdout: "sha1\n", stderr: "", timedOut: false };
+      },
+    });
+
+    expect(await unexpectedHistory(runner(0) as never, gitPath, "/wt", "start", ["sha1"], true)).toBe("");
+    expect(asked[0]).toContain("start..HEAD");
+    expect(await unexpectedHistory(runner(1) as never, gitPath, "/wt", "start", ["sha1"], true)).toContain("no longer holds start");
+  });
 });

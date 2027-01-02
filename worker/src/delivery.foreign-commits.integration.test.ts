@@ -529,4 +529,79 @@ describe("a rerun and the commits somebody else pushed to its branch", () => {
 
     expect(error.why).toContain("by Żaneta x go https evil.example rafal,");
   });
+
+  /** BP-1293. The branch is at `first`; the run goes on from it, and somebody replaced it with `theirs` meanwhile. */
+  describe("when the run continued from a commit on the branch", () => {
+    let checkout: string;
+    let first: string;
+    let second: string;
+
+    beforeEach(async () => {
+      checkout = clone("api", "checkout");
+      first = attempt(checkout, "first");
+      await delivery("api").push(checkout, BRANCH, first, base(checkout));
+      writeFileSync(join(checkout, "more.txt"), "more\n");
+      git(checkout, "Worker", "add", ".");
+      git(checkout, "Worker", "commit", "--quiet", "-m", "second");
+      second = git(checkout, "Worker", "rev-parse", "HEAD");
+    });
+    function personRewrites(): string {
+      const theirs = clone("api", "person");
+      git(theirs, "Jan", "checkout", "--quiet", BRANCH);
+      git(theirs, "Jan", "commit", "--quiet", "--amend", "-m", "rewritten");
+      git(theirs, "Jan", "push", "--quiet", "--force", "origin", BRANCH);
+      return git(theirs, "Jan", "rev-parse", "HEAD");
+    }
+
+    it("adds to the branch, and a second push of the same commit changes nothing", async () => {
+      await delivery("api").continuing(first).push(checkout, BRANCH, second, base(checkout));
+      await delivery("api").continuing(first).push(checkout, BRANCH, second, base(checkout));
+
+      expect(remoteHead("api", BRANCH)).toBe(second);
+      expect(remoteHead("api", `${BRANCH}-2`)).toBe("");
+    });
+
+    // Git decides what a fast-forward is from the clone's parents, and the remote would take the push
+    it.each(["a graft", "a commit-graph"])("does not take the word of %s for the push being a fast-forward", async (lie) => {
+      const theirs = personRewrites();
+      git(checkout, "Worker", "fetch", "--quiet", "origin");
+      if (lie === "a graft") {
+        mkdirSync(join(checkout, ".git", "info"), { recursive: true });
+        writeFileSync(join(checkout, ".git", "info", "grafts"), `${second} ${theirs}\n`);
+      } else {
+        git(checkout, "x", "-c", "commitGraph.generationVersion=1", "commit-graph", "write", "--reachable");
+        reparentInGraph(join(checkout, ".git", "objects", "info", "commit-graph"), second, theirs);
+      }
+      expect(git(checkout, "x", "merge-base", theirs, second)).toBe(theirs);
+
+      await refusal(delivery("api").continuing(first).push(checkout, BRANCH, second, base(checkout)));
+
+      expect(remoteHead("api", BRANCH)).toBe(theirs);
+      expect(remoteHead("api", `${BRANCH}-2`)).toBe(second);
+    });
+
+    it("is refused when somebody rewrites the branch after it was read", async () => {
+      const real = createRunner();
+      let theirs = "";
+      const racing: Runner = {
+        run: (command, args, options) => {
+          if (args[0] === "push" && !theirs) theirs = personRewrites();
+          return real.run(command, args, options);
+        },
+      };
+      const late = createDelivery(racing, gitPath, GH_PATH, "main", undefined, createPushedCommits(file)("acme/api"));
+
+      await expect(late.continuing(first).push(checkout, BRANCH, second, base(checkout))).rejects.toThrow(/rejected/);
+
+      expect(remoteHead("api", BRANCH)).toBe(theirs);
+    });
+
+    it("knows whether the branch already holds a commit, somebody's commits on top of it included", async () => {
+      expect(await delivery("api").onRemote(checkout, BRANCH, second)).toBe(false);
+      expect(await delivery("api").onRemote(checkout, BRANCH, first)).toBe(true);
+      expect(await delivery("api").onRemote(checkout, "bp-9/worker", first)).toBe(false);
+      personPushes("api", "person", "Jan");
+      expect(await delivery("api").onRemote(checkout, BRANCH, first)).toBe(true);
+    });
+  });
 });

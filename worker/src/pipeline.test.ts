@@ -14,7 +14,7 @@ import { createReporter, Reporter } from "./reporter.js";
 import { RunCheck } from "./run-record.js";
 import { createTelemetry, isOutcome, isQuota, Progress, TelemetryUpdate } from "./telemetry.js";
 import { MissingIdentityError } from "./commit.js";
-import { BaseUnavailableError, PoisonedCheckoutError, Workspace } from "./workspace.js";
+import { BaseUnavailableError, PoisonedCheckoutError, StartUnavailableError, Workspace } from "./workspace.js";
 import { UNREADABLE_CONFIG } from "./repos.js";
 import { scopedConfigListZ } from "./config-list.fixtures.js";
 import { ClaimedTask, DiffStats, ExecutionResult, Gate, GateResult, SnapshotEntry } from "./types.js";
@@ -593,6 +593,20 @@ describe("runTask", () => {
     expect(h.reporter.requeued).toHaveBeenCalled();
     expect(h.reporter.released).not.toHaveBeenCalled();
     expect(h.reporter.requeued.mock.calls[0][1]).toMatch(/did not report refs\/heads\/main/);
+  });
+
+  // BP-1293: claimed again it would name the same commit and get the same answer
+  it("ends on a commit it cannot continue from, with the reason, and does not put the task back in the queue", async () => {
+    const h = harness();
+    h.workspace.create.mockRejectedValue(new StartUnavailableError("d".repeat(40), "it is a merge commit"));
+
+    const disposition = await runTask({ ...h.deps, startFrom: "d".repeat(40) }, task);
+
+    expect(disposition).toBeUndefined();
+    expect(h.workspace.create).toHaveBeenCalledWith("CP-158", "worker", expect.objectContaining({ startFrom: "d".repeat(40) }));
+    expect(h.reporter.failed).toHaveBeenCalledWith(task, expect.stringContaining("continue from `dddddddddd`, but it is a merge commit"));
+    expect(h.reporter.requeued).not.toHaveBeenCalled();
+    expect(h.reporter.released).not.toHaveBeenCalled();
   });
 
   it("writes the machine fault to the worker's own log, not only to the board", async () => {
