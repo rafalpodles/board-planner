@@ -91,7 +91,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
       execFileSync("git", ["clone", "--quiet", served.url(`${name}.git`), clone(name)], { stdio: "pipe" });
     }
     gh = join(dir, "gh");
-    writeFileSync(gh, `#!/bin/sh\nprintf '%s\\n' "$@" >> "${join(dir, "gh.log")}"\necho https://github.com/acme/api/pull/7\n`);
+    writeFileSync(gh, `#!/bin/sh\nprintf '%s\\n' "$@" >> "${join(dir, "gh.log")}"\n[ "$2" = view ] && echo '{"body":"Changed it."}' || echo https://github.com/acme/api/pull/7\n`);
     chmodSync(gh, 0o755);
   });
   afterEach(() => {
@@ -237,6 +237,18 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     expect(done.pushes).toHaveLength(1);
     expect(forces(done.pushes)).toEqual([]);
     expect(done.pr).toContain(`This run continued from \`${start.slice(0, 10)}\``);
+  });
+
+  it("names a file of the commits it continued that the base branch changed since they left it", async () => {
+    const before = mainOf();
+    const start = personPushes("theirs.txt", "theirs\n");
+    personPushes("theirs.txt", "another\n", "main");
+
+    const done = await run({ startFrom: start });
+
+    expect(done.pr).toContain(`\`main\` moved from \`${before.slice(0, 10)}\` to \`${mainOf().slice(0, 10)}\``);
+    expect(done.pr).toContain("- `theirs.txt`");
+    expect(done.notes).toEqual([]);
   });
 
   // One run, and then one that must not differ from it in anything but the content
