@@ -77,8 +77,8 @@ export function overrideFailed(err: unknown, done: "moved" | "created"): string 
 export function notMoved({ taskKey, run, rules }: { taskKey: string; run?: RunConflict; rules?: RuleConflict }): string {
   if (run) return `${taskKey} not moved: it is running on ${workerIn(run)}`;
   if (!rules) return `${taskKey} not moved`;
-  const { items, cause } = missingItems(rules);
-  return `${taskKey} not moved: ${[...items, ...(cause ? [cause] : [])].map(midSentence).join(", ")}`;
+  const [first, ...more] = missingItems(rules).items;
+  return `${taskKey} not moved: ${midSentence(first)}${more.length > 0 ? ` and ${more.length} more` : ""}`;
 }
 
 /** One task of a bulk move, on one line */

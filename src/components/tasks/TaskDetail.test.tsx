@@ -998,7 +998,7 @@ describe("TaskDetail, a move the column's rules refuse (BP-1255)", () => {
 
       expect(api.patch).not.toHaveBeenCalled();
       expect(screen.getByRole("button", { name: /Title is required\. Retry/ })).toBeTruthy();
-      expect(toast.mock.calls).toEqual([["Not moved: your changes are not saved", "error"]]);
+      expect(toast.mock.calls).toEqual([["TP-6 not moved: your changes are not saved", "error"]]);
     });
 
     it("says so after the task is closed too", async () => {
@@ -1012,7 +1012,7 @@ describe("TaskDetail, a move the column's rules refuse (BP-1255)", () => {
         screen.getByRole("option", { name: /In Progress/i }).click();
         unmount();
       });
-      await waitFor(() => expect(toast.mock.calls).toEqual([["Not moved: your changes are not saved", "error"]]));
+      await waitFor(() => expect(toast.mock.calls).toEqual([["TP-6 not moved: your changes are not saved", "error"]]));
       expect(api.patch).not.toHaveBeenCalled();
     });
   });

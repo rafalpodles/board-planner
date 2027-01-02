@@ -90,8 +90,10 @@ describe("a refusal", () => {
 
   it("is one sentence for a toast", () => {
     expect(notMoved({ taskKey: "TP-1", run })).toBe("TP-1 not moved: it is running on mac-mini");
-    const unread = { ...conflict({ rule: "merged", reason: "unread", known: "not_merged", pullRequest: 7 }, { reason: "unread", known: "ci_failed", pullRequest: 7 }), unreadShort: "No GitHub token" };
-    expect(notMoved({ taskKey: "TP-1", rules: unread })).toBe("TP-1 not moved: pull request #7 not merged, CI failed on #7, no GitHub token");
+    const merged = { rule: "merged", reason: "not_merged", pullRequest: 7 } as const;
+    const failed = { reason: "ci_failed", pullRequest: 7 } as const;
+    expect(notMoved({ taskKey: "TP-1", rules: conflict(merged, failed, { rule: "checklist", reason: "unticked", open: 2 }) })).toBe("TP-1 not moved: pull request #7 not merged and 2 more");
+    expect(notMoved({ taskKey: "TP-1", rules: conflict(failed) })).toBe("TP-1 not moved: CI failed on #7");
   });
 
   it("of an override says whether trying again can help", () => {

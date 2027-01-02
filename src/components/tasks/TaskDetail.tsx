@@ -396,7 +396,7 @@ function TaskDetailView({
       api.patch(`/api/projects/${projectId}/tasks/${task._id}/status`, { status, ...answers });
     // A rule reads what the server holds, and a criterion ticked a moment ago may not be there yet
     if (!(await saveNow())) {
-      toast("Not moved: your changes are not saved", "error");
+      toast(`${taskKey} not moved: your changes are not saved`, "error");
       return;
     }
     try {

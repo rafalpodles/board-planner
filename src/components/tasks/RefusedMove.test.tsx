@@ -214,7 +214,7 @@ describe("a refusal that comes once its screen is closed", () => {
   };
 
   it.each([
-    [RULES, "TP-1 not moved: no pull request, 2 acceptance criteria open"],
+    [RULES, "TP-1 not moved: no pull request and 1 more"],
     [HELD, "TP-1 not moved: it is running on mac-mini"],
   ])("is told in a toast: %s", (err, said) => {
     closed()();
@@ -223,7 +223,7 @@ describe("a refusal that comes once its screen is closed", () => {
   });
 
   it.each([
-    [RULES, "TP-1 not moved: no pull request, 2 acceptance criteria open"],
+    [RULES, "TP-1 not moved: no pull request and 1 more"],
     [new Error("offline"), "Failed to move task"],
   ])("is told the same way after an answer: %s", async (err, said) => {
     const close = closed();
