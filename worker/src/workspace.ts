@@ -104,6 +104,7 @@ export class RemoteUnavailableError extends Error {
 const REMOTE_HAS_NO_SUCH_COMMIT = /not our ref|unadvertised object|couldn't find remote ref/i;
 const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const SHORT = 10;
+const CLONE_LACKS_OBJECTS = /from promisor remote|unable to read (tree|sha1)/;
 
 /** Commits on the task's local branch that this worker has no record of making and did not find on the remote (BP-1300). */
 export interface KeptCommits {
@@ -272,11 +273,11 @@ export function createWorkspace(
     return path;
   }
 
-  async function git(args: string[]): Promise<string> {
+  async function git(args: string[], extraEnv: NodeJS.ProcessEnv = {}): Promise<string> {
     const result = await runner.run(requireGitPath(gitPath), gitArgs(args), {
       cwd: config.repoPath,
       timeoutMs: GIT_TIMEOUT_MS,
-      env: localGitEnv(),
+      env: localGitEnv([], extraEnv),
     });
     if (result.timedOut) {
       throw new Error(`git ${args[0]} timed out after ${GIT_TIMEOUT_MS}ms`);
@@ -687,6 +688,11 @@ export function createWorkspace(
     return resolveBase();
   }
 
+  const objectsMissing = (what: string, whose: string, error: unknown) =>
+    new BaseUnavailableError(
+      `could not read the ${what} of ${whose}: run \`${FETCH_ALL_OBJECTS}\` in ${config.repoPath} (${error instanceof Error ? error.message : String(error)})`
+    );
+
   /**
    * The checkout and every diff of the run read files and links without the credentials of the remote.
    * In a partial clone that may need a fetch, so it is made here, with them, before a model step is paid for.
@@ -699,15 +705,14 @@ export function createWorkspace(
         check?.(read.stdout);
         return read.stdout;
       } catch (error) {
-        throw new BaseUnavailableError(
-          `could not read the ${what} of ${whose}: run \`${FETCH_ALL_OBJECTS}\` in ${config.repoPath} (${error instanceof Error ? error.message : String(error)})`
-        );
+        throw objectsMissing(what, whose, error);
       }
     }
 
     const { links: entries } = entriesOf(await bring("files", ["ls-tree", "-r", "-z", "--full-tree", startSha]));
     const links = new Set(entries.map(({ blob }) => blob));
-    // Whatever those commits share with the start is the start's own, so what differs is the rest
+    // What they share with the start is the start's own, so what differs is the rest. The base head is
+    // expected to be complete in the clone; where it is not, the checkout says so
     for (const commit of new Set(comparedWith)) {
       if (commit === startSha) continue;
       await bring("files", ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--numstat", commit, startSha, "--"]);
@@ -804,8 +809,8 @@ export function createWorkspace(
       const tip = await tipOf(branch);
       await keep(tip);
       const judgedFrom = { baseSha: start?.mergeBase ?? baseSha, pushJudgedFrom: start?.pushJudgedFrom ?? baseSha };
+      const whose = startFrom === undefined ? config.baseBranch : `${config.baseBranch} and ${startFrom.slice(0, SHORT)}`;
       if (remoteEnv) {
-        const whose = startFrom === undefined ? config.baseBranch : `${config.baseBranch} and ${startFrom.slice(0, SHORT)}`;
         // The credentials go to a git that reads the shared config, as in the checkout below
         await refuseIfPoisoned();
         await bringObjects(remoteEnv, startSha, [baseSha, judgedFrom.baseSha, judgedFrom.pushJudgedFrom], whose);
@@ -819,7 +824,11 @@ export function createWorkspace(
       const moved = await tipOf(branch);
       if (moved !== tip) await keep(moved);
       // -B resets the branch instead of failing if a crashed previous attempt already created it
-      await git(["worktree", "add", "-B", branch, "--", path, startSha]);
+      try {
+        await git(["worktree", "add", "-B", branch, "--", path, startSha], { LC_ALL: "C" });
+      } catch (error) {
+        throw remoteEnv && CLONE_LACKS_OBJECTS.test(String(error)) ? objectsMissing("files", whose, error) : error;
+      }
       const dir = recordDir(path, files.realpath, files.lstat);
       const gateHomePath = `${path}${GATE_HOME_SUFFIX}`;
       disk.makeDir(gateHomePath);

@@ -100,6 +100,29 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
   const holds = (branch: string, sha: string) => git(clone, "branch", "--contains", sha, "--format=%(refname:short)").split("\n").includes(branch);
 
   describe("a run from base", () => {
+    it.each(["error: unable to read sha1 file of a.txt (1234)", "fatal: unable to read tree (1234)"])("blames the clone when the checkout says %j", async (stderr) => {
+      const lacking: Runner = {
+        run: async (command, args, options) =>
+          args.includes("worktree") && args.includes("add") ? { code: 128, stdout: "", stderr, timedOut: false } : createRunner().run(command, args, options),
+      };
+
+      await expect(workspace(lacking).create("BP-1", "worker")).rejects.toBeInstanceOf(BaseUnavailableError);
+    });
+
+    it("has the checkout answer in the language its refusals are read in", async () => {
+      const locales: (string | undefined)[] = [];
+      const listening: Runner = {
+        run: (command, args, options) => {
+          if (args.includes("worktree") && args.includes("add")) locales.push(options.env?.LC_ALL);
+          return createRunner().run(command, args, options);
+        },
+      };
+
+      await workspace(listening).create("BP-1", "worker");
+
+      expect(locales).toEqual(["C"]);
+    });
+
     it("starts at the base branch's head and measures everything from there", async () => {
       const head = personMovesMain("moved\n");
       const worktree = await create();
@@ -284,6 +307,49 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
 
         await expect(creating).rejects.toThrow(/filter\.z\.smudge/);
         expect(withToken).not.toContain("ls-tree");
+      });
+
+      describe("when something else fetched the base branch and nothing checked it out", () => {
+        function fetchedUnseen() {
+          git(origin, "config", "uploadpack.allowFilter", "true");
+          rmSync(clone, { recursive: true });
+          execFileSync("git", ["clone", "--quiet", `--filter=${filter}`, url(), clone], { stdio: "pipe" });
+          personMovesMain("moved on\n");
+          git(person, "checkout", "--quiet", "-b", BRANCH);
+          const start = commit(person, "theirs.txt", "theirs\n");
+          git(person, "push", "--quiet", "origin", BRANCH);
+          git(clone, "fetch", "--quiet", "origin");
+          return start;
+        }
+
+        it.each(["base", "a commit"])("blames the clone for a run from %s, leaves no worktree, and works once the files are there", async (from) => {
+          const start = fetchedUnseen();
+          const startFrom = from === "base" ? undefined : start;
+          const { runner, create } = privateRemote();
+
+          const failed = await create({ startFrom }).catch((error: unknown) => error);
+          await workspace(runner, url(), { GH_TOKEN: "t" }).destroy("BP-1");
+
+          expect(failed).toBeInstanceOf(BaseUnavailableError);
+          expect(String(failed)).toContain(`could not read the files of main${startFrom ? ` and ${startFrom.slice(0, 10)}` : ""}: run \`git fetch --refetch --no-filter origin\``);
+          expect(git(clone, "worktree", "list").split("\n")).toHaveLength(1);
+          expect(readdirSync(join(dir, "worktrees"))).toEqual([]);
+
+          git(clone, "fetch", "--quiet", "--refetch", "--no-filter", "origin");
+          const worktree = await create({ startFrom });
+          expect(readFileSync(join(worktree.path, "main.txt"), "utf8")).toBe("moved on\n");
+        });
+
+        it("blames the clone too when git tried to fetch them and was refused", async () => {
+          fetchedUnseen();
+          git(clone, "ls-tree", "-r", "origin/main");
+          git(clone, "remote", "set-url", "origin", `file://${join(dir, "gone")}`);
+
+          const failed = await workspace(createRunner(), url()).create("BP-1", "worker").catch((error: unknown) => error);
+
+          expect(failed).toBeInstanceOf(BaseUnavailableError);
+          expect(String(failed)).toMatch(/git worktree failed: [^]*from promisor remote/);
+        });
       });
 
       it("asks for no file when a run starts from base", async () => {
@@ -718,7 +784,9 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
       git(clone, "checkout", "--quiet", BRANCH);
       const theirs = commit(clone, "theirs.txt", "still working\n");
 
-      await expect(create()).rejects.toThrow(/worktree add|already|checked out/i);
+      const failed = await create().catch((error: unknown) => error);
+      expect(String(failed)).toMatch(/worktree add|already|checked out/i);
+      expect(failed).not.toBeInstanceOf(BaseUnavailableError);
 
       expect(tip(BRANCH)).toBe(theirs);
       expect(keptBranches()).toEqual([]);
