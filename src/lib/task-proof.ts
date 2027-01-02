@@ -6,7 +6,7 @@ import { projectRepositories } from "@/lib/repositories";
 import { repositoryUrlCandidates, type RepositoryFields } from "@/lib/repository";
 import { mergeWasRefused } from "@/lib/run-outcome";
 import { projectRunsWorkers } from "@/lib/worker-gate";
-import type { ApiCheckReport, ApiPullRequestProof, ApiTaskProof, IAgentRun, ILinkedPR, IProject, ProofObjection, PushedCommit } from "@/types";
+import type { ApiCheckReport, ApiPullRequestProof, ApiTaskProof, DeliveredPullRequest, IAgentRun, ILinkedPR, IProject, ProofObjection, PushedCommit } from "@/types";
 
 const MAX_REPORTS = 20;
 const MAX_UNREAD = 10;
@@ -59,19 +59,25 @@ const ORDER = ["current", "newer", "unknown", "outOfDate"];
 
 const repositoryOf = (url: string) => url.replace(/\/(?:-\/)?(?:pull|merge_requests)\/\d+\/*$/i, "");
 
+const numberOf = (url: string) => /(\d+)\/*$/.exec(url)?.[1];
+
 const ofThisBoard = (url: string, board: Board | null) =>
   board !== null && repositoryUrlCandidates(board).length > 0 && prUrlNamesProjectRepo(url, board);
 
+const isHeadOf = (link: Link | null, commit: string) => !!link?.headSha && sameText(commit, link.headSha);
+
 /** Whether a commit pushed without a pull request may be on this one's branch. Null when the record cannot say. */
 function mayCarry(link: Link, { commit, repository }: PushedCommit, board: Board | null): boolean | null {
-  if (link.headSha && sameText(commit, link.headSha)) return true;
+  if (isHeadOf(link, commit)) return true;
   if (!repository) return board && projectRepositories(board).length <= 1 ? true : null;
   if (sameRepo(repository, repositoryOf(link.url))) return true;
   return ofThisBoard(link.url, board) ? false : null;
 }
 
 function statementsOn(url: string, link: Link | null, run: RunRecord, board: Board | null) {
-  const named = (run.pullRequests ?? []).filter((delivered) => sameAddress(delivered.url, url));
+  const named = (run.pullRequests ?? []).filter(
+    (delivered) => sameAddress(delivered.url, url) || isHeadOf(link, delivered.commit)
+  );
   const pushed = (run.pushedCommits ?? []).filter(
     (entry) => link && mayCarry(link, entry, board) && standingOf(entry.commit, run, link) !== "outOfDate"
   );
@@ -169,18 +175,22 @@ function proofOf(link: Link | null, url: string, records: Records): ApiPullReque
 function proofFrom(links: Link[], records: Records): ApiTaskProof {
   const { runs, machines, board } = records;
   const known = new Set(links.map(({ url }) => addressOf(url)));
+  const beforeRename = (link: Link, { url, commit }: DeliveredPullRequest) => isHeadOf(link, commit) && numberOf(link.url) === numberOf(url);
+  const onLink = (delivered: DeliveredPullRequest) =>
+    known.has(addressOf(delivered.url)) || links.some((link) => beforeRename(link, delivered));
+  const elsewhere = runs.map((run) => ({ ...run, pullRequests: run.pullRequests?.filter((delivered) => !onLink(delivered)) }));
   const unread = new Map<string, string>();
-  for (const { url } of runs.flatMap((run) => run.pullRequests ?? [])) {
-    if (!known.has(addressOf(url)) && !unread.has(addressOf(url)) && ofThisBoard(url, board)) unread.set(addressOf(url), url);
+  for (const { url } of elsewhere.flatMap((run) => run.pullRequests ?? [])) {
+    if (!unread.has(addressOf(url)) && ofThisBoard(url, board)) unread.set(addressOf(url), url);
   }
 
   const last = runs[0];
-  const listed = last?.pullRequests?.some(({ url }) => known.has(addressOf(url)) || unread.has(addressOf(url)));
+  const listed = last?.pullRequests?.some((delivered) => onLink(delivered) || unread.has(addressOf(delivered.url)));
   const rejectedAt = board?.githubConnection?.rejectedAt;
   return {
     pullRequests: [
       ...links.map((link) => proofOf(link, link.url, records)),
-      ...[...unread.values()].slice(0, MAX_UNREAD).map((url) => proofOf(null, url, records)),
+      ...[...unread.values()].slice(0, MAX_UNREAD).map((url) => proofOf(null, url, { ...records, runs: elsewhere })),
     ],
     ...(unread.size > MAX_UNREAD ? { omitted: unread.size - MAX_UNREAD } : {}),
     expectsReports: runs.length > 0 || projectRunsWorkers(board?.worker),

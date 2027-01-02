@@ -229,8 +229,8 @@ describe("a refused run", () => {
   });
 
   it("holds back the commit it names though every check listed there passed, or none is", async () => {
-    runs = [refusedRun(5, { pullRequests: [on(1, HEAD, [passed]), on(2, HEAD, [refused])] })];
-    const proof = (await proofOf([link(1), link(2)]))!;
+    runs = [refusedRun(5, { pullRequests: [on(1, HEAD, [passed]), on(2, OLDER, [refused])] })];
+    const proof = (await proofOf([link(1), link(2, { headSha: OLDER })]))!;
     expect(proof.pullRequests.map(({ verdict, against }) => [verdict, against])).toEqual([
       ["notProven", ["runRefused"]],
       ["notProven", ["checkRefused"]],
@@ -413,12 +413,17 @@ describe("a report", () => {
   });
 
   it("is about the pull request it names, and of several in one run each gets its own", async () => {
-    runs = [run(1, { pullRequests: [on(1, HEAD, [passed]), { ...on(2, HEAD, [refused]), url: `${REPO.toUpperCase()}/PULL/2` }] })];
-    const proof = (await proofOf([link(1), link(2)]))!;
+    runs = [run(1, { pullRequests: [on(1, HEAD, [passed]), { ...on(2, OLDER, [refused]), url: `${REPO.toUpperCase()}/PULL/2` }] })];
+    const proof = (await proofOf([link(1), link(2, { headSha: OLDER })]))!;
     expect(proof.pullRequests.map(({ verdict, reports }) => [verdict, reports[0].checks])).toEqual([
       ["proven", [passed]],
       ["notProven", [refused]],
     ]);
+  });
+
+  it("for an older commit stays with its pull request and is listed nowhere else", async () => {
+    runs = [run(1, { pullRequests: [on(1, OLDER, [refused])] })];
+    expect((await proofOf([link(1)]))!.pullRequests).toMatchObject([{ url: `${REPO}/pull/1`, reports: [{ commit: OLDER }] }]);
   });
 
   it("finds its pull request past a slash at the end of either address", async () => {
@@ -437,6 +442,56 @@ describe("a report", () => {
     expect(proof.omitted).toBe(11);
     expect(proof.reports[0].checks).toEqual([refused]);
     expect(proof.verdict).toBe("notProven");
+  });
+});
+
+describe("a record under another address than the pull request's", () => {
+  const reopened = [link(1, { state: "closed" }), link(2)];
+  const renamed = (number: number, commit: string, checks?: unknown[]) => ({ ...on(number, commit, checks), url: `https://github.com/acme/old-board/pull/${number}/` });
+
+  it("holds back a pull request opened again from the commit it refused", async () => {
+    for (const [over, against] of [
+      [{ pullRequests: [on(1, HEAD, [refused])] }, ["checkRefused"]],
+      [{ outcome: "refused", refusedBy: "review", pullRequests: [on(1, HEAD.toUpperCase(), [passed])] }, ["runRefused"]],
+    ] as const) {
+      runs = [run(5, over)];
+      const proof = (await proofOf(reopened))!;
+      expect(proof.pullRequests.map(({ verdict, reports }) => [verdict, reports.length])).toEqual([[null, 1], ["notProven", 1]]);
+      expect(proof.pullRequests[1]).toMatchObject({ against, reports: [{ standing: "current" }] });
+      expect(await first([link(2)])).toMatchObject({ url: `${REPO}/pull/2`, verdict: "notProven", against });
+    }
+  });
+
+  it("says nothing of one with another head, or whose head is not known", async () => {
+    runs = [run(5, { pullRequests: [on(1, OLDER, [refused])] })];
+    expect((await proofOf(reopened))!.pullRequests[1]).toMatchObject({ verdict: "proven", reports: [] });
+    runs = [run(5, { pullRequests: [on(1, "", [refused])] })];
+    expect((await proofOf([link(1), link(2, { headSha: "" })]))!.pullRequests[1].reports).toEqual([]);
+  });
+
+  it("is found after the repository was renamed, and listed once", async () => {
+    project = { _id: "p1", repositoryUrl: "https://github.com/acme/old-board" };
+    runs = [run(5, { outcome: "refused", pullRequests: [renamed(1, HEAD, [refused])] })];
+    const proof = (await proofOf([link(1)]))!;
+    expect(proof.pullRequests).toMatchObject([{ url: `${REPO}/pull/1`, verdict: "notProven", against: ["checkRefused"], reports: [{ checks: [refused] }] }]);
+    expect(proof.lastRunWithoutPullRequest).toBeNull();
+  });
+
+  it("does not hide a pull request the board has not read behind one with the same commit", async () => {
+    runs = [run(5, { pullRequests: [on(2, HEAD, [passed])] })];
+    expect((await proofOf([link(1, { state: "closed" })]))!.pullRequests).toMatchObject([
+      { url: `${REPO}/pull/1`, verdict: null },
+      { url: `${REPO}/pull/2`, state: null, verdict: "notProven", reports: [{ checks: [passed] }] },
+    ]);
+  });
+
+  it("leaves under the old address only what names another commit", async () => {
+    project = { _id: "p1", repositoryUrl: "https://github.com/acme/old-board" };
+    runs = [run(5, { pullRequests: [renamed(1, HEAD, [passed])] }), run(3, { pullRequests: [renamed(1, OLDER, [refused])] })];
+    expect((await proofOf([link(1)]))!.pullRequests.map(({ url, verdict, reports }) => [url, verdict, reports.map(({ commit }) => commit)])).toEqual([
+      [`${REPO}/pull/1`, "proven", [HEAD]],
+      ["https://github.com/acme/old-board/pull/1/", "notProven", [OLDER]],
+    ]);
   });
 });
 
