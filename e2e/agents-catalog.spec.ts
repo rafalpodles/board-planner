@@ -250,7 +250,7 @@ test.describe("the catalog as it ships", () => {
     expect(await storedAgent("Throwaway")).toBeNull();
   });
 
-  test("the three tabs are one panel at a time, and the arrow keys move between them", async ({
+  test("the four tabs are one panel at a time, and the arrow keys move between them", async ({
     page,
   }) => {
     await signIn(page);
@@ -269,8 +269,8 @@ test.describe("the catalog as it ships", () => {
     await expect(agentsPanel).toBeHidden();
 
     await page.keyboard.press("End");
-    await expect(page.getByRole("tab", { name: "Steps" })).toHaveAttribute("aria-selected", "true");
-    await expect(page.locator("#catalog-steps")).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Skills" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("#catalog-skills")).toBeVisible();
 
     await page.keyboard.press("Home");
     await expect(page.getByRole("tab", { name: "Agents" })).toHaveAttribute("aria-selected", "true");
