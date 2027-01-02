@@ -1,14 +1,11 @@
-import { test, expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import AxeBuilder from "@axe-core/playwright";
-import { createHash, randomBytes } from "crypto";
-import mongoose from "mongoose";
+import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
-import { OIDC_STUB_LABEL, OIDC_STUB_URL } from "../playwright.config";
+import { OIDC_STUB_LABEL } from "../playwright.config";
+import { at, button, contrast, heading, inDark, plantInvitation, sweep, violations, withDb, type Screen } from "./a11y";
 import { ADMIN_AUTH, SAME_ORIGIN } from "./api";
 import { boardWithHistory } from "./insights-board";
 import {
   ADMIN_ID,
-  E2E_MONGODB_URI,
   MEMBER_ID,
   MINE_ACTIVE_TITLE,
   PLANNING_SPRINT_NAME,
@@ -34,6 +31,8 @@ import { signIn } from "./session";
  * rather than conformance. Nothing is baselined: every screen must report zero violations, so a
  * new one fails the job that introduced it instead of joining a list nobody reads.
  *
+ * The two screens reached through an identity provider are in `a11y-sweep-provider.spec.ts`.
+ *
  * Each screen waits for something only its loaded state can show, because a spinner has nothing
  * on it to violate.
  *
@@ -41,31 +40,6 @@ import { signIn } from "./session";
  * read the markup, which the theme does not touch. `dark-theme.spec.ts` keeps the assertions axe
  * cannot make, such as a surface that should be dark and a colour that is project data.
  */
-
-const WCAG_A_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
-
-async function violations(page: Page, axe = new AxeBuilder({ page }).withTags(WCAG_A_AA)): Promise<string[]> {
-  const { violations } = await axe.analyze();
-  return violations.map(
-    (v) =>
-      `${v.id}: ${v.help}\n${v.nodes
-        .map((n) => `    ${n.target.join(" ")} — ${n.failureSummary?.split("\n")[1]?.trim()}`)
-        .join("\n")}`
-  );
-}
-
-async function withDb<T>(fn: (db: mongoose.mongo.Db) => Promise<T>): Promise<T> {
-  const dbName = new URL(E2E_MONGODB_URI.replace(/^mongodb/, "http")).pathname.slice(1);
-  if (!dbName.endsWith("_e2e")) {
-    throw new Error(`Refusing to touch database "${dbName}": this fixture only runs against *_e2e`);
-  }
-  await mongoose.connect(E2E_MONGODB_URI);
-  try {
-    return await fn(mongoose.connection.db!);
-  } finally {
-    await mongoose.disconnect();
-  }
-}
 
 async function seedCatalog() {
   const { seedAgents } = await import("@/lib/agent-seed");
@@ -127,46 +101,6 @@ async function seedInsights(request: APIRequestContext) {
   await boardWithHistory(request, INSIGHTS_KEY);
 }
 
-async function plantInvitation(email: string) {
-  const token = `cpi_${randomBytes(32).toString("hex")}`;
-  await withDb((db) =>
-    db.collection("invitations").insertOne({
-      email,
-      role: "member",
-      boards: [{ project: PROJECT_ID, relation: "member", addedBy: ADMIN_ID }],
-      invitedBy: ADMIN_ID,
-      tokenHash: createHash("sha256").update(token).digest("hex"),
-      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
-      status: "pending",
-      acceptedBy: null,
-      acceptedAt: null,
-      deliveredAs: "email",
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    })
-  );
-  return token;
-}
-
-const PROVIDER_ADDRESS = "newcomer@sweep.example.com";
-
-async function nextProviderSignIn() {
-  const answer = await fetch(`${OIDC_STUB_URL}/control`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      sub: `sweep-${randomBytes(4).toString("hex")}`,
-      email: PROVIDER_ADDRESS,
-      email_verified: true,
-      name: "Sweep Newcomer",
-    }),
-  });
-  expect(answer.ok, "the OIDC stub refused its script").toBe(true);
-}
-
-// Disabled until the terms have answered, and axe skips a disabled control's contrast
-const accountForm = (page: Page) => button(page, "Create My Account").and(page.locator(":enabled"));
-
 async function machineAsksToEnrol(page: Page) {
   const asked = await page.request.post("/api/workers/enrolment/device", {
     headers: { ...SAME_ORIGIN, "x-cp-protocol": "1" },
@@ -198,8 +132,6 @@ async function seedNotification() {
 
 const BOARD = `/projects/${PROJECT_KEY}`;
 
-const heading = (page: Page, name: string) => page.getByRole("heading", { name, exact: true });
-const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 // The sidebar's machines panel links a held task too; a card is the page's own
 const firstCard = (page: Page) => page.locator(`#main-content a[href^="${BOARD}/tasks/"]`).first();
 const statusPicker = (page: Page) => page.getByRole("combobox", { name: "Status", exact: true });
@@ -208,16 +140,6 @@ async function onTheBoard(page: Page) {
   await page.goto(BOARD);
   await expect(firstCard(page)).toBeVisible();
 }
-
-interface Screen {
-  name: string;
-  signedOut?: boolean;
-  prepare?: (request: APIRequestContext) => Promise<unknown>;
-  open: (page: Page) => Promise<unknown>;
-  ready: (page: Page) => Locator;
-}
-
-const at = (path: string) => async (page: Page) => page.goto(path);
 
 const SCREENS: Screen[] = [
   { name: "sign-in", signedOut: true, open: at("/login"), ready: (page) => button(page, "Sign In") },
@@ -244,34 +166,6 @@ const SCREENS: Screen[] = [
     signedOut: true,
     open: async (page) => page.goto(`/invite?token=${await plantInvitation("invited@sweep.example.com")}`),
     ready: (page) => button(page, `Accept with ${OIDC_STUB_LABEL}`),
-  },
-  {
-    name: "invitation through a provider",
-    signedOut: true,
-    open: async (page) => {
-      await nextProviderSignIn();
-      await page.goto(`/invite?token=${await plantInvitation(PROVIDER_ADDRESS)}`);
-      await button(page, `Accept with ${OIDC_STUB_LABEL}`).click();
-      // The plain invitation has the same button, so the form alone would not prove the provider answered
-      await page.waitForURL("**/invite/sso");
-    },
-    ready: accountForm,
-  },
-  {
-    name: "sign-up through a provider",
-    signedOut: true,
-    prepare: () =>
-      withDb((db) =>
-        db
-          .collection("settings")
-          .updateOne({}, { $set: { signUpDomains: [PROVIDER_ADDRESS.split("@")[1]] } }, { upsert: true })
-      ),
-    open: async (page) => {
-      await nextProviderSignIn();
-      await page.goto("/login");
-      await button(page, `Continue with ${OIDC_STUB_LABEL}`).click();
-    },
-    ready: accountForm,
   },
   {
     name: "connecting a machine",
@@ -463,35 +357,7 @@ const SCREENS: Screen[] = [
 
 test.beforeEach(seed);
 
-async function arrive(page: Page, request: APIRequestContext, screen: Screen) {
-  await screen.prepare?.(request);
-  if (!screen.signedOut) await signIn(page);
-  await screen.open(page);
-  // Turbopack compiles a route on its first visit, and a click is not covered by navigationTimeout
-  await expect(screen.ready(page)).toBeVisible({ timeout: 90_000 });
-  // A heading can stand while what it heads is still a spinner or a "Loading…" line
-  const main = page.getByRole("main");
-  await expect(main.getByText(/^Loading…?$/).filter({ visible: true })).toHaveCount(0, { timeout: 30_000 });
-  await expect(main.locator(".animate-spin").filter({ visible: true })).toHaveCount(0, { timeout: 30_000 });
-}
-
-const inDark = (page: Page) => page.addInitScript(() => localStorage.setItem("theme", "dark"));
-
-const contrast = (page: Page) => violations(page, new AxeBuilder({ page }).withRules(["color-contrast", "link-in-text-block"]));
-
-for (const screen of SCREENS) {
-  test(`${screen.name} has no WCAG A or AA violations`, async ({ page, request }) => {
-    await arrive(page, request, screen);
-    expect(await violations(page)).toEqual([]);
-  });
-
-  test(`${screen.name} reads at AA in dark`, async ({ page, request }) => {
-    await inDark(page);
-    await arrive(page, request, screen);
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    expect(await contrast(page)).toEqual([]);
-  });
-}
+sweep(SCREENS);
 
 test("the sweep reports an unlabelled button, so a clean result means something", async ({ page }) => {
   await signIn(page);

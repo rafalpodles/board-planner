@@ -3,7 +3,7 @@ import { Types } from "mongoose";
 import type { ScopedDb } from "./db-scope";
 import type { ISkill } from "@/types";
 import { LIBRARY_MAX_SKILLS, SKILL_FILE_MAX_BYTES, textBytes, type SkillDraft } from "./skill-rules";
-import { createSkill, deleteSkill, findSkill, listSkills, updateSkill } from "./skills";
+import { createSkill, deleteSkill, findSkill, listSkills, restoreSkill, toApiSkill, updateSkill } from "./skills";
 
 const ANNA = new Types.ObjectId();
 const BEN = new Types.ObjectId();
@@ -217,6 +217,52 @@ describe("changing a skill", () => {
     store.push({ ...store[0], _id: new Types.ObjectId(), name: "over" });
     expect(await update(ids[1], 1, draft("s1", 255 * KB))).toMatchObject({ ok: true });
     expect(await update(ids[1], 2, draft("s1", 256 * KB))).toMatchObject({ ok: false });
+  });
+});
+
+describe("bringing the previous version back", () => {
+  const GITHUB = { kind: "github", address: "https://github.com/acme/skills", ref: "main", path: "one", commit: "a".repeat(40) } as const;
+  const NEWER = { ...GITHUB, commit: "b".repeat(40) };
+  const start = async () => {
+    const written = await createSkill(db, ANNA, draft("one", 10), GITHUB);
+    if (!written.ok) throw new Error(written.error);
+    return String(written.skill._id);
+  };
+
+  it("puts back the text with the source it had, and keeps the other so it can be undone", async () => {
+    const id = await start();
+    await updateSkill(db, id, ANNA, 1, draft("one", 20), NEWER);
+    const restored = await restoreSkill(db, id, BEN, 2);
+    expect(restored).toMatchObject({ ok: true, changes: ["Previous version restored", "SKILL.md changed", expect.stringContaining(GITHUB.commit)] });
+    expect(store[0]).toMatchObject({ revision: 3, editedBy: BEN, files: draft("one", 10).files, source: GITHUB });
+    expect(store[0].previous).toMatchObject({ revision: 2, files: draft("one", 20).files, source: NEWER });
+    await restoreSkill(db, id, BEN, 3);
+    expect(store[0]).toMatchObject({ files: draft("one", 20).files, source: NEWER });
+  });
+
+  it("follows GitHub again after an edit here is taken back", async () => {
+    const id = await start();
+    await updateSkill(db, id, ANNA, 1, draft("one", 20));
+    expect(store[0].source.kind).toBe("manual");
+    await restoreSkill(db, id, ANNA, 2);
+    expect(store[0].source).toEqual(GITHUB);
+  });
+
+  it("refuses a skill with no previous version, one changed meanwhile, and one that is gone", async () => {
+    const id = await start();
+    expect(await restoreSkill(db, id, ANNA, 1)).toMatchObject({ ok: false, status: 409, error: "There is no previous version" });
+    await updateSkill(db, id, ANNA, 1, draft("one", 20), NEWER);
+    expect(await restoreSkill(db, id, ANNA, 1)).toMatchObject({ ok: false, status: 409 });
+    expect(await restoreSkill(db, String(new Types.ObjectId()), ANNA, 1)).toMatchObject({ ok: false, status: 404 });
+    expect(stored()).toBe(20);
+  });
+
+  it("is shown only where it is asked for", async () => {
+    const id = await start();
+    const shown = async (withPrevious: boolean) => (await toApiSkill(db, (await findSkill(db, id)) as ISkill, withPrevious)).previous;
+    expect([await shown(false), await shown(true)]).toEqual([undefined, null]);
+    await updateSkill(db, id, ANNA, 1, draft("one", 20), NEWER);
+    expect([await shown(false), await shown(true)]).toEqual([undefined, draft("one", 10)]);
   });
 });
 

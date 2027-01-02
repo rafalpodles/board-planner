@@ -2405,6 +2405,68 @@ export interface SkillSource {
   commit: string;
 }
 
+export interface FoundSkill {
+  /** The skill's folder in the repository, empty for its root */
+  path: string;
+  name: string;
+  description: string;
+  files: { path: string; bytes: number; sha: string }[];
+  /** More than a skill may hold, so counted and not listed; `bytes` has them too */
+  filesMore: number;
+  bytes: number;
+  leftOut: { path: string; reason: string }[];
+  leftOutMore: number;
+  /** Why it cannot be added as it is */
+  problem: string | null;
+}
+
+export interface FoundSkills {
+  /** Where in the repository was looked: its own address, the branch or tag, the folder and the commit */
+  address: string;
+  ref?: string;
+  folder: string;
+  commit: string;
+  skills: FoundSkill[];
+  library: { skills: number; bytes: number };
+}
+
+export interface SkillAddResult {
+  path: string;
+  added: boolean;
+  error?: string;
+}
+
+/** What a check of an installed skill found: a commit with other text, a reason it was not checked, or neither */
+export interface SkillCheck {
+  skillId: string;
+  /** The version it was checked at, so an answer about an older one is not shown for a newer one */
+  revision: number;
+  commit: string | null;
+  problem: string | null;
+  /** What the problem is: a failure, a skill that follows nothing, or one the hour's requests did not reach */
+  reason: "failed" | "fixed" | "waiting" | null;
+}
+
+export interface SkillText {
+  name: string;
+  description: string;
+  files: { path: string; text: string }[];
+}
+
+/** A newer version of an installed skill, whole, beside nothing changed yet */
+export interface SkillUpdate {
+  revision: number;
+  commit: string;
+  files: { path: string; sha: string }[];
+  before: SkillText;
+  /** Absent when it cannot be taken, and `problem` says why */
+  after: SkillText | null;
+  problem: string | null;
+  /** The files of its folder that are not kept, when they are others than at the stored version */
+  leftOut: FoundSkill["leftOut"];
+  leftOutMore: number;
+}
+
 export interface ISkillVersion {
   name: string;
   description: string;
@@ -2437,6 +2499,8 @@ export interface ApiSkillSummary {
 
 export interface ApiSkill extends Omit<ApiSkillSummary, "files"> {
   files: { path: string; text: string; bytes: number }[];
+  /** The version before this one, for an administrator, who may bring it back */
+  previous?: SkillText | null;
 }
 
 export interface IProjectAuditLog {

@@ -28,6 +28,9 @@ import { readBody, serve } from "./stub-guard.mjs";
  *                   revoked or expired token (BP-1108)
  *   tokenLogin, tokenExpiration — who `/user` says a project's token belongs to, and the
  *                   `github-authentication-token-expiration` header it sends (BP-1108)
+ *   source — a repository to read files from, `{ private, limited, branches: { [name]: commit },
+ *            commits: { [commit]: { [path]: text } } }`; a path in `links` is listed as a link and one
+ *            in `scripts` as executable (BP-1298)
  *
  * `GET /asked` returns every path the app has requested since the last reset, which is how a spec
  * asserts what was *not* asked about — the rate-limit rule, and the one about finished work.
@@ -66,6 +69,8 @@ let tokenLogin = "stub-owner";
 let tokenExpiration = null;
 /** When a spec names several repositories: `{ "owner/repo": pulls[] }`, each answering its own listing (BP-1068). */
 let repositories = null;
+/** What the repository holds, for a spec that reads files from it (BP-1298) */
+let source = null;
 let asked = [];
 let bearers = [];
 /** The one repository this stub is GitHub for, as `owner/repo`. */
@@ -96,6 +101,70 @@ function json(res, body, status = 200) {
 /** No contexts and no runs: what GitHub answers about a commit nothing has posted about. */
 const NOTHING_RAN = { check_runs: [], status: { state: "pending", statuses: [] } };
 
+const gitHash = (kind, text) => createHash("sha1").update(`${kind} ${Buffer.byteLength(text)}\0`).update(text).digest("hex");
+
+/** The reads a skill takes: the repository, its branches, a folder, a tree and a file */
+function answerSource(res, path, searchParams) {
+  const { branches = {}, commits = {}, links = [], scripts = [] } = source;
+  const notFound = () => json(res, { message: "Not Found" }, 404);
+  if (source.limited) {
+    const headers = { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Math.floor(Date.now() / 1000) + 20 * 60) };
+    res.writeHead(403, { "Content-Type": "application/json", ...headers }).end(JSON.stringify({ message: "API rate limit exceeded" }));
+    return;
+  }
+  if (source.private) return notFound();
+  if (path === "") {
+    return json(res, { full_name: repository, private: false, visibility: "public", default_branch: Object.keys(branches)[0] });
+  }
+
+  const refs = /^\/git\/matching-refs\/(heads|tags)\/(.+)$/.exec(path);
+  if (refs) {
+    const named = refs[1] === "heads" ? Object.entries(branches).filter(([name]) => name.startsWith(decodeURIComponent(refs[2]))) : [];
+    return json(res, named.map(([name, sha]) => ({ ref: `refs/heads/${name}`, object: { type: "commit", sha } })));
+  }
+
+  const folders = Object.entries(commits).flatMap(([commit, files]) =>
+    Object.keys(files).flatMap((file) =>
+      file
+        .split("/")
+        .slice(0, -1)
+        .map((_, at, all) => all.slice(0, at + 1).join("/"))
+        .map((folder) => ({ commit, folder, sha: gitHash("tree", `${commit}:${folder}`) }))
+    )
+  );
+  const contents = /^\/contents\/(.+)$/.exec(path);
+  if (contents) {
+    const wanted = decodeURIComponent(contents[1]);
+    const at = folders.find(({ commit, folder }) => commit === searchParams.get("ref") && folder === wanted);
+    return at ? json(res, { type: "dir", sha: at.sha, path: wanted }) : notFound();
+  }
+
+  const tree = /^\/git\/trees\/([^/]+)$/.exec(path);
+  if (tree) {
+    // Asked for by a branch, GitHub answers with that branch's commit
+    const asked = decodeURIComponent(tree[1]);
+    const hash = asked.startsWith("refs/heads/") ? branches[asked.slice("refs/heads/".length)] : asked;
+    const at = commits[hash] ? { commit: hash, folder: "" } : folders.find(({ sha }) => sha === hash);
+    if (!at) return notFound();
+    const within = at.folder && `${at.folder}/`;
+    const entries = Object.entries(commits[at.commit])
+      .filter(([file]) => file.startsWith(within))
+      .map(([file, text]) => ({
+        path: file.slice(within.length),
+        mode: links.includes(file) ? "120000" : scripts.includes(file) ? "100755" : "100644",
+        type: "blob",
+        sha: gitHash("blob", text),
+        size: Buffer.byteLength(text),
+      }));
+    return json(res, { sha: hash, truncated: false, tree: entries });
+  }
+
+  const blob = /^\/git\/blobs\/([0-9a-f]+)$/.exec(path);
+  const text = blob && Object.values(commits).flatMap(Object.values).find((candidate) => gitHash("blob", candidate) === blob[1]);
+  if (typeof text !== "string") return notFound();
+  res.writeHead(200, { "Content-Type": "application/vnd.github.raw+json" }).end(text);
+}
+
 serve({
   name: "github stub",
   port: PORT,
@@ -124,6 +193,7 @@ serve({
       tokenExpiration = body.tokenExpiration ?? null;
       repository = body.repository ?? "example/board";
       repositories = body.repositories ?? null;
+      source = body.source ?? null;
       asked = [];
       bearers = [];
       json(res, { ok: true });
@@ -200,6 +270,7 @@ serve({
       tokenLogin = "stub-owner";
       tokenExpiration = null;
       repositories = null;
+      source = null;
       asked = [];
       bearers = [];
       json(res, { ok: true });
@@ -247,6 +318,11 @@ serve({
     const addressed = /^\/repos\/([^/]+\/[^/]+)\//.exec(`${pathname}/`);
     if (addressed && (repositories ? !(addressed[1] in repositories) : addressed[1] !== repository)) {
       json(res, { message: `github stub is not ${addressed[1]}` }, 404);
+      return;
+    }
+
+    if (source) {
+      answerSource(res, pathname.slice(`/repos/${repository}`.length), searchParams);
       return;
     }
 

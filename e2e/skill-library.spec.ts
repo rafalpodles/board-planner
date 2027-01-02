@@ -186,7 +186,7 @@ test("an edit made on an older version is refused beside the text, which stays",
   expect(stale.status()).toBe(409);
   const kept = await (await page.request.get(`${API}/${made._id}`)).json();
   expect(kept.files).toEqual([{ path: "SKILL.md", text: "theirs", bytes: 6 }]);
-  expect(kept).not.toHaveProperty("previous");
+  expect(kept.previous).toMatchObject({ name: "review", files: [{ path: "SKILL.md", text: "Look at it." }] });
 });
 
 test("everybody reads the skills, and only an admin in the app changes one", async ({ page }) => {
@@ -198,6 +198,7 @@ test("everybody reads the skills, and only an admin in the app changes one", asy
     for (const answer of [await page.request.get(API, { headers }), await page.request.get(one, { headers })]) {
       expect(answer.status(), answer.url()).toBe(200);
     }
+    expect(await (await page.request.get(one, { headers })).json()).not.toHaveProperty("previous");
     for (const answer of [
       await page.request.post(API, { headers, data: skill({ name: "other" }) }),
       await page.request.put(one, { headers, data: { ...skill({ description: "changed" }), revision: 1 } }),

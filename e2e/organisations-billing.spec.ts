@@ -7,6 +7,7 @@ import { PLATFORM_HEADERS, platformSigningString, signPlatformRequest } from "..
 import { E2E_LICENCE_PULL_KEY, E2E_PLATFORM_REQUEST_KEY, e2eLicence } from "./licence-key";
 import { E2E_MONGODB_URI } from "./seed";
 import { ACME, ORGANISATIONS_API, PLATFORM_HOST, asOrganisation, bearer, originOf, seedTwoOrganisations, signInOn, signInWithToken } from "./organisations";
+import { e2eRoute } from "./dev-only";
 
 /**
  * BP-676, the product's half. In the cloud Settings → Organisation shows the subscription, starts a checkout or the
@@ -362,7 +363,7 @@ test("back from paying, the page follows the plan until it is Pro", async ({ pag
 // BP-949: the people are told to the licence service when they change; the service sets the members on the subscription
 const memberAsks = () => asked.filter((a) => a.path === "/api/billing/members");
 const syncNow = async (request: APIRequestContext, minutesFromNow = 0) =>
-  (await request.post(`${ORGANISATIONS_API}/api/e2e/member-sync`, { headers: asOrganisation(ACME), data: { minutesFromNow } })).json() as Promise<Record<string, number>>;
+  (await request.post(e2eRoute("/api/e2e/member-sync", ORGANISATIONS_API), { headers: asOrganisation(ACME), data: { minutesFromNow } })).json() as Promise<Record<string, number>>;
 const storedSync = async () => {
   await mongoose.connect(E2E_MONGODB_URI);
   try {
@@ -443,7 +444,7 @@ test("a Free organisation is told to nobody, and a service that fails is asked a
 test("the daily ask carries the people count too, so a count that was never sent is put right within a day", async ({ request }) => {
   await addHeadcount(12, 3);
 
-  expect((await request.post(`${ORGANISATIONS_API}/api/e2e/licence-pull`, { headers: asOrganisation(ACME), data: {} })).status()).toBe(204);
+  expect((await request.post(e2eRoute("/api/e2e/licence-pull", ORGANISATIONS_API), { headers: asOrganisation(ACME), data: {} })).status()).toBe(204);
 
   const ask = asked.filter((a) => a.path === "/api/organisations/licence" && (a.body as { organisation?: string }).organisation === ACME.organisation.toHexString());
   expect(ask).toHaveLength(1);

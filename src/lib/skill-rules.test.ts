@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   frontmatterOf,
+  inShort,
   LIBRARY_MAX_BYTES,
   LIBRARY_MAX_SKILLS,
   libraryProblem,
@@ -116,11 +117,26 @@ describe("the limits", () => {
   });
 });
 
+describe("inShort", () => {
+  it("has the two refusals of a limit in a few words, with the number", () => {
+    expect([libraryProblem(31, 0), libraryProblem(1, LIBRARY_MAX_BYTES + 1)].map((problem) => inShort(problem ?? ""))).toEqual([
+      "No room: at most 30 skills",
+      "No room: at most 1 MB",
+    ]);
+  });
+});
+
 describe("frontmatterOf", () => {
   it.each([
     ["---\nname: release-notes\ndescription: Writes the notes: short\n---\nBody", "release-notes", "Writes the notes: short"],
     ["---\r\nname: 'a'\r\ndescription: \"b c\"\r\n---\r\nBody", "a", "b c"],
-    ["---\nname: a\ndescription: >\n  folded\n---\n", "a", ""],
+    ["---\nname: a\ndescription: >\n  folded over\n\n  two lines\nlicense: MIT\n---\n", "a", "folded over two lines"],
+    ["---\nname: a\ndescription: |-\n  kept\n  lines\n---\n", "a", "kept lines"],
+    ["---\ndescription:\n  plain text\n  that goes on\nname: a\n---\n", "a", "plain text that goes on"],
+    ['---\nname: a\ndescription: "say \\"yes\\"\n  twice"\n---\n', "a", 'say "yes" twice'],
+    ["---\nname: a # the name\ndescription: 'it''s'\n---\n", "a", "it's"],
+    ["---\nname: [a]\ndescription: {b: c}\n---\n", "", ""],
+    ["\uFEFF---\nname: a\ndescription: b\n---\n", "a", "b"],
     ["name: a\n---\n", "", ""],
     ["# Title\n\n---\nname: a\n---\n", "", ""],
   ])("reads %j", (text, name, description) => {

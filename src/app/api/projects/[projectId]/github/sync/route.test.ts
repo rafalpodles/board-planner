@@ -414,6 +414,7 @@ describe("POST .../github/sync", () => {
     it.each([
       ["a rate limit", new GitHubRateLimited("GitHub's rate limit was reached", new Date())],
       ["a connection that failed", new TypeError("fetch failed")],
+      ["a connection cut in the middle of the answer", new TypeError("terminated")],
       ["an answer cut short", new SyntaxError("Unexpected end of JSON input")],
       ["a host that would not resolve", new BlockedDestinationError("Could not resolve api.github.com")],
     ])("answers 502 for %s", async (_what, err) => {

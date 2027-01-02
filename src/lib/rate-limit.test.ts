@@ -12,6 +12,8 @@ const {
   isRateLimited,
   recordFailedAttempt,
   countAttempt,
+  countInWindow,
+  liveWindow,
   clearAttempts,
   clearAccountAttempts,
   resetRateLimits,
@@ -270,6 +272,19 @@ describe("clearing an account's counters", () => {
 });
 
 // BP-323 review: a check followed by a record let a burst pass together
+describe("liveWindow", () => {
+  it("says what a window stands at without counting, and nothing once it has run out", async () => {
+    vi.useFakeTimers();
+    expect(await liveWindow("w")).toBeNull();
+    await countInWindow("w", 1000);
+    const { resetAt } = await countInWindow("w", 1000);
+    expect(await liveWindow("w")).toMatchObject({ count: 2, resetAt });
+    expect((await liveWindow("w"))?.count).toBe(2);
+    vi.advanceTimersByTime(1001);
+    expect(await liveWindow("w")).toBeNull();
+  });
+});
+
 describe("countAttempt", () => {
   it("answers each of a burst with its own count", async () => {
     const counts = await Promise.all(Array.from({ length: 5 }, () => countAttempt("burst")));
