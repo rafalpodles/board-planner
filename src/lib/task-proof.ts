@@ -1,11 +1,12 @@
 import type { Types } from "mongoose";
 import { sentByWorker } from "@/lib/agent-service";
 import type { ScopedDb } from "@/lib/db-scope";
-import { prUrlNamesProjectRepo } from "@/lib/repo-match";
+import { prUrlNamesProjectRepo, sameRepo } from "@/lib/repo-match";
+import { projectRepositories } from "@/lib/repositories";
 import { repositoryUrlCandidates, type RepositoryFields } from "@/lib/repository";
 import { mergeWasRefused } from "@/lib/run-outcome";
 import { projectRunsWorkers } from "@/lib/worker-gate";
-import type { ApiCheckReport, ApiPullRequestProof, ApiTaskProof, IAgentRun, ILinkedPR, IProject, ProofObjection } from "@/types";
+import type { ApiCheckReport, ApiPullRequestProof, ApiTaskProof, IAgentRun, ILinkedPR, IProject, ProofObjection, PushedCommit } from "@/types";
 
 const MAX_REPORTS = 20;
 const MAX_UNREAD = 10;
@@ -14,7 +15,7 @@ export const MAX_RUNS_READ = 200;
 type Link = Pick<ILinkedPR, "url" | "state"> & Partial<Omit<ILinkedPR, "url" | "state">>;
 type RunRecord = Pick<
   IAgentRun,
-  "_id" | "worker" | "runId" | "outcome" | "refusedBy" | "startedAt" | "finishedAt" | "pullRequests" | "stoppedAtMerge"
+  "_id" | "worker" | "runId" | "outcome" | "refusedBy" | "startedAt" | "finishedAt" | "pullRequests" | "pushedCommits" | "stoppedAtMerge"
 > & { detail?: string };
 type Machine = { name: string; owner: string | null };
 type Board = { _id: unknown } & RepositoryFields & Partial<Pick<IProject, "worker" | "githubConnection">>;
@@ -25,6 +26,7 @@ interface Records {
   /** Older ones were left unread */
   more: boolean;
   machines: Map<string, Machine>;
+  board: Board | null;
 }
 
 const sameText = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -55,46 +57,70 @@ function standingOf(commit: string, run: RunRecord, link: Link | null): ApiCheck
 
 const ORDER = ["current", "newer", "unknown", "outOfDate"];
 
-function reportsOn(url: string, link: Link | null, { runs, machines }: Records): ApiCheckReport[] {
+const repositoryOf = (url: string) => url.replace(/\/(?:-\/)?(?:pull|merge_requests)\/\d+\/*$/i, "");
+
+const ofThisBoard = (url: string, board: Board | null) =>
+  board !== null && repositoryUrlCandidates(board).length > 0 && prUrlNamesProjectRepo(url, board);
+
+/** Whether a commit pushed without a pull request may be on this one's branch. Null when the record cannot say. */
+function mayCarry(link: Link, { commit, repository }: PushedCommit, board: Board | null): boolean | null {
+  if (link.headSha && sameText(commit, link.headSha)) return true;
+  if (!repository) return board && projectRepositories(board).length <= 1 ? true : null;
+  if (sameRepo(repository, repositoryOf(link.url))) return true;
+  return ofThisBoard(link.url, board) ? false : null;
+}
+
+function statementsOn(url: string, link: Link | null, run: RunRecord, board: Board | null) {
+  const named = (run.pullRequests ?? []).filter((delivered) => sameAddress(delivered.url, url));
+  const pushed = (run.pushedCommits ?? []).filter(
+    (entry) => link && mayCarry(link, entry, board) && standingOf(entry.commit, run, link) !== "outOfDate"
+  );
+  return [...named, ...pushed];
+}
+
+function reportsOn(url: string, link: Link | null, { runs, machines, board }: Records): ApiCheckReport[] {
   const reports = runs.flatMap((run) =>
-    (run.pullRequests ?? [])
-      .filter((delivered) => sameAddress(delivered.url, url))
-      .map(({ commit, checks }) => ({
-        commit: commit || null,
-        standing: standingOf(commit, run, link),
-        checks: checks ? checks.map(({ name, result }) => ({ name, result })) : null,
-        ...(run.outcome === "refused" && !checks?.length ? { refusedBy: run.refusedBy ?? "" } : {}),
-        ...senderOf(run, machines),
-      }))
+    statementsOn(url, link, run, board).map(({ commit, checks }) => ({
+      commit: commit || null,
+      standing: standingOf(commit, run, link),
+      checks: checks ? checks.map(({ name, result }) => ({ name, result })) : null,
+      ...(run.outcome === "refused" && !checks?.some(({ result }) => result === "refused") ? { refusedBy: run.refusedBy ?? "" } : {}),
+      ...senderOf(run, machines),
+    }))
   );
   const rank = (report: ApiCheckReport) => ORDER.indexOf(report.standing) * 2 + (isRefusal(report) ? 0 : 1);
   return reports.sort((a, b) => rank(a) - rank(b));
 }
 
-/** A refused run may have pushed a commit to this pull request, and a record that names none cannot say. */
-function laterRunRefused(link: Link, runs: RunRecord[]): boolean {
-  const about = (run: RunRecord) => (run.pullRequests ?? []).filter(({ url }) => sameAddress(url, link.url));
-  const run = runs.find((each) => about(each).length > 0 || (each.outcome === "refused" && !each.pullRequests?.length));
-  if (run?.outcome !== "refused" || about(run).some(({ commit }) => commit) || !afterLastChange(run, link)) return false;
-  return !link.mergedAt || run.startedAt.getTime() < new Date(link.mergedAt).getTime();
+/** A refused run whose record leaves open whether it pushed a commit to this pull request */
+function mayHaveMoved(link: Link, run: RunRecord, board: Board | null): boolean {
+  if (run.outcome !== "refused" || !afterLastChange(run, link)) return false;
+  if (link.mergedAt && run.startedAt.getTime() >= new Date(link.mergedAt).getTime()) return false;
+  if (statementsOn(link.url, link, run, board).length > 0) return true;
+  if (run.pushedCommits) return run.pushedCommits.some((entry) => mayCarry(link, entry, board) === null);
+  return !run.pullRequests?.length;
 }
 
-const repositoryIn = (url: string) => /^https?:\/\/[^/]+\/(.+?)\/pull\/\d+\/*$/i.exec(url)?.[1] ?? "";
+function laterRunRefused(link: Link, { runs, board }: Records): boolean {
+  const placed = (run: RunRecord) => statementsOn(link.url, link, run, board).some(({ commit }) => commit);
+  const run = runs.find((each) => placed(each) || mayHaveMoved(link, each, board));
+  return run !== undefined && !placed(run);
+}
 
-function againstIt(link: Link, reports: ApiCheckReport[], { runs, more }: Records): ProofObjection[] {
+function againstIt(link: Link, reports: ApiCheckReport[], records: Records): ProofObjection[] {
   const current = reports.filter(({ standing }) => standing === "current");
   const fromGitHub = link.provider !== "gitlab" && !!link.headSha;
   const green = fromGitHub && link.ci === "success" && link.ciPassed !== true;
   const found: Record<ProofObjection, boolean> = {
     checkRefused: current.some(checkRefused),
-    runRefused: current.some(({ refusedBy }) => refusedBy !== undefined),
+    runRefused: current.some(({ checks, refusedBy }) => checks === null && refusedBy !== undefined),
     newerCommit: reports.some(({ standing }) => standing === "newer"),
-    laterRunRefused: laterRunRefused(link, runs),
-    fork: fromGitHub && !!link.headRepository && !sameText(link.headRepository, repositoryIn(link.url)),
+    laterRunRefused: laterRunRefused(link, records),
+    fork: fromGitHub && !!link.headRepository && !sameRepo(link.headRepository, repositoryOf(link.url)),
     headRepositoryGone: fromGitHub && !link.headRepository && !!link.ciReadAt,
     nothingRan: green && !!link.ciReadAt && !link.ciLabel,
     ciIncomplete: green && !(link.ciReadAt && !link.ciLabel),
-    tooManyRuns: more,
+    tooManyRuns: records.more,
   };
   return (Object.keys(found) as ProofObjection[]).filter((objection) => found[objection]);
 }
@@ -137,12 +163,9 @@ function proofOf(link: Link | null, url: string, records: Records): ApiPullReque
   };
 }
 
-const ofThisBoard = (url: string, board: Board | null) =>
-  board !== null && repositoryUrlCandidates(board).length > 0 && prUrlNamesProjectRepo(url, board);
-
 /** One task's proof from what the board already holds: its linked pull requests and its run records. */
-function proofFrom(links: Link[], records: Records, board: Board | null): ApiTaskProof {
-  const { runs, machines } = records;
+function proofFrom(links: Link[], records: Records): ApiTaskProof {
+  const { runs, machines, board } = records;
   const known = new Set(links.map(({ url }) => addressOf(url)));
   const unread = new Map<string, string>();
   for (const { url } of runs.flatMap((run) => run.pullRequests ?? [])) {
@@ -185,7 +208,7 @@ async function machinesOf(db: ScopedDb, runs: RunRecord[]): Promise<Map<string, 
 // A query for each task, so that one with many runs cannot use up the limit of the others
 const runsOf = (db: ScopedDb, projectId: string, task: Types.ObjectId | string) =>
   db.AgentRun.find({ project: projectId, task })
-    .select("worker runId outcome refusedBy startedAt finishedAt pullRequests stoppedAtMerge")
+    .select("worker runId outcome refusedBy startedAt finishedAt pullRequests pushedCommits stoppedAtMerge")
     .sort({ finishedAt: -1 })
     .limit(MAX_RUNS_READ + 1)
     .lean<RunRecord[]>();
@@ -227,7 +250,7 @@ export async function taskProofs(
   return new Map(
     shown.map(({ id, links, runs }) => [
       id,
-      proofFrom(links, { runs: runs.slice(0, MAX_RUNS_READ), more: runs.length > MAX_RUNS_READ, machines }, board),
+      proofFrom(links, { runs: runs.slice(0, MAX_RUNS_READ), more: runs.length > MAX_RUNS_READ, machines, board }),
     ])
   );
 }

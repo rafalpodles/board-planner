@@ -89,6 +89,11 @@ describe.skipIf(!uri)("taskProofs against a real mongod", () => {
       pullRequests: [{ verdict: "notProven", against: ["laterRunRefused"] }],
       lastRunWithoutPullRequest: { outcome: "refused", refusedBy: "review" },
     });
+    await db.AgentRun.deleteMany({ task });
+    await record({ outcome: "refused", refusedBy: "review", pushedCommits: [{ commit: HEAD, checks: [{ name: "review", result: "refused" }] }] });
+    expect((await proof()).pullRequests[0].against).toEqual(["checkRefused"]);
+    await db.AgentRun.deleteMany({ task });
+    await record({ outcome: "refused", refusedBy: "review", pullRequests: [] });
     expect((await proof([link({ state: "merged", mergedAt: CHANGED })])).pullRequests[0].verdict).toBe("proven");
     expect((await proof([link({ state: "merged", mergedAt: LATER })])).pullRequests[0].verdict).toBe("notProven");
   });

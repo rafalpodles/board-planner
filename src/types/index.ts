@@ -2586,7 +2586,10 @@ export interface ApiCheckReport {
   standing: "current" | "newer" | "outOfDate" | "unknown";
   /** Null when nobody reported them. A gate that is not in the list has no result, which is not a pass. */
   checks: RunCheck[] | null;
-  /** The run was refused and its checks do not say by which: what refused it, or an empty string */
+  /**
+   * The run was refused, by nothing listed in `checks`: what refused it, or an empty string. It speaks of this
+   * commit only when `checks` is null; a run can push an earlier commit than the one refused.
+   */
   refusedBy?: string;
   /** False: posted with a person's credential and no machine behind it */
   fromWorker: boolean;
