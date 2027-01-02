@@ -1524,8 +1524,7 @@ export interface ILinkedPR {
   ciNotReported?: boolean;
   /** `ci` is from an earlier read: a newer run may have replaced it, and GitHub did not say */
   ciDoubted?: boolean;
-  /** When `ci` was first read; reading the same again does not move it. On a merged pull request a value
-   *  means a sync will not ask about it again. */
+  /** When `ci` was read, null where it has not been */
   ciReadAt?: Date | null;
   baseBranch?: string | null;
   draft?: boolean;
@@ -1582,8 +1581,7 @@ export interface ApiLinkedPR {
   ciNotReported?: boolean;
   /** `ci` is from an earlier read: a newer run may have replaced it, and GitHub did not say */
   ciDoubted?: boolean;
-  /** When `ci` was first read; reading the same again does not move it. On a merged pull request a value
-   *  means a sync will not ask about it again. */
+  /** When `ci` was read, null where it has not been */
   ciReadAt?: string | null;
   baseBranch?: string | null;
   draft?: boolean;
