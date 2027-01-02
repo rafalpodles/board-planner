@@ -1509,6 +1509,14 @@ describe("what CI said, after the merge (BP-1289)", () => {
       expect(stored()).toMatchObject({ ci: "running", ciPassed: false });
     });
 
+    it("keeps a build that started again over the green the round had read", async () => {
+      github[HEAD] = runs("success");
+      await round(open);
+      during = () => Object.assign(rows[0].linkedPRs[0], { ci: "running", ciPassed: false, ciReadAt: later() });
+      await round(open);
+      expect(stored()).toMatchObject({ ci: "running", ciPassed: false });
+    });
+
     it("keeps the round's own answer about a newer commit", async () => {
       github[HEAD] = runs(null);
       await round(open);
@@ -1555,11 +1563,13 @@ describe("what CI said, after the merge (BP-1289)", () => {
     });
 
     it("moves no task when it merges", async () => {
+      rows[0].status = "in_review";
       answering(merged);
-      await syncGithubPullRequest(db, project({ columns: null }), "https://github.com/o/r", 1);
+      const result = await syncGithubPullRequest(db, project(), "https://github.com/o/r", 1);
 
+      expect(result).toMatchObject({ autoTransitioned: 0 });
       expect(stored()).toMatchObject({ state: "merged" });
-      expect(rows[0].status).toBe("todo");
+      expect(rows[0].status).toBe("in_review");
       expect(rowsOf("status_changed")).toHaveLength(0);
     });
 

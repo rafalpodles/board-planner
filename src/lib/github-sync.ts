@@ -118,9 +118,9 @@ function carryForward(
   const nobodyAsked = merged && !fresh.ciReadAt && fresh.ci !== "unknown";
   const settled = !!previous && isSettled(previous, fresh);
   // A reread that came in while this round was talking to GitHub stored the newer answer
-  const overtaken = !!previous && readTime(previous) > readTime(fresh) && (merged ? settled : !!fresh.ciReadAt && previous.headSha === fresh.headSha);
-  if (overtaken && previous.ci && previous.ci !== "unknown") return storedChecks(previous, fresh);
-  if (fresh.ci !== "unknown" && !nobodyAsked && !overtaken) return answer;
+  const overtaken = !!previous && readTime(previous) > readTime(fresh) && (merged ? settled : !!fresh.ciReadAt);
+  if (overtaken && previous.ci) return storedChecks(previous, fresh);
+  if (fresh.ci !== "unknown" && !nobodyAsked) return answer;
 
   if (previous?.ci && (CARRYABLE.has(previous.ci) || settled || (nobodyAsked && previous.state === "merged"))) {
     return storedChecks(previous, fresh);
