@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { FoundSkill, FoundSkills } from "@/types";
 
 const { api, who } = vi.hoisted(() => ({
@@ -23,6 +23,7 @@ const skill = (name: string, over: Partial<FoundSkill> = {}): FoundSkill => ({
   name,
   description: `About ${name}`,
   files: [{ path: "SKILL.md", bytes: 2 * KB, sha: "a".repeat(40) }],
+  filesMore: 0,
   bytes: 2 * KB,
   leftOut: [],
   leftOutMore: 0,
@@ -83,7 +84,7 @@ describe("adding skills from GitHub", () => {
 
   it("shows what was found with all that can be added ticked, and adds nothing by itself", async () => {
     await find();
-    expect(dialog().getByText("3 skills at main, ccccccc")).toBe(document.activeElement);
+    expect(dialog().getByText("3 skills on main")).toBe(document.activeElement);
     expect([box("review").checked, box("notes").checked, box("taken").checked, box("taken").disabled]).toEqual([true, true, false, true]);
     expect(dialog().getByText("Already in the library")).toBeTruthy();
     expect(button("Add 2 Skills").disabled).toBe(false);
@@ -102,20 +103,94 @@ describe("adding skills from GitHub", () => {
 
   it("keeps what was refused, with its reason, beside what was added", async () => {
     await find();
-    results = [{ path: "skills/review", added: true }, { path: "skills/notes", added: false, error: "There is already a skill called notes" }];
+    results = [{ path: "skills/review", added: true }, { path: "skills/notes", added: false, error: "Already in the library" }];
     fireEvent.click(button("Add 2 Skills"));
-    expect((await dialog().findByRole("alert")).textContent).toBe("1 skill not added.");
+    expect((await dialog().findByRole("alert")).textContent).toBe("notes not added.");
     expect(dialog().getByText("Added")).toBeTruthy();
-    expect(dialog().getByText("There is already a skill called notes")).toBeTruthy();
+    const words = document.getElementById(box("notes").getAttribute("aria-describedby")?.split(" ").at(-1) ?? "");
+    expect(words?.textContent).toBe("Already in the library");
     expect([box("review").disabled, box("notes").checked]).toEqual([true, true]);
     fireEvent.click(button("Done"));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("lets a refused one be unticked and ticked again", async () => {
+    await find();
+    results = [{ path: "skills/review", added: true }, { path: "skills/notes", added: false, error: "Could not be read" }];
+    fireEvent.click(button("Add 2 Skills"));
+    await dialog().findByRole("alert");
+    fireEvent.click(box("notes"));
+    expect([box("notes").checked, box("notes").disabled]).toEqual([false, false]);
+    expect(dialog().getByText("Could not be read")).toBeTruthy();
+    fireEvent.click(box("notes"));
+    expect(button("Add 1 Skill").disabled).toBe(false);
+  });
+
+  it("counts the refused ones when there are several, and forgets them with the address", async () => {
+    await find();
+    results = [{ path: "skills/review", added: false, error: "Could not be read" }];
+    fireEvent.click(button("Add 2 Skills"));
+    expect((await dialog().findByRole("alert")).textContent).toBe("2 skills not added.");
+    fireEvent.change(dialog().getByLabelText("Address"), { target: { value: `${ADDRESS}/` } });
+    expect(dialog().queryByRole("alert")).toBeNull();
+    fireEvent.click(button("Find Skills"));
+    await dialog().findByRole("list", { name: "Skills Found" });
+    expect(dialog().queryByText("Could not be read")).toBeNull();
+  });
+
+  it("tells two skills of one name apart, and lets one of them be added", async () => {
+    look = found([skill("review", { path: "a/review" }), skill("review", { path: "b/review" }), skill("notes")]);
+    await find();
+    expect(dialog().getByText("Same name as a/review")).toBeTruthy();
+    for (const path of ["a/review", "b/review"]) expect(dialog().getByText(path)).toBeTruthy();
+    expect(dialog().queryByText("skills/notes")).toBeNull();
+    const boxes = () => dialog().getAllByRole("checkbox", { name: "review" }) as HTMLInputElement[];
+    expect(boxes().map(({ checked, disabled }) => [checked, disabled])).toEqual([[true, false], [false, true]]);
+    fireEvent.click(boxes()[0]);
+    fireEvent.click(boxes()[1]);
+    expect(boxes().map(({ checked, disabled }) => [checked, disabled])).toEqual([[false, true], [true, false]]);
+    expect(dialog().getByText("Same name as b/review")).toBeTruthy();
+  });
+
+  it("finds the skills on Enter", async () => {
+    await openDialog();
+    const address = dialog().getByLabelText("Address");
+    fireEvent.keyDown(address, { key: "Enter" });
+    expect(api.post).not.toHaveBeenCalled();
+    fireEvent.change(address, { target: { value: ADDRESS } });
+    fireEvent.keyDown(address, { key: "Enter" });
+    await dialog().findByRole("list", { name: "Skills Found" });
+    fireEvent.keyDown(address, { key: "Enter" });
+    expect(api.post).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["Cancel", "Close dialog"])("can be left with %s while it looks, and a late answer changes nothing", async (way) => {
+    let answer: (value: unknown) => void = () => {};
+    api.post.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    await openDialog();
+    fireEvent.change(dialog().getByLabelText("Address"), { target: { value: ADDRESS } });
+    fireEvent.click(button("Find Skills"));
+    await dialog().findByRole("button", { name: "Looking…" });
+    fireEvent.click(button(way));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => answer(look));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("cannot be left while it adds", async () => {
+    await find();
+    api.post.mockImplementation(() => new Promise(() => {}));
+    fireEvent.click(button("Add 2 Skills"));
+    await dialog().findByRole("button", { name: "Adding…" });
+    expect(button("Cancel").disabled).toBe(true);
+    fireEvent.click(button("Close dialog"));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
   it("unticks and ticks all at once, never one that cannot be added", async () => {
     await find();
     fireEvent.click(button("Clear All"));
-    expect(button("Add 0 Skills").disabled).toBe(true);
+    expect(button("Add Skills").disabled).toBe(true);
     fireEvent.click(button("Select All"));
     expect([box("review").checked, box("taken").checked]).toEqual([true, false]);
   });
@@ -124,7 +199,7 @@ describe("adding skills from GitHub", () => {
     look = found([skill("review"), skill("notes")], { skills: 29, bytes: 0 });
     await find();
     expect([box("review").checked, box("notes").checked, box("notes").disabled]).toEqual([true, false, true]);
-    expect(dialog().getByText("The library may hold at most 30 skills")).toBeTruthy();
+    expect(dialog().getByText("No room: at most 30 skills")).toBeTruthy();
     fireEvent.click(box("review"));
     expect(box("notes").disabled).toBe(false);
   });
@@ -132,18 +207,20 @@ describe("adding skills from GitHub", () => {
   it("counts the library's size too", async () => {
     look = found([skill("review")], { skills: 1, bytes: 1023 * KB });
     await find();
-    expect(dialog().getByText("The library may hold at most 1 MB")).toBeTruthy();
-    expect(button("Add 0 Skills").disabled).toBe(true);
+    expect(dialog().getByText("No room: at most 1 MB")).toBeTruthy();
+    expect(button("Add Skills").disabled).toBe(true);
   });
 
   it("reads a file as text, only when it is opened", async () => {
     look = found([
-      skill("review", { description: HOSTILE, leftOut: [{ path: "run.py", reason: "Script" }], leftOutMore: 3 }),
+      skill("review", { description: HOSTILE, leftOut: [{ path: "run.py", reason: "Script" }], leftOutMore: 3, filesMore: 4 }),
     ]);
     await find();
-    fireEvent.click(button("Show the files of review"));
+    fireEvent.click(button(/^Files of review:/));
     expect(dialog().getByText("run.py").textContent).toContain("Left out: script");
     expect(dialog().getByText("3 more files left out")).toBeTruthy();
+    expect(dialog().getByText("4 more files")).toBeTruthy();
+    expect(button(/^Files of review:/).textContent).toBe("Files of review: 5 files, 2 KB, 4 left out");
     expect(api.get.mock.calls.some(([url]) => url.includes("/file?"))).toBe(false);
     fireEvent.click(button("SKILL.md"));
     await waitFor(() => expect(document.querySelector("pre")?.textContent).toBe(HOSTILE));
@@ -154,13 +231,23 @@ describe("adding skills from GitHub", () => {
 
   it("says when a file could not be read, and reads it again", async () => {
     await find();
-    fireEvent.click(button("Show the files of review"));
+    fireEvent.click(button(/^Files of review:/));
     api.get.mockRejectedValueOnce(new Error("GitHub could not be read. Try again."));
     fireEvent.click(button("SKILL.md"));
     const failed = await dialog().findByTestId("found-file-error");
     expect(failed.textContent).toContain("GitHub could not be read.");
-    fireEvent.click(within(failed).getByRole("button", { name: "Retry" }));
-    expect(await dialog().findByText(HOSTILE)).toBeTruthy();
+    const retry = within(failed).getByRole("button", { name: "Retry" });
+    retry.focus();
+    api.get.mockRejectedValueOnce(new Error("Still not."));
+    fireEvent.click(retry);
+    expect(dialog().getByTestId("found-file-error").contains(retry)).toBe(true);
+    expect(document.activeElement?.contains(retry)).toBe(true);
+    expect(document.activeElement).not.toBe(retry);
+    await dialog().findByText("Still not.");
+    await waitFor(() => expect(document.activeElement).toBe(retry));
+    fireEvent.click(retry);
+    await waitFor(() => expect(document.activeElement?.textContent).toBe(HOSTILE));
+    expect(document.activeElement?.tagName).toBe("PRE");
   });
 
   it("says that there are none, and that the address was refused, and keeps the address", async () => {
@@ -168,7 +255,7 @@ describe("adding skills from GitHub", () => {
     await openDialog();
     fireEvent.change(dialog().getByLabelText("Address"), { target: { value: ADDRESS } });
     fireEvent.click(button("Find Skills"));
-    expect((await dialog().findByRole("alert")).textContent).toBe("No skills there. A skill is a folder with a SKILL.md.");
+    expect((await dialog().findByRole("alert")).textContent).toBe("No SKILL.md found there.");
     api.post.mockRejectedValueOnce(new Error("There is no such folder there."));
     fireEvent.click(button("Find Skills"));
     await waitFor(() => expect(dialog().getByRole("alert").textContent).toBe("There is no such folder there."));

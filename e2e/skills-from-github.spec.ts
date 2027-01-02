@@ -27,6 +27,8 @@ const FILES: Record<string, string> = {
   "skills/notes/SKILL.md": md("release-notes"),
   "skills/big/SKILL.md": md("big", "x".repeat(64 * 1024)),
   "skills/taken/SKILL.md": md("taken"),
+  "one/twin/SKILL.md": md("twin"),
+  "two/twin/SKILL.md": md("twin"),
 };
 const SOURCE = { branches: { main: SHOWN }, commits: { [SHOWN]: FILES }, links: ["skills/review/link.md"] };
 
@@ -58,16 +60,20 @@ for (const width of [1280, 375]) {
     expect((await page.request.post(API, { headers: SAME_ORIGIN, data: taken })).status()).toBe(201);
 
     const dialog = await look(page);
-    await expect(dialog.getByText("4 skills at main, 1111111")).toBeFocused();
+    await expect(dialog.getByText("6 skills on main")).toBeFocused();
     const box = (name: string) => dialog.getByRole("checkbox", { name, exact: true });
     for (const name of ["review", "release-notes"]) await expect(box(name)).toBeChecked();
     for (const name of ["big", "taken"]) await expect(box(name)).toBeDisabled();
+    await expect(dialog.getByText("one/twin", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Same name as one/twin")).toBeVisible();
+    await box("twin").first().uncheck();
+    await expect(box("twin").nth(1)).toBeEnabled();
     await expect(dialog.getByText("SKILL.md is too large: at most 64 KB")).toBeVisible();
     await expect(dialog.getByText("Already in the library")).toBeVisible();
     await expect(dialog.getByText(`Does review ${HOSTILE}`)).toBeVisible();
     expect(await library(page)).toHaveLength(1);
 
-    await button(dialog, "Show the files of review").click();
+    await dialog.getByRole("button", { name: /^Files of review:/ }).click();
     await expect(dialog.getByText("scripts/run.py")).toContainText("Left out: script");
     await expect(dialog.getByText("link.md")).toContainText("Left out: link");
     await button(dialog, "SKILL.md").click();
@@ -106,7 +112,7 @@ test("a folder's address shows and adds that one", async ({ page }) => {
   await signIn(page);
   await control(page, { ...SOURCE, branches: { main: LATER, "team/v2": SHOWN }, commits: { [SHOWN]: FILES, [LATER]: {} } });
   const dialog = await look(page, `${ADDRESS}/tree/team/v2/skills/notes`);
-  await expect(dialog.getByText("1 skill at team/v2, 1111111")).toBeVisible();
+  await expect(dialog.getByText("1 skill on team/v2")).toBeVisible();
   await button(dialog, "Add 1 Skill").click();
   await expect(dialog).toBeHidden();
   expect((await library(page)).map(({ name, source }) => [name, source.ref, source.path])).toEqual([["release-notes", "team/v2", "skills/notes"]]);
@@ -130,7 +136,7 @@ test("what cannot be read is refused in one sentence, and nothing is shown", asy
 
   await refused(`${ADDRESS}/tree/main/nope`, "There is no such folder there.");
   await control(page, { ...SOURCE, commits: { [SHOWN]: { "README.md": "Nothing." } } });
-  await refused(ADDRESS, "No skills there. A skill is a folder with a SKILL.md.");
+  await refused(ADDRESS, "No SKILL.md found there.");
   await control(page, { ...SOURCE, private: true });
   await refused(ADDRESS, "There is no public repository there. Add a private skill with New Skill.");
   await control(page, { ...SOURCE, limited: true });

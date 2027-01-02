@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   frontmatterOf,
+  inShort,
   LIBRARY_MAX_BYTES,
   LIBRARY_MAX_SKILLS,
   libraryProblem,
@@ -113,6 +114,15 @@ describe("the limits", () => {
     expect(errorOf(skill({ description: " \n" }))).toMatch(/needs a description/);
     expect(errorOf(skill({ description: "x".repeat(1025) }))).toMatch(/1024/);
     expect(parseSkillDraft(skill({ description: " Two\nlines\u202e " }))).toMatchObject({ draft: { description: "Two lines" } });
+  });
+});
+
+describe("inShort", () => {
+  it("has the two refusals of a limit in a few words, with the number", () => {
+    expect([libraryProblem(31, 0), libraryProblem(1, LIBRARY_MAX_BYTES + 1)].map((problem) => inShort(problem ?? ""))).toEqual([
+      "No room: at most 30 skills",
+      "No room: at most 1 MB",
+    ]);
   });
 });
 

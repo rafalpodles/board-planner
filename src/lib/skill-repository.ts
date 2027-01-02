@@ -2,16 +2,20 @@ import { createHash } from "node:crypto";
 import { GITHUB_DESTINATION, GitHubRateLimited, GitHubRefused, refusal, spokeForGitHub } from "./github";
 import { githubApiBase, githubWebBase } from "./github-host";
 import { hasControlCharacters } from "./identifiers";
+import { organisationDomain } from "./organisation-host";
+import { countInWindow, liveWindow } from "./rate-limit";
 import { readBodyBytes } from "./request-body";
-import { MAX_RESPONSE_BYTES, readBoundedJson, safeFetch } from "./safe-fetch";
+import { MAX_RESPONSE_BYTES, safeFetch } from "./safe-fetch";
 import { encodedPath, isCommit, isRepositoryPath, parseSkillAddress, type SkillAddress } from "./skill-address";
 import {
   descriptionProblem,
   frontmatterOf,
+  inShort,
   nameProblem,
   pathProblem,
   SKILL_ENTRY_FILE,
   SKILL_FILE_MAX_BYTES,
+  SKILL_MAX_FILES,
   sizesProblem,
   type SkillDraft,
 } from "./skill-rules";
@@ -21,14 +25,24 @@ export const MAX_FOUND_SKILLS = 100;
 const LISTED_LEFT_OUT = 50;
 const AT_ONCE = 8;
 const TIMEOUT_MS = 15_000;
+const LOOK_MS = 30_000;
+const HOUR_MS = 60 * 60 * 1000;
+// GitHub gives the whole server 60 requests an hour, so where organisations share one each has a part of them.
+// Adding goes on for longer than looking: nobody is refused what they have just read.
+const LOOKS_STOP_AT = 20;
+const ADDS_STOP_AT = 30;
+const MAX_OVERRUN = 10;
 // Some 60,000 files
 const TREE_MAX_BYTES = 16 * 1024 * 1024;
 const HOSTED_API = "https://api.github.com";
 
 const TEXT_TYPES = /\.(?:md|markdown|txt|json|jsonl|ya?ml|toml|csv|tsv|xml)$|(?:^|\/)(?:LICEN[CS]E|NOTICE|COPYING)$/i;
 const SCRIPT_TYPES = /\.(?:sh|bash|zsh|fish|ps1|bat|cmd|py|ipynb|rb|pl|php|lua|r|jsx?|mjs|cjs|tsx?|mts|cts|go|rs|java|kts?|swift|c|cc|cpp|cs)$/i;
-// Marks that turn text round on the screen, and letters that no screen draws: the reader would not see what is saved
-const UNSEEN = /[\u202A-\u202E\u2066-\u2069\u{E0000}-\u{E007F}]/u;
+// Marks that turn text round on the screen and characters no screen draws: the reader would not see what is saved.
+// The joiners U+200C and U+200D, the emoji mark U+FE0F and a byte order mark at the start are ordinary text.
+const UNSEEN =
+  /[\0-\x08\v\f\x0E-\x1F\x7F-\x9F\u061C\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\u3164\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]|(?<!^)\uFEFF/u;
+const TOO_LARGE = "That is too large to read whole. Paste the address of one folder.";
 
 /** A refusal in words for the person, with the status it is answered with */
 export class SkillSourceRefused extends Error {
@@ -42,27 +56,56 @@ export class SkillSourceRefused extends Error {
 
 const refuse = (message: string, status = 400) => new SkillSourceRefused(status, message);
 
+function minutesUntil(until: Date, now: number): string {
+  const minutes = Math.max(1, Math.ceil((until.getTime() - now) / 60_000));
+  return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+}
+
 /** What to answer for a failure on the way to GitHub; `null` for one that is this instance's own */
 export function sourceFailure(error: unknown, now = Date.now()): { status: number; error: string } | null {
   if (error instanceof SkillSourceRefused) return { status: error.status, error: error.message };
   if (error instanceof GitHubRateLimited) {
-    const minutes = Math.max(1, Math.ceil((error.until.getTime() - now) / 60_000));
-    return { status: 429, error: `GitHub takes no more requests now. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.` };
+    return { status: 429, error: `GitHub takes no more requests now. Try again in ${minutesUntil(error.until, now)}.` };
   }
+  if (error instanceof Error && error.name === "TimeoutError") return { status: 502, error: "GitHub did not answer in time." };
   return spokeForGitHub(error) ? { status: 502, error: "GitHub could not be read. Try again." } : null;
 }
 
-type Repository = Pick<SkillAddress, "owner" | "repo">;
+interface Repository extends Pick<SkillAddress, "owner" | "repo"> {
+  /** Ends every request made for it together, however many there are */
+  deadline?: AbortSignal;
+  /** Counts one request to the API against the organisation that asked */
+  count?: () => Promise<void>;
+}
+
+const tooMany = (resetAt: Date) => refuse(`Too many look-ups. Try again in ${minutesUntil(resetAt, Date.now())}.`, 429);
+
+async function counterFor(organisation: unknown, stopAt: number): Promise<Repository["count"]> {
+  if (organisationDomain() === null) return undefined;
+  const key = `skills-github:${organisation}`;
+  const spent = await liveWindow(key);
+  if (spent && spent.count >= stopAt) throw tooMany(spent.resetAt);
+  return async () => {
+    // Several begun at the same moment all found room above
+    const { count, resetAt } = await countInWindow(key, HOUR_MS);
+    if (count > stopAt + MAX_OVERRUN) throw tooMany(resetAt);
+  };
+}
 
 // No token, ever: what is read here is shown to people who may have no access to a private repository
-async function ask(url: string, accept: string): Promise<Response> {
-  const response = await safeFetch(url, { headers: { Accept: accept }, signal: AbortSignal.timeout(TIMEOUT_MS) }, GITHUB_DESTINATION);
+async function ask(url: string, accept: string, { deadline }: Repository): Promise<Response> {
+  const signal = AbortSignal.any([AbortSignal.timeout(TIMEOUT_MS), ...(deadline ? [deadline] : [])]);
+  const response = await safeFetch(url, { headers: { Accept: accept }, signal }, GITHUB_DESTINATION);
   if (!response.ok) throw await refusal(response, true);
   return response;
 }
 
-async function askApi<T>({ owner, repo }: Repository, path: string, accept = "application/vnd.github+json", maxBytes = MAX_RESPONSE_BYTES): Promise<T> {
-  return readBoundedJson<T>(await ask(`${githubApiBase()}/repos/${owner}/${repo}${path}`, accept), maxBytes);
+async function askApi<T>(repository: Repository, path: string, accept = "application/vnd.github+json", maxBytes = MAX_RESPONSE_BYTES): Promise<T> {
+  await repository.count?.();
+  const response = await ask(`${githubApiBase()}/repos/${repository.owner}/${repository.repo}${path}`, accept, repository);
+  const body = await readBodyBytes(response, maxBytes);
+  if (!body.ok) throw refuse(TOO_LARGE);
+  return JSON.parse(new TextDecoder().decode(body.value)) as T;
 }
 
 const answered = (error: unknown, ...statuses: number[]) => error instanceof GitHubRefused && statuses.includes(error.status);
@@ -87,7 +130,7 @@ async function publicRepository(address: Repository): Promise<Repository & { bra
   if (!isPublic) throw refuse("There is no public repository there. Add a private skill with New Skill.");
   const named = parseSkillAddress(`${githubWebBase()}/${found.full_name}`, githubWebBase());
   if (!named.ok || !isRepositoryPath(found.default_branch)) throw new SyntaxError("GitHub answered without the repository's name");
-  return { owner: named.value.owner, repo: named.value.repo, branch: found.default_branch };
+  return { ...address, owner: named.value.owner, repo: named.value.repo, branch: found.default_branch };
 }
 
 interface Revision {
@@ -160,12 +203,8 @@ async function filesAt(repository: Repository, commit: string, folder: string): 
     `/git/trees/${tree}?recursive=1`,
     undefined,
     TREE_MAX_BYTES
-  ).catch((error: unknown) => {
-    // Cut at the bound above, it is no longer JSON
-    if (error instanceof SyntaxError) return null;
-    throw error;
-  });
-  if (!listed || listed.truncated || !Array.isArray(listed.tree)) throw refuse("That is too large to read whole. Paste the address of one folder.");
+  );
+  if (listed.truncated || !Array.isArray(listed.tree)) throw refuse(TOO_LARGE);
   return (listed.tree as Partial<TreeEntry>[])
     .filter((entry) => entry?.type !== "tree")
     .filter(isTreeEntry)
@@ -211,6 +250,8 @@ export function skillFolders(entries: readonly TreeEntry[]): Folder[] {
   });
 }
 
+const UNREADABLE = "Could not be read";
+
 const blobHash = (bytes: Uint8Array, length: number) =>
   createHash(length === 64 ? "sha256" : "sha1").update(`blob ${bytes.byteLength}\0`).update(bytes).digest("hex");
 
@@ -219,16 +260,17 @@ export async function readSourceFile(repository: Repository, commit: string, pat
   const { owner, repo } = repository;
   // Not counted against the hour's requests, but it serves github.com alone
   const hosted = githubApiBase().replace(/\/+$/, "") === HOSTED_API;
-  const response = await ask(
-    hosted
-      ? `https://raw.githubusercontent.com/${owner}/${repo}/${commit}/${encodedPath(path)}`
-      : `${githubApiBase()}/repos/${owner}/${repo}/git/blobs/${sha}`,
-    "application/vnd.github.raw+json"
-  );
+  const url = hosted
+    ? `https://raw.githubusercontent.com/${owner}/${repo}/${commit}/${encodedPath(path)}`
+    : `${githubApiBase()}/repos/${owner}/${repo}/git/blobs/${sha}`;
+  const response = await ask(url, "application/vnd.github.raw+json", repository).catch((error: unknown) => {
+    // One file that GitHub will not give is no reason to doubt the others
+    throw error instanceof GitHubRefused && error.status < 500 && error.status !== 429 ? refuse(UNREADABLE, 502) : error;
+  });
   const name = path.split("/").at(-1);
   const body = await readBodyBytes(response, SKILL_FILE_MAX_BYTES);
   if (!body.ok) throw refuse(`${name} is too large`);
-  if (blobHash(body.value, sha.length) !== sha) throw new SyntaxError(`GitHub answered with another file than ${sha}`);
+  if (blobHash(body.value, sha.length) !== sha) throw refuse(UNREADABLE, 502);
   let text: string;
   try {
     text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(body.value);
@@ -248,11 +290,19 @@ async function inBatches<T, U>(items: readonly T[], work: (item: T) => Promise<U
 const pathIn = (folder: string, path: string) => (folder ? `${folder}/${path}` : path);
 const nameFrom = (repository: Repository, folder: string) => folder.split("/").at(-1) || repository.repo;
 
-async function described(repository: Repository, commit: string, folder: Folder): Promise<FoundSkill> {
-  const sizes = sizesProblem(folder.files);
+function problemIn(name: string, description: string, files: Folder["files"]): string | null {
+  if (nameProblem(name)) return "Name not allowed";
+  if (!description) return "No description";
+  // An escape in the front matter is plain text in the file and a hidden character once it is read
+  if (UNSEEN.test(description)) return "The description has hidden characters";
+  const problem = descriptionProblem(description) ?? sizesProblem(files);
+  return problem && inShort(problem);
+}
+
+async function described(repository: Repository, commit: string, folder: Folder): Promise<Omit<FoundSkill, "filesMore">> {
   const entry = folder.files[0];
   const fallback = { ...folder, name: nameFrom(repository, folder.path), description: "" };
-  if (entry.bytes > SKILL_FILE_MAX_BYTES) return { ...fallback, problem: sizes };
+  if (entry.bytes > SKILL_FILE_MAX_BYTES) return { ...fallback, problem: sizesProblem(folder.files) };
   let text: string;
   try {
     text = await readSourceFile(repository, commit, pathIn(folder.path, entry.path), entry.sha);
@@ -262,7 +312,7 @@ async function described(repository: Repository, commit: string, folder: Folder)
   }
   const { name, description } = frontmatterOf(text);
   const shown = { name: name || fallback.name, description };
-  return { ...folder, ...shown, problem: nameProblem(shown.name) ?? descriptionProblem(description) ?? sizes };
+  return { ...folder, ...shown, problem: problemIn(shown.name, description, folder.files) };
 }
 
 const webAddress = ({ owner, repo }: Repository) => `${githubWebBase()}/${owner}/${repo}`;
@@ -270,14 +320,15 @@ const webAddress = ({ owner, repo }: Repository) => `${githubWebBase()}/${owner}
 export type Look = Omit<FoundSkills, "library">;
 
 /**
- * Three requests to GitHub for a repository and four for a folder in it; one more for a tag, and two or three
- * for a commit. The skills themselves cost none on github.com.
+ * One look takes three requests to GitHub's API: the repository, its branch and the tree. A folder adds one, a tag
+ * one or two, a commit three. The files are not counted on github.com.
  */
-export async function lookForSkills(raw: unknown): Promise<Look> {
+export async function lookForSkills(organisation: unknown, raw: unknown, limitMs = LOOK_MS): Promise<Look> {
   const parsed = parseSkillAddress(raw, githubWebBase());
   if (!parsed.ok) throw refuse(parsed.error);
-  const repository = await publicRepository(parsed.value);
-  const { rest } = parsed.value;
+  const { owner, repo, rest } = parsed.value;
+  const count = await counterFor(organisation, LOOKS_STOP_AT);
+  const repository = await publicRepository({ owner, repo, count, deadline: AbortSignal.timeout(limitMs) });
   const revision =
     (await namedRevision(repository, "heads", rest.length ? rest : repository.branch.split("/"))) ??
     (rest.length ? ((await namedRevision(repository, "tags", rest)) ?? (await commitRevision(repository, rest))) : null);
@@ -291,13 +342,15 @@ export async function lookForSkills(raw: unknown): Promise<Look> {
     throw refuse(`There are ${folders.length} skills there, more than ${MAX_FOUND_SKILLS}. Paste the address of one folder.`);
   }
   const skills = await inBatches(folders, (folder) => described(repository, revision.commit, folder));
-  const names = new Set<string>();
-  for (const skill of skills) {
-    if (skill.problem) continue;
-    if (names.has(skill.name)) skill.problem = "Another skill there has the same name";
-    names.add(skill.name);
-  }
-  return { ...found, ...revision, skills };
+  return {
+    ...found,
+    ...revision,
+    skills: skills.map((skill) => ({
+      ...skill,
+      files: skill.files.slice(0, SKILL_MAX_FILES),
+      filesMore: Math.max(0, skill.files.length - SKILL_MAX_FILES),
+    })),
+  };
 }
 
 export interface SkillPlace {
@@ -320,18 +373,26 @@ export function readPlace(raw: unknown): { repository: Repository; place: SkillP
 }
 
 /** The skills at a commit that was looked at, each read only when it is asked for */
-export async function skillsAt(repository: Repository, { commit, folder }: SkillPlace): Promise<(path: string) => Promise<SkillDraft>> {
+export async function skillsAt(
+  organisation: unknown,
+  address: Repository,
+  { commit, folder }: SkillPlace
+): Promise<(path: string) => Promise<SkillDraft>> {
+  const repository = { ...address, count: await counterFor(organisation, ADDS_STOP_AT) };
   const folders = new Map(skillFolders(await filesAt(repository, commit, folder)).map((skill) => [skill.path, skill]));
   return async (path) => {
     const skill = folders.get(path);
     if (!skill) throw refuse("There is no such skill there");
-    const problem = sizesProblem(skill.files);
-    if (problem) throw refuse(problem);
+    const tooMuch = sizesProblem(skill.files);
+    if (tooMuch) throw refuse(inShort(tooMuch));
     const files = await inBatches(skill.files, async (file) => ({
       path: file.path,
       text: await readSourceFile(repository, commit, pathIn(path, file.path), file.sha),
     }));
-    const { name, description } = frontmatterOf(files[0].text);
-    return { name: name || nameFrom(repository, path), description, files };
+    const { name: given, description } = frontmatterOf(files[0].text);
+    const name = given || nameFrom(repository, path);
+    const problem = problemIn(name, description, skill.files);
+    if (problem) throw refuse(problem);
+    return { name, description, files };
   };
 }

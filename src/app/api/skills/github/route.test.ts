@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const ALREADY_THERE = vi.hoisted(() => "Already in the library");
 const { getAuthUser, logInstanceAudit, source, library } = vi.hoisted(() => ({
   getAuthUser: vi.fn(),
   logInstanceAudit: vi.fn(),
@@ -10,7 +11,7 @@ const { getAuthUser, logInstanceAudit, source, library } = vi.hoisted(() => ({
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getAuthUser, RateLimitError: class extends Error {} }));
 vi.mock("@/lib/instanceAudit", () => ({ logInstanceAudit }));
-vi.mock("@/lib/skills", () => library);
+vi.mock("@/lib/skills", () => ({ ...library, ALREADY_THERE }));
 vi.mock("@/lib/skill-repository", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/skill-repository")>()),
   ...source,
@@ -117,16 +118,22 @@ describe("adding the chosen skills", () => {
   });
 
   it("goes on past one the library refuses", async () => {
-    library.createSkill.mockResolvedValueOnce({ ok: false, status: 409, error: "There is already a skill called a" });
-    expect(await results(["a", "b"])).toEqual([
-      { path: "a", added: false, error: "There is already a skill called a" },
-      { path: "b", added: true },
+    library.createSkill
+      .mockResolvedValueOnce({ ok: false, status: 409, error: "There is already a skill called a" })
+      .mockResolvedValueOnce({ ok: false, status: 400, error: "The library may hold at most 30 skills" });
+    expect(await results(["a", "b", "c"])).toEqual([
+      { path: "a", added: false, error: "Already in the library" },
+      { path: "b", added: false, error: "No room: at most 30 skills" },
+      { path: "c", added: true },
     ]);
   });
 
-  it("stops at GitHub's refusal and keeps what was added before it", async () => {
+  it.each([
+    ["a refusal", new GitHubRefused(500)],
+    ["a connection cut in the middle of a file", new TypeError("terminated")],
+  ])("stops at %s and answers with what was added before it", async (_what, failure) => {
     source.skillsAt.mockResolvedValue(async (path: string) => {
-      if (path === "b") throw new GitHubRefused(500);
+      if (path === "b") throw failure;
       return draft(path);
     });
     expect(await results(["a", "b", "c"])).toEqual([

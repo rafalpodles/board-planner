@@ -15,7 +15,7 @@ export interface SkillAddress {
 
 export type ParsedAddress = { ok: true; value: SkillAddress } | { ok: false; error: string };
 
-const isSegment = (text: string) => text !== "" && text !== "." && text !== ".." && !/[/\\]/.test(text) && !hasControlCharacters(text);
+const isSegment = (text: string) => text !== "" && text !== "." && text !== ".." && !/[/\\]/.test(text) && text.isWellFormed() && !hasControlCharacters(text);
 
 export const isCommit = (value: unknown): value is string => typeof value === "string" && COMMIT.test(value);
 

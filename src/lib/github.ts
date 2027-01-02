@@ -377,7 +377,8 @@ export class GitHubRefused extends Error {
 /** A failure that is GitHub's or the way to it, and not this instance's own */
 export function spokeForGitHub(err: unknown): boolean {
   if (err instanceof GitHubRefused || err instanceof GitHubRateLimited || err instanceof BlockedDestinationError) return true;
-  if (err instanceof TypeError && err.message === "fetch failed") return true;
+  // "terminated" is a connection cut after the headers, while the body was being read
+  if (err instanceof TypeError && (err.message === "fetch failed" || err.message === "terminated")) return true;
   if (err instanceof SyntaxError) return true;
   return err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
 }

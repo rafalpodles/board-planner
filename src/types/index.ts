@@ -2339,6 +2339,8 @@ export interface FoundSkill {
   name: string;
   description: string;
   files: { path: string; bytes: number; sha: string }[];
+  /** More than a skill may hold, so counted and not listed; `bytes` has them too */
+  filesMore: number;
   bytes: number;
   leftOut: { path: string; reason: string }[];
   leftOutMore: number;

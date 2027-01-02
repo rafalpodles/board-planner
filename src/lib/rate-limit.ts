@@ -78,9 +78,13 @@ export async function isRateLimited(key: string, threshold = MAX_ATTEMPTS): Prom
 }
 
 export async function countInLiveWindow(key: string): Promise<number> {
+  return (await liveWindow(key))?.count ?? 0;
+}
+
+/** What a counter stands at and when it starts again, counting nothing */
+export async function liveWindow(key: string): Promise<{ count: number; resetAt: Date } | null> {
   await connectDB();
-  const entry = await RateLimit.findOne({ _id: key, resetAt: { $gt: new Date() } }).select("count").lean();
-  return entry?.count ?? 0;
+  return RateLimit.findOne({ _id: key, resetAt: { $gt: new Date() } }).select("count resetAt").lean();
 }
 
 /**

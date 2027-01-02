@@ -1,12 +1,14 @@
 import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { safeFetch } = vi.hoisted(() => ({ safeFetch: vi.fn() }));
+const { safeFetch, countInWindow, liveWindow } = vi.hoisted(() => ({ safeFetch: vi.fn(), countInWindow: vi.fn(), liveWindow: vi.fn() }));
+vi.mock("./rate-limit", () => ({ countInWindow, liveWindow }));
 vi.mock("./safe-fetch", async (importOriginal) => ({ ...(await importOriginal<typeof import("./safe-fetch")>()), safeFetch }));
 
 const { lookForSkills, readPlace, readSourceFile, skillFolders, skillsAt, sourceFailure } = await import("./skill-repository");
 const { GitHubRateLimited } = await import("./github");
 
+const look = (address: unknown, limitMs?: number) => lookForSkills("o1", address, limitMs);
 const C = "c".repeat(40);
 const SITE = "https://github.com/acme/skills";
 const API = "https://api.github.com/repos/acme/skills";
@@ -46,6 +48,9 @@ beforeEach(() => {
   asked = [];
   answers = { [API]: { body: { full_name: "acme/skills", private: false, visibility: "public", default_branch: "main" } } };
   refs("heads", "main", { main: C, "main-2": "d".repeat(40) });
+  vi.unstubAllEnvs();
+  countInWindow.mockReset();
+  liveWindow.mockReset();
   safeFetch.mockReset().mockImplementation(async (url: string) => {
     asked.push(url);
     const { status = 200, body = { message: "Not Found" }, headers } = answers[url] ?? { status: 404 };
@@ -54,13 +59,13 @@ beforeEach(() => {
 });
 
 const refusal = async (address: string) => {
-  const error = await lookForSkills(address).then(
+  const error = await look(address).then(
     () => null,
     (thrown: unknown) => thrown
   );
   return sourceFailure(error);
 };
-const shown = ({ skills }: Awaited<ReturnType<typeof lookForSkills>>) => skills.map(({ path, name, problem }) => [path, name, problem]);
+const shown = ({ skills }: Awaited<ReturnType<typeof look>>) => skills.map(({ path, name, problem }) => [path, name, problem]);
 
 describe("looking for skills", () => {
   it("finds every folder with a SKILL.md, wherever it lies, in three requests to the API", async () => {
@@ -70,19 +75,19 @@ describe("looking for skills", () => {
       "skills/review/references/format.md": "One line.",
       ".claude/skills/notes/SKILL.md": md("release-notes"),
     });
-    const look = await lookForSkills(SITE);
-    expect(look).toMatchObject({ address: SITE, ref: "main", folder: "", commit: C });
-    expect(shown(look)).toEqual([
+    const seen = await look(SITE);
+    expect(seen).toMatchObject({ address: SITE, ref: "main", folder: "", commit: C });
+    expect(shown(seen)).toEqual([
       ["skills/review", "review", null],
       [".claude/skills/notes", "release-notes", null],
     ]);
-    expect(look.skills[0].files.map(({ path, bytes }) => [path, bytes])).toEqual([["SKILL.md", md("review").length], ["references/format.md", 9]]);
+    expect(seen.skills[0].files.map(({ path, bytes }) => [path, bytes])).toEqual([["SKILL.md", md("review").length], ["references/format.md", 9]]);
     expect(asked.filter((url) => url.startsWith(API))).toHaveLength(3);
   });
 
   it("sends no token", async () => {
     repository({ "a/SKILL.md": md("a") });
-    await lookForSkills(SITE);
+    await look(SITE);
     for (const [, init] of safeFetch.mock.calls) expect(Object.keys(init.headers)).toEqual(["Accept"]);
   });
 
@@ -92,9 +97,9 @@ describe("looking for skills", () => {
     answers[`${API}/contents/skills/review?ref=${C}`] = { body: { type: "dir", sha: T } };
     answers[`${API}/git/trees/${T}?recursive=1`] = { body: { truncated: false, tree: [blob("SKILL.md", md("review"))] } };
     answers[`${RAW}/skills/review/SKILL.md`] = { body: md("review") };
-    const look = await lookForSkills(`${SITE}/tree/team/v2/skills/review`);
-    expect(look).toMatchObject({ ref: "team/v2", folder: "skills/review", commit: C });
-    expect(shown(look)).toEqual([["skills/review", "review", null]]);
+    const seen = await look(`${SITE}/tree/team/v2/skills/review`);
+    expect(seen).toMatchObject({ ref: "team/v2", folder: "skills/review", commit: C });
+    expect(shown(seen)).toEqual([["skills/review", "review", null]]);
     expect(asked.filter((url) => url.startsWith(API))).toHaveLength(4);
   });
 
@@ -103,7 +108,7 @@ describe("looking for skills", () => {
     refs("tags", "v1", { v1: "a".repeat(40) }, "tag");
     answers[`${API}/git/tags/${"a".repeat(40)}`] = { body: { object: { type: "commit", sha: C } } };
     repository({ "a/SKILL.md": md("a") });
-    expect(await lookForSkills(`${SITE}/tree/v1`)).toMatchObject({ ref: "v1", commit: C });
+    expect(await look(`${SITE}/tree/v1`)).toMatchObject({ ref: "v1", commit: C });
   });
 
   it.each([
@@ -116,7 +121,7 @@ describe("looking for skills", () => {
     answers[`${API}/compare/main...${C}?per_page=1`] = { body: { status } };
     repository({ "a/SKILL.md": md("a") });
     const address = `${SITE}/tree/${C}`;
-    if (taken) expect(await lookForSkills(address)).toMatchObject({ commit: C });
+    if (taken) expect(await look(address)).toMatchObject({ commit: C });
     else expect(await refusal(address)).toEqual({ status: 400, error: "That commit is not on main. Paste the address of a branch." });
   });
 
@@ -144,12 +149,40 @@ describe("looking for skills", () => {
   it("names a repository that was renamed by its new name", async () => {
     answers[API] = { body: { full_name: "acme/renamed", private: false, default_branch: "main" } };
     answers["https://api.github.com/repos/acme/renamed/git/matching-refs/heads/main"] = { body: [] };
-    expect((await lookForSkills(SITE)).address).toBe("https://github.com/acme/renamed");
+    expect((await look(SITE)).address).toBe("https://github.com/acme/renamed");
+  });
+
+  it.each([
+    ["a tag on something that is no commit", "v1", () => {
+      refs("tags", "v1", { v1: "a".repeat(40) }, "tag");
+      answers[`${API}/git/tags/${"a".repeat(40)}`] = { body: { object: { type: "tree", sha: C } } };
+    }],
+    ["a branch whose commit is no hash", "v1", () => refs("heads", "v1", { v1: "../../x" })],
+    ["a short commit answered with another", "abcdef1", () => {
+      answers[`${API}/commits/abcdef1?per_page=1`] = { body: { sha: C } };
+      answers[`${API}/compare/main...${C}?per_page=1`] = { body: { status: "behind" } };
+    }],
+  ])("finds no branch or tag in %s", async (_what, name, given) => {
+    given();
+    repository({ "a/SKILL.md": md("a") });
+    expect((await refusal(`${SITE}/tree/${name}`))?.error).toBe("There is no such branch or tag there.");
+  });
+
+  it("lists the first 20 files of a skill that has more, and counts the others", async () => {
+    repository({ "a/SKILL.md": md("a"), ...Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`a/${i}.md`, "x"])) });
+    const [skill] = (await look(SITE)).skills;
+    expect([skill.files.length, skill.filesMore, skill.bytes]).toEqual([20, 5, md("a").length + 24]);
+  });
+
+  it("still shows the others when GitHub will not give one of them", async () => {
+    repository({ "a/SKILL.md": md("a"), "b/SKILL.md": md("b") });
+    answers[`${RAW}/a/SKILL.md`] = { status: 404 };
+    expect(shown(await look(SITE))).toEqual([["a", "a", "Could not be read"], ["b", "b", null]]);
   });
 
   it("finds nothing in an empty repository", async () => {
     answers[`${API}/git/matching-refs/heads/main`] = { status: 409 };
-    expect((await lookForSkills(SITE)).skills).toEqual([]);
+    expect((await look(SITE)).skills).toEqual([]);
   });
 
   it("refuses a tree GitHub cut short, a folder that is not there and more than 100 skills", async () => {
@@ -164,7 +197,7 @@ describe("looking for skills", () => {
   it("reads a tree of several megabytes, and asks for a folder past the bound", async () => {
     const padding = (megabytes: number) => [{ path: "x".repeat(megabytes * 1024 * 1024), mode: "100644", type: "blob", sha: C, size: 1 }];
     repository({ "a/SKILL.md": md("a") }, padding(5));
-    expect(shown(await lookForSkills(SITE))).toEqual([["a", "a", null]]);
+    expect(shown(await look(SITE))).toEqual([["a", "a", null]]);
     repository({ "a/SKILL.md": md("a") }, padding(16));
     expect((await refusal(SITE))?.error).toBe("That is too large to read whole. Paste the address of one folder.");
   });
@@ -178,18 +211,21 @@ describe("looking for skills", () => {
       "bare/SKILL.md": "No header.",
       "turned/SKILL.md": md("turned", "a \u202Eb"),
       "binary/SKILL.md": new Uint8Array([0xff, 0xfe]),
-      "one/SKILL.md": md("same"),
-      "two/SKILL.md": md("same"),
+      "escaped/SKILL.md": md("escaped", '"a \\uDB40\\uDC41b"'),
+      "long/SKILL.md": md("long", "x".repeat(1025)),
+      "heavy/SKILL.md": md("heavy"),
+      ...Object.fromEntries([1, 2, 3, 4, 5].map((i) => [`heavy/${i}.md`, "x".repeat(60 * 1024)])),
     });
-    expect(shown(await lookForSkills(SITE))).toEqual([
+    expect(shown(await look(SITE))).toEqual([
       ["big", "big", "SKILL.md is too large: at most 64 KB"],
       ["many", "many", "A skill may hold at most 20 files"],
-      ["odd", "Odd Name", "Use lower-case letters, digits and single hyphens in the name"],
-      ["bare", "bare", "A skill needs a description"],
+      ["odd", "Odd Name", "Name not allowed"],
+      ["bare", "bare", "No description"],
       ["turned", "turned", "SKILL.md has hidden characters"],
       ["binary", "binary", "SKILL.md is not a text file"],
-      ["one", "same", null],
-      ["two", "same", "Another skill there has the same name"],
+      ["escaped", "escaped", "The description has hidden characters"],
+      ["long", "long", "The description may have at most 1024 characters"],
+      ["heavy", "heavy", "Too large: at most 256 KB"],
     ]);
     expect(asked).not.toContain(`${RAW}/big/SKILL.md`);
   });
@@ -232,6 +268,10 @@ describe("the files of a skill", () => {
     ]);
   });
 
+  it("does not take a folder nobody could ask for by its path", () => {
+    expect(skillFolders([at("a/../b/SKILL.md"), at("a\u202Eb/SKILL.md"), at(`${"x".repeat(1001)}/SKILL.md`)])).toEqual([]);
+  });
+
   it("does not take a linked SKILL.md for a skill", () => {
     expect(skillFolders([at("a/SKILL.md", "120000")])).toEqual([]);
   });
@@ -251,9 +291,32 @@ describe("reading one file", () => {
     expect(await readSourceFile(acme, C, "a b/x.md", sha(text))).toBe(text);
   });
 
-  it("refuses a text that is not the one of the commit", async () => {
-    answers[`${RAW}/x.md`] = { body: "other" };
-    await expect(readSourceFile(acme, C, "x.md", sha("mine"))).rejects.toThrow(SyntaxError);
+  it.each([
+    ["a text that is not the one of the commit", { body: "other" }],
+    ["one GitHub will not give", { status: 404 }],
+  ])("calls it unreadable: %s", async (_what, answer) => {
+    answers[`${RAW}/x.md`] = answer;
+    await expect(readSourceFile(acme, C, "x.md", sha("mine"))).rejects.toMatchObject({ name: "Error", status: 502, message: "Could not be read" });
+  });
+
+  it.each([429, 500, 503])("takes %i for GitHub's own failure, and not that file's", async (status) => {
+    answers[`${RAW}/x.md`] = { status };
+    await expect(readSourceFile(acme, C, "x.md", sha("mine"))).rejects.toMatchObject({ status, message: `GitHub answered ${status}` });
+  });
+
+  it.each(["\0", "\x1B", "\x07", "\x85", "\u061C", "\u200B", "\u200E", "\u202E", "\u2060", "\u2064", "\u2066", "\u3164", "\u{E0041}", "\u{E0100}", "\uFEFF"])(
+    "refuses a character nobody would see: %j",
+    async (hidden) => {
+      const text = `a${hidden}b`;
+      answers[`${RAW}/x.md`] = { body: Buffer.from(text) };
+      await expect(readSourceFile(acme, C, "x.md", sha(text))).rejects.toThrow("x.md has hidden characters");
+    }
+  );
+
+  it("keeps tabs, line ends, joiners and emoji", async () => {
+    const text = "a\tb\r\n\u{1F469}\u200D\u{1F4BB} \u2764\uFE0F \u0645\u06CC\u200C\u062E";
+    answers[`${RAW}/x.md`] = { body: Buffer.from(text) };
+    expect(await readSourceFile(acme, C, "x.md", sha(text))).toBe(text);
   });
 
   it("refuses one larger than it was said to be", async () => {
@@ -266,7 +329,6 @@ describe("reading one file", () => {
     vi.stubEnv("GITHUB_API_BASE_URL", "https://git.acme.example/api/v3");
     answers[`https://git.acme.example/api/v3/repos/acme/skills/git/blobs/${sha("x")}`] = { body: "x" };
     expect(await readSourceFile(acme, C, "x.md", sha("x"))).toBe("x");
-    vi.unstubAllEnvs();
   });
 });
 
@@ -274,9 +336,11 @@ describe("the skills at the commit that was read", () => {
   it("reads the chosen one whole, from that commit and not from the branch", async () => {
     repository({ "a/SKILL.md": md("a"), "a/b.md": "B", "c/SKILL.md": md("c") });
     const { repository: from, place } = readPlace({ address: SITE, ref: "main", folder: "", commit: C });
-    const read = await skillsAt(from, place);
+    const read = await skillsAt("o1", from, place);
     expect(await read("a")).toEqual({ name: "a", description: "Does it", files: [{ path: "SKILL.md", text: md("a") }, { path: "b.md", text: "B" }] });
     await expect(read("nope")).rejects.toThrow("There is no such skill there");
+    repository({ "b/SKILL.md": "No header." });
+    await expect((await skillsAt("o1", from, place))("b")).rejects.toThrow("No description");
     expect(asked.some((url) => url.includes("matching-refs") || url.startsWith(`${RAW}/c`))).toBe(false);
   });
 
@@ -286,6 +350,7 @@ describe("the skills at the commit that was read", () => {
     { commit: "main" },
     { folder: "../x" },
     { folder: undefined },
+    { folder: "a\uD800" },
     { ref: "a/../b" },
     { ref: 3 },
   ])("refuses a place no look answered with: %j", (over) => {
@@ -293,7 +358,82 @@ describe("the skills at the commit that was read", () => {
   });
 });
 
+describe("the part of GitHub's hour an organisation has", () => {
+  const place = { address: SITE, folder: "", commit: C };
+  const inAn = () => new Date(Date.now() + 10 * 60_000 - 1000);
+  const words = { status: 429, error: "Too many look-ups. Try again in 10 minutes." };
+  beforeEach(() => {
+    vi.stubEnv("ORGANISATION_DOMAIN", "board-planner.example");
+    countInWindow.mockResolvedValue({ count: 1, resetAt: inAn() });
+    liveWindow.mockResolvedValue(null);
+    repository({ "a/SKILL.md": md("a") });
+  });
+  const adding = () => skillsAt("o1", { owner: "acme", repo: "skills" }, place).then(() => null, (error: unknown) => sourceFailure(error));
+
+  it("counts each request to the API and no file", async () => {
+    await look(SITE);
+    expect(countInWindow.mock.calls).toEqual(Array(3).fill(["skills-github:o1", 60 * 60 * 1000]));
+    expect(asked).toHaveLength(4);
+  });
+
+  it.each([
+    [19, null, null],
+    [20, words, null],
+    [29, words, null],
+    [30, words, words],
+  ])("at %i requests refuses looking before adding", async (count, looked, added) => {
+    liveWindow.mockResolvedValue({ count, resetAt: inAn() });
+    expect(await look(SITE).then(() => null, sourceFailure)).toEqual(looked);
+    expect(await adding()).toEqual(added);
+  });
+
+  it("asks GitHub nothing once it refuses, and counts nothing either", async () => {
+    liveWindow.mockResolvedValue({ count: 20, resetAt: inAn() });
+    await refusal(SITE);
+    expect([asked, countInWindow.mock.calls]).toEqual([[], []]);
+  });
+
+  it("stops the ones that were begun at the same moment", async () => {
+    countInWindow.mockResolvedValue({ count: 31, resetAt: inAn() });
+    expect(await refusal(SITE)).toEqual(words);
+    expect(asked).toEqual([]);
+  });
+
+  it("does not count an address that is none", async () => {
+    await refusal("https://evil.example/a/b");
+    expect([liveWindow.mock.calls, countInWindow.mock.calls]).toEqual([[], []]);
+  });
+
+  it("has no limit on a server with one organisation", async () => {
+    vi.stubEnv("ORGANISATION_DOMAIN", "");
+    await look(SITE);
+    expect([liveWindow.mock.calls, countInWindow.mock.calls]).toEqual([[], []]);
+  });
+});
+
 describe("what a failure is called", () => {
+  it("ends one look as a whole, however many requests it has made", async () => {
+    repository({ "a/SKILL.md": md("a") });
+    const answer = safeFetch.getMockImplementation();
+    safeFetch.mockImplementation(async (url: string, init: RequestInit) => {
+      if (!url.includes("/git/trees/")) return answer?.(url);
+      return new Promise((_, reject) => init.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
+    });
+    const error = await look(SITE, 30).catch((thrown: unknown) => thrown);
+    expect(sourceFailure(error)).toEqual({ status: 502, error: "GitHub did not answer in time." });
+  });
+
+  it("calls a tree cut off on the way a failure, and not too large", async () => {
+    repository({});
+    const answer = safeFetch.getMockImplementation();
+    safeFetch.mockImplementation(async (url: string) => {
+      if (!url.includes("/git/trees/")) return answer?.(url);
+      const body = new ReadableStream({ pull: (controller) => controller.error(new TypeError("terminated")) });
+      return new Response(body);
+    });
+    expect(await refusal(SITE)).toEqual({ status: 502, error: "GitHub could not be read. Try again." });
+  });
+
   it("says when GitHub takes requests again", async () => {
     answers[API] = {
       status: 403,

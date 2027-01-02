@@ -5,8 +5,8 @@ import { machineRefusal } from "@/lib/machine-refusal";
 import { withAdmin } from "@/lib/middleware";
 import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import { readPlace, skillsAt, SkillSourceRefused, sourceFailure } from "@/lib/skill-repository";
-import { LIBRARY_MAX_SKILLS, parseSkillDraft } from "@/lib/skill-rules";
-import { createSkill } from "@/lib/skills";
+import { inShort, LIBRARY_MAX_SKILLS, parseSkillDraft } from "@/lib/skill-rules";
+import { ALREADY_THERE, createSkill } from "@/lib/skills";
 import type { SkillAddResult } from "@/types";
 
 /** Adds the chosen skills at the commit the person read, each on its own: one refused stops no other */
@@ -23,7 +23,7 @@ export const POST = withAdmin(async (request, { user, db }) => {
   const results: SkillAddResult[] = [];
   try {
     const { repository, place } = readPlace(read.value);
-    const readSkill = await skillsAt(repository, place);
+    const readSkill = await skillsAt(db.organisation, repository, place);
     await connectDB();
     for (const path of new Set<string>(paths)) {
       try {
@@ -31,7 +31,7 @@ export const POST = withAdmin(async (request, { user, db }) => {
         if (!parsed.ok) throw new SkillSourceRefused(400, parsed.error);
         const { address, ref, commit } = place;
         const written = await createSkill(db, user._id, parsed.draft, { kind: "github", address, ref, path, commit });
-        if (!written.ok) throw new SkillSourceRefused(written.status, written.error);
+        if (!written.ok) throw new SkillSourceRefused(written.status, written.status === 409 ? ALREADY_THERE : inShort(written.error));
         await logInstanceAudit(db, {
           action: "skill_created",
           user: user._id,

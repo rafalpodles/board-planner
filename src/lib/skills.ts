@@ -19,6 +19,7 @@ const CHANGED_BEFORE_DELETE: SkillRefusal = {
   error: "Somebody else changed this skill. Read it again before you delete it.",
 };
 const nameTaken = (name: string): SkillRefusal => ({ ok: false, status: 409, error: `There is already a skill called ${name}` });
+export const ALREADY_THERE = "Already in the library";
 const overLimit = (error: string): SkillRefusal => ({ ok: false, status: 400, error });
 const isDuplicate = (error: unknown) => (error as { code?: number } | null)?.code === 11000;
 

@@ -132,6 +132,10 @@ export function libraryProblem(skills: number, bytes: number): string | null {
   return null;
 }
 
+/** The same refusals in the few words a list of skills has room for */
+export const inShort = (problem: string) =>
+  problem.replace("The library may hold", "No room:").replace("The files are too large together", "Too large");
+
 export const WRITTEN_HERE: SkillSource = { kind: "manual", address: "", commit: "" };
 
 function unquoted(value: string): string {

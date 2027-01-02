@@ -25,6 +25,8 @@ export function Footer({
   label = "Create",
   busyLabel = "Creating…",
   cancelLabel = "Cancel",
+  cancelDisabled = busy,
+  submitRef,
 }: {
   onCancel: () => void;
   onCreate: () => Promise<void> | void;
@@ -34,14 +36,18 @@ export function Footer({
   label?: string;
   busyLabel?: string;
   cancelLabel?: string;
+  /** Said when the dialog may be left although it is busy, because what is in flight writes nothing */
+  cancelDisabled?: boolean;
+  submitRef?: React.RefObject<HTMLButtonElement | null>;
 }) {
   const [error, setError] = useState("");
-  const submitRef = useRef<HTMLButtonElement>(null);
+  const ownRef = useRef<HTMLButtonElement>(null);
+  const submit = submitRef ?? ownRef;
 
   // A browser takes the focus off a button the moment it is disabled, so a refusal gives it back
   useEffect(() => {
-    if (error && !busy && document.activeElement === document.body) submitRef.current?.focus();
-  }, [error, busy]);
+    if (error && !busy && document.activeElement === document.body) submit.current?.focus();
+  }, [error, busy, submit]);
 
   // `busy` is the dialog's rather than this footer's: the write is in flight for the whole dialog,
   // and the dialog is what has to stay on screen until it lands — a footer that owned it could
@@ -54,11 +60,11 @@ export function Footer({
         </p>
       )}
       <DialogActions className="mt-2">
-        <Button variant="secondary" onClick={onCancel} disabled={busy}>
+        <Button variant="secondary" onClick={onCancel} disabled={cancelDisabled}>
           {cancelLabel}
         </Button>
         <Button
-          ref={submitRef}
+          ref={submit}
           disabled={disabled || busy}
           onClick={async () => {
             setError("");
