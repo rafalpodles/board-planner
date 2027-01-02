@@ -14,8 +14,6 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-const boardRefresh = vi.hoisted(() => ({ now: () => {} }));
-
 const { boardOverride } = vi.hoisted(() => ({
   boardOverride: { current: null as ProjectBoard | null },
 }));
@@ -114,10 +112,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ toast }) }));
 vi.mock("@/lib/board-refresh", () => ({
-  subscribeBoardRefresh: (_projectId: string, reload: () => void) => {
-    boardRefresh.now = reload;
-    return () => {};
-  },
+  subscribeBoardRefresh: () => () => {},
   emitBoardRefresh: vi.fn(),
 }));
 
@@ -269,11 +264,12 @@ describe("A second load starting before the first settles", () => {
       return Promise.reject(new Error(`unexpected GET ${url}`));
     });
 
-    render(<KanbanPage />);
+    const view = render(<KanbanPage />);
 
     // A second load overlapping the first, before either has settled.
+    currentSearchParams = new URLSearchParams("sprint=backlog");
     await act(async () => {
-      boardRefresh.now();
+      view.rerender(<KanbanPage />);
     });
     expect(projectCallIndex).toBe(2);
 

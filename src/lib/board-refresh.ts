@@ -1,3 +1,5 @@
+import { listenToBoard } from "./board-stream-client";
+
 const EVENT = "boardplanner:board-refresh";
 const CHANNEL = "boardplanner:board";
 
@@ -30,7 +32,12 @@ export function emitBoardRefresh(projectId: string): void {
 // the first event still reloads at once, the rest of the burst collapses into one trailing run.
 const MIN_RELOAD_INTERVAL_MS = 1200;
 
-export function subscribeBoardRefresh(projectId: string, callback: () => void): () => void {
+/** With `onLive`, the server's own signal counts too, and `onLive` is told whether it is coming through. */
+export function subscribeBoardRefresh(
+  projectId: string,
+  callback: () => void,
+  { onLive }: { onLive?: (live: boolean) => void } = {}
+): () => void {
   const matches = (id?: string) => !id || id === projectId;
 
   let lastRun = 0;
@@ -66,7 +73,10 @@ export function subscribeBoardRefresh(projectId: string, callback: () => void): 
   };
   channel?.addEventListener("message", onMessage);
 
+  const stopListening = onLive && listenToBoard(projectId, { onChanged: schedule, onLive });
+
   return () => {
+    stopListening?.();
     if (trailing) clearTimeout(trailing);
     window.removeEventListener(EVENT, handler);
     channel?.removeEventListener("message", onMessage);
