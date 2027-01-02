@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "crypto";
 import { RUN_ORGANISATIONS_SERVER } from "../playwright.config";
 import { ACME, ORGANISATIONS_API, asOrganisation, originOf, seedTwoOrganisations } from "./organisations";
 import { apiCode, freshAddress, provideAddressAndCode, withDb } from "./platform-sign-in";
+import { e2eRoute } from "./dev-only";
 
 test.skip(!RUN_ORGANISATIONS_SERVER, "needs the ORGANISATION_DOMAIN server — set E2E_ORGANISATIONS_SERVER=1");
 
@@ -12,7 +13,7 @@ const PASSWORD = "initech-password-1";
 const SHOTS = "e2e/.artifacts";
 
 const publish = async (request: APIRequestContext, version: string | undefined) =>
-  expect((await request.post(`${ORGANISATIONS_API}/api/e2e/legal-terms`, { data: { version } })).status()).toBe(204);
+  expect((await request.post(e2eRoute("/api/e2e/legal-terms", ORGANISATIONS_API), { data: { version } })).status()).toBe(204);
 
 async function invite(email: string) {
   const token = `cpi_${randomBytes(32).toString("hex")}`;

@@ -18,21 +18,23 @@ export function runnerEnvironment(dockerfile) {
   return env;
 }
 
-function run() {
-  const root = join(fileURLToPath(import.meta.url), "..", "..");
-  const distDir = process.env.NEXT_DIST_DIR || ".next";
-  const standalone = join(root, distDir, "standalone");
+const root = join(fileURLToPath(import.meta.url), "..", "..");
+const distDir = process.env.NEXT_DIST_DIR || ".next";
+const standalone = join(root, distDir, "standalone");
 
-  const build = spawnSync("npm", ["run", "build"], {
+function build() {
+  const built = spawnSync("npm", ["run", "build"], {
     cwd: root,
     stdio: "inherit",
     env: { ...process.env, BUILD_STANDALONE: "1" },
   });
-  if (build.status !== 0) process.exit(build.status ?? 1);
+  if (built.status !== 0) process.exit(built.status ?? 1);
 
   cpSync(join(root, "public"), join(standalone, "public"), { recursive: true });
   cpSync(join(root, distDir, "static"), join(standalone, distDir, "static"), { recursive: true });
+}
 
+function start() {
   const image = runnerEnvironment(readFileSync(join(root, "Dockerfile"), "utf8"));
   const child = spawn(process.execPath, [join(standalone, "server.js")], {
     cwd: standalone,
@@ -45,4 +47,8 @@ function run() {
   child.on("exit", (code) => process.exit(code ?? 1));
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) run();
+// `--start` runs what an earlier call built
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (process.argv[2] !== "--start") build();
+  start();
+}

@@ -25,6 +25,7 @@ import {
   workerHeaders,
   type OrganisationFixture,
 } from "./organisations";
+import { e2eRoute } from "./dev-only";
 
 test.skip(!RUN_ORGANISATIONS_SERVER, "needs the ORGANISATION_DOMAIN server — set E2E_ORGANISATIONS_SERVER=1");
 
@@ -102,11 +103,11 @@ const platformActions = () => withDb(async (db) => (await db.collection("platfor
 test.beforeEach(async ({ request }) => {
   await seedTwoOrganisations();
   await seedOrganisationWork();
-  expect((await request.post(`${ORGANISATIONS_API}/api/e2e/organisation-cache`, { headers: asOrganisation(ACME) })).status()).toBe(204);
+  expect((await request.post(e2eRoute("/api/e2e/organisation-cache", ORGANISATIONS_API), { headers: asOrganisation(ACME) })).status()).toBe(204);
 });
 
 test.afterEach(async ({ request }) => {
-  await request.post(`${ORGANISATIONS_API}/api/e2e/organisation-cache`, { headers: asOrganisation(ACME) });
+  await request.post(e2eRoute("/api/e2e/organisation-cache", ORGANISATIONS_API), { headers: asOrganisation(ACME) });
 });
 
 test.describe("BP-893: an organisation's life cycle", () => {

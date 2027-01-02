@@ -71,9 +71,9 @@ export function runnerlessJobs(names: Record<string, string>, jobs: Job[]): Set<
 /** The e2e jobs the run had to have, by name: the plan's, or every group whole where ci.yml falls back to that. */
 export function plannedE2eJobs(plan: Need | undefined): string[] {
   const answer = plan?.result === "success" ? plan.outputs?.e2e : undefined;
-  const chosen = JSON.parse(answer || "[]") as { group: string; shard: number }[];
-  const jobs = chosen.length > 0 ? chosen : GROUP_NAMES.map((group) => ({ group, shard: 1 }));
-  return jobs.map(({ group, shard }) => `End to end — ${group} (shard ${shard})`);
+  const chosen = JSON.parse(answer || "[]") as { server: string; shard: number; groups: string }[];
+  const jobs = chosen.length > 0 ? chosen : GROUP_NAMES.map((groups, i) => ({ server: "dev", shard: i + 1, groups }));
+  return jobs.map(({ server, shard, groups }) => `End to end — ${server} ${shard} (${groups})`);
 }
 
 export function e2eErrors(planned: readonly string[], jobs: readonly Job[]): string[] {
