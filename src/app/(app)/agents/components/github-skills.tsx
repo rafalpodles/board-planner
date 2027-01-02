@@ -222,7 +222,7 @@ export function GitHubSkillsDialog({
         {found && (
           <div>
             <div className="mb-2 flex flex-wrap items-baseline gap-x-3">
-              <p ref={heading} tabIndex={-1} className="text-dense text-text-muted outline-none wrap-anywhere">
+              <p ref={heading} tabIndex={-1} className="focus-ring rounded text-dense text-text-muted wrap-anywhere">
                 {count(skills.length, "skill")} at {[found.ref, found.commit.slice(0, 7)].filter(Boolean).join(", ")}
               </p>
               {possible.size > 1 && added.size === 0 && (
