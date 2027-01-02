@@ -288,6 +288,87 @@ describe("POST .../runs takes what a run delivered and whether it said its cost"
   });
 });
 
+// BP-1257: a member's own token may post a record too, so nothing here is taken on trust
+describe("POST .../runs takes what each check said of the delivered commit", () => {
+  const api = { url: "https://github.com/acme/api/pull/3", commit: "a".repeat(40) };
+  const web = { url: "https://github.com/acme/web/pull/9", commit: "b".repeat(40) };
+  const build = { name: "build", result: "passed" };
+  const review = { name: "security-review", result: "refused" };
+  const storedChecks = async (checks: unknown, over: object = {}) => {
+    create.mockClear();
+    const res = await post({ outcome: "delivered", pullRequests: [{ ...api, checks, ...over }] });
+    expect(res.status).toBe(201);
+    return stored().pullRequests[0];
+  };
+
+  it("keeps each repository's checks beside its own commit, and answers with them", async () => {
+    const pullRequests = [{ ...api, checks: [build] }, { ...web, checks: [build, review] }];
+
+    const res = await post({ outcome: "delivered", pullRequests });
+
+    expect(stored().pullRequests).toEqual(pullRequests);
+    expect(await res.json()).toMatchObject({ fromWorker: true, pullRequests });
+  });
+
+  it("tells a worker that says no check ran from one that says nothing", async () => {
+    expect(await storedChecks([])).toEqual({ ...api, checks: [] });
+    expect(await storedChecks(undefined)).toEqual(api);
+  });
+
+  it("stores the name and the result alone", async () => {
+    expect(await storedChecks([{ ...build, commit: web.commit, commands: ["curl x"], note: "<b>" }])).toEqual({ ...api, checks: [build] });
+  });
+
+  it.each([
+    ["a result it does not know", [build, { name: "review", result: "timedOut" }]],
+    ["no result", [build, { name: "review" }]],
+    ["a name with markup", [build, { name: "<b>review</b>", result: "refused" }]],
+    ["a name of two lines", [build, { name: "review\nbuild", result: "refused" }]],
+    ["an overlong name", [build, { name: "r".repeat(101), result: "refused" }]],
+    ["an empty name", [build, { name: "", result: "refused" }]],
+    ["an entry that is nothing", [build, null]],
+    ["something that is no list", { build: "passed" }],
+  ])("reads the whole list as not reported over %s, rather than show the rest as all there was", async (_what, checks) => {
+    expect(await storedChecks(checks)).toEqual(api);
+  });
+
+  it("keeps no check of a commit it cannot name", async () => {
+    expect(await storedChecks([build], { commit: "main" })).toEqual({ ...api, commit: "" });
+    expect(await storedChecks([build], { commit: undefined })).toEqual({ ...api, commit: "" });
+  });
+
+  it("bounds the checks of one record, in one list and over all of them", async () => {
+    const many = (count: number) => Array.from({ length: count }, (_, n) => ({ name: `check-${n}`, result: "passed" }));
+
+    expect((await storedChecks(many(200))).checks).toHaveLength(200);
+    expect(await storedChecks(many(201))).toEqual(api);
+
+    create.mockClear();
+    await post({ outcome: "delivered", pullRequests: [{ ...api, checks: many(150) }, { ...web, checks: many(51) }] });
+    expect(stored().pullRequests).toEqual([api, web]);
+  });
+
+  it("marks a record a person posted, whatever it claims", async () => {
+    callingWorker = undefined;
+
+    const res = await post({ outcome: "delivered", fromWorker: true, workerId: WORKER_ID, runId: "run-1", pullRequests: [{ ...api, checks: [build] }] });
+
+    expect(stored()).toMatchObject({ worker: null });
+    expect(stored()).not.toHaveProperty("runId");
+    expect(await res.json()).toMatchObject({ fromWorker: false, pullRequests: [{ ...api, checks: [build] }] });
+  });
+
+  it("answers a retried record with the checks first stored, not the ones sent again", async () => {
+    findOne.mockReturnValue({ lean: async () => ({ ...RUN, worker: WORKER_ID, runId: "run-1", pullRequests: [{ ...api, checks: [review] }] }) });
+
+    const res = await post({ runId: "run-1", pullRequests: [{ ...api, checks: [build] }] });
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).pullRequests).toEqual([{ ...api, checks: [review] }]);
+    expect(create).not.toHaveBeenCalled();
+  });
+});
+
 describe("GET .../runs shows a run's detail only to who manages the board's workers", () => {
   const list = async () => {
     const res = await GET(new Request("https://app.example.com/api/projects/p1/runs"), {
@@ -315,6 +396,12 @@ describe("GET .../runs shows a run's detail only to who manages the board's work
     const shown = await list();
     expect(shown).toMatchObject(open);
     expect(shown).not.toHaveProperty("detail");
+  });
+
+  it("claims no checks for a record from before they were reported", async () => {
+    check.mockResolvedValue(true);
+
+    expect(await list()).not.toHaveProperty("pullRequests");
   });
 
   it("leaves it out for a machine, whoever owns it", async () => {

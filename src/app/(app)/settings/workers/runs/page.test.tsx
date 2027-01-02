@@ -25,6 +25,7 @@ function run(over: Partial<ApiFleetRun> = {}): ApiFleetRun {
     outcome: "failed",
     refusedBy: "",
     detail: "the build failed: 2 tests red",
+    fromWorker: true,
     minutes: 4,
     costUsd: 0.42,
     finishedAt: new Date().toISOString(),

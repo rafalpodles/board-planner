@@ -47,6 +47,21 @@ describe("runLines", () => {
     expect(ok.detail).toBe(`${"x".repeat(300)}…`);
     expect(refused).toMatchObject({ refusedBy: "review-gate", agent: "", minutes: 0, costUsd: null, costComplete: false, mergeRefused: false, finishedAt: null });
   });
+
+  // BP-1257
+  it("keeps each check beside its commit, and says null for what nobody reported", () => {
+    const url = "https://github.com/acme/web/pull/7";
+    const checks = [{ name: "build", result: "passed" as const }];
+    const [worker, older, oldest] = runLines([
+      { taskKey: "BP-1", outcome: "delivered", fromWorker: true, pullRequests: [{ url, commit: "a".repeat(40), checks }] },
+      { taskKey: "BP-2", outcome: "delivered", fromWorker: true, pullRequests: [{ url, commit: "" }] },
+      { taskKey: "BP-3", outcome: "delivered" },
+    ]);
+
+    expect(worker).toMatchObject({ fromWorker: true, pullRequests: [{ url, commit: "a".repeat(40), checks }] });
+    expect(older.pullRequests).toEqual([{ url, commit: null, checks: null }]);
+    expect(oldest).toMatchObject({ fromWorker: false, pullRequests: null });
+  });
 });
 
 describe("noticeLines", () => {

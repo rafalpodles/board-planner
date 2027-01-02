@@ -246,7 +246,9 @@ export function registerPlannerTools(server: McpServer): void {
       description:
         "The runs workers have made on a board, newest first: the task, the agent, how each ended (and what refused it), " +
         "minutes and cost (costUsd is null when the run named no price, and the least it can have been unless costComplete). " +
-        "mergeRefused marks a failed run that opened its pull request and stopped only at the merge. For a board's admins, as in the app: the detail of a run can carry gate output.",
+        "mergeRefused marks a failed run that opened its pull request and stopped only at the merge. " +
+        "pullRequests gives each one's commit and the checks that judged exactly that commit, passed or refused; a check that is not listed did not run on it, " +
+        "and null means not reported, never passed. fromWorker is false for a record somebody posted themselves, whose checks are only their claim. For a board's admins, as in the app: the detail of a run can carry gate output.",
       inputSchema: strictInput({
         project: z.string().describe("Project key (e.g. 'CP')"),
         limit: z.number().int().min(1).max(100).optional().describe("Runs to return (default 20)"),

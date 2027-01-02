@@ -120,6 +120,9 @@ export async function allBlocks(db: ScopedDb) {
   return db.AgentBlock.find({}).sort({ kind: -1, builtIn: -1, name: 1 }).lean();
 }
 
+// A machine deleted since populates as null, and only a machine's record has a runId
+const sentByWorker = (run: IAgentRun) => Boolean(run.worker || run.runId);
+
 export function toApiRun(run: IAgentRun, { withDetail = true }: { withDetail?: boolean } = {}): ApiAgentRun {
   const ms = run.finishedAt.valueOf() - run.startedAt.valueOf();
   return {
@@ -130,6 +133,10 @@ export function toApiRun(run: IAgentRun, { withDetail = true }: { withDetail?: b
     refusedBy: run.refusedBy,
     ...(withDetail ? { detail: run.detail } : {}),
     mergeRefused: mergeWasRefused(run),
+    fromWorker: sentByWorker(run),
+    ...(run.pullRequests
+      ? { pullRequests: run.pullRequests.map(({ url, commit, checks }) => ({ url, commit, ...(checks ? { checks } : {}) })) }
+      : {}),
     // Whole minutes: a run is measured in tens of them, and a decimal reads as precision it has not
     minutes: Math.max(0, Math.round(ms / 60000)),
     ...costOfRun(run),

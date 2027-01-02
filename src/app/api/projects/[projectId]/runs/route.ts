@@ -5,7 +5,7 @@ import { withProjectAccessOrWorker } from "@/lib/middleware";
 import { check } from "@/lib/grants";
 import { toApiRun } from "@/lib/agent-service";
 import { Types } from "mongoose";
-import { AGENT_RUN_OUTCOMES, AgentRunOutcome, DeliveredPullRequest, IAgentRun, SentTaskContext } from "@/types";
+import { AGENT_RUN_OUTCOMES, AgentRunOutcome, DeliveredPullRequest, IAgentRun, RUN_CHECK_RESULTS, RunCheck, SentTaskContext } from "@/types";
 
 const MAX_DETAIL = 2000;
 // A key and an agent's name, both of which a member can post directly. Far past anything the
@@ -15,15 +15,33 @@ const MAX_NAME = 200;
 const MAX_URL = 500;
 const MAX_PULL_REQUESTS = 50;
 const COMMIT = /^[0-9a-f]{40,64}$/i;
+// Over every pull request of one record
+const MAX_CHECKS = 200;
+const CHECK_NAME = /^[\w.-]{1,100}$/;
+
+// All of them or none: with one left out, what remains could read as everything having passed
+function checksIn(value: unknown): RunCheck[] | undefined {
+  if (!Array.isArray(value) || value.length > MAX_CHECKS) return undefined;
+  const checks = value.flatMap((entry) => {
+    const { name, result: said } = (entry ?? {}) as Record<string, unknown>;
+    const result = RUN_CHECK_RESULTS.find((known) => known === said);
+    return result && typeof name === "string" && CHECK_NAME.test(name) ? [{ name, result }] : [];
+  });
+  return checks.length === value.length ? checks : undefined;
+}
 
 // An entry that makes no sense is dropped and the record kept: the worker has nothing else to tell
 function pullRequestsIn(value: unknown): DeliveredPullRequest[] | undefined {
   if (!Array.isArray(value)) return undefined;
-  return value.slice(0, MAX_PULL_REQUESTS).flatMap((entry) => {
-    const { url, commit } = (entry ?? {}) as Record<string, unknown>;
+  const pullRequests = value.slice(0, MAX_PULL_REQUESTS).flatMap((entry): DeliveredPullRequest[] => {
+    const { url, commit, checks: sent } = (entry ?? {}) as Record<string, unknown>;
     if (typeof url !== "string" || url.length > MAX_URL || !/^https?:\/\//.test(url)) return [];
-    return [{ url, commit: typeof commit === "string" && COMMIT.test(commit) ? commit : "" }];
+    if (typeof commit !== "string" || !COMMIT.test(commit)) return [{ url, commit: "" }];
+    const checks = checksIn(sent);
+    return [{ url, commit, ...(checks ? { checks } : {}) }];
   });
+  const total = pullRequests.reduce((sum, { checks }) => sum + (checks?.length ?? 0), 0);
+  return total > MAX_CHECKS ? pullRequests.map(({ url, commit }) => ({ url, commit })) : pullRequests;
 }
 
 const amountIn = (value: unknown) =>

@@ -2398,9 +2398,22 @@ export const AGENT_RUN_OUTCOMES = [
 ] as const;
 export type AgentRunOutcome = (typeof AGENT_RUN_OUTCOMES)[number];
 
+export const RUN_CHECK_RESULTS = ["passed", "refused"] as const;
+
+export interface RunCheck {
+  /** The gate's key, as in `refusedBy` */
+  name: string;
+  result: (typeof RUN_CHECK_RESULTS)[number];
+}
+
 export interface DeliveredPullRequest {
   url: string;
   commit: string;
+  /**
+   * What the run's gates said of `commit` and of no other. A gate that did not run on it is not in the
+   * list. Absent when nobody reported them, which is not the same as none having run.
+   */
+  checks?: RunCheck[];
 }
 
 /** What a run's coding steps were told around the task, beside its own text. */
@@ -2453,6 +2466,10 @@ export interface ApiAgentRun {
   /** Recorded as failed, though it opened its pull request and stopped only at the merge */
   mergeRefused?: boolean;
   minutes: number;
+  /** False when somebody posted the record themselves: what it says of its checks is their word */
+  fromWorker: boolean;
+  /** Absent when the record does not say */
+  pullRequests?: DeliveredPullRequest[];
   /** Null when the run named no price, which includes one that called no model */
   costUsd: number | null;
   /** False when the run cost more than `costUsd`, or may have */
