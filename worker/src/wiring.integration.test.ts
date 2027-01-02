@@ -639,7 +639,7 @@ describe("a task an earlier run stopped on, answered by a person (BP-1266)", () 
         },
         taskContext: {
           fields: [{ name: "Size", value: "M" }],
-          epic: { key: "CP-10", title: "Invoices", status: "Planned", description: "Why invoices matter." },
+          epic: { key: "CP-10", title: "Invoices", status: "Planned", description: "Why invoices matter.", descriptionCut: false },
           links: [{ kind: "blocked_by", key: "CP-7", title: "Choose a database", status: "Done" }],
         },
       },

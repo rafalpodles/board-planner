@@ -19,11 +19,15 @@ export interface LinkedTask {
 
 export interface TaskContext {
   fields: { name: string; value: string }[];
-  epic: { key: string; title: string; status: string; description: string } | null;
+  /** `descriptionCut`: only the start of the description is here */
+  epic: { key: string; title: string; status: string; description: string; descriptionCut: boolean } | null;
   links: LinkedTask[];
 }
 
 const NEAREST_FIRST: LinkDirection[] = ["blocked_by", "blocks", "duplicates", "duplicated_by", "parent_of", "child_of", "relates"];
+
+// Well over what the worker quotes, so what it drops around the cut is not missed (MAX_CONTEXT_CHARS in worker/src/task-context.ts)
+export const MAX_EPIC_DESCRIPTION_CHARS = 50_000;
 
 const LINKED = "taskNumber title status";
 
@@ -53,7 +57,7 @@ export async function taskContextOf(
     : null;
   if (!reader || !(await check(db, reader, projectId, "project.read"))) return null;
 
-  const [task, project, pointingHere] = await Promise.all([
+  const [task, project, found] = await Promise.all([
     db.Task.findOne({ _id: taskId, project: projectId }, "blockedBy relations customFieldValues").lean(),
     db.Project.findById(projectId, "key columns customFields").lean(),
     db.Task.find(
@@ -62,6 +66,7 @@ export async function taskContextOf(
     ).lean<Linking[]>(),
   ]);
   if (!task || !project) return null;
+  const pointingHere = found.sort((a, b) => a.taskNumber - b.taskNumber);
 
   const outgoing = [
     ...(task.blockedBy ?? []).map((id) => ({ id: String(id), kind: "blocked_by" as LinkDirection })),
@@ -70,18 +75,19 @@ export async function taskContextOf(
   const named = [...new Set(outgoing.map(({ id }) => id))];
 
   // The lowest number of several, as the board picks it (task-parents.ts)
-  const epic = pointingHere.filter((other) => isParentOf(other, taskId)).sort((a, b) => a.taskNumber - b.taskNumber)[0];
+  const epic = pointingHere.find((other) => isParentOf(other, taskId));
   const [onThisBoard, epicText] = await Promise.all([
     named.length === 0
       ? []
       : db.Task.find({ _id: { $in: named }, project: projectId, ...NOT_ARCHIVED }, LINKED).lean<Linked[]>(),
     epic ? db.Task.findOne({ _id: epic._id, project: projectId }, "description").lean() : null,
   ]);
+  const foundHere = new Set(onThisBoard.map((other) => String(other._id)));
   const onOtherBoards = await keysOnOtherBoards(
     db,
     reader,
     projectId,
-    named.filter((id) => !onThisBoard.some((other) => String(other._id) === id))
+    named.filter((id) => !foundHere.has(id))
   );
 
   const columns = new Map(getProjectColumns(project).map((column) => [column.id, column.label]));
@@ -104,6 +110,7 @@ export async function taskContextOf(
     ),
   ];
 
+  const description = epicText?.description ?? "";
   const values = asValueRecord(task.customFieldValues);
   return {
     fields: sortedFields(activeFields(normalizeFields(project.customFields))).flatMap((field) => {
@@ -111,7 +118,11 @@ export async function taskContextOf(
       const value = fieldId in values ? displayedValue(values, { ...field, _id: fieldId }) : "";
       return value ? [{ name: field.name, value }] : [];
     }),
-    epic: epic ? { ...shown(epic), description: epicText?.description ?? "" } : null,
+    epic: epic ? {
+          ...shown(epic),
+          description: description.slice(0, MAX_EPIC_DESCRIPTION_CHARS),
+          descriptionCut: description.length > MAX_EPIC_DESCRIPTION_CHARS,
+        } : null,
     links: NEAREST_FIRST.flatMap((kind) => [
       // Two tasks that relate to each other may each hold the link
       ...new Map(links.filter((link) => link.kind === kind).map((link) => [link.key, link])).values(),

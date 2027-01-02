@@ -28,14 +28,20 @@ export interface QuoteLimits {
   limit: number;
   /** Which end of a text over the limit is quoted. */
   keep: "start" | "end";
+  /** Part of it is missing already, so the quotation says so even when the rest fits. */
+  alreadyCut?: boolean;
 }
 
 /** Text somebody else wrote, as a block the agent can tell from its own instructions and the text cannot close. */
-export function quoteUntrusted(text: string, { limit, keep }: QuoteLimits): string {
-  const clean = cleanUntrusted(text);
-  const cut = clean.length > limit;
-  const kept = cut ? withoutUnprinted(keep === "start" ? clean.slice(0, limit) : clean.slice(-limit)) : clean;
-  const note = cut ? `\n(Cut: only the ${keep === "start" ? "first" : "last"} ${limit} characters are quoted.)` : "";
+export function quoteUntrusted(text: string, limits: QuoteLimits): string {
+  return quoteCleaned(cleanUntrusted(text), limits);
+}
+
+/** The same for a text that went through cleanUntrusted. */
+export function quoteCleaned(clean: string, { limit, keep, alreadyCut = false }: QuoteLimits): string {
+  const over = clean.length > limit;
+  const kept = over ? withoutUnprinted(keep === "start" ? clean.slice(0, limit) : clean.slice(-limit)) : clean;
+  const note = over || alreadyCut ? `\n(Cut: only the ${keep === "start" ? "first" : "last"} ${Math.min(limit, clean.length)} characters are quoted.)` : "";
   return `${fenced(kept)}${note}`;
 }
 

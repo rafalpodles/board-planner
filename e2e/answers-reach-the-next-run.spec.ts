@@ -273,7 +273,7 @@ test("the epic, the linked tasks and the fields go with the claim, as far as the
 
   const own = {
     fields: [{ name: "Sizes", value: "Small, Large" }, { name: "Launch", value: "2027-02-01" }],
-    epic: { key: `${PROJECT_KEY}-3401`, title: "Invoices", status: "Planned", description: "Customers ask for invoices." },
+    epic: { key: `${PROJECT_KEY}-3401`, title: "Invoices", status: "Planned", description: "Customers ask for invoices.", descriptionCut: false },
     links: [{ kind: "blocked_by", key: `${PROJECT_KEY}-3402`, title: "Choose a database", status: "Done" }],
   };
   expect(body.taskContext).toEqual(own);

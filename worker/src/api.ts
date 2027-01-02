@@ -197,7 +197,7 @@ function parseTaskContext(value: unknown): TaskContext | null {
       typeof name === "string" && typeof held === "string" ? [{ name, value: held }] : []
     ),
     epic: epic
-      ? { key: textOr(epic.key), title: textOr(epic.title), status: textOr(epic.status), description: textOr(epic.description) }
+      ? { key: textOr(epic.key), title: textOr(epic.title), status: textOr(epic.status), description: textOr(epic.description), descriptionCut: epic.descriptionCut === true }
       : null,
     links: entriesOf(raw.links).flatMap((link) =>
       isSafeTaskKey(textOr(link.key))

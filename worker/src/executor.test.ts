@@ -714,7 +714,7 @@ describe("createExecutor", () => {
   describe("what the board holds around the task (BP-1275)", () => {
     const taskContext = {
       fields: [{ name: "Size", value: "M" }],
-      epic: { key: "CP-10", title: "Invoices", status: "Planned", description: "Why invoices matter." },
+      epic: { key: "CP-10", title: "Invoices", status: "Planned", description: "Why invoices matter.", descriptionCut: false },
       links: [{ key: "CP-7", kind: "blocked_by", title: "Choose a database", status: "Done" }],
     };
     const promptFor = async (over: Parameters<typeof claimedTask>[0], onContext?: ExecuteOptions["onContext"]) => {

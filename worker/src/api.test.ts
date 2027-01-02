@@ -132,7 +132,7 @@ describe("createApiClient", () => {
     };
 
     it("carries the fields, the epic and the links, with no title for a task of another board", async () => {
-      const epic = { key: "CP-10", title: "Invoices", status: "Planned", description: "Why" };
+      const epic = { key: "CP-10", title: "Invoices", status: "Planned", description: "Why", descriptionCut: false };
 
       expect(
         await claimed({
@@ -148,6 +148,12 @@ describe("createApiClient", () => {
           { kind: "relates", key: "OPS-3", title: null, status: "" },
         ],
       });
+    });
+
+    it("knows when the board sent only the start of the description", async () => {
+      const epic = { key: "CP-10", title: "Invoices", status: "Planned", description: "Why", descriptionCut: true };
+
+      expect((await claimed({ fields: [], epic, links: [] }))?.epic).toEqual(epic);
     });
 
     it.each([undefined, null, "text"])("is null for %j, as on a board from before BP-1275", async (value) => {

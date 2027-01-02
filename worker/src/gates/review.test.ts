@@ -204,7 +204,7 @@ describe("reviewGate", () => {
     const after = await asked({
       taskContext: {
         fields: [{ name: "Size", value: "M" }],
-        epic: { key: "CP-10", title: "Invoices", status: "Planned", description: "Why invoices matter." },
+        epic: { key: "CP-10", title: "Invoices", status: "Planned", description: "Why invoices matter.", descriptionCut: false },
         links: [{ key: "CP-7", kind: "blocked_by", title: "Choose a database", status: "Done" }],
       },
     });

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MAX_CONTEXT_CHARS, taskContextNote } from "./task-context.js";
 import { LinkedTask, TaskContext } from "./types.js";
 
-const EPIC = { key: "CP-10", title: "Invoices", status: "In Progress", description: "Why invoices matter." };
+const EPIC = { key: "CP-10", title: "Invoices", status: "In Progress", description: "Why invoices matter.", descriptionCut: false };
 const link = (over: Partial<LinkedTask> = {}): LinkedTask => ({ key: "CP-7", kind: "blocked_by", title: "Choose a database", status: "Done", ...over });
 const context = (over: Partial<TaskContext> = {}): TaskContext => ({ fields: [], epic: null, links: [], ...over });
 const text = (over: Partial<TaskContext>) => taskContextNote(context(over)).text;
@@ -87,8 +87,8 @@ describe("what the board holds around a task, in the coding step's prompt", () =
       const note = taskContextNote(context({ epic: EPIC, links: many(200) }));
 
       expect(note.text).toContain("part of CP-10");
-      expect(note.sent).toMatchObject({ epic: true, cut: true });
-      expect(note.text).toContain(`${200 - note.sent!.links} linked tasks`);
+      expect(note.sent).toMatchObject({ epic: true, links: 50, cut: true });
+      expect(note.text).toContain("characters: 150 linked tasks.)");
       expect(note.text).toContain("CP-100:");
       expect(note.text).not.toContain("CP-299:");
       expect(note.text.length).toBeLessThan(MAX_CONTEXT_CHARS + 1_000);
@@ -109,6 +109,60 @@ describe("what the board holds around a task, in the coding step's prompt", () =
 
       expect(note.text).toContain("that it is part of CP-10, the description of CP-10.)");
       expect(note.sent).toMatchObject({ epic: false, cut: true });
+    });
+  });
+
+  it("leaves out a field that holds nothing once it is cleaned, without calling it cut", () => {
+    expect(taskContextNote(context({ fields: [{ name: "Empty", value: "\u200b \n" }] }))).toEqual(taskContextNote(context()));
+  });
+
+  it("calls the description cut from the first character that does not fit", () => {
+    const room = MAX_CONTEXT_CHARS - '- part of CP-10: "Invoices", in the column "In Progress"'.length;
+
+    expect(sent({ epic: { ...EPIC, description: "d".repeat(room) } })?.cut).toBe(false);
+    expect(sent({ epic: { ...EPIC, description: "d".repeat(room + 1) } })?.cut).toBe(true);
+  });
+
+  it("never describes an epic it had no room to name", () => {
+    for (let room = 1; room <= 50; room++) {
+      const filling = MAX_CONTEXT_CHARS - room - '- "Notes": ""'.length;
+      const note = taskContextNote(context({ fields: [{ name: "Notes", value: "n".repeat(filling) }], epic: EPIC }));
+
+      expect(note.text, `room ${room}`).not.toContain("which this task is part of");
+      expect(note.text, `room ${room}`).toContain("characters: that it is part of CP-10, the description of CP-10.)");
+      expect(note.sent, `room ${room}`).toMatchObject({ epic: false, cut: true });
+    }
+  });
+
+  describe("when the board sent only the start of the epic's description", () => {
+    const start = (description: string) => taskContextNote(context({ epic: { ...EPIC, description, descriptionCut: true } }));
+
+    it("says so, though what came would fit", () => {
+      const note = start("First line.\nSecond li");
+
+      expect(note.text).toContain("```\nFirst line.\n```\n(Cut: only the first 11 characters are quoted.)");
+      expect(note.sent?.cut).toBe(true);
+    });
+
+    it.each([
+      ["a token", "ghp_0123456789abcdef"],
+      ["a password in quotes", 'DB_PASSWORD="correct horse batt'],
+      ["a private key", "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\nq83vEjRWeJC"],
+    ])("drops the half of %s the cut may have left", (_, half) => {
+      const note = start(`Why.\n${"\u200b".repeat(40_000)}${half}`);
+
+      expect(note.text).toContain("```\nWhy.\n```");
+      for (const piece of ["0123456789", "horse", "MIIE", "q83v"]) expect(note.text).not.toContain(piece);
+    });
+
+    it("still quotes as much as it may of a text with no line in it", () => {
+      const note = start("d".repeat(50_000));
+
+      expect(note.text).toMatch(/only the first 11\d{3} characters/);
+    });
+
+    it("says the description is missing when nothing of it can be shown", () => {
+      expect(start("ghp_0123456789abcdef").text).toContain("characters: the description of CP-10.)");
     });
   });
 

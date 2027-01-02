@@ -5,7 +5,7 @@ import { Types } from "mongoose";
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("./db", () => ({ connectDB: vi.fn() }));
 
-const { taskContextOf } = await import("./task-context");
+const { MAX_EPIC_DESCRIPTION_CHARS, taskContextOf } = await import("./task-context");
 
 type Row = Record<string, unknown>;
 const ORGANISATION = new Types.ObjectId("000000000000000000000001");
@@ -120,9 +120,38 @@ describe("the tasks around a claimed one", () => {
     task("The epic", { description: "Why all of this", relations: [{ task: TASK, type: "parent_of" }] });
 
     expect(await context()).toMatchObject({
-      epic: { key: "AP-101", title: "The epic", status: "To Do", description: "Why all of this" },
+      epic: { key: "AP-101", title: "The epic", status: "To Do", description: "Why all of this", descriptionCut: false },
       links: [],
     });
+  });
+
+  it("sends the start of a description no worker would quote whole, and says it did", async () => {
+    const epic = task("The epic", { description: "d".repeat(MAX_EPIC_DESCRIPTION_CHARS), relations: [{ task: TASK, type: "parent_of" }] });
+    expect((await context())?.epic).toMatchObject({ descriptionCut: false });
+
+    rows.Task.find(({ _id }) => _id === epic)!.description = `${"d".repeat(MAX_EPIC_DESCRIPTION_CHARS)}!`;
+    expect((await context())?.epic).toMatchObject({ description: "d".repeat(MAX_EPIC_DESCRIPTION_CHARS), descriptionCut: true });
+  });
+
+  it("keeps another link the epic has to the task", async () => {
+    task("The epic", { blockedBy: [TASK], relations: [{ task: TASK, type: "parent_of" }] });
+
+    expect(await context()).toMatchObject({ epic: { key: "AP-101" }, links: [{ kind: "blocks", key: "AP-101" }] });
+  });
+
+  it("orders the links other tasks hold by number, whatever order they are read in", async () => {
+    for (const taskNumber of [30, 10, 20]) task("Waiting", { taskNumber, blockedBy: [TASK] });
+
+    expect((await context())?.links.map(({ key }) => key)).toEqual(["AP-10", "AP-20", "AP-30"]);
+  });
+
+  it("does not hold the server up by comparing every link with every other", async () => {
+    claimed().relations = Array.from({ length: 400 }, () => ({ task: task("Related"), type: "relates" }));
+    const converted = vi.spyOn(Types.ObjectId.prototype, "toString");
+
+    expect((await context())?.links).toHaveLength(400);
+    expect(converted.mock.calls.length).toBeLessThan(40_000);
+    converted.mockRestore();
   });
 
   it("picks the epic the board shows when two hold the task, and keeps the other as a link", async () => {
