@@ -4,7 +4,7 @@ import { withProjectPermission } from "@/lib/middleware";
 import { check } from "@/lib/grants";
 import { projectRepositoryUrl } from "@/lib/repository";
 import { isWorkerLockedByInstance } from "@/lib/worker-gate";
-import { machineReadinessFor } from "@/lib/worker-service";
+import { firstRunOn, JUDGED_MACHINE_FIELDS, setupMachineFor, setupSince } from "@/lib/setup-machine";
 import { claimingMachineIds } from "@/lib/machine-limit";
 import { getOrganisation } from "@/lib/organisation";
 import { modelKeyAvailability } from "@/lib/model-keys";
@@ -24,10 +24,10 @@ const NOTHING: ApiSetupGuide = { show: false, steps: [] };
 /**
  * The setup guide in the sidebar. Only somebody who can change the board's settings is shown one,
  * and every step is derived from data that already exists: nothing is stored per step. The machine
- * step reads the reader's own machines only, as the handover readiness does; the organisation's
- * steps are an instance admin's alone.
+ * step reads the reader's own machines only, judged as the handover readiness and the "Set up with
+ * your coding agent" checklist judge them; the organisation's steps are an instance admin's alone.
  */
-export const GET = withProjectPermission("project.read", async (_request, { params, user, db }) => {
+export const GET = withProjectPermission("project.read", async (request, { params, user, db }) => {
   if (!setupGuideEnabled()) return NextResponse.json(NOTHING);
   const { projectId } = await params;
   await connectDB();
@@ -45,12 +45,9 @@ export const GET = withProjectPermission("project.read", async (_request, { para
     await Promise.all([
       db.Project.findById(
         projectId,
-        "repositoryUrl repositories githubRepo gitlabRepo worker columns customFields categories notificationChannels webhooks pm"
+        "repositoryUrl repositories githubRepo gitlabRepo worker columns customFields categories notificationChannels webhooks pm createdAt"
       ).lean(),
-      db.Worker.find(
-        { owner: user._id },
-        "enabled owner lastSeenAt repos preflight command commandIssuedAt commandAckedAt bindingError halt"
-      ).lean(),
+      db.Worker.find({ owner: user._id }, JUDGED_MACHINE_FIELDS).lean(),
       claimingMachineIds(db),
       db.Task.exists({ project: projectId }),
       db.Grant.countDocuments({ objectType: "project", object: projectId }),
@@ -62,6 +59,10 @@ export const GET = withProjectPermission("project.read", async (_request, { para
       instanceAdmin ? modelKeyAvailability(db) : null,
     ]);
   if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
+
+  const now = new Date();
+  const { agent } = workers.length > 0 ? await firstRunOn(db, project, user._id, setupSince(request, now)) : { agent: null };
+  const machine = await setupMachineFor(db, project, workers, { userId: user._id, claiming, agentId: agent ? String(agent._id) : null, now });
 
   const steps = setupGuideSteps({
     hasTasks: !!hasTasks,
@@ -78,7 +79,8 @@ export const GET = withProjectPermission("project.read", async (_request, { para
     aiKeySet: !!modelKey && (modelKey.available || modelKey.unreadable),
     workerEnabled: !!project.worker?.enabled,
     lockedByInstance: isWorkerLockedByInstance(project.worker),
-    machine: machineReadinessFor(workers, project, new Date(), claiming).state,
+    machine: machine.state,
+    machineFallsShort: machine.obstacle !== null,
     handedOver: !!handedOver,
     ssoConfigured: !!settings?.sso,
     paidPlan: organisation?.entitlements.plan === "pro" && organisation.entitlements.trial !== true,

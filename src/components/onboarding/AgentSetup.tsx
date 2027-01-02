@@ -11,13 +11,13 @@ import { useToast } from "@/components/ui/Toast";
 import { useApi } from "@/hooks/use-api";
 import { useAuth } from "@/hooks/use-auth";
 import { agentSetupComplete, type SetupStep, type SetupStepKey } from "@/lib/agent-setup";
+import { endSetup, keepSetupSince, readSetupSince } from "@/lib/agent-setup-since";
 import { projectPath, taskPath } from "@/lib/urls";
 import { APP_NAME } from "@/lib/brand";
 import type { ApiAgentSetup } from "@/types";
 import { Loading } from "@/components/ui/Spinner";
 
 const POLL_MS = 3000;
-const SINCE_KEPT_MS = 24 * 60 * 60_000;
 export const BY_HAND_HREF = "/projects/new?by=hand";
 
 const TITLES: Record<SetupStepKey, string> = {
@@ -27,26 +27,6 @@ const TITLES: Record<SetupStepKey, string> = {
   machine: "This Mac connected",
   task: "First task ready",
 };
-
-const sinceKey = (project: string | undefined) => (project ? `agent-setup-since:${project}` : "agent-setup-since");
-
-function readSince(key: string): string | null {
-  try {
-    const since = localStorage.getItem(key);
-    return since && Date.now() - new Date(since).getTime() < SINCE_KEPT_MS ? since : null;
-  } catch {
-    return null;
-  }
-}
-
-function keepSince(key: string, since: string | null) {
-  try {
-    if (since) localStorage.setItem(key, since);
-    else localStorage.removeItem(key);
-  } catch {
-    /* a private window keeps nothing; the screen still works for this visit */
-  }
-}
 
 interface Props {
   /** An existing board, by key or id; absent, the coding agent creates a new one */
@@ -68,7 +48,8 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
   const [copied, setCopied] = useState(false);
   const [running, setRunning] = useState(false);
   const since = useRef<string | null>(null);
-  const storageKey = sinceKey(project);
+  const startKept = useRef(false);
+  const awaitsBoard = useRef(!!project);
 
   const load = useCallback(async () => {
     try {
@@ -77,9 +58,14 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
       if (since.current) query.set("since", since.current);
       const suffix = query.toString() ? `?${query}` : "";
       const next: ApiAgentSetup = await api.get(`/api/onboarding/agent-setup${suffix}`);
-      if (!since.current) {
-        since.current = next.since;
-        keepSince(storageKey, next.since);
+      since.current ??= next.since;
+      if (!project && !startKept.current) keepSetupSince(since.current);
+      startKept.current = true;
+      if (!next.projectId || !next.projectKey) {
+        awaitsBoard.current = true;
+      } else if (awaitsBoard.current) {
+        keepSetupSince(since.current, { id: next.projectId, key: next.projectKey });
+        awaitsBoard.current = false;
       }
       setSetup(next);
       setArrival((first) => first ?? { offered: next.offered, prompt: next.prompt, machineConnected: next.machineConnected });
@@ -87,12 +73,14 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not read the setup");
     }
-  }, [api, project, storageKey]);
+  }, [api, project]);
 
   useEffect(() => {
-    since.current = readSince(storageKey);
+    since.current = readSetupSince(project);
+    startKept.current = false;
+    awaitsBoard.current = !!project;
     load();
-  }, [load, storageKey]);
+  }, [load, project]);
 
   const showFallback = fallback !== undefined && arrival?.offered === false;
   const complete = setup ? agentSetupComplete(setup.steps) : false;
@@ -135,7 +123,7 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
         assignee: user.username,
         status: target.status,
       });
-      keepSince(storageKey, null);
+      if (since.current) endSetup(since.current, { id: target.projectId, key: target.projectKey });
       router.push(taskPath(target.projectKey, target.taskNumber));
     } catch (err) {
       toast(err instanceof Error ? err.message : "Could not hand the task over", "error");
@@ -294,7 +282,9 @@ function StepRow({ step }: { step: SetupStep }) {
           <span className="sr-only">: {step.state === "done" ? "done" : step.state === "waiting" ? "in progress" : "not yet"}</span>
         </span>
         {step.detail &&
-          (step.href ? (
+          (step.href && step.linkText ? (
+            <LinkedDetail detail={step.detail} href={step.href} linkText={step.linkText} />
+          ) : step.href ? (
             <Link href={step.href} className="block break-words text-xs text-primary hover:underline">
               {step.detail}
             </Link>
@@ -305,5 +295,18 @@ function StepRow({ step }: { step: SetupStep }) {
           ))}
       </span>
     </li>
+  );
+}
+
+function LinkedDetail({ detail, href, linkText }: { detail: string; href: string; linkText: string }) {
+  const at = detail.lastIndexOf(linkText);
+  return (
+    <span className="block break-words text-xs text-primary">
+      {detail.slice(0, at)}
+      <Link href={href} className="font-medium underline">
+        {linkText}
+      </Link>
+      {detail.slice(at + linkText.length)}
+    </span>
   );
 }

@@ -4,7 +4,6 @@
     "src/ee/ai/duplicates.ts",
     "src/ee/ai/triage.ts",
     "src/ee/ai/summaries.ts",
-    "src/app/api/onboarding/agent-setup/route.ts",
     "src/app/api/projects/[projectId]/ai/generate-task/route.ts",
     "src/app/api/projects/[projectId]/sprints/[sprintId]/route.ts",
     "src/app/api/projects/[projectId]/sprints/route.ts",
@@ -20,7 +19,8 @@
     "src/lib/epics.ts",
     "src/lib/pm/board-review.ts",
     "src/lib/pm/tools.ts",
-    "src/lib/task-service.ts"
+    "src/lib/task-service.ts",
+    "src/lib/setup-machine.ts"
   ],
   "sees": {
     "src/lib/project-import/import.ts": "an import that fails takes away every task it wrote, archived ones included",

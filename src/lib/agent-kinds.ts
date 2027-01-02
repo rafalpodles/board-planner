@@ -45,6 +45,17 @@ export function isProvider(value: unknown): value is ProviderId {
   return PROVIDER_IDS.includes(value as ProviderId);
 }
 
+export function providerLabel(provider: string): string {
+  return PROVIDERS.find((p) => p.value === provider)?.label ?? provider;
+}
+
+const SIGN_IN_COMMANDS: Record<ProviderId, string> = { claude: "claude auth login", codex: "codex login" };
+
+/** What to type on a machine so its worker can run these CLIs */
+export function signInCommands(providers: readonly string[]): string[] {
+  return providers.filter(isProvider).map((provider) => SIGN_IN_COMMANDS[provider]);
+}
+
 /**
  * The models the editor offers for a provider. Empty means a name is typed: Codex's list belongs to
  * the account signed in on the machine, so a fixed list here would be wrong for somebody.

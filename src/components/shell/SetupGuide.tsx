@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { ArrowLeft } from "lucide-react";
 import type { ApiSetupGuide, ApiSetupGuideStep, SetupGuideGroupId } from "@/types";
-import { GROUP_TITLES, STEP_COPY } from "./setup-guide-copy";
+import { GROUP_TITLES, stepCopy } from "./setup-guide-copy";
 
 function progress(guide: ApiSetupGuide) {
   const total = guide.steps.length;
@@ -56,7 +56,7 @@ export function SetupGuideCard({
     if (focusOnMount) button.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const label = `Setup Guide, ${done} of ${total} done${next ? `. Next: ${STEP_COPY[next.id].title}` : ""}`;
+  const label = `Setup Guide, ${done} of ${total} done${next ? `. Next: ${stepCopy(next).title}` : ""}`;
   if (compact) {
     return (
       <button
@@ -92,7 +92,7 @@ export function SetupGuideCard({
       {next && (
         <span className="mt-2 block truncate border-t border-border pt-2 text-xs">
           <span className="text-text-muted">Next </span>
-          <span className="font-medium">{STEP_COPY[next.id].title}</span>
+          <span className="font-medium">{stepCopy(next).title}</span>
         </span>
       )}
     </button>
@@ -100,7 +100,7 @@ export function SetupGuideCard({
 }
 
 function StepAction({ step, projectRef }: { step: ApiSetupGuideStep; projectRef: string }) {
-  const copy = STEP_COPY[step.id];
+  const copy = stepCopy(step);
   const className =
     "focus-ring inline-flex min-h-[44px] items-center rounded-md bg-primary-solid px-2.5 text-xs font-semibold text-white hover:bg-primary-solid-hover md:min-h-0 md:py-1";
   if (step.locked) {
@@ -169,8 +169,8 @@ export function SetupGuidePanel({
       {next && (
         <div className="mb-1 rounded-lg bg-primary/10 p-3" data-testid="setup-guide-next">
           <p className="text-caption text-primary-on-tint">Do This Next</p>
-          <p className="my-0.5 text-dense font-medium text-primary-on-tint">{STEP_COPY[next.id].title}</p>
-          <p className="mb-2 text-xs text-primary-on-tint">{STEP_COPY[next.id].why}</p>
+          <p className="my-0.5 text-dense font-medium text-primary-on-tint">{stepCopy(next).title}</p>
+          <p className="mb-2 text-xs text-primary-on-tint">{stepCopy(next).why}</p>
           <StepAction step={next} projectRef={projectRef} />
         </div>
       )}
@@ -197,7 +197,7 @@ export function SetupGuidePanel({
             {isOpen && (
               <ul>
                 {steps.map((step) => {
-                  const copy = STEP_COPY[step.id];
+                  const copy = stepCopy(step);
                   const isExpanded = expanded === step.id && !step.done;
                   return (
                     <li key={step.id} data-testid="setup-guide-step" data-step={step.id} data-done={step.done}>

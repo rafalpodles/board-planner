@@ -6,7 +6,7 @@ const projectFindOne = vi.fn();
 const projectLean = vi.fn();
 const oauthExists = vi.fn();
 const agentLean = vi.fn();
-const agentExists = vi.fn();
+const ownAgent = vi.fn();
 const taskLean = vi.fn();
 const workerLean = vi.fn();
 const agentRunExists = vi.fn();
@@ -24,7 +24,10 @@ vi.mock("@/lib/middleware", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/middleware")>()),
   resolveProjectId,
 }));
-vi.mock("@/lib/machine-limit", () => ({ claimingMachineIds: async () => null }));
+vi.mock("@/lib/machine-limit", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/machine-limit")>()),
+  claimingMachineIds: async () => null,
+}));
 const check = vi.fn();
 const permissionsIn = vi.fn();
 vi.mock("@/lib/grants", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/grants")>()), check, permissionsIn }));
@@ -36,9 +39,20 @@ vi.mock("@/models/project", () => ({
   },
 }));
 vi.mock("@/models/oauthToken", () => ({ OAuthToken: { exists: oauthExists } }));
-vi.mock("@/models/agent", () => ({ Agent: { findOne: () => ({ lean: agentLean }), exists: agentExists } }));
+const agentFind = vi.fn();
+const blockFind = vi.fn();
+vi.mock("@/models/agent", () => ({
+  Agent: {
+    findOne: (filter: { $or?: unknown }) => ({ lean: () => (filter.$or ? ownAgent(filter) : agentLean()) }),
+    find: (...a: unknown[]) => ({ lean: async () => agentFind(...a) }),
+  },
+}));
+vi.mock("@/models/agentBlock", () => ({ AgentBlock: { find: (...a: unknown[]) => ({ lean: async () => blockFind(...a) }) } }));
 vi.mock("@/models/task", () => ({ Task: { findOne: () => ({ sort: () => ({ lean: taskLean }) }), exists: taskExists } }));
-vi.mock("@/models/worker", () => ({ Worker: { find: () => ({ sort: () => ({ lean: workerLean }) }) } }));
+const workerFind = vi.fn();
+vi.mock("@/models/worker", () => ({
+  Worker: { find: (...a: unknown[]) => (workerFind(...a), { sort: () => ({ lean: workerLean }) }) },
+}));
 vi.mock("@/models/agentRun", () => ({ AgentRun: { exists: agentRunExists } }));
 
 const { GET } = await import("./route");
@@ -56,7 +70,9 @@ beforeEach(() => {
   oauthExists.mockResolvedValue(null);
   projectLean.mockResolvedValue(null);
   agentLean.mockResolvedValue(null);
-  agentExists.mockImplementation(async (filter: { _id: unknown }) => ({ _id: filter._id }));
+  ownAgent.mockImplementation(async (filter: { _id: unknown }) => ({ _id: filter._id, name: "Named on the task" }));
+  agentFind.mockReturnValue([]);
+  blockFind.mockReturnValue([]);
   taskLean.mockResolvedValue(null);
   workerLean.mockResolvedValue([]);
   agentRunExists.mockResolvedValue(null);
@@ -65,6 +81,16 @@ beforeEach(() => {
   resolveProjectId.mockImplementation(async (_db: unknown, id: string) => (id === PROJECT || id === "PAY" ? PROJECT : null));
   check.mockImplementation(async (_db: unknown, _user: unknown, _project: unknown, need: string) => need === "project.read");
   permissionsIn.mockResolvedValue(OWNER);
+});
+
+const liveMac = (remote: string, over: Record<string, unknown> = {}) => ({
+  _id: WORKER,
+  name: "alex-mac",
+  enabled: true,
+  lastSeenAt: new Date(),
+  capabilities: ["gate-commands", "multi-repository", "agent-claude", "agent-codex"],
+  repos: [{ remote, path: "/Users/alex/repo" }],
+  ...over,
 });
 
 async function read(query = "") {
@@ -113,6 +139,7 @@ describe("GET /api/onboarding/agent-setup", () => {
     });
     agentLean.mockResolvedValue({ _id: AGENT, name: "Default" });
     taskLean.mockResolvedValue({ _id: TASK, taskNumber: 1, title: "README section", status: "planned" });
+    workerLean.mockResolvedValue([liveMac("https://github.com/acme/api")]);
 
     const { body } = await read();
     expect(body.run).toEqual({
@@ -124,11 +151,25 @@ describe("GET /api/onboarding/agent-setup", () => {
       status: "todo",
     });
     const machine = body.steps.find((s: { key: string }) => s.key === "machine");
-    expect(machine.state).toBe("waiting");
+    expect(machine.state).toBe("done");
+
+    workerLean.mockResolvedValue([]);
+    expect((await read()).body.run).toBeNull();
+  });
+
+  it("takes the first task of a board made since, even one imported with an older date", async () => {
+    projectLean.mockResolvedValue({ _id: PROJECT, key: "PAY", name: "P", repositoryUrl: "https://github.com/a/b", worker: {}, createdAt: new Date() });
+    taskExists.mockResolvedValue({ _id: TASK });
+    taskLean.mockResolvedValue({ _id: TASK, taskNumber: 1, title: "t", status: "planned" });
+    const { body } = await read("?since=2026-11-12T10:00:00.000Z");
+    expect(body.steps.find((s: { key: string }) => s.key === "task").state).toBe("done");
+    expect(projectFindOne.mock.calls[0][1].split(" ")).toContain("createdAt");
+    expect(body.projectId).toBe(String(PROJECT));
   });
 
   it("offers no Run while the board names no default agent", async () => {
-    projectLean.mockResolvedValue({ _id: PROJECT, key: "PAY", name: "P", repositoryUrl: "https://github.com/a/b", worker: {} });
+    projectLean.mockResolvedValue({ _id: PROJECT, key: "PAY", name: "P", repositoryUrl: "https://github.com/a/b", worker: { enabled: true } });
+    workerLean.mockResolvedValue([liveMac("https://github.com/a/b")]);
     taskLean.mockResolvedValue({ _id: TASK, taskNumber: 1, title: "t", status: "planned" });
     const { body } = await read();
     expect(body.run).toBeNull();
@@ -137,20 +178,22 @@ describe("GET /api/onboarding/agent-setup", () => {
 
   it("runs the first task with the agent it names, unless that one is somebody else's own", async () => {
     const chosen = "6a00000000000000000000aa";
-    projectLean.mockResolvedValue({ _id: PROJECT, key: "PAY", name: "P", repositoryUrl: "https://github.com/a/b", worker: { agent: AGENT } });
+    projectLean.mockResolvedValue({ _id: PROJECT, key: "PAY", name: "P", repositoryUrl: "https://github.com/a/b", worker: { enabled: true, agent: AGENT } });
     agentLean.mockResolvedValue({ _id: AGENT, name: "Default" });
+    workerLean.mockResolvedValue([liveMac("https://github.com/a/b")]);
     taskLean.mockResolvedValue({ _id: TASK, taskNumber: 1, title: "t", status: "planned", agent: chosen });
     expect((await read()).body.run.agentId).toBe(chosen);
 
-    agentExists.mockResolvedValue(null);
+    ownAgent.mockResolvedValue(null);
     expect((await read()).body.run.agentId).toBe(AGENT);
-    const [filter] = agentExists.mock.calls[0];
+    const [filter] = ownAgent.mock.calls[0];
     expect(filter.$or[0]).toEqual({ scope: { $ne: "user" } });
     expect(String(filter.$or[1].owner)).toBe(USER);
   });
 
   it("offers no Run for a first task that already moved past approval", async () => {
-    projectLean.mockResolvedValue({ _id: PROJECT, key: "PAY", name: "P", repositoryUrl: "https://github.com/a/b", worker: { agent: AGENT } });
+    projectLean.mockResolvedValue({ _id: PROJECT, key: "PAY", name: "P", repositoryUrl: "https://github.com/a/b", worker: { enabled: true, agent: AGENT } });
+    workerLean.mockResolvedValue([liveMac("https://github.com/a/b")]);
     agentLean.mockResolvedValue({ _id: AGENT, name: "Default" });
     taskLean.mockResolvedValue({ _id: TASK, taskNumber: 1, title: "t", status: "done" });
     expect((await read()).body.run).toBeNull();
@@ -169,7 +212,8 @@ describe("GET /api/onboarding/agent-setup", () => {
   });
 
   it("offers no Run for a first task a machine is already running", async () => {
-    projectLean.mockResolvedValue({ _id: PROJECT, key: "PAY", name: "P", repositoryUrl: "https://github.com/a/b", worker: { agent: AGENT } });
+    projectLean.mockResolvedValue({ _id: PROJECT, key: "PAY", name: "P", repositoryUrl: "https://github.com/a/b", worker: { enabled: true, agent: AGENT } });
+    workerLean.mockResolvedValue([liveMac("https://github.com/a/b")]);
     agentLacksNothing();
     taskLean.mockResolvedValue({ _id: TASK, taskNumber: 1, title: "t", status: "todo", execution: { runId: "run-1" } });
     expect((await read()).body.run).toBeNull();
@@ -305,6 +349,7 @@ describe("GET /api/onboarding/agent-setup", () => {
       beforeEach(() => {
         projectById.mockResolvedValue({ ...BOARD, worker: { enabled: true } });
         taskLean.mockResolvedValue(WAITING);
+        workerLean.mockResolvedValue([liveMac(BOARD.repositoryUrl)]);
       });
 
       it("names the missing agent, and whether this person may set the default", async () => {
@@ -335,6 +380,167 @@ describe("GET /api/onboarding/agent-setup", () => {
         const { body } = await read("?project=PAY");
         expect(body.run).not.toBeNull();
         expect(body.needsAgent).toBeNull();
+      });
+    });
+
+    // BP-1249: the row ticked for a machine that would be offered none of the board's work
+    describe("whose connected machine cannot do the work of the agent Run uses", () => {
+      const OWN = "6a00000000000000000000aa";
+      const REFUSES = { gatesRefused: [{ project: PROJECT, reason: "no package-lock.json" }] };
+      const CLAUDE_ONLY = { capabilities: ["gate-commands", "multi-repository", "agent-claude"] };
+      const mac = (over = {}) => liveMac(BOARD.repositoryUrl, over);
+
+      // Which agents have a build gate, and which run on Codex
+      function agents({ gated = [] as string[], onCodex = [] as string[] }) {
+        blockFind.mockImplementation((filter: { kind?: string; $or?: { provider?: unknown }[] }) =>
+          filter.kind === "gate" ? [{ key: "gate" }] : filter.$or?.some((c) => c.provider === "codex") ? [{ key: "codex-step" }] : []
+        );
+        agentFind.mockImplementation((filter: unknown) =>
+          (JSON.stringify(filter).includes('"codex-step"') ? onCodex : gated).map((_id) => ({ _id }))
+        );
+      }
+
+      const screen = async () => {
+        const { body } = await read("?project=PAY");
+        return { machine: body.steps.find((s: { key: string }) => s.key === "machine"), run: body.run };
+      };
+
+      beforeEach(() => {
+        projectById.mockResolvedValue(BOARD);
+        oauthExists.mockResolvedValue({ _id: "t" });
+        agentLean.mockResolvedValue({ _id: AGENT, name: "Default" });
+        taskLean.mockResolvedValue({ _id: TASK, taskNumber: 1, title: "README section", status: "planned" });
+        agents({ gated: [AGENT] });
+      });
+
+      it("reads what the judgement needs of each machine", async () => {
+        await screen();
+        expect(workerFind.mock.calls[0][1].split(" ")).toEqual(expect.arrayContaining(["_id", "name", "capabilities", "gatesRefused"]));
+      });
+
+      it("leaves the row open for a refusing checkout, points to the board's own commands, and offers no Run", async () => {
+        workerLean.mockResolvedValue([mac(REFUSES)]);
+        const { machine, run } = await screen();
+        expect(machine).toEqual({
+          key: "machine",
+          state: "waiting",
+          detail:
+            "The agent \"Default\" has a build or test gate, and your machines take no task with one from this board: no package-lock.json. Fix that, or set this board's own commands in Project settings → Workers.",
+          href: "/projects/PAY/settings?section=workers",
+          linkText: "Project settings → Workers",
+        });
+        expect(run).toBeNull();
+
+        workerLean.mockResolvedValue([mac()]);
+        const ready = await screen();
+        expect(ready.machine.state).toBe("done");
+        expect(ready.run).not.toBeNull();
+      });
+
+      it("names who sets the commands to somebody who may not, and links nowhere they cannot go", async () => {
+        permissionsIn.mockResolvedValue(MEMBER);
+        workerLean.mockResolvedValue([mac(REFUSES)]);
+        const { machine } = await screen();
+        expect(machine.detail).toContain("ask the board's owner to set its own commands");
+        expect(machine).not.toHaveProperty("href");
+      });
+
+      it("names the coding tool the machine lacks, and offers no Run", async () => {
+        agents({ onCodex: [AGENT] });
+        workerLean.mockResolvedValue([mac(CLAUDE_ONLY)]);
+        const { machine, run } = await screen();
+        expect(machine).toMatchObject({
+          state: "waiting",
+          detail:
+            "The agent \"Default\" runs on Codex, and none of your machines can run it. Sign in on one of them (codex login) and restart its worker, or choose another agent.",
+        });
+        expect(run).toBeNull();
+      });
+
+      it("is content with one capable machine among several", async () => {
+        workerLean.mockResolvedValue([mac(REFUSES), mac({ _id: "69a52e3b399b27d3cbb2c5b8" })]);
+        const { machine, run } = await screen();
+        expect(machine.state).toBe("done");
+        expect(run).not.toBeNull();
+      });
+
+      it("judges the agent the first task names, not the board's default, in both directions", async () => {
+        workerLean.mockResolvedValue([mac(REFUSES)]);
+        const naming = { _id: TASK, taskNumber: 1, title: "t", status: "planned", agent: OWN };
+
+        taskLean.mockResolvedValue(naming);
+        const ready = await screen();
+        expect(ready.machine.state).toBe("done");
+        expect(ready.run.agentId).toBe(OWN);
+
+        agents({ gated: [OWN] });
+        const held = await screen();
+        expect(held.machine.detail).toContain("The agent \"Named on the task\" has a build or test gate");
+        expect(held.run).toBeNull();
+      });
+
+      // No Run there, so whatever the oldest task names is none of this person's business
+      it("judges the board's default on a board that already had tasks, in both directions", async () => {
+        taskExists.mockResolvedValue({ _id: TASK });
+        taskLean.mockResolvedValue({ _id: TASK, taskNumber: 1, title: "t", status: "planned", agent: OWN });
+
+        agents({ onCodex: [OWN] });
+        workerLean.mockResolvedValue([mac(CLAUDE_ONLY)]);
+        expect((await screen()).machine.state).toBe("done");
+
+        agents({ gated: [AGENT] });
+        workerLean.mockResolvedValue([mac(REFUSES)]);
+        expect((await screen()).machine).toMatchObject({ state: "waiting", detail: expect.stringContaining('The agent "Default"') });
+      });
+
+      it("leaves the row open for a live worker too old for the board's own commands beside a newer one that is offline", async () => {
+        projectById.mockResolvedValue({
+          ...BOARD,
+          worker: { ...BOARD.worker, policy: { testCommand: "pytest" }, policyOverrides: ["testCommand"] },
+        });
+        workerLean.mockResolvedValue([mac({ capabilities: ["agent-claude", "agent-codex"] }), mac({ lastSeenAt: new Date(0) })]);
+        const { machine, run } = await screen();
+        expect(machine).toMatchObject({ state: "waiting", detail: expect.stringContaining("its worker is too old") });
+        expect(run).toBeNull();
+      });
+
+      it("keeps judging the task's agent while it runs, and the default's once it is done", async () => {
+        workerLean.mockResolvedValue([mac(REFUSES)]);
+        const task = { _id: TASK, taskNumber: 1, title: "t", status: "in_progress", agent: OWN, execution: { runId: "r" } };
+        taskLean.mockResolvedValue(task);
+        expect((await screen()).machine.state).toBe("done");
+        taskLean.mockResolvedValue({ ...task, status: "done", execution: {} });
+        expect((await screen()).machine.state).toBe("waiting");
+      });
+
+      it("keeps a worker too old to report refusals green", async () => {
+        workerLean.mockResolvedValue([mac({ gatesRefused: undefined })]);
+        expect((await screen()).machine.state).toBe("done");
+      });
+
+      it("behaves as before with no agent to judge, and asks nothing about agents", async () => {
+        projectById.mockResolvedValue({ ...BOARD, worker: { enabled: true } });
+        workerLean.mockResolvedValue([mac({ ...REFUSES, ...CLAUDE_ONLY })]);
+        expect((await screen()).machine.state).toBe("done");
+        expect(blockFind).not.toHaveBeenCalled();
+        expect(agentFind).not.toHaveBeenCalled();
+      });
+
+      // The screen asks every three seconds
+      it("asks the same few questions however many machines there are", async () => {
+        // The worst mix: each tool is missing somewhere, and half the checkouts refuse
+        blockFind.mockReturnValue([{ key: "any" }]);
+        agentFind.mockReturnValue([{ _id: AGENT }]);
+        const codexOnly = { ...REFUSES, capabilities: ["gate-commands", "multi-repository", "agent-codex"] };
+        const counts = [];
+        for (const pairs of [1, 20]) {
+          blockFind.mockClear();
+          agentFind.mockClear();
+          workerLean.mockResolvedValue(Array.from({ length: pairs }, () => [mac(codexOnly), mac(CLAUDE_ONLY)]).flat());
+          await screen();
+          counts.push(blockFind.mock.calls.length + agentFind.mock.calls.length);
+        }
+        expect(counts).toEqual([10, 10]);
       });
     });
 

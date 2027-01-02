@@ -25,6 +25,7 @@ const BARE: SetupGuideFacts = {
   workerEnabled: false,
   lockedByInstance: false,
   machine: "none",
+  machineFallsShort: false,
   handedOver: false,
   ssoConfigured: false,
   paidPlan: false,
@@ -94,6 +95,12 @@ describe("setupGuideSteps", () => {
       expect(done({ machine }).machine, machine).toBe(false);
     }
     expect(done({ machine: "live" }).machine).toBe(true);
+  });
+
+  it("leaves the machine step open, and says one is connected, for a live machine that cannot do the work", () => {
+    const machineStep = (facts: Partial<SetupGuideFacts>) => setupGuideSteps({ ...BARE, ...facts }).find((s) => s.id === "machine");
+    expect(machineStep({ machine: "live", machineFallsShort: true })).toMatchObject({ done: false, fallsShort: true });
+    expect(machineStep({ machine: "live" })).not.toHaveProperty("fallsShort");
   });
 
   it.each([

@@ -1,5 +1,5 @@
 import { ROLES_A_RUN_NEEDS } from "@/lib/claim-refusal";
-import { ROLE_LABELS, type ColumnRole, type MachineState } from "@/types";
+import { ROLE_LABELS, type ApiHandoverReadiness, type ColumnRole, type MachineState } from "@/types";
 import { isWorkerLockedByInstance, projectRunsWorkers } from "@/lib/worker-gate";
 
 export type { MachineState };
@@ -42,6 +42,31 @@ export interface ReadinessFacts {
   agentGatesRefused?: boolean | null;
   /** Every live machine of the reader's refuses the task's agent, some for a missing CLI and the others for its gates */
   agentSplit?: boolean | null;
+}
+
+export interface AgentReach {
+  agentLacks: string[];
+  /** Each of those CLIs runs on one of the machines, but none runs them all */
+  agentLacksTogether: boolean;
+  agentGatesRefused: boolean;
+  /** Why the checkouts refuse the gates, as the machines said it */
+  gatesRefusedReason: string;
+  agentSplit: { lacks: string[]; reason: string } | null;
+}
+
+/** What the judgement of somebody's machines (judgeMachines) says about one agent */
+export function agentReach(
+  judged: Pick<ApiHandoverReadiness, "agentsOutOfReach" | "gatesOutOfReach" | "splitOutOfReach">,
+  agent: string | null
+): AgentReach {
+  const outOfReach = judged.agentsOutOfReach?.find((entry) => entry.agent === agent);
+  return {
+    agentLacks: outOfReach?.lacks ?? [],
+    agentLacksTogether: outOfReach?.together === true,
+    agentGatesRefused: !!agent && (judged.gatesOutOfReach?.agents.includes(agent) ?? false),
+    gatesRefusedReason: judged.gatesOutOfReach?.reason ?? "",
+    agentSplit: judged.splitOutOfReach?.find((entry) => entry.agent === agent) ?? null,
+  };
 }
 
 type RoleBearing = { role: ColumnRole };
@@ -91,13 +116,22 @@ export function readinessGaps(facts: ReadinessFacts): ReadinessGap[] {
   // that cannot work until the repository is named
   const machineGap = facts.machine ? MACHINE_GAPS[facts.machine] : undefined;
   if (machineGap && !noRepository) gaps.push(machineGap);
-  // Only for a machine that is otherwise ready: a stopped or failing one has a better reason to give
-  if (facts.machine === "live") {
-    if (facts.machineMissing?.length) gaps.push("machine-missing-repository");
-    else if (facts.machineNeedsUpdate) gaps.push("machine-needs-update");
-    else if (facts.agentLacks?.length) gaps.push("machine-lacks-cli");
-    else if (facts.agentGatesRefused) gaps.push("machine-refuses-gates");
-    else if (facts.agentSplit) gaps.push("machines-split");
-  }
+  const liveGap = liveMachineGap(facts);
+  if (liveGap) gaps.push(liveGap);
   return gaps;
+}
+
+export type LiveMachineGap = Extract<
+  ReadinessGap,
+  "machine-missing-repository" | "machine-needs-update" | "machine-lacks-cli" | "machine-refuses-gates" | "machines-split"
+>;
+
+/** What a machine that is otherwise ready cannot do: a stopped or failing one has a better reason to give */
+export function liveMachineGap(facts: ReadinessFacts): LiveMachineGap | null {
+  if (facts.machine !== "live") return null;
+  if (facts.machineMissing?.length) return "machine-missing-repository";
+  if (facts.machineNeedsUpdate) return "machine-needs-update";
+  if (facts.agentLacks?.length) return "machine-lacks-cli";
+  if (facts.agentGatesRefused) return "machine-refuses-gates";
+  return facts.agentSplit ? "machines-split" : null;
 }

@@ -1,4 +1,7 @@
 import type { MachineState } from "@/types";
+import { providerLabel, signInCommands } from "@/lib/agent-kinds";
+import { orList } from "@/lib/project-readiness";
+import type { MachineObstacle } from "@/lib/setup-machine";
 
 export const skillSource = (release: string) =>
   `https://github.com/rafalpodles/board-planner/tree/v${release}/plugins/board-planner/skills/board-planner`;
@@ -103,6 +106,10 @@ export interface AgentSetupFacts {
   agentName: string | null;
   machine: MachineState;
   runsOn: boolean;
+  /** Why no live machine would take the work of the agent Run hands over to, and that agent */
+  obstacle?: (MachineObstacle & { agentName: string }) | null;
+  /** May set the board's own commands in its Workers settings */
+  maySetCommands?: boolean;
   firstTask: { key: string; title: string } | null;
   /** For an existing board: whether the checklist waits for a first task at all */
   wantsFirstTask?: boolean;
@@ -116,7 +123,11 @@ export interface SetupStep {
   detail: string;
   /** Where the person does what the row is waiting for, when that is a page of this app */
   href?: string;
+  /** The words of `detail` that carry the link; absent, all of it does */
+  linkText?: string;
 }
+
+type StepWait = Pick<SetupStep, "detail" | "href" | "linkText">;
 
 const NEW_BOARD: SetupStepKey[] = ["agent", "board", "gates", "machine", "task"];
 
@@ -131,20 +142,21 @@ export function agentSetupSteps(facts: AgentSetupFacts): SetupStep[] {
     agent: facts.mcpConnected ? "Connected over MCP" : null,
     board: facts.project ? `${facts.project.name} (${facts.project.key}) · ${facts.project.repositoryUrl}` : null,
     gates: facts.agentName ? `Default agent: ${facts.agentName}` : null,
-    machine: facts.machine === "live" && facts.runsOn ? "Live, and runs are on for this board" : null,
+    machine: facts.machine === "live" && facts.runsOn && !facts.obstacle ? "Live, and runs are on for this board" : null,
     task: facts.firstTask ? `${facts.firstTask.key} · ${facts.firstTask.title}` : null,
   };
   let waitingGiven = false;
   return orderFor(facts).map((key) => {
     const detail = done[key];
     if (detail !== null) return { key, state: "done", detail };
-    if (waitingGiven) return { key, state: "todo", detail: "" };
+    // A machine that cannot do the work says so at once: it is not the earlier rows that fix it
+    if (waitingGiven) return { key, state: "todo", ...(key === "machine" && facts.obstacle ? waitingOn(key, facts) : { detail: "" }) };
     waitingGiven = true;
     return { key, state: "waiting", ...waitingOn(key, facts) };
   });
 }
 
-function waitingOn(key: SetupStepKey, facts: AgentSetupFacts): { detail: string; href?: string } {
+function waitingOn(key: SetupStepKey, facts: AgentSetupFacts): StepWait {
   switch (key) {
     case "agent":
       return { detail: "Waiting for your coding agent to connect" };
@@ -156,9 +168,10 @@ function waitingOn(key: SetupStepKey, facts: AgentSetupFacts): { detail: string;
       if (facts.machine === "live" && !facts.runsOn) {
         return {
           detail: "This Mac is live, but runs are off for this board",
-          ...(facts.project ? { href: `/projects/${encodeURIComponent(facts.project.key)}/settings?section=workers` } : {}),
+          ...(facts.project ? { href: workersSettingsHref(facts.project.key) } : {}),
         };
       }
+      if (facts.machine === "live" && facts.obstacle) return obstacleDetail(facts.obstacle, facts);
       if (facts.machine === "unbound") return { detail: "This Mac is connected, but its worker refused its checkout of this repository" };
       if (facts.machine !== "none") return { detail: MACHINE_WAIT[facts.machine] };
       if (facts.connectedMachine && facts.project) {
@@ -170,6 +183,52 @@ function waitingOn(key: SetupStepKey, facts: AgentSetupFacts): { detail: string;
       return { detail: "Waiting for this Mac: approve it when the link opens" };
     case "task":
       return { detail: "Waiting for the first task" };
+  }
+}
+
+const WORKERS_SETTINGS = "Project settings → Workers";
+const workersSettingsHref = (key: string) => `/projects/${encodeURIComponent(key)}/settings?section=workers`;
+
+function obstacleDetail(obstacle: NonNullable<AgentSetupFacts["obstacle"]>, facts: AgentSetupFacts): StepWait {
+  const { agentName, missing, lacks, lacksTogether, reason } = obstacle;
+  const runsOn = lacks.map(providerLabel).join(" and ");
+  const signIn = `(${signInCommands(lacks).join(", ")}) and restart its worker`;
+  const ownCommands = facts.maySetCommands
+    ? `set this board's own commands in ${WORKERS_SETTINGS}`
+    : `ask the board's owner to set its own commands in ${WORKERS_SETTINGS}`;
+  const href = facts.maySetCommands && facts.project ? { href: workersSettingsHref(facts.project.key), linkText: WORKERS_SETTINGS } : {};
+  switch (obstacle.gap) {
+    case "machine-missing-repository":
+      return {
+        detail: `This board runs a task in all of its repositories at once, and your machine has no checkout of ${orList(missing)}. Clone ${missing.length === 1 ? "it" : "them"} on that machine, next to the others.`,
+      };
+    case "machine-needs-update":
+      return {
+        detail:
+          "Your machine has this board's checkouts, but its worker is too old to run this board's tasks: it lists several repositories or names its own gate commands. Update the worker on that machine.",
+      };
+    case "machine-lacks-cli":
+      return {
+        detail: `The agent "${agentName}" runs on ${runsOn}, and ${
+          lacksTogether
+            ? "none of your machines runs both. Sign in to the one it lacks on one of them"
+            : `none of your machines can run ${lacks.length === 1 ? "it" : "them"}. Sign in on one of them`
+        } ${signIn}, or choose another agent.`,
+      };
+    case "machine-refuses-gates":
+      return {
+        detail: `The agent "${agentName}" has a build or test gate, and your machines take no task with one from this board${
+          reason ? `: ${reason}. Fix that` : ". Fix their checkouts"
+        }, or ${ownCommands}.`,
+        ...href,
+      };
+    case "machines-split":
+      return {
+        detail: `The agent "${agentName}" runs on ${runsOn} and has a build or test gate, and none of your machines can do both. Where ${runsOn} can run, this board's checkout refuses those gates${
+          reason ? `: ${reason}` : ""
+        }. Fix that, or ${ownCommands}, or sign in to ${runsOn} on another machine ${signIn}.`,
+        ...href,
+      };
   }
 }
 

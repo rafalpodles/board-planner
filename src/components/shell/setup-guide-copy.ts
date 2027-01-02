@@ -1,6 +1,7 @@
 import { MCP_DOCS_URL } from "@/lib/docs-urls";
 import { projectPath } from "@/lib/urls";
-import type { SetupGuideGroupId, SetupGuideStepId } from "@/types";
+import { agentSetupHref } from "@/lib/agent-setup";
+import type { ApiSetupGuideStep, SetupGuideGroupId, SetupGuideStepId } from "@/types";
 
 export const GROUP_TITLES: Record<SetupGuideGroupId, string> = {
   board: "Board",
@@ -20,7 +21,7 @@ export interface StepCopy {
 
 const settings = (section: string) => (ref: string) => `${projectPath(ref)}/settings?section=${section}`;
 
-export const STEP_COPY: Record<SetupGuideStepId, StepCopy> = {
+const STEP_COPY: Record<SetupGuideStepId, StepCopy> = {
   tasks: {
     title: "Add Your First Tasks",
     why: "Fill the board so there is something to move.",
@@ -119,3 +120,14 @@ export const STEP_COPY: Record<SetupGuideStepId, StepCopy> = {
     href: () => "/settings/licence",
   },
 };
+
+const MACHINE_FALLS_SHORT: StepCopy = {
+  title: "Get Your Machine Ready",
+  why: "Your machine is connected, but it cannot run this board's agent yet.",
+  action: "See What It Needs",
+  href: agentSetupHref,
+};
+
+export function stepCopy(step: ApiSetupGuideStep): StepCopy {
+  return step.fallsShort ? MACHINE_FALLS_SHORT : STEP_COPY[step.id];
+}

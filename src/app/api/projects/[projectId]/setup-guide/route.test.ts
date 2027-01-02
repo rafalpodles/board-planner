@@ -5,7 +5,13 @@ import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
 const getAuthUser = vi.fn();
 const check = vi.fn();
 const projectLean = vi.fn();
+const projectFindOne = vi.fn();
 const workerFind = vi.fn();
+const workerLean = vi.fn();
+const firstTask = vi.fn();
+const agentLean = vi.fn();
+const ownAgent = vi.fn();
+const gatedAgents = vi.fn();
 const taskExists = vi.fn();
 const grantCount = vi.fn();
 const sprintExists = vi.fn();
@@ -28,12 +34,19 @@ vi.mock("@/lib/grants", async (importOriginal) => {
 vi.mock("@/lib/organisation", () => ({ getOrganisation }));
 vi.mock("@/lib/model-keys", () => ({ modelKeyAvailability }));
 vi.mock("@/models/project", () => ({
-  Project: { findOne: () => ({ lean: projectLean }) },
+  Project: { findOne: (...a: unknown[]) => (projectFindOne(...a), { lean: projectLean }) },
 }));
 vi.mock("@/models/worker", () => ({
-  Worker: { find: (...a: unknown[]) => (workerFind(...a), { lean: async () => [] }) },
+  Worker: { find: (...a: unknown[]) => (workerFind(...a), { lean: workerLean }) },
 }));
-vi.mock("@/models/task", () => ({ Task: { exists: taskExists } }));
+vi.mock("@/models/task", () => ({ Task: { exists: taskExists, findOne: () => ({ sort: () => ({ lean: firstTask }) }) } }));
+vi.mock("@/models/agent", () => ({
+  Agent: {
+    findOne: (filter: { $or?: unknown }) => ({ lean: filter.$or ? ownAgent : agentLean }),
+    find: () => ({ lean: gatedAgents }),
+  },
+}));
+vi.mock("@/models/agentBlock", () => ({ AgentBlock: { find: () => ({ lean: async () => [{ key: "gate" }] }) } }));
 vi.mock("@/models/grant", () => ({ Grant: { countDocuments: grantCount } }));
 vi.mock("@/models/sprint", () => ({ Sprint: { exists: sprintExists } }));
 vi.mock("@/models/oauthToken", () => ({ OAuthToken: { exists: oauthExists } }));
@@ -53,6 +66,11 @@ beforeEach(() => {
   getAuthUser.mockResolvedValue({ _id: READER, role: "member" });
   check.mockImplementation(async () => true);
   projectLean.mockResolvedValue({ _id: PROJECT, repositoryUrl: "", worker: { enabled: false } });
+  workerLean.mockResolvedValue([]);
+  firstTask.mockResolvedValue(null);
+  agentLean.mockResolvedValue(null);
+  ownAgent.mockResolvedValue(null);
+  gatedAgents.mockResolvedValue([]);
   taskExists.mockResolvedValue(null);
   grantCount.mockResolvedValue(1);
   sprintExists.mockResolvedValue(null);
@@ -63,8 +81,8 @@ beforeEach(() => {
   modelKeyAvailability.mockResolvedValue({ available: false, needsPlan: false, unreadable: false, locked: false });
 });
 
-async function read() {
-  const res = await GET(new Request("http://x"), { params });
+async function read(query = "") {
+  const res = await GET(new Request(`http://x/${query}`), { params });
   return { status: res.status, body: await res.json() };
 }
 
@@ -202,6 +220,70 @@ describe("GET setup guide", () => {
     await read();
 
     expect(modelKeyAvailability).not.toHaveBeenCalled();
+  });
+
+  // BP-1249: the same judgement as the "Set up with your coding agent" checklist
+  describe("with a live machine whose checkout refuses the build gate", () => {
+    const AGENT = "69a52e3b399b27d3cbb2c5a6";
+    const OWN = "69a52e3b399b27d3cbb2c5a9";
+    const mac = (over = {}) => ({
+      _id: "69a52e3b399b27d3cbb2c5a8",
+      enabled: true,
+      lastSeenAt: new Date(),
+      capabilities: ["gate-commands", "agent-claude", "agent-codex"],
+      repos: [{ remote: "https://github.com/acme/orbit", path: "/Users/ada/orbit" }],
+      gatesRefused: [{ project: PROJECT, reason: "no package-lock.json" }],
+      ...over,
+    });
+    const machineStep = async (query = "") => (await read(query)).body.steps.find((s: { id: string }) => s.id === "machine");
+
+    beforeEach(() => {
+      projectLean.mockResolvedValue({ _id: PROJECT, repositoryUrl: "https://github.com/acme/orbit", worker: { enabled: true, agent: AGENT } });
+      workerLean.mockResolvedValue([mac()]);
+      agentLean.mockResolvedValue({ _id: AGENT, name: "Default" });
+      gatedAgents.mockResolvedValue([{ _id: AGENT }]);
+    });
+
+    it("leaves the machine step open, and done once one machine can", async () => {
+      expect(await machineStep()).toMatchObject({ done: false, fallsShort: true });
+      workerLean.mockResolvedValue([mac(), mac({ gatesRefused: [] })]);
+      const ready = await machineStep();
+      expect(ready.done).toBe(true);
+      expect(ready).not.toHaveProperty("fallsShort");
+    });
+
+    // The checklist's `since`: the first task counts only while that screen offers to run it
+    it("judges the agent the first task names while the checklist offers Run on it, and the default's otherwise", async () => {
+      const made = new Date(Date.now() - 60_000);
+      taskExists.mockImplementation(async (filter: { createdAt?: { $lt: Date } }) =>
+        !filter.createdAt || made < filter.createdAt.$lt ? { _id: "t" } : null
+      );
+      firstTask.mockResolvedValue({ _id: "t", taskNumber: 1, status: "planned", agent: OWN });
+      ownAgent.mockResolvedValue({ _id: OWN, name: "No gates" });
+
+      expect((await machineStep(`?since=${new Date(made.getTime() - 60_000).toISOString()}`)).done).toBe(true);
+      expect((await machineStep()).done).toBe(false);
+      expect((await machineStep("?since=nonsense")).done).toBe(false);
+    });
+
+    it("takes the first task of a board newer than that, whatever date it was imported with", async () => {
+      projectLean.mockResolvedValue({
+        _id: PROJECT,
+        repositoryUrl: "https://github.com/acme/orbit",
+        worker: { enabled: true, agent: AGENT },
+        createdAt: new Date(),
+      });
+      taskExists.mockResolvedValue({ _id: "t" });
+      firstTask.mockResolvedValue({ _id: "t", taskNumber: 1, status: "planned", agent: OWN });
+      ownAgent.mockResolvedValue({ _id: OWN, name: "No gates" });
+      expect((await machineStep(`?since=${new Date(Date.now() - 60_000).toISOString()}`)).done).toBe(true);
+      expect(projectFindOne.mock.calls.some(([, fields]) => String(fields).split(" ").includes("createdAt"))).toBe(true);
+    });
+
+    it("is done with no agent to judge, as before", async () => {
+      agentLean.mockResolvedValue(null);
+      expect((await machineStep()).done).toBe(true);
+    });
   });
 
   it("answers 404 for a board that is gone", async () => {
