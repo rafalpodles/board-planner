@@ -126,16 +126,30 @@ describe("which skills an agent may be given", () => {
 
   it("keeps it from agents under its folder's name as well, and says so of one that is not plainly its copy", () => {
     const kept = skill({ name: "ship", aliases: ["deploy"], forPeople: true });
-    const byFolder = skill({ name: "release", aliases: ["deploy"], from: ".agents/skills/deploy" });
-    const byName = skill({ name: "ship", aliases: ["other"], from: ".agents/skills/other" });
+    const files = [file("SKILL.md", "another")];
+    const byFolder = skill({ name: "release", aliases: ["deploy"], from: ".agents/skills/deploy", files });
+    const byName = skill({ name: "ship", aliases: ["ship-prod"], from: ".agents/skills/ship-prod", files });
+    const swapped = skill({ name: "deploy", aliases: ["ship"], from: ".agents/skills/swapped", files });
+    const edited = skill({ name: "ship", aliases: ["deploy"], from: ".agents/skills/edited", files });
+    const moved = skill({ name: "ship", aliases: ["moved"], from: ".agents/skills/moved" });
 
-    for (const given of [[kept, byFolder, byName], [byName, byFolder, kept]]) {
+    for (const given of [[kept, byFolder, byName, swapped, edited, moved], [moved, edited, byFolder, byName, swapped, kept]]) {
       expect(admitSkills(given).skills).toEqual([]);
       expect(reasons(...given)).toEqual([
         ".claude/skills/deploy: its author keeps it for people to start (disable-model-invocation)",
         ".agents/skills/deploy: it shares a name with .claude/skills/deploy, which its author keeps for people to start",
+        ".agents/skills/ship-prod: it shares a name with .claude/skills/deploy, which its author keeps for people to start",
+        ".agents/skills/swapped: it shares a name with .claude/skills/deploy, which its author keeps for people to start",
       ]);
     }
+  });
+
+  it("names each of two skills kept for people that only share a name", () => {
+    const other = skill({ aliases: ["deploy-prod"], from: ".claude/skills/deploy-prod", files: [file("SKILL.md", "another")], forPeople: true });
+
+    expect(reasons(skill({ forPeople: true }), other)).toEqual(
+      [".claude/skills/deploy", ".claude/skills/deploy-prod"].map((from) => `${from}: its author keeps it for people to start (disable-model-invocation)`),
+    );
   });
 
   it("holds the whole list to its size, and still takes a later skill that fits", () => {

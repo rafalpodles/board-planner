@@ -119,35 +119,44 @@ function listed(skill: Skill, checkout = ""): string {
   return `- ${JSON.stringify(skill.name)}: ${quoted(skill.description || "no description", MAX_DESCRIPTION)}, from ${quoted(skill.from, MAX_LABEL)}${repository}`;
 }
 
+const sameFiles = (a: SkillFile[], b: SkillFile[]): boolean =>
+  a.length === b.length && a.every((file) => b.some((other) => other.path === file.path && other.content.equals(file.content)));
+
+const keysOf = (skill: Skill): Set<string> => new Set([skill.name, ...(skill.aliases ?? [])].map((name) => `${sourceOf(skill)}\0${onDisk(name)}`));
+
+function isCopy(a: Skill, b: Skill): boolean {
+  if (sourceOf(a) !== sourceOf(b)) return false;
+  if (a.files.length > 0 && sameFiles(a.files, b.files)) return true;
+  const [ours, theirs] = [keysOf(a), keysOf(b)];
+  return keyOf(a) === keyOf(b) && ours.size === theirs.size && [...ours].every((key) => theirs.has(key));
+}
+
 /**
  * The skills no agent may be given, because the author of one kept it for people or because they share
  * a name with such a one in the same checkout, and what to say of them: one line for a skill and its copies.
  */
 export function keptForPeople(skills: readonly Skill[]): { withheld: ReadonlySet<Skill>; leftOut: LeftOut[] } {
-  const keys = (skill: Skill, names: readonly string[]) => names.map((name) => `${sourceOf(skill)}\0${onDisk(name)}`);
-  const allNames = (skill: Skill) => keys(skill, [skill.name, ...(skill.aliases ?? [])]);
-  const kept = new Map<string, Skill>();
+  const kept: Skill[] = [];
+  const byKey = new Map<string, Skill>();
   const leftOut: LeftOut[] = [];
   for (const skill of skills.filter((each) => each.forPeople)) {
-    if (!allNames(skill).some((key) => kept.has(key))) {
+    if (!kept.some((other) => isCopy(other, skill))) {
       leftOut.push({ what: named(skill), why: "its author keeps it for people to start (disable-model-invocation)" });
     }
-    for (const key of allNames(skill)) if (!kept.has(key)) kept.set(key, skill);
+    kept.push(skill);
+    for (const key of keysOf(skill)) if (!byKey.has(key)) byKey.set(key, skill);
   }
-  const withheld = new Set<Skill>();
+  const withheld = new Set<Skill>(kept);
   for (const skill of skills) {
-    const first = allNames(skill).map((key) => kept.get(key)).find((each) => each !== undefined);
-    if (!first) continue;
+    const first = [...keysOf(skill)].map((key) => byKey.get(key)).find((each) => each !== undefined);
+    if (!first || skill.forPeople) continue;
     withheld.add(skill);
-    if (!skill.forPeople && onDisk(skill.name) !== onDisk(first.name)) {
+    if (!kept.some((other) => isCopy(other, skill))) {
       leftOut.push({ what: named(skill), why: `it shares a name with ${first.from}, which its author keeps for people to start` });
     }
   }
   return { withheld, leftOut };
 }
-
-const sameFiles = (a: SkillFile[], b: SkillFile[]): boolean =>
-  a.length === b.length && a.every((file) => b.some((other) => other.path === file.path && other.content.equals(file.content)));
 
 /**
  * What of these skills an agent may be given, whoever they come from. The first of two with one name

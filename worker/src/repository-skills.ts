@@ -18,6 +18,8 @@ const MAX_READ = SKILL_LIMITS.skills * SKILL_FOLDERS.length;
 const LEADS_OUT = "a link that leads out of the repository";
 const LEADS_NOWHERE = "a link to nothing in the repository";
 const GOES_ROUND = "a link that leads back to itself";
+const UNREADABLE_HEADER =
+  "its header cannot be read, and may say that it is for people: start the file with ---, put each key at the start of a line and close it with ---";
 const SUBMODULE = "a submodule, which the worker does not read";
 
 interface Folder {
@@ -237,11 +239,11 @@ async function readSkill(git: Git, found: Found, sizes: ReadonlyMap<string, numb
   const read: SkillFile[] = small.map(({ path }, index) => ({ path, content: contents[index] }));
   const entry = read.find(({ path }) => path === SKILL_ENTRY)?.content;
   const said = entry ? header(entry.toString("utf8")) : header(await startOfLongEntry(git, found, sizes), true);
-  if (!said && entry) return { leftOut: [{ what: label, why: "its header cannot be read, so it may be one its author keeps for people" }] };
+  if (!said && entry) return { leftOut: [{ what: label, why: UNREADABLE_HEADER }] };
   const skill: Skill = {
     ...found.skill,
     name: said?.name !== undefined && isSkillName(said.name) ? said.name : found.folder,
-    aliases: [found.folder, ...(said?.name === undefined ? [] : [said.name])],
+    aliases: [found.folder, ...(said?.name?.trim() ? [said.name] : [])],
     description: said?.description ?? "",
     forPeople: KEPT_FOR_PEOPLE.test(said?.["disable-model-invocation"] ?? ""),
     files: read,

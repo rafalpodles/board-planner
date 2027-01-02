@@ -211,6 +211,24 @@ describe("the skills of a base commit", () => {
     ]);
   });
 
+  it("are not taken to share a name when neither gives one", async () => {
+    write(".claude/skills/one/SKILL.md", "---\nname:\ndisable-model-invocation: true\n---\n");
+    write(".claude/skills/two/SKILL.md", '---\nname: " "\n---\n');
+    write(".claude/skills/three/SKILL.md", "---\nname:\n---\n");
+
+    expect((await skillsForRun(createRunner(), gitPath, [{ path: repo, baseSha: commit() }], async () => {})).map(({ name }) => name)).toEqual(["three", "two"]);
+  });
+
+  it("are looked at for whom they are for up to 1 MB of SKILL.md, and no further", async () => {
+    const start = "---\ndisable-model-invocation: true\n---\n";
+    for (const [name, bytes] of [["at", 1024 * 1024], ["over", 1024 * 1024 + 1]] as const) {
+      write(`.claude/skills/${name}/SKILL.md`, start + "x".repeat(bytes - start.length));
+      write(`.agents/skills/${name}/SKILL.md`, text(name));
+    }
+
+    expect((await skillsForRun(createRunner(), gitPath, [{ path: repo, baseSha: commit() }], async () => {})).map(({ name }) => name)).toEqual(["over"]);
+  });
+
   it("say nothing of the files of one kept for people, or of its copy's", async () => {
     for (const folder of [".claude", ".agents"]) {
       write(`${folder}/skills/one/SKILL.md`, "---\nname: one\ndisable-model-invocation: true\n---\n");
@@ -230,7 +248,7 @@ describe("the skills of a base commit", () => {
 
     expect(await read()).toEqual({
       skills: [],
-      leftOut: ["one", "two"].map((name) => `.claude/skills/${name}: its header cannot be read, so it may be one its author keeps for people`),
+      leftOut: ["one", "two"].map((name) => `.claude/skills/${name}: its header cannot be read, and may say that it is for people: start the file with ---, put each key at the start of a line and close it with ---`),
     });
   });
 
