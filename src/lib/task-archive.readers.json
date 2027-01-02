@@ -50,6 +50,7 @@
     "src/lib/board-task.ts": "by id: whether a task that another links to still exists, archived or not",
     "src/lib/checklist-item-route.ts": "by id",
     "src/lib/fleet.ts": "the tasks a run holds: an archived task is never held, and a held one cannot be archived without force",
+    "src/lib/github-reread.ts": "which pull requests a delivery from GitHub is about: an archived task's link is kept current like any other",
     "src/lib/github-sync.ts": "a pull request is linked to its task by key, archived or not",
     "src/lib/gitlab-sync.ts": "a merge request is linked to its task by key, archived or not",
     "src/ee/connectors/tracker/round.ts": "a linked task that is archived is found, so its issue is passed over rather than made into a second task",
