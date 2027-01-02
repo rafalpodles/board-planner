@@ -1119,7 +1119,13 @@ would run npm and report that as the project's check.
   chosen by a person who may not own the machine, and development needs the network, so they keep the
   network and shut the home: `sealedHomes` in `sandbox.ts` makes a read under the real home answer
   ENOENT, but for the worktree, the run's home, the clone's `.git`, the worker's `PATH` directories and
-  the program's own directory, whose parents answer their metadata and nothing else.
+  the program's own directory, whose parents answer their metadata and nothing else. So does each link
+  on the way to the program or to a `PATH` directory (**BP-1308**): Claude Code 2.1.358 installs behind
+  two, and without the middle one `sandbox-exec` exits 71. Metadata is all it takes to follow a link, so
+  the rule opens nothing beside one, nor what it points at. The links are read at every start, because
+  the CLI updates itself; a loop, or more than the 32 the kernel follows, is refused in words. A `./`
+  program opens nothing beyond the worktree, so a `./` command that is a link to a script elsewhere in the
+  home does not run (exit 127). A `PATH` entry that is a file is ignored.
   ENOENT and not a refusal, because `cp-worktrees` usually sits under the home and a tool walks up from
   it: yarn opens a `.yarnrc` in every parent with no `stat` first and stops on anything but ENOENT.
   Existence is shut by name, for the 64 shortest files in each parent of a writable directory, listed
