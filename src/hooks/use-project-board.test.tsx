@@ -648,7 +648,7 @@ describe("what a task waits for, after a change made here (BP-1247)", () => {
   async function mountedWaiting(row: object = waiting()) {
     api.get.mockImplementation((path: string) => {
       if (path.endsWith("/tasks?view=board")) return Promise.resolve([row, task("t2", 1)]);
-      return Promise.resolve(path.endsWith("/sprints") ? [] : PROJECT);
+      return Promise.resolve(/\/sprints$|assignable/.test(path) ? [] : PROJECT);
     });
     probeScope = "all";
     render(<Probe />);
@@ -723,6 +723,19 @@ describe("what a task waits for, after a change made here (BP-1247)", () => {
     expect(taskReads()).toBe(reads + 1);
     await answer();
     expect(first().activeSince).toBe(since);
+  });
+
+  it.each([
+    ["asks at once after a drop into another person's row", { groupBy: "assignee", key: "v:ann", label: "Ann" }, { assignee: ann }, 1],
+    ["asks nothing after a drop into another priority's row", { groupBy: "priority", key: "v:high", label: "High" }, { priority: "high" }, 0],
+  ] as const)("%s, and keeps the hand-over until the answer", async (_name, lane, written, extra) => {
+    await mountedWaiting({ ...waiting(), priority: "low", assignee: null });
+    const reads = taskReads();
+    api.put.mockResolvedValue({ status: "todo", ...written });
+    await act(async () => void (await board.handleTaskDrop("t1", "todo", 0, lane)));
+    expect(api.put).toHaveBeenLastCalledWith(expect.stringMatching(/t1$/), expect.objectContaining({ [lane.groupBy]: lane.key.slice(2) }));
+    expect(first().waitingFor).toEqual({ reason: "handover", since });
+    expect(taskReads()).toBe(reads + extra);
   });
 
   it("keeps it all when a card is put back into its own column", async () => {
