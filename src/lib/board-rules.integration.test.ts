@@ -37,10 +37,24 @@ describe.skipIf(!uri)("a board's rules, on a real database (BP-1277)", () => {
     await db.User.updateOne({ _id: anna }, { $set: { role: "admin" } });
     await machine({});
     expect(await outdated()).toBeNull();
-    await db.Project.updateOne({ _id: board }, { $set: { repositoryUrl: "https://github.com/acme/shop" } });
+    await db.Project.updateOne({ _id: board }, { $set: { repositoryUrl: "https://github.com/acme/shop", "worker.enabled": true } });
     expect(await outdated()).toBe("all");
+    for (const worker of [{ "worker.enabled": false }, { "worker.enabled": true, "worker.lockedByInstance": true }]) {
+      await db.Project.updateOne({ _id: board }, { $set: worker });
+      expect(await outdated()).toBeNull();
+    }
+    await db.Project.updateOne({ _id: board }, { $set: { "worker.lockedByInstance": false } });
     await machine({ capabilities: ["board-rules"] });
     expect(await outdated()).toBe("some");
+    await machine({ owner: ben });
+    expect(await outdated()).toBe("some");
+    await db.Worker.deleteOne({ owner: anna, capabilities: { $ne: "board-rules" } });
+    expect(await outdated()).toBeNull();
+    await db.User.updateOne({ _id: ben }, { $set: { role: "admin" } });
+    expect(await outdated()).toBe("some");
+    await db.User.updateOne({ _id: ben }, { $set: { deactivatedAt: new Date() } });
+    expect(await outdated()).toBeNull();
+    await db.User.updateOne({ _id: ben }, { $set: { deactivatedAt: null } });
     await db.Worker.updateMany({ capabilities: { $ne: "board-rules" } }, { $set: { lastSeenAt: new Date(Date.now() - 8 * 86_400_000) } });
     expect(await outdated()).toBeNull();
   });

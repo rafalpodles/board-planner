@@ -3,6 +3,7 @@ import type { ScopedDb } from "@/lib/db-scope";
 import { BOARD_RULES_MAX, parseBoardRule } from "@/lib/board-rule-text";
 import { workersWithout } from "@/lib/outdated-workers";
 import { BOARD_RULES } from "@/lib/worker-capabilities";
+import { projectRunsWorkers } from "@/lib/worker-gate";
 import type { ApiBoardRule, ApiBoardRules, IBoardRule } from "@/types";
 
 type Id = Types.ObjectId | string;
@@ -52,8 +53,9 @@ export async function boardRules(db: ScopedDb, projectId: string): Promise<ApiBo
 
 /** The list as the screen needs it: with what the board's workers make of it */
 export async function rulesWithWorkers(db: ScopedDb, projectId: string, rules: ApiBoardRule[]): Promise<ApiBoardRules> {
-  const board = await db.Project.findById(projectId, "repositories repositoryUrl githubRepo gitlabRepo").lean();
-  return { rules, outdatedWorkers: board && (await workersWithout(db, BOARD_RULES, board)) };
+  const board = await db.Project.findById(projectId, "worker repositories repositoryUrl githubRepo gitlabRepo").lean();
+  if (!board || !projectRunsWorkers(board.worker)) return { rules, outdatedWorkers: null };
+  return { rules, outdatedWorkers: await workersWithout(db, BOARD_RULES, { board }) };
 }
 
 async function written(db: ScopedDb, projectId: string, changed: string): Promise<Written> {

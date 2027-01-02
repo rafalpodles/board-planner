@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const service = { addBoardRule: vi.fn(), boardRules: vi.fn(), changeBoardRule: vi.fn(), removeBoardRule: vi.fn(), rulesWithWorkers: vi.fn() };
 vi.mock("@/lib/board-rules", () => service);
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
+const check = vi.fn();
+vi.mock("@/lib/grants", () => ({ check }));
 const logProjectAudit = vi.fn();
 vi.mock("@/lib/projectAudit", () => ({ logProjectAudit }));
 
@@ -33,6 +35,7 @@ async function call(route: unknown, method: string, body?: unknown, ruleId = RUL
 beforeEach(() => {
   vi.clearAllMocks();
   user.viaMachineCredential = false;
+  check.mockResolvedValue(true);
   service.boardRules.mockResolvedValue(LIST);
   service.rulesWithWorkers.mockImplementation(async (db, id, rules) => db === DB && id === "p1" && { ...ANSWER, rules });
   for (const write of ["addBoardRule", "changeBoardRule", "removeBoardRule"] as const) service[write].mockResolvedValue({ ok: true, rules: LIST, changed: "what changed" });
@@ -47,6 +50,17 @@ describe("a board's rules over HTTP", () => {
     expect(await call(GET, "GET")).toEqual({ status: 200, body: ANSWER });
     service.boardRules.mockResolvedValue(null);
     expect((await call(GET, "GET")).status).toBe(404);
+  });
+
+  it("say that workers are too old only to a person who may write them", async () => {
+    await call(GET, "GET");
+    expect(check).toHaveBeenCalledWith(DB, user, "p1", "agent.manage");
+    const untold = { status: 200, body: { rules: LIST, outdatedWorkers: null } };
+    check.mockResolvedValue(false);
+    expect(await call(GET, "GET")).toEqual(untold);
+    check.mockResolvedValue(true);
+    user.viaMachineCredential = true;
+    expect(await call(GET, "GET")).toEqual(untold);
   });
 
   it("are written as they were checked, answered whole, and named in the audit log with who did it", async () => {
