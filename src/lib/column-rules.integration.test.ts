@@ -107,7 +107,7 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
   let workerId: string;
   let adminId: string;
   let number = 0;
-  const routes = {} as Record<"status" | "task" | "tasks" | "project" | "columns" | "category" | "import", Record<string, Handler>>;
+  const routes = {} as Record<"status" | "task" | "tasks" | "project" | "columns" | "category" | "import" | "preview", Record<string, Handler>>;
 
   beforeAll(async () => {
     const { connectDB } = await import("./db");
@@ -122,6 +122,7 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       columns: await import("@/app/api/projects/[projectId]/columns/route"),
       category: await import("@/app/api/projects/[projectId]/categories/route"),
       import: await import("@/app/api/projects/[projectId]/import/route"),
+      preview: await import("@/app/api/projects/[projectId]/column-rules/preview/route"),
     });
 
     const { createSession } = await import("./session");
@@ -1212,6 +1213,99 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       spy.mockRestore();
       expect(answer.status).toBe(409);
       expect(await rulesNow()).toEqual([CHECKLIST]);
+    });
+  });
+
+  describe("a save from a page that is out of date", () => {
+    it("is refused, so that a rule somebody added since stays", async () => {
+      const stale = { columnRules: [MERGED], columnRulesBefore: [MERGED] };
+      const answer = await configure("owner", stale);
+      expect(answer).toMatchObject({ status: 409, body: { error: "The column rules have changed meanwhile. Nothing was saved; reload and repeat the edit." } });
+      expect((await db.Project.findById(projectId).lean())!.columnRules).toEqual([MERGED, CI]);
+      expect((await configure("owner", { ...stale, columnRulesBefore: [CI, MERGED] })).status).toBe(200);
+      expect((await configure("member", { columnRulesBefore: [MERGED] })).status).toBe(403);
+    });
+  });
+
+  describe("the preview of a board's rules", () => {
+    const ask = async (who: Who, body: object) => {
+      const { status, body: answer } = await call(routes.preview.POST, who, body);
+      return { status, answer: answer as unknown as import("@/types").ColumnRulesPreview & { error?: string } };
+    };
+
+    it("counts the tasks in review each done column would stop, and by what, writing and asking nothing", async () => {
+      await board(undefined);
+      await task({ linkedPRs: [link()] });
+      const without = [await task(), await task({ status: "ready_to_test" }), await task(), await task()];
+      const branch = await task({ linkedPRs: [link({ number: 8, url: `${REPO}/pull/8`, baseBranch: "develop" })] });
+      await task({ category: "docs" });
+      await task({ status: "done" });
+      await task({ status: "doing" });
+      await task({ archivedAt: new Date() });
+      const before = await db.Task.find({ project: projectId }).lean();
+      const key = async (id: string) => `B${String(number).padStart(3, "0")}-${(await stored(id)).taskNumber}`;
+
+      const { status, answer } = await ask("owner", { columnRules: [MERGED, CI, { ...CHECKLIST, column: "dropped" }] });
+
+      expect(status, JSON.stringify(answer)).toBe(200);
+      expect(answer).toEqual({
+        inReview: 7,
+        columns: [
+          {
+            column: "done",
+            stopped: 5,
+            reasons: [
+              { reason: "no_pull_request", count: 4, tasks: [await key(without[3]), await key(without[2]), await key(without[1])] },
+              { reason: "other_branch", count: 1, tasks: [await key(branch)] },
+            ],
+          },
+          { column: "dropped", stopped: 0, reasons: [] },
+        ],
+      });
+      expect(await db.Task.find({ project: projectId }).lean()).toEqual(before);
+      expect((await db.Project.findById(projectId).lean())!.columnRules ?? []).toEqual([]);
+      expect(github.calls).toEqual([]);
+    });
+
+    it("judges by the base branch the page is about to save", async () => {
+      await task({ linkedPRs: [link({ baseBranch: "develop" })] });
+      const stopped = async (body: object) => (await ask("owner", { columnRules: [MERGED], ...body })).answer.columns[0].stopped;
+      expect([await stopped({}), await stopped({ baseBranch: "develop" })]).toEqual([1, 0]);
+      expect((await ask("owner", { columnRules: [MERGED], baseBranch: "--upload-pack=x" })).status).toBe(400);
+    });
+
+    it("counts an approval somebody gave, though the rule is not saved yet", async () => {
+      await task({ linkedPRs: [link({ state: "open" })] });
+      const APPROVED: IColumnRule = { ...MERGED, rule: "approved" };
+      const stopped = async () => (await ask("owner", { columnRules: [APPROVED] })).answer.columns[0];
+      expect(await stopped()).toMatchObject({ stopped: 1, reasons: [{ reason: "not_approved", count: 1 }] });
+      await db.PullRequestApproval.create({ project: new Types.ObjectId(projectId), pullRequest: "github.com/acme/app#7", url: `${REPO}/pull/7`, commit: "sha7", baseBranch: "main", user: new Types.ObjectId(adminId), approvedAt: new Date() } as never);
+      expect(await stopped()).toMatchObject({ stopped: 0 });
+      await db.Task.updateMany({ project: projectId }, { $set: { "linkedPRs.0.headSha": "pushed" } });
+      expect(await stopped()).toMatchObject({ stopped: 1, reasons: [{ reason: "approval_out_of_date", count: 1 }] });
+    });
+
+    it("finds an approval given before its repository was renamed, by the commit", async () => {
+      const head = "c".repeat(40);
+      await task({ linkedPRs: [link({ headSha: head })] });
+      await db.PullRequestApproval.create({ project: new Types.ObjectId(projectId), pullRequest: "github.com/acme/before#7", url: "https://github.com/acme/before/pull/7", commit: head, baseBranch: "main", user: new Types.ObjectId(adminId), approvedAt: new Date() } as never);
+      expect((await ask("owner", { columnRules: [{ ...MERGED, rule: "approved" }] })).answer.columns[0].stopped).toBe(0);
+    });
+
+    it("gives the reason a move gives for a task with no merge request on GitLab, which only a sync links", async () => {
+      const { encryptSecret } = await import("./encryption");
+      await board([MERGED], { repositoryUrl: "https://gitlab.com/acme/app", gitlabToken: encryptSecret("glpat", db.organisation), githubToken: "" });
+      const ids = [await task(), await task({ linkedPRs: [link({ provider: "gitlab", url: "https://gitlab.com/acme/other/-/merge_requests/7" })] })];
+      const { answer } = await ask("owner", { columnRules: [MERGED] });
+      const moved = [(await move(ids[0], "admin")).body, (await move(ids[1], "admin")).body].map(({ ruleConflict }) => ruleConflict!.missing[0].reason);
+      expect(moved).toEqual(["unread", "other_repository"]);
+      expect(answer.columns[0].reasons.map(({ reason }) => reason).sort()).toEqual([...moved].sort());
+    });
+
+    it("is for whoever may set the rules, a connection of theirs included, and refuses a rule the board cannot have", async () => {
+      expect((await ask("member", { columnRules: [MERGED] })).status).toBe(403);
+      expect((await ask("adminToken", { columnRules: [MERGED] })).status).toBe(200);
+      expect(await ask("owner", { columnRules: [{ ...MERGED, categories: ["gone"] }] })).toMatchObject({ status: 400, answer: { error: 'columnRules names a category this board does not have: "gone"' } });
     });
   });
 

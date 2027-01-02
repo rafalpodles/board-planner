@@ -7,6 +7,7 @@ import {
   E2E_MONGODB_URI,
   HELD_TASK_ID,
   MEMBER_API_TOKEN,
+  API_TOKEN,
   PROJECT_ID,
   PROJECT_KEY,
   TARGET_COLUMN,
@@ -133,4 +134,50 @@ test("a machine may not take a rule off, and a save that does not mention the ru
   expect((await request.put(PROJECT, { headers: ADMIN_AUTH, data: { repositoryUrl: "https://github.com/someone/else" } })).status()).toBe(403);
   expect((await page.request.put(PROJECT, { headers: SAME_ORIGIN, data: { description: "Saved by an older client" } })).status()).toBe(200);
   expect((await (await page.request.get(PROJECT)).json()).columnRules).toEqual([RULE]);
+});
+
+test("the owner starts a column from a ready set, sees whom it would stop, and the board holds to it (BP-1254)", async ({ page, browser }) => {
+  expect((await page.request.put(PROJECT, { headers: SAME_ORIGIN, data: { columnRules: [] } })).status()).toBe(200);
+  await signIn(page, "owner");
+  await page.goto(`/projects/${PROJECT_KEY}/settings?section=board`);
+  const done = page.getByRole("group", { name: "Rules of Done" });
+  await expect(done.getByText("No Rules")).toBeVisible();
+
+  const stale = await (await browser.newContext()).newPage();
+  await signIn(stale);
+  await stale.goto(`/projects/${PROJECT_KEY}/settings?section=board`);
+  await expect(stale.getByRole("group", { name: "Rules of Done" }).getByText("No Rules")).toBeVisible();
+
+  // The seeded board has no repository, so nothing about pull requests is offered
+  await expect(done.getByRole("switch", { name: "CI Green for Done" })).toBeDisabled();
+  await expect(done.getByRole("button", { name: /^Merged/ })).toHaveCount(0);
+  await done.getByRole("button", { name: "Criteria Ticked" }).click();
+  await expect(done.getByText(/tasks? in review would be stopped/)).toBeVisible();
+  await expect(done.getByRole("listitem").filter({ hasText: "Acceptance criteria open" })).toContainText(KEY);
+  expect((await (await page.request.get(PROJECT)).json()).columnRules).toEqual([]);
+
+  await page.getByRole("button", { name: "Save Changes" }).click();
+  await expect(page.getByText("Column rules saved")).toBeVisible();
+  expect((await (await page.request.get(PROJECT)).json()).columnRules).toEqual([{ column: "done", rule: "checklist", categories: ["bug", "user-story"] }]);
+  const move = await page.request.patch(`${PROJECT}/tasks/${taskId}/status`, { headers: SAME_ORIGIN, data: { status: "done" } });
+  expect((await move.json()).reason).toBe("column_rules");
+  await page.reload();
+  await expect(done.getByRole("switch", { name: "Acceptance Criteria Ticked for Done" })).toBeChecked();
+
+  await stale.getByRole("group", { name: "Rules of Done" }).getByRole("button", { name: "Criteria Ticked" }).click();
+  await stale.getByRole("button", { name: "Save Changes" }).click();
+  await expect(stale.getByText(/The column rules have changed meanwhile/)).toBeVisible();
+  await stale.context().close();
+});
+
+test("a connection adds to a column's rules and previews them, and cannot take one off", async ({ request }) => {
+  const agent = new McpSession(request, API_TOKEN);
+  await agent.open();
+  const bug = { project: PROJECT_KEY, column: "Done", rules: [{ rule: "checklist", categories: ["bug"] }] };
+  const preview = await agent.callTool("add_column_rules", { ...bug, dryRun: true });
+  expect(preview.parsed).toMatchObject({ dryRun: true, columns: [{ column: "done", reasons: [{ reason: "unticked", tasks: [KEY] }] }] });
+  const added = await agent.callTool("add_column_rules", bug);
+  expect(added.parsed, added.text).toEqual({ changed: true, column: "done", rules: [{ rule: "checklist", categories: ["user-story", "bug"] }] });
+  const ci = await agent.callTool("add_column_rules", { ...bug, rules: [{ rule: "ci", categories: ["bug"] }] });
+  expect(ci.text).toContain("needs a repository");
 });

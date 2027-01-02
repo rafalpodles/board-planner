@@ -137,6 +137,15 @@ const githubRepositories = (project: RuleBoard): string[] => {
 
 const onGitlab = (project: RuleBoard): boolean => repositoriesOfProvider(project, "gitlab").length > 0 || repositoryProvider(project) === "gitlab";
 
+const unlinkedOnGitlab = (project: RuleBoard, links: readonly unknown[]): Unread | null =>
+  links.length > 0 || !onGitlab(project)
+    ? null
+    : nothingRead({ why: "a merge request on GitLab is linked only when the board is synced, in Settings, Integrations", short: "Sync the board" });
+
+/** What a move would answer without asking anybody: on a board with nothing on GitHub it looks for no other merge request */
+export const unreadWithoutAsking = (project: RuleBoard, links: readonly unknown[]): Unread | null =>
+  githubRepositories(project).length > 0 ? null : unlinkedOnGitlab(project, links);
+
 async function linkWhatIsMissing(db: ScopedDb, project: SyncableProject, task: Task, repositories: string[]): Promise<ILinkedPR[]> {
   const token = decryptSecret(project.githubToken!, db.organisation);
   const found = await Promise.all(
@@ -225,8 +234,7 @@ async function readAgain(db: ScopedDb, projectId: string, task: Task, asking: As
   const withoutToken = noToken || (repositories.length > 0 && !project.githubToken) ? noTokenFor(hostOf(noToken)) : null;
   const looksForMore = depth === "full" && repositories.length > 0 && !!project.githubToken;
   if (linked.length === 0 && !looksForMore) {
-    if (withoutToken || links.length > 0 || !onGitlab(project)) return withoutToken;
-    return nothingRead({ why: "a merge request on GitLab is linked only when the board is synced, in Settings, Integrations", short: "Sync the board" });
+    return withoutToken ?? unlinkedOnGitlab(project, links);
   }
   const host = hostOf(linked[0]);
   const tooOften = await spent(projectId, asking, host);

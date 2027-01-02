@@ -59,7 +59,7 @@ export function effectiveColumns(columns: AnyColumn[] | null | undefined): AnyCo
 }
 
 type ProjectColumn = IProjectColumn | Omit<IProjectColumn, "_id">;
-type HasColumns = { columns?: IProjectColumn[] | null };
+type HasColumns = { columns?: AnyColumn[] | null };
 
 export function getProjectColumns(project: HasColumns | null | undefined): ProjectColumn[] {
   return effectiveColumns(project?.columns) as ProjectColumn[];

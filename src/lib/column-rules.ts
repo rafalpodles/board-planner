@@ -1,7 +1,7 @@
 import { COLUMN_RULE_KINDS } from "@/types";
-import type { ColumnRuleKind, IColumnRule, ILinkedPR, IProjectColumn, RuleConflict, RuleShortfall } from "@/types";
+import type { ColumnRuleKind, IColumnRule, ILinkedPR, RuleConflict, RuleShortfall } from "@/types";
 import { approvalOf, isCurrent, type GivenApproval } from "@/lib/approval";
-import { columnFor, getProjectColumns, roleOf } from "@/lib/columns";
+import { columnFor, getProjectColumns, roleOf, type AnyColumn } from "@/lib/columns";
 import { echo } from "@/lib/echo";
 import { parseRemote, prUrlNamesProjectRepo, repositoryOfPullRequest } from "@/lib/repo-match";
 import { projectRepositoryUrl, repositoryProvider, repositoryUrlCandidates, type RepositoryFields } from "@/lib/repository";
@@ -18,7 +18,7 @@ export const COLUMN_RULE_LABELS: Record<ColumnRuleKind, string> = {
 };
 
 export type RuleBoard = RepositoryFields & {
-  columns?: IProjectColumn[] | null;
+  columns?: AnyColumn[] | null;
   columnRules?: IColumnRule[] | null;
   worker?: { policy?: { baseBranch?: string } } | null;
 };
@@ -303,16 +303,28 @@ type RuleSettingsBoard = RuleBoard & {
   gitlabToken?: string | null;
 };
 
-function cannotBeJudged(board: RuleSettingsBoard, rule: ColumnRuleKind): string | null {
+/** What a board lacks for a rule to be judged on it */
+export type RuleObstacle = "repository" | "known_host" | "github" | "github_token" | "gitlab_token";
+
+/** `instanceGithubWeb` from a browser, which cannot read the instance's own (`ApiProject.githubWebBase`) */
+export function ruleObstacle(board: RuleSettingsBoard, rule: ColumnRuleKind, instanceGithubWeb?: string): RuleObstacle | null {
   if (rule === "checklist") return null;
   const urls = repositoryUrlCandidates(board);
-  if (urls.length === 0) return "needs a repository: name the board's repository first";
-  const providers = urls.map((url) => repositoryProvider({ repositoryUrl: url, gitlabHost: board.gitlabHost }));
-  if (providers.includes("github")) return board.githubToken ? null : "needs the board's GitHub token: without one its pull requests cannot be read";
-  if (rule === "ci") return "needs a GitHub repository: what CI says about a GitLab merge request is not read";
-  if (!providers.includes("gitlab")) return `needs a repository on GitHub or GitLab, and ${echo(projectRepositoryUrl(board))} is on neither`;
-  return board.gitlabToken ? null : "needs the board's GitLab token: without one its merge requests cannot be read";
+  if (urls.length === 0) return "repository";
+  const providers = urls.map((url) => repositoryProvider({ repositoryUrl: url, gitlabHost: board.gitlabHost }, instanceGithubWeb));
+  if (providers.includes("github")) return board.githubToken ? null : "github_token";
+  if (rule === "ci") return "github";
+  if (!providers.includes("gitlab")) return "known_host";
+  return board.gitlabToken ? null : "gitlab_token";
 }
+
+const OBSTACLES: Record<RuleObstacle, (board: RuleSettingsBoard) => string> = {
+  repository: () => "needs a repository: name the board's repository first",
+  known_host: (board) => `needs a repository on GitHub or GitLab, and ${echo(projectRepositoryUrl(board))} is on neither`,
+  github: () => "needs a GitHub repository: what CI says about a GitLab merge request is not read",
+  github_token: () => "needs the board's GitHub token: without one its pull requests cannot be read",
+  gitlab_token: () => "needs the board's GitLab token: without one its merge requests cannot be read",
+};
 
 /**
  * The whole list of a board's rules, as the settings send it. Whether the board can judge a rule is
@@ -339,13 +351,19 @@ export function parseColumnRules(input: unknown, board: RuleSettingsBoard): { ru
     const next: IColumnRule = { column: found.id, rule: rule as ColumnRuleKind, categories: [...new Set(categories as string[])] };
     if (rules.some((one) => sameRule(one, next))) return { error: `"${found.label}" has the rule "${next.rule}" twice: put its categories in one` };
     if (!(board.columnRules ?? []).some((one) => sameRule(one, next))) {
-      const problem = cannotBeJudged(board, next.rule);
-      if (problem) return { error: `The rule "${next.rule}" ${problem}` };
+      const obstacle = ruleObstacle(board, next.rule);
+      if (obstacle) return { error: `The rule "${next.rule}" ${OBSTACLES[obstacle](board)}` };
     }
     rules.push(next);
   }
   return { rules };
 }
+
+const asText = (rule: Partial<IColumnRule> | null) => JSON.stringify([rule?.column, rule?.rule, Array.isArray(rule?.categories) ? [...rule.categories].sort() : []]);
+
+/** The same rules for the same categories, in whatever order; `one` as a client sent it */
+export const sameRules = (one: unknown, other: IColumnRule[] | null | undefined): boolean =>
+  JSON.stringify((Array.isArray(one) ? one : []).map(asText).sort()) === JSON.stringify((other ?? []).map(asText).sort());
 
 /** Whether something a rule asked for before is no longer asked for */
 export function weakensRules(before: IColumnRule[] | null | undefined, after: IColumnRule[]): boolean {

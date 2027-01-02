@@ -10,6 +10,8 @@ import {
   needsPullRequest,
   parseColumnRules,
   PULL_REQUEST_RULES,
+  ruleObstacle,
+  sameRules,
   weakensRules,
   type RuleBoard,
   type RuledTask,
@@ -348,6 +350,42 @@ describe("parseColumnRules", () => {
 
   it("keeps a rule the board has already, though its token is gone", () => {
     expect(refusal([rule("merged", ["Bug"])], { columnRules: [rule("merged")], githubToken: "" })).toBe("");
+  });
+});
+
+describe("ruleObstacle", () => {
+  const GITLAB = { repositoryUrl: "https://gitlab.com/acme/app" };
+  it.each([
+    ["merged", { repositoryUrl: REPO, githubToken: "x" }, null],
+    ["merged", { repositoryUrl: REPO }, "github_token"],
+    ["ci", { ...GITLAB, gitlabToken: "x" }, "github"],
+    ["approved", { ...GITLAB, gitlabToken: "x" }, null],
+    ["merged", GITLAB, "gitlab_token"],
+    ["merged", { repositoryUrl: "" }, "repository"],
+    ["merged", { repositoryUrl: "https://git.example.com/acme/app" }, "known_host"],
+    ["checklist", { repositoryUrl: "" }, null],
+  ] as const)("%s on %j: %s", (kind, board, obstacle) => {
+    expect(ruleObstacle(board, kind)).toBe(obstacle);
+  });
+
+  it("knows the instance's own GitHub where a browser names it", () => {
+    const board = { repositoryUrl: "https://github.acme.example/acme/app", githubToken: "x" };
+    expect(ruleObstacle(board, "ci", "https://github.acme.example")).toBeNull();
+    expect(ruleObstacle(board, "merged", "https://github.com")).toBe("known_host");
+  });
+});
+
+describe("sameRules", () => {
+  it("looks at what is asked for and not at the order", () => {
+    expect(sameRules([rule("ci"), rule("merged", ["Feature", "Bug"])], [rule("merged"), rule("ci")])).toBe(true);
+    expect(sameRules([], undefined)).toBe(true);
+    for (const other of [[rule("merged")], [rule("merged"), rule("ci", ["Bug"])], [rule("merged"), rule("ci", ["Bug", "Feature"], "dropped")], [rule("merged"), rule("checklist")]]) {
+      expect(sameRules([rule("merged"), rule("ci")], other)).toBe(false);
+    }
+  });
+
+  it("does not fall over what is no list of rules", () => {
+    for (const sent of [null, "x", [null], [1], [{ categories: 3 }]]) expect(sameRules(sent, [rule("merged")])).toBe(false);
   });
 });
 

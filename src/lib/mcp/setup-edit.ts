@@ -1,7 +1,7 @@
 import { echo } from "@/lib/echo";
 import { effectiveColumns, type AnyColumn } from "@/lib/columns";
 import { normalizeOptions } from "@/lib/custom-fields";
-import { AGENT_BUCKETS, type AgentBucket, type AgentComposition, type ApiAgentBlock, type ApiCustomField, type ColumnRole, type StoredComposition } from "@/types";
+import { AGENT_BUCKETS, type AgentBucket, type AgentComposition, type ApiAgentBlock, type ApiCustomField, type ColumnRole, type IColumnRule, type StoredComposition } from "@/types";
 import { findColumn } from "./board-config";
 
 export type CompositionInput = Partial<Record<AgentBucket, (string | { block: string; params?: Record<string, string> })[]>>;
@@ -118,4 +118,13 @@ export function optionsWithout(field: ApiCustomField, ref: string): Option[] {
   return orderedOptions(field)
     .filter((o) => o.id !== target.id)
     .map((o) => ({ id: o.id, value: o.value, color: o.color }));
+}
+
+/** A connection may add to a column's rules and never take away, so what is asked for is joined to what is there */
+export function rulesWith(rules: IColumnRule[] | null | undefined, column: string, added: Pick<IColumnRule, "rule" | "categories">[]): IColumnRule[] {
+  return added.reduce<IColumnRule[]>((all, { rule, categories }) => {
+    const at = all.findIndex((one) => one.column === column && one.rule === rule);
+    const joined = { column, rule, categories: [...new Set([...(all[at]?.categories ?? []), ...categories])] };
+    return at < 0 ? [...all, joined] : all.with(at, joined);
+  }, rules ?? []);
 }

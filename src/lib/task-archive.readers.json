@@ -22,6 +22,7 @@
     "src/lib/task-context.ts",
     "src/lib/task-hold-service.ts",
     "src/lib/task-service.ts",
+    "src/lib/rule-preview.ts",
     "src/lib/setup-machine.ts"
   ],
   "sees": {

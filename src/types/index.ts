@@ -216,6 +216,18 @@ export interface RuleConflict {
   unreadShort?: string;
 }
 
+/** What the rules of a board, saved or not, would make of the tasks in its review columns */
+export interface ColumnRulesPreview {
+  inReview: number;
+  /** One for each done column with rules */
+  columns: {
+    column: string;
+    stopped: number;
+    /** Most tasks first; a task that misses two things is under both. `tasks` names the newest few */
+    reasons: { reason: RuleShortfallReason; count: number; tasks: string[] }[];
+  }[];
+}
+
 export interface ApiProjectColumn {
   _id: string;
   id: string;
@@ -1728,6 +1740,7 @@ export interface ApiProject {
   icon: string;
   categories?: ApiProjectCategory[];
   columns?: ApiProjectColumn[];
+  columnRules?: IColumnRule[];
   taskTemplates: ApiTaskTemplate[];
   customFields: ApiCustomField[];
   estimateFieldId: string;

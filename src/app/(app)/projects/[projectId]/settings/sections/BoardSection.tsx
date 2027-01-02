@@ -18,6 +18,7 @@ import { Select } from "@/components/ui/Select";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { SettingRow } from "@/components/settings/SettingRow";
 import { useDirtyGroup } from "@/components/settings/settings-context";
+import { DoneColumnRules } from "./DoneColumnRules";
 import { SectionProps } from "./types";
 
 interface ColumnDraft {
@@ -38,7 +39,7 @@ function toDrafts(columns: Parameters<typeof effectiveColumns>[0]): ColumnDraft[
   }));
 }
 
-export function BoardSection({ projectId, project, patchProject, stats }: SectionProps) {
+export function BoardSection({ projectId, project, patchProject, replaceProject, stats }: SectionProps) {
   const api = useApi();
   const { toast } = useToast();
 
@@ -282,6 +283,8 @@ export function BoardSection({ projectId, project, patchProject, stats }: Sectio
         </Button>
       </div>
     </SettingsCard>
+
+    <DoneColumnRules projectId={projectId} project={project} replaceProject={replaceProject} />
 
     <SettingsCard
       title="Hand-Off to the PM Agent"

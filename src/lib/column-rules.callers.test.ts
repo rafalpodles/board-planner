@@ -21,11 +21,11 @@ const callsOf = (name: string) =>
  */
 describe("who judges a column's rules (BP-1290)", () => {
   it("is this list, and each reads what is missing", () => {
-    expect(callsOf("judgeRules")).toEqual({ "lib/github-sync.ts": 1, "lib/import/engine.ts": 1, "lib/task-hold.ts": 1, "lib/task-service.ts": 1 });
+    expect(callsOf("judgeRules")).toEqual({ "lib/github-sync.ts": 1, "lib/import/engine.ts": 1, "lib/rule-preview.ts": 1, "lib/task-hold.ts": 1, "lib/task-service.ts": 1 });
     // A question moves its task to a review column and its answer to an approved one, and only a done column has rules
     expect(callsOf("judgeHold")).toEqual({ "lib/task-questions.ts": 2, "lib/task-service.ts": 2 });
     expect(callsOf("meetRules")).toEqual({ "lib/task-service.ts": 2 });
-    for (const path of ["lib/github-sync.ts", "lib/import/engine.ts", "lib/task-service.ts"]) {
+    for (const path of ["lib/github-sync.ts", "lib/import/engine.ts", "lib/rule-preview.ts", "lib/task-service.ts"]) {
       expect(files.find((file) => file.path === path)!.text, path).toMatch(/\bmissing\.length (>|===) 0/);
     }
   });
@@ -34,6 +34,8 @@ describe("who judges a column's rules (BP-1290)", () => {
     const said = files.flatMap(({ path, text }) => [...text.matchAll(/\bbyPerson: ([^,;)}\n]+)/g)].map(([, value]) => `${path} ${value.trim()}`));
     expect(said.filter((one) => !one.endsWith(" boolean")).sort()).toEqual([
       "app/api/projects/[projectId]/import/route.ts true",
+      // The preview moves nothing, and a person's move is the one it tells of
+      "lib/rule-preview.ts true",
       'lib/task-hold.ts actor.kind === "person"',
     ]);
   });

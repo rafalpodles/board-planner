@@ -112,6 +112,10 @@ const RECIPES: Record<string, Recipe> = {
     send: withBody("post", {}),
     handled: { status: 402, body: /requires a plan upgrade/ },
   },
+  "POST /api/projects/[projectId]/column-rules/preview": {
+    send: withBody("post", { columnRules: "none" }),
+    handled: { status: 400, body: /columnRules must be an array/ },
+  },
   "GET /api/projects/[projectId]/columns": {
     send: get,
     handled: { status: 200, body: /"id":"in_progress"/ },

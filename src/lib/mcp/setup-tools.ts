@@ -6,10 +6,12 @@ import { echo } from "@/lib/echo";
 import { PROJECT_KEY_RULE } from "@/lib/identifiers";
 import { isRunnable, normaliseComposition } from "@/lib/agent-rules";
 import { effectiveColumns } from "@/lib/columns";
+import { sameRules } from "@/lib/column-rules";
 import { GATE_KINDS, PROVIDER_IDS } from "@/lib/agent-kinds";
 import {
   AGENT_BUCKETS,
   COLUMN_ROLES,
+  COLUMN_RULE_KINDS,
   PROJECT_ICONS,
   STEP_CAPABILITIES,
   TRIAGE_MODES,
@@ -20,7 +22,7 @@ import {
 import type { McpProject, PlannerClient } from "./planner-client";
 import { clientFrom, json, type RegisterTool } from "./tool-kit";
 import { strictInput, NOTHING_TO_CHANGE } from "./strict-input";
-import { COLOUR_PARAM, columnSummary, fieldSummary, findField, requireOwner } from "./board-config";
+import { COLOUR_PARAM, columnSummary, fieldSummary, findColumn, findField, requireOwner } from "./board-config";
 import {
   columnsInOrder,
   columnsUpdated,
@@ -30,6 +32,7 @@ import {
   findBlock,
   optionsUpdated,
   optionsWithout,
+  rulesWith,
   type AgentRow,
   type CompositionInput,
 } from "./setup-edit";
@@ -618,6 +621,43 @@ export function registerSetupTools(registerTool: RegisterTool): void {
       const proj = await ownedProject(client, project, "reorder the columns", "column.manage");
       const full = await client.getProject(proj._id);
       return json(columnsAnswer(await client.replaceColumns(proj._id, columnsInOrder(full.columns, columns))));
+    }
+  );
+
+  registerTool(
+    "add_column_rules",
+    {
+      description:
+        "Ask more of a task before it may enter a done column. Needs a role on the board that allows it. merged: its pull " +
+        "request is merged into the board's base branch. ci: CI passed on its pull request; not on a GitLab " +
+        "board. approved: a person approved its pull request on this board, at the latest commit. ci and approved let an " +
+        "open pull request in too, so name merged beside them for the same categories. checklist: every acceptance " +
+        "criterion is ticked. One pull request has to meet all of the first three. A rule holds for the categories it names; categories are added to those it has. Taking a rule or " +
+        "a category off is done by a person in the app. get_project shows the rules (columnRules). dryRun: true changes " +
+        "nothing and answers how many tasks now in review would be stopped, and by what.",
+      inputSchema: strictInput(
+        {
+          project: PROJECT_PARAM,
+          column: z.string().describe("The done column, by id or label"),
+          rules: z
+            .array(z.object({ rule: z.enum(COLUMN_RULE_KINDS), categories: z.array(z.string()).min(1).describe("The board's categories it holds for") }).strict())
+            .min(1),
+          dryRun: z.boolean().optional(),
+        },
+        { writes: true }
+      ),
+    },
+    async ({ project, column, rules, dryRun }, extra) => {
+      const client = clientFrom(extra);
+      const proj = await ownedProject(client, project, "change a column's rules", "column.manage");
+      const full = await client.getProject(proj._id);
+      const before = full.columnRules ?? [];
+      const { id } = findColumn(column, full.columns);
+      const columnRules = rulesWith(before, id, rules);
+      if (dryRun) return json({ dryRun: true, ...(await client.previewColumnRules(proj._id, columnRules)) });
+      const changed = !sameRules(columnRules, before);
+      if (changed) await client.updateProject(proj._id, { columnRules, columnRulesBefore: before });
+      return json({ changed, column: id, rules: columnRules.filter((one) => one.column === id).map(({ rule, categories }) => ({ rule, categories })) });
     }
   );
 
