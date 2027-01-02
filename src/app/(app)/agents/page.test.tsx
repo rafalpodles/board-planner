@@ -77,6 +77,34 @@ describe("who is offered the catalog's actions", () => {
   });
 });
 
+describe("where the focus goes when a new one is done with", () => {
+  const openNew = async (tab: string) => {
+    await openTab(tab);
+    const action = screen.getByRole("button", { name: `New ${tab.slice(0, -1)}` });
+    action.focus();
+    fireEvent.click(action);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    return action;
+  };
+
+  it.each(["Agents", "Gates", "Steps"])("is the button of %s that opened it, on Escape", async (tab) => {
+    const action = await openNew(tab);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(action);
+  });
+
+  it.each(["Agents", "Gates", "Steps"])("is the button of %s that opened it, once created", async (tab) => {
+    const action = await openNew(tab);
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "one" } });
+    const prompt = screen.queryByLabelText("What It Should Do");
+    if (prompt) fireEvent.change(prompt, { target: { value: "Do it." } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create" })));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(action);
+  });
+});
+
 const IMPLEMENT: ApiAgentBlock = {
   _id: "b-implement",
   key: "implement",

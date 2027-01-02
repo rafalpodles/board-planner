@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ApiAgent, ApiAgentBlock } from "@/types";
+import { ApiAgent, ApiAgentBlock, ApiSkillSummary } from "@/types";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { BUCKETS, CAPABILITIES, gateKindByKey } from "../catalog";
+import { formatFileSize } from "@/lib/storage-size";
 import { X } from "lucide-react";
 
 function DefaultBadge() {
@@ -71,6 +72,48 @@ function DeleteButton({ label, onDelete }: { label: string; onDelete: () => Prom
   );
 }
 
+function Rows({ children }: { children: React.ReactNode }) {
+  return <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-bg-card">{children}</ul>;
+}
+
+function Row({
+  name,
+  builtIn = false,
+  summary,
+  description,
+  onOpen,
+  action,
+}: {
+  name: string;
+  builtIn?: boolean;
+  summary: string;
+  description: React.ReactNode;
+  onOpen: () => void;
+  action?: React.ReactNode;
+}) {
+  return (
+    <li className="px-3.5 py-3 transition-colors hover:bg-bg-hover">
+      <div className="flex flex-wrap items-baseline gap-2">
+        <Button type="button" variant="link" onClick={onOpen} className="min-w-0 text-left font-medium wrap-anywhere">
+          {name}
+        </Button>
+        {builtIn && <DefaultBadge />}
+        {summary && <span className="ml-auto shrink-0 text-caption text-text-muted">{summary}</span>}
+        {action}
+      </div>
+      <p className="mt-0.5 break-words text-dense text-text-muted">{description}</p>
+    </li>
+  );
+}
+
+function Empty({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="rounded-lg border border-dashed border-border px-3.5 py-6 text-center text-dense text-text-muted">
+      {children}
+    </p>
+  );
+}
+
 export function BlockList({
   rows,
   onDelete,
@@ -81,28 +124,58 @@ export function BlockList({
   onEdit: (block: ApiAgentBlock) => void;
 }) {
   return (
-    <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-bg-card">
-      {rows.map((row) => {
-        const summary = blockSummary(row);
-        return (
-          <li key={row.key} className="px-3.5 py-3 transition-colors hover:bg-bg-hover">
-            <div className="flex flex-wrap items-baseline gap-2">
-              <Button type="button" variant="link" onClick={() => onEdit(row)} className="text-left font-medium">
-                {row.name}
-              </Button>
-              {row.builtIn && <DefaultBadge />}
-              {summary && (
-                <span className="ml-auto shrink-0 text-caption text-text-muted">{summary}</span>
-              )}
-              {onDelete && !row.builtIn && (
-                <DeleteButton label={row.name} onDelete={() => onDelete(row._id)} />
-              )}
-            </div>
-            <p className="mt-0.5 text-dense text-text-muted">{row.description}</p>
-          </li>
-        );
-      })}
-    </ul>
+    <Rows>
+      {rows.map((row) => (
+        <Row
+          key={row.key}
+          name={row.name}
+          builtIn={row.builtIn}
+          summary={blockSummary(row)}
+          description={row.description}
+          onOpen={() => onEdit(row)}
+          action={onDelete && !row.builtIn && <DeleteButton label={row.name} onDelete={() => onDelete(row._id)} />}
+        />
+      ))}
+    </Rows>
+  );
+}
+
+export function SkillList({
+  rows,
+  onDelete,
+  onEdit,
+}: {
+  rows: ApiSkillSummary[];
+  onDelete?: (skill: ApiSkillSummary) => void;
+  onEdit: (skill: ApiSkillSummary) => void;
+}) {
+  if (rows.length === 0) return <Empty>No skills yet.</Empty>;
+
+  return (
+    <Rows>
+      {rows.map((row) => (
+        <Row
+          key={row._id}
+          name={row.name}
+          summary={`${row.files.length} ${row.files.length === 1 ? "file" : "files"} · ${formatFileSize(row.bytes)}`}
+          description={<span className="line-clamp-2">{row.description}</span>}
+          onOpen={() => onEdit(row)}
+          action={
+            onDelete && (
+              <IconButton
+                variant="dangerGhost"
+                size="xs"
+                touchTarget="overlay"
+                aria-label={`Delete ${row.name}`}
+                onClick={() => onDelete(row)}
+              >
+                <X aria-hidden className="h-4 w-4" />
+              </IconButton>
+            )
+          }
+        />
+      ))}
+    </Rows>
   );
 }
 
@@ -120,16 +193,10 @@ export function AgentList({
   empty: string;
   onDelete?: (agentId: string) => Promise<void>;
 }) {
-  if (rows.length === 0) {
-    return (
-      <p className="rounded-lg border border-dashed border-border px-3.5 py-6 text-center text-dense text-text-muted">
-        {empty}
-      </p>
-    );
-  }
+  if (rows.length === 0) return <Empty>{empty}</Empty>;
 
   return (
-    <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-bg-card">
+    <Rows>
       {rows.map((agent) => (
         <li key={agent._id}>
           <Link
@@ -152,7 +219,7 @@ export function AgentList({
           </Link>
         </li>
       ))}
-    </ul>
+    </Rows>
   );
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { Modal } from "./Modal";
 import { Button } from "./Button";
 import { DialogActions } from "./DialogActions";
@@ -20,6 +20,8 @@ interface ConfirmDialogProps {
   loadingLabel?: string;
   loading?: boolean;
   error?: string;
+  /** Where focus lands when what opened the dialog was deleted with its row */
+  returnFocusTo?: React.RefObject<HTMLElement | null>;
 }
 
 export function ConfirmDialog({
@@ -32,10 +34,18 @@ export function ConfirmDialog({
   loadingLabel = "Deleting…",
   loading = false,
   error,
+  returnFocusTo,
 }: ConfirmDialogProps) {
   const messageId = useId();
+  const confirmRef = useRef<HTMLButtonElement>(null);
+
+  // A browser takes the focus off a button the moment it is disabled, so a refusal gives it back
+  useEffect(() => {
+    if (error && !loading && document.activeElement === document.body) confirmRef.current?.focus();
+  }, [error, loading]);
+
   return (
-    <Modal open={open} onClose={onClose} closeDisabled={loading} title={title} describedBy={messageId}>
+    <Modal open={open} onClose={onClose} closeDisabled={loading} title={title} describedBy={messageId} returnFocusTo={returnFocusTo}>
       {/* What the dialog asks is often the whole point (a count, a consequence): it is the
           description, so it is read with the title rather than left for a reader to find */}
       <p id={messageId} className="text-sm text-text-muted mb-6">{message}</p>
@@ -49,6 +59,7 @@ export function ConfirmDialog({
           Cancel
         </Button>
         <Button
+          ref={confirmRef}
           variant="danger"
           size="sm"
           onClick={onConfirm}

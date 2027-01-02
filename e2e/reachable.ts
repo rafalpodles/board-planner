@@ -74,6 +74,11 @@ export async function cutOffAtTheRight(page: Page): Promise<string[]> {
   });
 }
 
+/** A list that clips what sticks out of it: neither a scrollbar nor an edge past the screen gives that away. */
+export async function expectNothingClippedIn(list: Locator): Promise<void> {
+  expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth), "the list cuts a row off").toBe(0);
+}
+
 async function markNearestSideScroller(target: Locator): Promise<boolean> {
   return target.evaluate((el) => {
     document.querySelectorAll("[data-reachable-scroller]").forEach((node) =>

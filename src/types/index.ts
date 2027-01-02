@@ -2254,6 +2254,9 @@ export const INSTANCE_AUDIT_ACTIONS = [
   "role_created",
   "role_updated",
   "role_deleted",
+  "skill_created",
+  "skill_updated",
+  "skill_deleted",
 ] as const;
 
 export type InstanceAuditAction = (typeof INSTANCE_AUDIT_ACTIONS)[number];
@@ -2282,6 +2285,52 @@ export interface ApiInstanceAuditLog {
   target: string;
   detail: string;
   createdAt: string;
+}
+
+export const SKILL_SOURCES = ["manual", "github"] as const;
+
+export interface SkillSource {
+  kind: (typeof SKILL_SOURCES)[number];
+  /** Where it came from and the commit it was taken at; both empty for one written here */
+  address: string;
+  /** The branch or tag, and the folder: apart from the address, since a branch name may hold a slash */
+  ref?: string;
+  path?: string;
+  commit: string;
+}
+
+export interface ISkillVersion {
+  name: string;
+  description: string;
+  files: { path: string; text: string }[];
+  source: SkillSource;
+  /** Goes up by one with every saved change */
+  revision: number;
+  editedBy: Types.ObjectId | null;
+  editedAt: Date;
+}
+
+export interface ISkill extends ISkillVersion {
+  _id: Types.ObjectId;
+  previous: ISkillVersion | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface ApiSkillSummary {
+  _id: string;
+  name: string;
+  description: string;
+  source: SkillSource;
+  revision: number;
+  editedBy: { username: string; fullName: string } | null;
+  editedAt: string;
+  files: { path: string; bytes: number }[];
+  bytes: number;
+}
+
+export interface ApiSkill extends Omit<ApiSkillSummary, "files"> {
+  files: { path: string; text: string; bytes: number }[];
 }
 
 export interface IProjectAuditLog {

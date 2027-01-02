@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { useRef } from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, cleanup, act, within } from "@testing-library/react";
+import { render, screen, cleanup, act, fireEvent, within } from "@testing-library/react";
 import { Modal } from "./Modal";
 import { closeOpenLayers, tabbablesWithin } from "@/lib/focus-trap";
 
@@ -47,6 +47,13 @@ function press(key: string, init: KeyboardEventInit = {}) {
     document.dispatchEvent(event);
   });
   return event;
+}
+
+function clickScrim(container: HTMLElement) {
+  const scrim = container.firstElementChild!;
+  fireEvent.mouseDown(scrim);
+  fireEvent.mouseUp(scrim);
+  fireEvent.click(scrim);
 }
 
 function blurEverything() {
@@ -346,11 +353,33 @@ describe("Modal dismissal, still intact", () => {
   it("closes on a scrim click but not on a click inside", () => {
     const onClose = vi.fn();
     const { container } = renderModal({ onClose });
-    act(() => (container.firstElementChild as HTMLElement).click());
+    clickScrim(container);
     expect(onClose).toHaveBeenCalledTimes(1);
 
     act(() => screen.getByRole("dialog").click());
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  // The browser names the scrim as the target of this click: it is what both ends have in common
+  it("stays when a press began inside and was let go beside it, as a selection dragged too far is", () => {
+    const onClose = vi.fn();
+    const { container } = renderModal({ onClose });
+    clickScrim(container);
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.mouseDown(screen.getByLabelText("Name"));
+    fireEvent.mouseUp(container.firstElementChild!);
+    fireEvent.click(container.firstElementChild!);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays when a press began beside it and was let go inside", () => {
+    const onClose = vi.fn();
+    const { container } = renderModal({ onClose });
+    fireEvent.mouseDown(container.firstElementChild!);
+    fireEvent.mouseUp(screen.getByLabelText("Name"));
+    fireEvent.click(container.firstElementChild!);
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("closes from the header button", () => {
@@ -407,7 +436,7 @@ describe("Stacked modals", () => {
       <Nested innerOpen onInnerClose={() => {}} onOuterClose={onOuterClose} />
     );
 
-    act(() => (container.firstElementChild as HTMLElement).click());
+    clickScrim(container);
     expect(onOuterClose).not.toHaveBeenCalled();
   });
 
@@ -560,7 +589,7 @@ describe("Modal, while its caller's request is in flight", () => {
   it("refuses a scrim click", () => {
     const onClose = vi.fn();
     const { container } = renderModal({ onClose, closeDisabled: true });
-    act(() => (container.firstElementChild as HTMLElement).click());
+    clickScrim(container);
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -588,7 +617,7 @@ describe("Modal, while its caller's request is in flight", () => {
     const { container } = renderModal({ closeDisabled: true });
 
     press("Escape");
-    act(() => (container.firstElementChild as HTMLElement).click());
+    clickScrim(container);
     expect(animate).toHaveBeenCalledTimes(2);
     expect(animate.mock.calls[0][0]).toEqual([
       { transform: "scale(1)" },
@@ -650,7 +679,7 @@ describe("Modal, while its caller's request is in flight", () => {
     );
 
     press("Escape");
-    act(() => (container.firstElementChild as HTMLElement).click());
+    clickScrim(container);
     act(() => screen.getByRole("button", { name: "Close dialog" }).click());
     expect(onClose).toHaveBeenCalledTimes(3);
   });
@@ -659,7 +688,7 @@ describe("Modal, while its caller's request is in flight", () => {
     const onClose = vi.fn();
     const { container } = renderModal({ onClose });
     press("Escape");
-    act(() => (container.firstElementChild as HTMLElement).click());
+    clickScrim(container);
     act(() => screen.getByRole("button", { name: "Close dialog" }).click());
     expect(onClose).toHaveBeenCalledTimes(3);
   });

@@ -1,0 +1,129 @@
+import { describe, expect, it } from "vitest";
+import {
+  frontmatterOf,
+  LIBRARY_MAX_BYTES,
+  LIBRARY_MAX_SKILLS,
+  libraryProblem,
+  parseSkillDraft,
+  SKILL_FILE_MAX_BYTES,
+  SKILL_MAX_BYTES,
+  SKILL_MAX_FILES,
+} from "./skill-rules";
+
+const entry = (text = "Do it.") => ({ path: "SKILL.md", text });
+const skill = (over: Record<string, unknown> = {}) => ({ name: "release-notes", description: "Writes them", files: [entry()], ...over });
+const errorOf = (raw: unknown) => {
+  const parsed = parseSkillDraft(raw);
+  return parsed.ok ? null : parsed.error;
+};
+const withFile = (path: string, text = "x") => skill({ files: [entry(), { path, text }] });
+
+describe("a skill's name", () => {
+  it.each(["release-notes", "a", "v2", "x".repeat(64)])("takes %s", (name) => {
+    expect(errorOf(skill({ name }))).toBeNull();
+  });
+
+  it.each(["", " ", "Release", "release_notes", "a b", "-a", "a-", "a--b", "../x", "a/b", ".", "..", "ż", "a\nb", "x".repeat(65), 3, null, undefined])(
+    "refuses %j",
+    (name) => {
+      expect(errorOf(skill({ name }))).toMatch(/name/);
+    }
+  );
+
+  it("keeps the name of a board's own rules free", () => {
+    expect(errorOf(skill({ name: "board-rules" }))).toMatch(/is reserved/);
+  });
+});
+
+describe("a skill's files", () => {
+  it.each(["reference.md", "references/format.md", "a/b/c.txt", "_partials/x", "file..md"])("takes %s", (path) => {
+    expect(errorOf(withFile(path))).toBeNull();
+  });
+
+  it.each(["", "/etc/passwd", "../x", "a/../b", "a//b", "a/", "./a", ".git/config", "a/.env", "-rf", "a\\b", "a b", "a\0b", "a:b", "x".repeat(201)])(
+    "refuses a file called %j",
+    (path) => {
+      expect(errorOf(withFile(path))).toBeTruthy();
+    }
+  );
+
+  it.each([
+    ["the same file in another case", ["Notes.md", "notes.md"]],
+    ["another case of SKILL.md", ["skill.md"]],
+    ["a name that is both a file and a folder", ["docs", "docs/a.md"]],
+    ["a deeper folder that is a file", ["docs/a/b.md", "DOCS/A"]],
+  ])("refuses %s", (_what, paths) => {
+    expect(errorOf(skill({ files: [entry(), ...paths.map((path) => ({ path, text: "x" }))] }))).toMatch(/clashes/);
+  });
+
+  it("needs instructions in SKILL.md", () => {
+    expect(errorOf(skill({ files: [] }))).toMatch(/SKILL\.md/);
+    expect(errorOf(skill({ files: [entry(" \n")] }))).toMatch(/SKILL\.md/);
+    expect(errorOf(skill({ files: [{ path: "other.md", text: "x" }] }))).toMatch(/SKILL\.md/);
+  });
+
+  it("refuses what is not text, and what is not a file", () => {
+    expect(errorOf(withFile("a.bin", "\0\x01"))).toMatch(/not a text file/);
+    expect(errorOf(skill({ files: [null] }))).toBeTruthy();
+    expect(errorOf(skill({ files: [{ path: "SKILL.md", text: 3 }] }))).toBeTruthy();
+    expect(errorOf(skill({ files: "SKILL.md" }))).toBeTruthy();
+    expect(errorOf(null)).toBeTruthy();
+  });
+
+  it("keeps the text byte for byte", () => {
+    const text = "---\nname: x\n---\r\n<script>alert(1)</script>\t\n";
+    expect(parseSkillDraft(skill({ files: [entry(text)] }))).toMatchObject({ ok: true, draft: { files: [{ path: "SKILL.md", text }] } });
+  });
+
+  it("says which file name is not valid, and what one may hold", () => {
+    expect(errorOf(withFile("my notes.md"))).toBe('"my notes.md" is not valid. Use letters, digits, dots, hyphens and underscores.');
+  });
+});
+
+describe("the limits", () => {
+  it("counts a file in bytes, not characters, and names the number", () => {
+    expect(errorOf(skill({ files: [entry("x".repeat(SKILL_FILE_MAX_BYTES))] }))).toBeNull();
+    expect(errorOf(skill({ files: [entry("x".repeat(SKILL_FILE_MAX_BYTES + 1))] }))).toBe(
+      "SKILL.md is too large: at most 64 KB"
+    );
+    expect(errorOf(skill({ files: [entry("ż".repeat(SKILL_FILE_MAX_BYTES / 2 + 1))] }))).toMatch(/at most 64 KB/);
+  });
+
+  it("takes twenty files and refuses the twenty-first", () => {
+    const files = (count: number) => [entry(), ...Array.from({ length: count - 1 }, (_, i) => ({ path: `f${i}.md`, text: "" }))];
+    expect(errorOf(skill({ files: files(SKILL_MAX_FILES) }))).toBeNull();
+    expect(errorOf(skill({ files: files(SKILL_MAX_FILES + 1) }))).toBe("A skill may hold at most 20 files");
+  });
+
+  it("takes 256 KB a skill and no more", () => {
+    const full = [0, 1, 2].map((i) => ({ path: `f${i}.md`, text: "x".repeat(SKILL_FILE_MAX_BYTES) }));
+    const files = [entry("x".repeat(SKILL_FILE_MAX_BYTES)), ...full];
+    expect(4 * SKILL_FILE_MAX_BYTES).toBe(SKILL_MAX_BYTES);
+    expect(errorOf(skill({ files }))).toBeNull();
+    expect(errorOf(skill({ files: [...files, { path: "one.md", text: "x" }] }))).toMatch(/at most 256 KB/);
+  });
+
+  it("takes thirty skills and 1 MB in the library", () => {
+    expect(libraryProblem(LIBRARY_MAX_SKILLS, LIBRARY_MAX_BYTES)).toBeNull();
+    expect(libraryProblem(LIBRARY_MAX_SKILLS + 1, 0)).toBe("The library may hold at most 30 skills");
+    expect(libraryProblem(1, LIBRARY_MAX_BYTES + 1)).toMatch(/at most 1 MB/);
+  });
+
+  it("needs a description of at most 1024 characters, on one line", () => {
+    expect(errorOf(skill({ description: " \n" }))).toMatch(/needs a description/);
+    expect(errorOf(skill({ description: "x".repeat(1025) }))).toMatch(/1024/);
+    expect(parseSkillDraft(skill({ description: " Two\nlines\u202e " }))).toMatchObject({ draft: { description: "Two lines" } });
+  });
+});
+
+describe("frontmatterOf", () => {
+  it.each([
+    ["---\nname: release-notes\ndescription: Writes the notes: short\n---\nBody", "release-notes", "Writes the notes: short"],
+    ["---\r\nname: 'a'\r\ndescription: \"b c\"\r\n---\r\nBody", "a", "b c"],
+    ["---\nname: a\ndescription: >\n  folded\n---\n", "a", ""],
+    ["name: a\n---\n", "", ""],
+    ["# Title\n\n---\nname: a\n---\n", "", ""],
+  ])("reads %j", (text, name, description) => {
+    expect(frontmatterOf(text)).toEqual({ name, description });
+  });
+});

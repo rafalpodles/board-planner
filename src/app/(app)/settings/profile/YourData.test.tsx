@@ -39,6 +39,17 @@ describe("deleting from Your data", () => {
     expect(confirm().disabled).toBe(false);
   });
 
+  it("gives the focus back to the button that asked when it is called off", async () => {
+    render(<YourData asksPassword />);
+    const asked = screen.getByRole("button", { name: "Delete My Account" });
+    asked.focus();
+    open();
+    await screen.findByRole("dialog");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(asked);
+  });
+
   it("sends the password, then signs out and leaves for the sign-in", async () => {
     api.del.mockResolvedValue({ ok: true });
     render(<YourData asksPassword />);

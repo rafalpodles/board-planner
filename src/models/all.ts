@@ -34,6 +34,7 @@ import "./rateLimit";
 import "./role";
 import "./session";
 import "./settings";
+import "./skill";
 import "./sprint";
 import "./task";
 import "./trackerLink";

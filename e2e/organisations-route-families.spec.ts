@@ -107,6 +107,23 @@ test.describe("BP-670: what one organisation can reach of another's, route famil
     expect((await (await call(request, "get", "/api/settings", GLOBEX)).json()).aiModel).not.toBe("openai/gpt-4o");
   });
 
+  test("skills: another organisation's library is not listed, read, changed or deleted, and may hold the same name", async ({ request }) => {
+    const headers = (who: OrganisationFixture) => ({ ...asOrganisation(who), cookie: `__Host-bp_session=${who.sessionToken}`, origin: originOf(who), "content-type": "application/json" });
+    const draft = (text: string) => ({ name: "release-notes", description: "Writes them", files: [{ path: "SKILL.md", text }] });
+    const made = await request.post(`${ORGANISATIONS_API}/api/skills`, { headers: headers(ACME), data: draft("Acme's way") });
+    expect(made.status(), await made.text()).toBe(201);
+    const one = `${ORGANISATIONS_API}/api/skills/${((await made.json()) as { _id: string })._id}`;
+
+    expect((await request.get(one, { headers: headers(GLOBEX) })).status()).toBe(404);
+    expect((await request.put(one, { headers: headers(GLOBEX), data: { ...draft("taken over"), revision: 1 } })).status()).toBe(404);
+    expect((await request.delete(one, { headers: headers(GLOBEX), data: { revision: 1 } })).status()).toBe(404);
+    expect((await request.post(`${ORGANISATIONS_API}/api/skills`, { headers: headers(GLOBEX), data: draft("Globex's way") })).status()).toBe(201);
+
+    const theirs = (await (await call(request, "get", "/api/skills", GLOBEX)).json()) as { name: string }[];
+    expect(theirs.map((skill) => skill.name)).toEqual(["release-notes"]);
+    expect((await (await request.get(one, { headers: headers(ACME) })).json()).files[0].text).toBe("Acme's way");
+  });
+
   test("tokens: each person sees only their own organisation's tokens", async ({ request }) => {
     const res = await call(request, "get", "/api/tokens", GLOBEX);
     expect(res.status()).toBe(200);

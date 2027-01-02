@@ -36,4 +36,31 @@ describe("ConfirmDialog", () => {
     expect(screen.getByRole("dialog", { description: "Its tasks go with it." })).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toBe("Could not delete.");
   });
+
+  describe("once what it asked for is refused", () => {
+    const at = (state: { loading: boolean; error?: string }) => (
+      <ConfirmDialog {...base} title="Delete board?" message="Its tasks go with it." {...state} />
+    );
+    const button = (name: string) => screen.getByRole("button", { name });
+
+    it("puts the focus back on the button that was disabled meanwhile", () => {
+      const { rerender } = render(at({ loading: false }));
+      button("Delete").focus();
+      rerender(at({ loading: true }));
+      // A browser takes the focus off a button that is disabled; happy-dom leaves it there
+      button("Close dialog").focus();
+      button("Close dialog").blur();
+      expect(document.activeElement).toBe(document.body);
+
+      rerender(at({ loading: false, error: "Could not delete." }));
+      expect(document.activeElement).toBe(button("Delete"));
+    });
+
+    it("leaves the focus where somebody has put it meanwhile", () => {
+      const { rerender } = render(at({ loading: true }));
+      button("Close dialog").focus();
+      rerender(at({ loading: false, error: "Could not delete." }));
+      expect(document.activeElement).toBe(button("Close dialog"));
+    });
+  });
 });

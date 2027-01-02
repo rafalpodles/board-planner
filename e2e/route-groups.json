@@ -548,6 +548,14 @@
   "src/app/api/sign-in/verify/route.ts": [
     "people"
   ],
+  "src/app/api/skills/[skillId]/route.ts": [
+    "project",
+    "people"
+  ],
+  "src/app/api/skills/route.ts": [
+    "project",
+    "people"
+  ],
   "src/app/api/task-leaf/checklist-item/[...ids]/route.ts": [
     "project"
   ],

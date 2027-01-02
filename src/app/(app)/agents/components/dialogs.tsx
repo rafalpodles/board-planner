@@ -16,20 +16,30 @@ const MINE = "mine";
 // Owns the failure, so every dialog that uses it gets one. Each onCreate awaits a write and then
 // closes; without a catch here a refusal was an unhandled rejection — the dialog stayed open with
 // the typed prompt still in it, the button re-enabled, and nothing said why (BP-345 review).
-function Footer({
+export function Footer({
   onCancel,
   onCreate,
   disabled,
   busy,
   onBusy,
+  label = "Create",
+  busyLabel = "Creating…",
 }: {
   onCancel: () => void;
   onCreate: () => Promise<void> | void;
   disabled: boolean;
   busy: boolean;
   onBusy: (busy: boolean) => void;
+  label?: string;
+  busyLabel?: string;
 }) {
   const [error, setError] = useState("");
+  const submitRef = useRef<HTMLButtonElement>(null);
+
+  // A browser takes the focus off a button the moment it is disabled, so a refusal gives it back
+  useEffect(() => {
+    if (error && !busy && document.activeElement === document.body) submitRef.current?.focus();
+  }, [error, busy]);
 
   // `busy` is the dialog's rather than this footer's: the write is in flight for the whole dialog,
   // and the dialog is what has to stay on screen until it lands — a footer that owned it could
@@ -37,7 +47,7 @@ function Footer({
   return (
     <>
       {error && (
-        <p role="alert" className="mt-2 text-dense text-danger">
+        <p role="alert" className="mt-2 break-words text-dense text-danger">
           {error}
         </p>
       )}
@@ -46,6 +56,7 @@ function Footer({
           Cancel
         </Button>
         <Button
+          ref={submitRef}
           disabled={disabled || busy}
           onClick={async () => {
             setError("");
@@ -59,7 +70,7 @@ function Footer({
             }
           }}
         >
-          {busy ? "Creating…" : "Create"}
+          {busy ? busyLabel : label}
         </Button>
       </DialogActions>
     </>
@@ -98,7 +109,6 @@ export function NewAgentDialog({
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Careful with migrations"
-          autoFocus
           required
         />
         <Textarea
@@ -353,7 +363,6 @@ export function NewStepDialog({
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Write the tests"
-          autoFocus
           required
         />
         <Textarea

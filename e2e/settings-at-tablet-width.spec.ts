@@ -1,5 +1,7 @@
 import { test, expect } from "@playwright/test";
 import mongoose from "mongoose";
+import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
+import { cutOffAtTheRight, expectNoHorizontalPageScroll, expectNothingClippedIn } from "./reachable";
 import { ADMIN_ID, E2E_MONGODB_URI, PROJECT_ID, PROJECT_KEY, WORKER_ID, seed } from "./seed";
 import { signIn } from "./session";
 import { measureSection, missingWidth } from "./settings-measure";
@@ -70,6 +72,29 @@ for (const [path, card] of PAGES) {
     expect(measured.pastTheCard).toEqual([]);
   });
 }
+
+test("the Skills tab of the Agents page has room for a long name at 768px", async ({ page }) => {
+  await mongoose.connection.db!.collection("skills").insertOne({
+    organisation: DEFAULT_ORGANISATION_ID,
+    name: "m".repeat(64),
+    description: "m".repeat(200),
+    files: [{ path: "SKILL.md", text: "x" }],
+    source: { kind: "manual", address: "", commit: "" },
+    revision: 1,
+    editedBy: ADMIN_ID,
+    editedAt: new Date(),
+    previous: null,
+  });
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await signIn(page);
+  await page.goto("/agents");
+  await page.getByRole("tab", { name: "Skills" }).click();
+  await expect(page.getByTestId("skills-usage")).toBeVisible();
+
+  await expectNoHorizontalPageScroll(page);
+  expect(await cutOffAtTheRight(page)).toEqual([]);
+  await expectNothingClippedIn(page.getByRole("tabpanel", { name: "Skills" }).getByRole("list"));
+});
 
 test("the settings sidebar comes back at 1024px, and the pills go", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 800 });

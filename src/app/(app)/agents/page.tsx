@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { PageContent } from "@/components/shell/PageContent";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -15,16 +15,18 @@ import {
   NewGateDialog,
   NewStepDialog,
 } from "./components/dialogs";
+import { SkillCatalog } from "./components/skills";
 import { ApiAgentBlock } from "@/types";
 import { Loading } from "@/components/ui/Spinner";
 import { Tabs, TabPanel } from "@/components/ui/Tabs";
 
-type Tab = "agents" | "gates" | "steps";
+type Tab = "agents" | "gates" | "steps" | "skills";
 
 const TABS: { id: Tab; label: string; action: string }[] = [
   { id: "agents", label: "Agents", action: "New Agent" },
   { id: "gates", label: "Gates", action: "New Gate" },
   { id: "steps", label: "Steps", action: "New Step" },
+  { id: "skills", label: "Skills", action: "New Skill" },
 ];
 
 export default function AgentsPage() {
@@ -35,11 +37,12 @@ export default function AgentsPage() {
   const [tab, setTab] = useState<Tab>("agents");
   const [dialog, setDialog] = useState<Tab | null>(null);
   const [editing, setEditing] = useState<ApiAgentBlock | null>(null);
+  const actionButton = useRef<HTMLButtonElement>(null);
 
   const current = TABS.find((t) => t.id === tab) ?? TABS[0];
   // A step block's prompt is what runs on somebody's machine, so authoring one is instance-admin
   // (BP-345). Composing an agent out of blocks that already exist is open to everyone, so the
-  // action is only withheld on the two tabs where it would 403.
+  // action is only withheld on the tabs where it would 403.
   const mayAct = tab === "agents" || isAdmin;
 
   if (store.loading) {
@@ -81,7 +84,7 @@ export default function AgentsPage() {
         subtitle="Ways of getting a task done"
         actions={
           mayAct ? (
-            <Button size="sm" onClick={() => setDialog(tab)}>
+            <Button ref={actionButton} size="sm" onClick={() => setDialog(tab)}>
               {current.action}
             </Button>
           ) : (
@@ -152,6 +155,16 @@ export default function AgentsPage() {
               onEdit={setEditing}
             />
           </Section>
+        </TabPanel>
+
+        <TabPanel idBase="catalog" id="skills" selected={tab === "skills"}>
+          <SkillCatalog
+            active={tab === "skills"}
+            mayChange={isAdmin}
+            creating={dialog === "skills"}
+            onCreated={() => setDialog(null)}
+            returnFocusTo={actionButton}
+          />
         </TabPanel>
       </PageContent>
 
