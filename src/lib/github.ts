@@ -183,7 +183,12 @@ export async function fetchPullRequest(
   number: number,
   token: string
 ): Promise<Omit<ParsedPR, "matchedTaskNumbers">> {
-  return described(await fetchPage<GitHubPR>(`${API_BASE()}/repos/${owner}/${repo}/pulls/${number}`, headersFor(token)));
+  return described(await fetchPull(owner, repo, number, token));
+}
+
+/** One pull request in the shape the listing gives it, for a round that is about this one alone. */
+export function fetchPull(owner: string, repo: string, number: number, token: string): Promise<GitHubPR> {
+  return fetchPage<GitHubPR>(`${API_BASE()}/repos/${owner}/${repo}/pulls/${number}`, headersFor(token));
 }
 
 export interface MergedPullRequest {

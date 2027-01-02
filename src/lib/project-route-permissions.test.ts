@@ -14,6 +14,7 @@ const MIDDLEWARE = new Set(["@/lib/middleware", "./middleware"]);
 
 // Each one guards itself, and the second element is how it does
 const GUARDED_BY_HAND: Record<string, RegExp> = {
+  "src/app/api/projects/[projectId]/github/webhook/route.ts POST": /await secretThatSigned\(db, projectId, signature, read\.value\);\n\s*if \(!sealed\) return refused\(\);/,
   "src/app/api/projects/[projectId]/pm/chat/route.ts POST": /await check\(db, user, projectId, "pm\.chat"\)/,
   "src/app/api/projects/[projectId]/tasks/claim/route.ts POST": /^export const POST = withWorker\(/m,
 };

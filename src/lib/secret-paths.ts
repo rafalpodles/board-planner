@@ -5,6 +5,7 @@ export const SECRET_PATHS: Record<string, string[][]> = {
   Project: [
     ["githubToken"],
     ["gitlabToken"],
+    ["githubWebhook", "secret"],
     ...CONNECTOR_SECRETS.map((field) => [field]),
     ["notificationChannels", "*", "webhookUrl"],
     ["pm", "mcpServers", "*", "authToken"],

@@ -7,6 +7,7 @@ import {
   type CheckedPR,
   type CiAccess,
   fetchChecks,
+  fetchPull,
   fetchPullRequest,
   fetchPullRequests,
   GitHubRateLimited,
@@ -117,20 +118,25 @@ function carryForward(
   const nobodyAsked = merged && !fresh.ciReadAt && fresh.ci !== "unknown";
   const settled = !!previous && isSettled(previous, fresh);
   // A reread that came in while this round was talking to GitHub stored the newer answer
-  const overtaken = merged && settled && readTime(previous) > readTime(fresh);
-  if (fresh.ci !== "unknown" && !nobodyAsked && !overtaken) return answer;
+  const overtaken = !!previous && readTime(previous) > readTime(fresh) && (merged ? settled : !!fresh.ciReadAt);
+  if (overtaken && previous.ci) return storedChecks(previous, fresh);
+  if (fresh.ci !== "unknown" && !nobodyAsked) return answer;
 
   if (previous?.ci && (CARRYABLE.has(previous.ci) || settled || (nobodyAsked && previous.state === "merged"))) {
-    return {
-      ci: previous.ci,
-      ciLabel: previous.ciLabel ?? null,
-      ciPassed: previous.ciPassed ?? false,
-      ciReadAt: previous.ciReadAt ?? fresh.ciReadAt,
-    };
+    return storedChecks(previous, fresh);
   }
   // An open one GitHub did not answer about has not been read. A merged one keeps the attempt, which
   // is what stops it being asked about again.
   return merged ? answer : { ...answer, ciReadAt: null };
+}
+
+function storedChecks(link: ILinkedPR, fresh: StoredChecks): StoredChecks {
+  return {
+    ci: link.ci ?? "none",
+    ciLabel: link.ciLabel ?? null,
+    ciPassed: link.ciPassed ?? false,
+    ciReadAt: link.ciReadAt ?? fresh.ciReadAt,
+  };
 }
 
 const readTime = (checks: { ciReadAt?: Date | null }) => (checks.ciReadAt ? new Date(checks.ciReadAt).getTime() : 0);
@@ -199,6 +205,33 @@ async function recentMerges(
   const refused = (project.githubConnection?.missingAccess ?? []).length > 0;
   for (const pr of refused ? owed.slice(0, 1) : owed) unsettled.add(pr.url);
   return { settled, unsettled };
+}
+
+/**
+ * The pull requests the board has learned something newer about while this round was asking about
+ * them, by GitHub's own clock. The round says nothing about those: its listing would put a merged one
+ * back to open until the next round.
+ */
+async function readNewerSince(
+  db: ScopedDb,
+  project: SyncableProject,
+  repositoryUrl: string,
+  fetched: { number: number; html_url: string; updated_at: string }[]
+): Promise<Set<string>> {
+  const byUrl = new Map(
+    fetched.flatMap((pr) => [configuredUrl("github", repositoryUrl, pr.number), pr.html_url].map((url) => [url, pr] as const))
+  );
+  if (byUrl.size === 0) return new Set();
+  const tasks = await db.Task.find(
+    { project: project._id, linkedPRs: { $elemMatch: { url: { $in: [...byUrl.keys()] }, provider: { $in: ["github", null] } } } },
+    "taskNumber linkedPRs"
+  );
+  const newer = new Set<string>();
+  for (const link of tasks.flatMap((task) => task.linkedPRs ?? [])) {
+    const pr = byUrl.get(link.url);
+    if (pr && link.updatedAt && new Date(link.updatedAt).getTime() > Date.parse(pr.updated_at)) newer.add(pr.html_url);
+  }
+  return newer;
 }
 
 /** One token reads every commit of a repository or none, so a single commit it could read clears it. */
@@ -352,11 +385,18 @@ export type SyncResult =
 
 // What one repository's round also says, for the wrapper that adds the rounds up and then drops it: a
 // task a run changed in two repositories is one task, not two
-type RoundResult = SyncResult & { taskNumbers?: number[] };
+type RoundResult = SyncResult & { taskNumbers?: number[] } & Partial<RoundDetail>;
+
+type RoundDetail = {
+  /** GitHub was asked what CI says and did not answer, for at least one pull request */
+  ciUnread: boolean;
+  /** Left alone because the board learned something newer about them while the round was asking */
+  prsOvertaken: number;
+};
 
 function withoutTasks(result: RoundResult): SyncResult {
   if (!result.ok) return result;
-  const { taskNumbers: _taskNumbers, ...answer } = result;
+  const { taskNumbers: _taskNumbers, ciUnread: _ciUnread, prsOvertaken: _prsOvertaken, ...answer } = result;
   return answer;
 }
 
@@ -479,6 +519,35 @@ async function syncGithubRepository(
    */
   transitionOnly?: number
 ): Promise<RoundResult> {
+  const source = githubSource(db, project, repositoryUrl);
+  if (!source.ok) return source;
+  const pulls = await fetchPullRequests(source.owner, source.repo, source.token);
+  return storeRound(db, project, repositoryUrl, source, pulls, actor, transitionOnly);
+}
+
+/**
+ * A round about one pull request, for a caller GitHub has just told about it: linked, unlinked and
+ * refreshed by the rules of the full round. It names no actor, so it moves no task, and what the
+ * connection's last sync said stays what the last sync said.
+ */
+export async function syncGithubPullRequest(
+  db: ScopedDb,
+  project: SyncableProject,
+  repositoryUrl: string,
+  number: number
+): Promise<(Extract<SyncResult, { ok: true }> & RoundDetail) | Extract<SyncResult, { ok: false }>> {
+  const source = githubSource(db, project, repositoryUrl);
+  if (!source.ok) return source;
+  const pull = await fetchPull(source.owner, source.repo, number, source.token);
+  const round = await storeRound(db, project, repositoryUrl, source, [pull], null);
+  if (!round.ok) return round;
+  const { ciUnread = false, prsOvertaken = 0, taskNumbers: _taskNumbers, ...result } = round;
+  return { ...result, ciUnread, prsOvertaken };
+}
+
+type GithubSource = { ok: true; owner: string; repo: string; token: string } | { ok: false; status: number; error: string };
+
+function githubSource(db: ScopedDb, project: SyncableProject, repositoryUrl: string): GithubSource {
   if (!repositoryUrl || !project.githubToken) {
     return {
       ok: false,
@@ -502,24 +571,38 @@ async function syncGithubRepository(
     };
   }
 
-  const token = decryptSecret(project.githubToken, db.organisation);
-  const rawPRs = await fetchPullRequests(parsed.owner, parsed.repo, token);
-  const matched = matchPRsToTasks(rawPRs, project.key, project.formerKeys || []);
+  return { ok: true, owner: parsed.owner, repo: parsed.repo, token: decryptSecret(project.githubToken, db.organisation) };
+}
+
+async function storeRound(
+  db: ScopedDb,
+  project: SyncableProject,
+  repositoryUrl: string,
+  { owner, repo, token }: { owner: string; repo: string; token: string },
+  fetched: Awaited<ReturnType<typeof fetchPullRequests>>,
+  actor: string | null,
+  transitionOnly?: number
+): Promise<RoundResult> {
+  const matched = matchPRsToTasks(fetched, project.key, project.formerKeys || []);
   const { settled, unsettled } = await recentMerges(db, project, repositoryUrl, matched);
-  const matchedPRs = await withChecks(
+  const checkedPRs = await withChecks(
     matched,
-    parsed.owner,
-    parsed.repo,
+    owner,
+    repo,
     token,
     // A person looking at one task gets a real look at it, cap or no cap
     transitionOnly,
     unsettled
   );
-  const missingAccess = accessMissing(matchedPRs);
+  const missingAccess = accessMissing(checkedPRs);
   // Refused here while the same token could read others, so it is about this commit, not the token
-  for (const pr of missingAccess?.length === 0 ? matchedPRs : []) {
+  for (const pr of missingAccess?.length === 0 ? checkedPRs : []) {
     if (pr.state === "merged" && pr.missingAccess?.length) pr.ciReadAt ??= new Date();
   }
+
+  const overtaken = await readNewerSince(db, project, repositoryUrl, fetched);
+  const rawPRs = fetched.filter((pr) => !overtaken.has(pr.html_url));
+  const matchedPRs = checkedPRs.filter((pr) => !overtaken.has(pr.url));
 
   const prsByTask = requestsByTask(matchedPRs);
 
@@ -668,6 +751,8 @@ async function syncGithubRepository(
     prsUnlinked: unlinked,
     tasksUnlinked: unlinkedTasks,
     autoTransitioned,
+    ciUnread: checkedPRs.some((pr) => pr.ci === "unknown"),
+    prsOvertaken: overtaken.size,
     ...(missingAccess ? { missingAccess } : {}),
   };
 }

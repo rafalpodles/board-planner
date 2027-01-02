@@ -73,6 +73,12 @@ describe("sanitizeProjectSecrets", () => {
     expect(sanitized).toHaveProperty("deploymentEnvironment", "production");
   });
 
+  it("removes the GitHub webhook whole, which the settings screen reads from its own route", () => {
+    const sanitized = sanitizeProjectSecrets({ name: "Test", githubWebhook: { secret: "enc:v3:x", lastDelivery: null } }, TEST_ORGANISATION);
+
+    expect(sanitized).not.toHaveProperty("githubWebhook");
+  });
+
   it("removes the group mapping, which is the owners' to read on their own route (BP-862)", () => {
     const sanitized = sanitizeProjectSecrets({ name: "Test", groupRoleMap: [{ group: "staff", role: "member" }] }, TEST_ORGANISATION);
 

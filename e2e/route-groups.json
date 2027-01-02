@@ -269,6 +269,14 @@
     "project",
     "people"
   ],
+  "src/app/api/projects/[projectId]/github/webhook-secret/route.ts": [
+    "project",
+    "people"
+  ],
+  "src/app/api/projects/[projectId]/github/webhook/route.ts": [
+    "project",
+    "people"
+  ],
   "src/app/api/projects/[projectId]/gitlab/sync/route.ts": [
     "project"
   ],

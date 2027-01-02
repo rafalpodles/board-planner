@@ -50,7 +50,7 @@ vi.mock("@/lib/github", async (importOriginal) => ({
   fetchPullRequests,
 }));
 
-const { syncGithubPullRequests, rereadPullRequest, githubSyncTick, syncTickMs } = await import("./github-sync");
+const { syncGithubPullRequests, syncGithubPullRequest, rereadPullRequest, githubSyncTick, syncTickMs } = await import("./github-sync");
 const { GitHubRefused, GitHubRateLimited } = await import("@/lib/github");
 const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");
 const { DEFAULT_ORGANISATION_ID } = await import("@/lib/organisation-field");
@@ -1491,6 +1491,127 @@ describe("what CI said, after the merge (BP-1289)", () => {
     expect(await round(merged)).toMatchObject({ tasksWritten: 0 });
     expect(asked).toEqual([]);
     expect(stored()).toMatchObject({ ci: "success", ciPassed: true });
+  });
+
+  describe("when a delivery from GitHub was answered while the round was asking (BP-1256)", () => {
+    const later = () => new Date(Date.now() + 1_000);
+
+    it("keeps what the delivery stored about an open one's checks", async () => {
+      github[HEAD] = runs(null);
+      await round(open);
+      during = () => Object.assign(rows[0].linkedPRs[0], { ci: "success", ciLabel: "job-0", ciPassed: true, ciReadAt: later() });
+      await round(open);
+      expect(stored()).toMatchObject({ ci: "success", ciPassed: true });
+
+      during = () => {};
+      rows[0].linkedPRs[0].ciReadAt = new Date(Date.now() - 60_000);
+      await round(open);
+      expect(stored()).toMatchObject({ ci: "running", ciPassed: false });
+    });
+
+    it("keeps a build that started again over the green the round had read", async () => {
+      github[HEAD] = runs("success");
+      await round(open);
+      during = () => Object.assign(rows[0].linkedPRs[0], { ci: "running", ciPassed: false, ciReadAt: later() });
+      await round(open);
+      expect(stored()).toMatchObject({ ci: "running", ciPassed: false });
+    });
+
+    it("keeps the round's own answer about a newer commit", async () => {
+      github[HEAD] = runs(null);
+      await round(open);
+      during = () => Object.assign(rows[0].linkedPRs[0], { ci: "success", ciPassed: true, ciReadAt: later(), headSha: "older" });
+      await round(open);
+      expect(stored()).toMatchObject({ ci: "running", headSha: HEAD });
+    });
+
+    it("does not open again one that merged after the list was read", async () => {
+      await round(open);
+      during = () => Object.assign(rows[0].linkedPRs[0], { state: "merged", updatedAt: new Date(Date.parse(open.updated_at) + 1_000) });
+      await round(open);
+      expect(stored()).toMatchObject({ state: "merged" });
+
+      during = () => {};
+      await round({ ...merged, updated_at: new Date(Date.parse(open.updated_at) + 1_000).toISOString() });
+      expect(stored()).toMatchObject({ state: "merged", mergedAt: expect.any(Date) });
+    });
+
+    it("knows it by the address the board still gives the repository, too", async () => {
+      const renamed = { repositoryUrl: "https://github.com/o/old" };
+      const url = "https://github.com/o/old/pull/1";
+      rows = [row(5, [{ url, provider: "github", number: 1, title: "t", state: "open", ci: "running", headSha: HEAD }])];
+      during = () => Object.assign(rows[0].linkedPRs[0], { state: "merged", updatedAt: new Date(Date.parse(open.updated_at) + 1_000) });
+      fetchPullRequests.mockResolvedValue([open]);
+      await sync(renamed);
+      expect(rows[0].linkedPRs).toMatchObject([{ url, state: "merged" }]);
+    });
+  });
+
+  describe("a round about one pull request (BP-1256)", () => {
+    let paths: string[];
+    const answering = (pull: Record<string, unknown>) => {
+      paths = [];
+      const checks = vi.mocked(fetch).getMockImplementation()!;
+      vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+        paths.push(new URL(String(url)).pathname);
+        return String(url).includes("/commits/") ? checks(url) : new Response(JSON.stringify(pull), { status: 200 });
+      }));
+    };
+
+    it("links a new one to its task with what CI says, without the listing and without moving the task", async () => {
+      github[HEAD] = runs("success");
+      answering(open);
+
+      const result = await syncGithubPullRequest(db, project(), "https://github.com/o/r", 1);
+
+      expect(result).toMatchObject({ ok: true, prsLinked: 1, tasksWritten: 1 });
+      expect(fetchPullRequests).not.toHaveBeenCalled();
+      expect(paths[0]).toBe("/repos/o/r/pulls/1");
+      expect(stored()).toMatchObject({ number: 1, state: "open", ci: "success", headSha: HEAD });
+      expect(rows[0].status).toBe("todo");
+      expect(projectUpdateOne).not.toHaveBeenCalled();
+    });
+
+    it("moves no task when it merges", async () => {
+      rows[0].status = "in_review";
+      answering(merged);
+      const result = await syncGithubPullRequest(db, project(), "https://github.com/o/r", 1);
+
+      expect(result).toMatchObject({ autoTransitioned: 0 });
+      expect(stored()).toMatchObject({ state: "merged" });
+      expect(rows[0].status).toBe("in_review");
+      expect(rowsOf("status_changed")).toHaveLength(0);
+    });
+
+    it("takes it off a task its new title no longer names, and leaves the others' links alone", async () => {
+      rows = [row(5), row(6, [{ url: prUrl(2), provider: "github", number: 2, state: "open" }])];
+      answering({ ...open, head: { ...open.head, ref: "x" }, title: "BP-5 fix" });
+      await syncGithubPullRequest(db, project(), "https://github.com/o/r", 1);
+      expect(rows[0].linkedPRs).toHaveLength(1);
+
+      answering({ ...open, head: { ...open.head, ref: "x" }, title: "BP-6 fix" });
+      await syncGithubPullRequest(db, project(), "https://github.com/o/r", 1);
+      expect(rows[0].linkedPRs).toEqual([]);
+      expect(rows[1].linkedPRs.map((l) => l.number)).toEqual([2, 1]);
+    });
+
+    it("says whether CI was read, and whether it found something newer on the board", async () => {
+      const ask = () => syncGithubPullRequest(db, project(), "https://github.com/o/r", 1);
+      answering(open);
+      github[HEAD] = 502;
+      expect(await ask()).toMatchObject({ prsLinked: 1, ciUnread: true, prsOvertaken: 0 });
+      github[HEAD] = runs("success");
+      expect(await ask()).toMatchObject({ ciUnread: false });
+
+      rows[0].linkedPRs[0].updatedAt = new Date(Date.parse(open.updated_at) + 1_000);
+      expect(await ask()).toMatchObject({ prsLinked: 0, prsOvertaken: 1 });
+    });
+
+    it("keeps both to itself in the answer a person's sync gives", async () => {
+      const answer = await round(open);
+      expect(answer).not.toHaveProperty("ciUnread");
+      expect(answer).not.toHaveProperty("prsOvertaken");
+    });
   });
 
   it("does not take a green for the commit that merged when it was read on an older one", async () => {
