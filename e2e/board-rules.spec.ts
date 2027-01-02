@@ -94,3 +94,32 @@ test("the forty-first rule is refused and says why, and two people lose nothing"
   await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("A board may have at most 40 rules. Remove one first.");
   await expect(page.getByRole("dialog").getByRole("textbox", { name: "Rule" })).toHaveValue(WORDS);
 });
+
+test("an answer to an agent's question becomes a rule, and an open question offers none", async ({ page }) => {
+  const question = (text: string, over: object) => ({
+    _id: new mongoose.Types.ObjectId(), kind: "question", askedBy: { kind: "worker", stepName: "Implement" }, text, reason: "", options: ["Cents", "Euros"],
+    recommended: "Cents", askedIn: "review", askedAt: new Date(), ...over,
+  });
+  await mongoose.connect(E2E_MONGODB_URI);
+  await mongoose.connection.collection("tasks").updateOne(
+    { _id: SIBLING_TASK_ID },
+    {
+      $set: {
+        question: question("Which unit is a total in?", { state: "answered", answer: { option: "Cents", text: WORDS, by: MEMBER_ID, at: new Date() } }),
+        earlierQuestions: [question("Which currency?", { state: "closed" })],
+      },
+    }
+  );
+  await mongoose.connection.collection("comments").deleteMany({ task: SIBLING_TASK_ID });
+  await mongoose.disconnect();
+
+  await signIn(page, "owner");
+  await page.goto(`/projects/${PROJECT_KEY}/tasks/${SIBLING_TASK_KEY}`);
+  await page.getByText("Earlier Questions from Agents (2)").click();
+  await expect(make(page)).toHaveCount(1);
+  await make(page).click();
+  await expect(page.getByRole("dialog").getByRole("textbox", { name: "Rule" })).toHaveValue(WORDS);
+  await page.getByRole("dialog").getByRole("button", { name: "Add Rule" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  expect((await (await page.request.get(RULES)).json()).map((rule: { text: string }) => rule.text)).toEqual([WORDS]);
+});

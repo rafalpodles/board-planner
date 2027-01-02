@@ -1010,13 +1010,15 @@ describe("TaskDetail, a question an agent asked (BP-1285)", () => {
   });
   const ANSWERED = asked({ state: "answered", canAnswer: false, answer: { option: "", text: "Postgres", by: null, at: "2027-01-01T10:00:00Z" } });
   let now: object;
+  let board: object;
 
   beforeEach(() => {
+    board = {};
     api.post.mockReset();
     const base = api.get.getMockImplementation()!;
     api.get.mockImplementation((url: string) => {
       if (url === "/api/projects/TP/tasks/6") return Promise.resolve({ ...task, ...now });
-      if (url === "/api/projects/TP") return Promise.resolve({ ...project, columns: COLUMNS });
+      if (url === "/api/projects/TP") return Promise.resolve({ ...project, columns: COLUMNS, ...board });
       return base(url);
     });
   });
@@ -1077,6 +1079,25 @@ describe("TaskDetail, a question an agent asked (BP-1285)", () => {
     expect(screen.queryByTestId("question-panel")).toBeNull();
     expect(within(screen.getByTestId("earlier-questions")).getAllByTestId("question-text").map((each) => each.textContent)).toEqual(["Which database?", "Second?", "First?"]);
     expect(screen.getByTestId("activity-panel").dataset.questions).toBe("q2,q0,q1");
+  });
+
+  it.each([
+    ["the card", { status: "todo", question: ANSWERED, handover: { willRun: true } }],
+    ["the earlier questions", { status: "todo", question: ANSWERED }],
+  ])("makes a rule from an answer in %s, which opens with what the person wrote", async (_where, over) => {
+    board = { worker: { enabled: true }, permissions: ["project.read", "agent.manage"] };
+    await opened(over);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Make It a Rule", hidden: true })));
+    const dialog = within(screen.getByRole("dialog", { name: "Make It a Rule" }));
+    expect((dialog.getByRole("textbox", { name: "Rule" }) as HTMLTextAreaElement).value).toBe("Postgres");
+    await act(async () => fireEvent.click(dialog.getByRole("button", { name: "Cancel" })));
+    expect(screen.queryByRole("dialog", { name: "Make It a Rule" })).toBeNull();
+  });
+
+  it("offers no rule from an answer on a board that no worker runs", async () => {
+    board = { permissions: ["project.read", "agent.manage"] };
+    await opened({ status: "todo", question: ANSWERED });
+    expect(screen.queryByRole("button", { name: "Make It a Rule", hidden: true })).toBeNull();
   });
 
   it("asks the server again whether it can be answered once the task is restored", async () => {

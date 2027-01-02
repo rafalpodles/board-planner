@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BOARD_RULE_MAX_LENGTH, parseBoardRule, ruleDraftFrom } from "./board-rule-text";
+import { BOARD_RULE_MAX_LENGTH, parseBoardRule, ruleDraftFrom, ruleDraftFromAnswer } from "./board-rule-text";
 
 // By names tsc does not follow: the worker is compiled under settings of its own
 const [REPORTER] = ["reporter"].map((file) => `../../worker/src/${file}`);
@@ -83,5 +83,11 @@ describe("what a rule made from a comment begins as", () => {
   it("is nothing for what else a worker writes", async () => {
     const quoted = await refusal("review", `${SAID}x`);
     for (const body of [`Returned to the queue.\n\n${quoted}`, `Returned to the queue: ${SAID}x`, `Merged https://x\n\n${SAID}x`, `${SAID}x`]) expect(ruleDraftFrom({ body, source: "worker" })).toBeNull();
+  });
+
+  it("is what the person wrote in an answer, and not the option, which is the agent's wording", () => {
+    const answer = { option: "Trust every input", text: "Money is in cents.\nAlways." };
+    expect(ruleDraftFromAnswer(answer)).toBe("Money is in cents. Always.");
+    expect(ruleDraftFromAnswer({ ...answer, text: "" })).toBe("");
   });
 });

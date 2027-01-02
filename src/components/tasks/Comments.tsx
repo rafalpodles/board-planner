@@ -7,6 +7,7 @@ import { ApiComment, ApiReaction, ApiTaskQuestion } from "@/types";
 import { ruleDraftFrom } from "@/lib/board-rule-text";
 import { withoutRepeatedQuestion } from "@/lib/question-in-comment";
 import { BoardRuleDialog } from "@/components/settings/BoardRuleDialog";
+import { SHOWN_ON_HOVER } from "@/components/tasks/shown-on-hover";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { SmilePlus } from "lucide-react";
@@ -25,9 +26,6 @@ import { COMMENT_BODY_MAX_LENGTH } from "@/lib/identifiers";
 import { ActivitySourceTag, AiTag } from "@/components/ui/SourceTag";
 import { sourceOf } from "@/lib/activity-source-label";
 import { PM_USERNAME } from "@/lib/pm/username";
-
-const SHOWN_ON_HOVER =
-  "transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0";
 
 interface CommentsProps {
   projectId: string;

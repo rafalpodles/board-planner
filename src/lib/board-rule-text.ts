@@ -1,5 +1,5 @@
 import { unseenProblem } from "./skill-rules";
-import type { ApiComment } from "@/types";
+import type { ApiComment, ApiTaskQuestion } from "@/types";
 
 export const BOARD_RULES_MAX = 40;
 export const BOARD_RULE_MAX_LENGTH = 300;
@@ -36,3 +36,6 @@ export function ruleDraftFrom({ body, source, editedSource }: Pick<ApiComment, "
   if (source === "worker") return shortened(REVIEWER_REFUSED.exec(body)?.[1] ?? "") || null;
   return null;
 }
+
+/** What a rule made from an answer begins as. An option is the agent's wording and not the person's, so it is left out */
+export const ruleDraftFromAnswer = ({ text }: Pick<NonNullable<ApiTaskQuestion["answer"]>, "text">): string => shortened(text);

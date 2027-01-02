@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/Textarea";
 import { nameOf } from "@/components/tasks/HoldPanel";
 import { SectionLabel } from "@/components/tasks/detail/atoms";
-import { AnsweredQuestion, OptionList, OptionText, QuestionText } from "@/components/tasks/question-view";
+import { AnsweredQuestion, OptionList, OptionText, QuestionText, type MakeRule } from "@/components/tasks/question-view";
 import { columnFor, type AnyColumn } from "@/lib/columns";
 import { MAX_ANSWER_CHARS, NO_WAY_BACK } from "@/lib/task-question-record";
 import { timeAgo } from "@/lib/time";
@@ -23,6 +23,7 @@ interface QuestionPanelProps {
   onAnswered: (reply: ApiTask) => Promise<void>;
   onReload: () => Promise<void>;
   onMove: (status: string) => Promise<void>;
+  onMakeRule?: MakeRule;
   /** Inside a row that already says it is a question */
   inRow?: boolean;
   /** The list it is in has changed a moment ago, so a button may have moved under the hand */
@@ -77,7 +78,7 @@ function headlineFor(standing: Standing, { hold }: ApiTask): string {
   }
 }
 
-export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onAnswered, onReload, onMove, inRow = false, held = false }: QuestionPanelProps) {
+export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onAnswered, onReload, onMove, onMakeRule, inRow = false, held = false }: QuestionPanelProps) {
   const api = useApi();
   const { question } = task;
   const [choice, setChoice] = useState({ question: "", option: "" });
@@ -263,7 +264,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
             </div>
           </form>
         ) : question.answer ? (
-          <AnsweredQuestion question={question} answer={question.answer} />
+          <AnsweredQuestion question={question} answer={question.answer} onMakeRule={onMakeRule} />
         ) : (
           <OptionList question={question} />
         )}
