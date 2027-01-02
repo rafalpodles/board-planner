@@ -180,6 +180,18 @@ describe("what the machine's owner may read", () => {
     expect(await context()).toEqual({ fields: [], epic: null, links: [] });
   });
 
+  it("judges each board by itself, so one they can read does not give away another", async () => {
+    const third = new Types.ObjectId();
+    rows.Project.push({ _id: third, key: "HR", columns: [], customFields: [] });
+    claimed().relations = [
+      { task: task("Readable", { project: ELSEWHERE, taskNumber: 7 }), type: "relates" },
+      { task: task("Not readable", { project: third, taskNumber: 8 }), type: "relates" },
+    ];
+    grant(ELSEWHERE);
+
+    expect((await context())?.links).toEqual([{ kind: "relates", key: "OPS-7" }]);
+  });
+
   it("lets an admin read every board without a grant", async () => {
     claimed().relations = [{ task: task("Elsewhere", { project: ELSEWHERE, taskNumber: 7 }), type: "relates" }];
     rows.Grant.length = 0;
