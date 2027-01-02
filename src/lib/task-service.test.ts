@@ -238,6 +238,7 @@ const {
   updateTask,
   createTask,
   addComment,
+  announceStatusChange,
   MAX_EXECUTION_ATTEMPTS,
   MAX_PHASE_LENGTH,
   EXECUTION_LEASE_MS,
@@ -2552,6 +2553,19 @@ describe("a status change announces the same things whichever path made it", () 
       project: { key: "TP" },
       task: { taskKey: "TP-7", status: "shipped" },
     });
+  });
+
+  it("leaves the personal notification out of a move that has one of its own, and still tells the channels (BP-1285)", async () => {
+    setup();
+    const moved = { _id: "t1", taskNumber: 7, title: "x", status: "shipped" } as never;
+    const move = { projectId: "p1", taskId: "t1", oldTask: { _id: "t1", taskNumber: 7, title: "x", status: "doing" } as never, task: moved, actorId: "actor", project: board as never };
+
+    await announceStatusChange(db, { ...move, tellFollowers: false });
+    expect(createNotificationsMock).not.toHaveBeenCalled();
+    expect(webhookPayloads()).toHaveLength(1);
+
+    await announceStatusChange(db, move);
+    expect(createNotificationsMock).toHaveBeenCalledTimes(1);
   });
 
   it("dispatches the identical webhook from the edit form", async () => {
@@ -5203,6 +5217,30 @@ describe("a comment mentioning a watcher", () => {
     const byType = notificationsByType();
     expect(byType.comment_added, "the same person got both mails").toBeUndefined();
     expect(byType.mentioned.recipientIds).toEqual([MENTIONED_WATCHER]);
+  });
+
+  describe("that repeats the question its run is about to leave (BP-1285)", () => {
+    const comment = (repeatsQuestion: boolean) =>
+      addComment(db, "p1", "t1", "the agent needs an answer", { id: "actor", username: "worker" }, { repeatsQuestion });
+    const held = (runId?: string) => findOne.mockReturnValue({ _id: "t1", taskNumber: 7, title: "x", status: "doing", execution: { runId } });
+
+    it("leaves the personal notification to the question, and still tells the project's channels", async () => {
+      setup([], [WATCHER]);
+      held("r1");
+      await comment(true);
+      expect(notificationsByType().comment_added).toBeUndefined();
+      expect((dispatchWebhooks as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[2])).toContain("comment_added");
+    });
+
+    it.each([
+      ["no run holds the task", true, undefined],
+      ["the comment does not say so", false, "r1"],
+    ])("tells the watchers when %s", async (_name, repeats, runId) => {
+      setup([], [WATCHER]);
+      held(runId);
+      await comment(repeats);
+      expect(notificationsByType().comment_added.recipientIds).toEqual([WATCHER]);
+    });
   });
 
   it("still tells the watchers who were not mentioned", async () => {

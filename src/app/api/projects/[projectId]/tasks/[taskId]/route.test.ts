@@ -865,6 +865,31 @@ describe("GET: an agent's question (BP-1267)", () => {
     expect(body.earlierQuestions).toMatchObject([{ id: "q1", canAnswer: false }]);
   });
 
+  describe("what happens next, once it is answered (BP-1285)", () => {
+    const answered = question({ state: "answered", answer: { option: "Postgres", text: "", by: ANNA, at: new Date() } });
+    const back = { status: "todo", question: answered };
+    beforeEach(() =>
+      projectFindOne.mockReturnValue({ lean: async () => ({ columns: [{ id: "todo", label: "To Do", role: "approved", order: 0 }, { id: "review", label: "Review", role: "review", order: 1 }] }) })
+    );
+
+    it("is the verdict of whether anything will run, while the task waits for the run that reads the answer", async () => {
+      expect((await served(back)).handover).toEqual({ willRun: false, why: "it waits for @bartek to accept it in the app" });
+    });
+
+    it.each([
+      ["while nobody has answered", { question: question() }],
+      ["on a task without a question", { status: "todo" }],
+      ["once a run has started", { ...back, execution: { runId: "r2", lastRunId: "r2" } }],
+      ["once a run has started on a question a session asked", { ...back, question: { ...answered, askedBy: { ...answered.askedBy, kind: "session" } }, execution: { runId: "r2", lastRunId: "r2" } }],
+      ["once a later run has read the answer", { ...back, execution: { lastRunId: "r2" } }],
+      ["outside a column work is taken from", { question: answered }],
+      ["on an archived task", { ...back, archivedAt: new Date() }],
+    ])("is not said %s", async (_name, over) => {
+      expect(await served(over)).not.toHaveProperty("handover");
+      expect(handoverVerdict).not.toHaveBeenCalled();
+    });
+  });
+
   it("is absent from a task no run asked about", async () => {
     const body = await served({});
     expect(body).not.toHaveProperty("question");

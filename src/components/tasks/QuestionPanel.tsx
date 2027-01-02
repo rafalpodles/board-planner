@@ -5,10 +5,10 @@ import { useApi } from "@/hooks/use-api";
 import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/Textarea";
 import { SectionLabel } from "@/components/tasks/detail/atoms";
-import { GivenAnswer, OptionList, OptionText, QuestionText } from "@/components/tasks/question-view";
+import { AnsweredQuestion, OptionList, OptionText, QuestionText } from "@/components/tasks/question-view";
 import { columnFor, type AnyColumn } from "@/lib/columns";
 import { escalationColumnId } from "@/lib/escalation";
-import { MAX_ANSWER_CHARS } from "@/lib/task-question-record";
+import { ARCHIVED_SINCE, MAX_ANSWER_CHARS, MOVED_SINCE } from "@/lib/task-question-record";
 import { timeAgo } from "@/lib/time";
 import { ApiTask, ApiTaskQuestion } from "@/types";
 
@@ -141,7 +141,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
             {HEADLINE[standing]}
           </h2>
           <p className="text-meta text-text-muted">
-            {question.askedBy.stepName ? `Asked at ${question.askedBy.stepName} · ` : "Asked "}
+            {question.askedBy.stepName ? `Asked during ${question.askedBy.stepName} · ` : "Asked "}
             {timeAgo(question.askedAt)}
           </p>
         </div>
@@ -197,7 +197,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
             </div>
           </form>
         ) : question.answer ? (
-          <GivenAnswer answer={question.answer} />
+          <AnsweredQuestion question={question} answer={question.answer} />
         ) : (
           <OptionList question={question} />
         )}
@@ -245,9 +245,8 @@ function whyUnsent(standing: Standing, running: boolean, message: string, askedA
     case "archived":
       return "Your answer was not sent. It stays here until you leave this page.";
     case "answerable":
-      return askedAgain
-        ? "Your answer was not sent, because the agent has asked something else since. Check that what you wrote still fits."
-        : sendAgain(message);
+      if (askedAgain) return "Your answer was not sent, because the agent has asked something else since. Check that what you wrote still fits.";
+      return [MOVED_SINCE, ARCHIVED_SINCE].includes(message) ? "Your answer is still here, and was not sent yet." : sendAgain(message);
     default:
       return `Your answer was not sent: ${message}`;
   }

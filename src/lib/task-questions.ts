@@ -136,7 +136,7 @@ function announceQuestion(
       taskKey,
       taskTitle: task.title,
       taskPills: [{ label: column?.label ?? question.askedIn, tone: pillToneForRole(column?.role) }],
-      taskMeta: [project?.name, question.askedBy.stepName && `asked at ${question.askedBy.stepName}`].filter(Boolean).join(" · "),
+      taskMeta: [project?.name, question.askedBy.stepName && `asked during ${question.askedBy.stepName}`].filter(Boolean).join(" · "),
       quote: { who: "The agent", text: excerpt },
       projectRef: project?.key,
       taskNumber: task.taskNumber,

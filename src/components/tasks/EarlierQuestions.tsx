@@ -1,7 +1,7 @@
 "use client";
 
 import { ApiTaskQuestion } from "@/types";
-import { GivenAnswer, QuestionText } from "@/components/tasks/question-view";
+import { AnsweredQuestion, QuestionText } from "@/components/tasks/question-view";
 
 /** Newest first, closed until somebody opens it: what was asked before is for reading, not for acting on. */
 export function EarlierQuestions({ questions }: { questions: ApiTaskQuestion[] }) {
@@ -16,7 +16,7 @@ export function EarlierQuestions({ questions }: { questions: ApiTaskQuestion[] }
           <li key={question.id} className="flex flex-col gap-3 rounded-lg border border-border bg-bg-card p-4">
             <QuestionText question={question} />
             {question.answer ? (
-              <GivenAnswer answer={question.answer} />
+              <AnsweredQuestion question={question} answer={question.answer} />
             ) : (
               <p className="text-meta text-text-muted">
                 Asked {new Date(question.askedAt).toLocaleString()}. Nobody answered it here before the task went on.

@@ -13,9 +13,8 @@ import {
  *
  *  **Lean, and that is now correctness rather than cost.** A grid is read row by row, and a row the
  *  stored document does not mention is the signal that nobody has been asked about it. Hydrating
- *  the document first would have Mongoose materialise that row from the sub-schema's own `false`
- *  defaults, which is indistinguishable from an answered "no" — and the row would fall silent with
- *  nothing to say so.
+ *  the document first would have Mongoose answer with an empty object for that row, which reads as
+ *  an answered "no" — and the row would fall silent with nothing to say so.
  *
  *  No test can hold this: a spec passes a plain object, which always looks lean. The four callers
  *  and this paragraph are the whole of the defence. */

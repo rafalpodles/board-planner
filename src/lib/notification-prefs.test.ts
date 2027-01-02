@@ -139,6 +139,22 @@ describe("a row nobody has been asked about", () => {
     );
   });
 
+  // BP-1285: a question used to arrive as a comment and a status change
+  it("rings the bell for agent_asks and sends it where comments or status changes were sent", () => {
+    const stored = allOff();
+    delete (stored as Partial<NotificationMatrix>).agent_asks;
+    expect(defaultMatrix({ notifications: { defaults: stored } }).agent_asks).toEqual({ inApp: true, email: false, chat: false });
+
+    stored.comment_added = { inApp: false, email: true, chat: false };
+    stored.status_changed = { inApp: false, email: false, chat: true };
+    expect(resolveChannels({ notifications: { defaults: stored } }, P1, "agent_asks")).toEqual({ inApp: true, email: true, chat: true });
+  });
+
+  it("stays quiet for agent_asks once somebody has unticked it", () => {
+    const stored = { ...allOff(), comment_added: { inApp: true, email: true, chat: true } };
+    expect(defaultMatrix({ notifications: { defaults: stored } }).agent_asks).toEqual({ inApp: false, email: false, chat: false });
+  });
+
   // The firehose row is the exception everywhere, including here
   it("leaves the board-wide row off", () => {
     const stored = allOff();

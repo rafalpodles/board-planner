@@ -1,7 +1,7 @@
 import { questionAsText } from "@/lib/task-question-record";
 import type { ApiTaskQuestion } from "@/types";
 
-const PLAIN_TEXT_BLOCK = /^(`{3,})text\n([\s\S]*?)\n\1[ \t]*$/gm;
+const BLOCK = /^(`{3,})[^\n`]*\n([\s\S]*?)\n\1[ \t]*$/gm;
 
 const squashed = (text: string) => text.replace(/\s+/g, "");
 
@@ -11,7 +11,7 @@ const squashed = (text: string) => text.replace(/\s+/g, "");
  */
 export function withoutRepeatedQuestion(body: string, questions: ApiTaskQuestion[]): string {
   if (questions.length === 0 || !body.includes("```")) return body;
-  return body.replace(PLAIN_TEXT_BLOCK, (block, _fence, text: string) => {
+  return body.replace(BLOCK, (block, _fence, text: string) => {
     const asked = questions.find((question) => squashed(questionAsText(question)) === squashed(text));
     if (!asked) return block;
     return asked.state === "open"

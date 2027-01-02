@@ -74,7 +74,8 @@ waits in the outbox; if the task has left the run by then, a comment says it cou
 task. The next run gets the comments written since the question was recorded, so one
 written while it still waited in the outbox is not among them. A board older than this has no such endpoint,
 so there the worker posts the comment and moves the task, and the run is recorded as `blocked` on
-either.
+either. The comment says `repeatsQuestion`, so a board that shows the question on the task's page sends
+people one notification about it rather than two; an older board ignores that.
 
 An agent that cannot finish for another reason stops with that reason, which goes on the task as a
 comment, and the task goes to the review column. For both, the first five questions of a task spend no attempt; from the sixth each

@@ -101,8 +101,11 @@ src/
   shared team channel in `project.notificationChannels`, which is unchanged and has no recipient.
   Accounts with no stored grid fall back to the old `emailNotifications` boolean, so nothing was
   migrated. The bell hides rows rather than skipping the write — `Notification.inApp` — because the
-  digest is assembled from those documents. Five of the eight rows *filter* a recipient list built
-  from a task's assignee and watchers; `board_access` goes to the one person whose grant was added
+  digest is assembled from those documents. Six of the nine rows *filter* a recipient list built
+  from a task's assignee and watchers; `agent_asks` (BP-1285) is the one sent for a run's question,
+  in place of the comment and the status change it arrives with, and on a grid saved before the row
+  existed it rings the bell and follows the e-mail and chat ticks of those two (the grid's cells have no
+  schema defaults, which an unrelated save would write in as a "no"); `board_access` goes to the one person whose grant was added
   or changed; `token_expiring` goes to a board's living owners, once per token a week before its
   GitHub or GitLab token expires (`src/lib/token-expiry.ts`, its own tick), and like `board_access`
   names no task — it is also the one row with no actor; `task_created` has no such list and instead *selects* its
@@ -157,7 +160,12 @@ src/
   took the task moved it to an active column, so an answer is then refused naming the holder. A
   claim closes an open question. The answer travels in the next claim's `lastQuestion`, with the chosen
   option in its own words. Task import drops the record and keeps the history row; a person's own export
-  holds the answers they gave, and MCP `get_task` only counts the earlier ones
+  holds the answers they gave, and MCP `get_task` only counts the earlier ones.
+  On the task's page it is `QuestionPanel` while it waits for an answer or for
+  the run that reads it, then a row in `EarlierQuestions` (BP-1285). `GET` task adds `handover`, whether
+  anything will run, only while an answer waits for its run. The worker's comment stays, sent with
+  `repeatsQuestion`, which a machine's own run may use to skip the comment's personal notification; the
+  page shows a pointer where that comment repeats the question (`src/lib/question-in-comment.ts`)
 - **AI gateway** (`src/lib/ai-gateway/`, BP-679/680/681/682): the one door to a model, kept so by `only-door.test.ts`. `openGate` resolves the key (`resolveModelKey`: own key first and never replaced by ours, `needs_plan` on Free, the operator's key only with `ai.managed`) and refuses with 429 once an organisation has spent its allowance; `gatewayChat` (one PM round-trip) and `gatewayAssist` (one AI Assist generation) call and record. Every call is an `AiUsage` row and an increment of the organisation's `AiBudget` counters (`day`, and `month` or `trial`; UTC; unique `{kind, period, organisation}`); an own key is counted apart (`ownTokens`) and never refused. The allowance is `AI_TRIAL_TOKENS` / `AI_MONTHLY_TOKENS` + `AI_MEMBER_TOKENS` per active member above ten, a day at most `AI_DAILY_PERCENT` of it (hosted defaults only with `ORGANISATION_DOMAIN`). Checked before a call and recorded after, so it is soft by at most one call per running turn. What the PM page shows for a project's day is read from the `AiUsage` rows (`src/lib/pm/day-usage.ts`); a worker's run never goes through the gateway
 - **PM autonomy**: Opt-in per project (Settings → PM Agent → Autonomy). Board reviews run from `pm.autonomy.reviewHour` every `pm.autonomy.reviewIntervalHours` in the project's own timezone; each slot is claimed atomically via `pm.autonomy.lastReviewSlot` (`YYYY-MM-DDTHH`) so it runs at most once. A review gets a server-computed digest (missing acceptance criteria, tasks stuck in a column, duplicate titles — `src/lib/pm/board-review.ts`) and runs with `change_status`/`create_task` withheld. Tasks entering `needs_human_review` are queued in `pmtriggers` and reviewed automatically. Autonomous turns are counted in the organisation's AI allowance like any other and are attributed to the `pm` user.
 

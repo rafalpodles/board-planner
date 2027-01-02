@@ -533,6 +533,12 @@ describe("createApiClient", () => {
     expect(init.body).toBe(JSON.stringify({ status: "done" }));
   });
 
+  it("says when a comment repeats the question its run is about to leave", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201 });
+    await createApiClient(config, fetchMock as never, identityStore).comment("CP", "t1", "hello", { repeatsQuestion: true });
+    expect(fetchMock.mock.calls[0][1].body).toBe(JSON.stringify({ body: "hello", repeatsQuestion: true }));
+  });
+
   it("sends the comment via POST on the worker credential", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201 });
     const api = createApiClient(config, fetchMock as never, identityStore);

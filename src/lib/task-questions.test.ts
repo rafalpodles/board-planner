@@ -5,9 +5,14 @@ import { Types } from "mongoose";
 const logActivity = vi.fn();
 const logActivities = vi.fn();
 const announceStatusChange = vi.fn();
+const createNotifications = vi.fn();
 
 vi.mock("./db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/activity", () => ({ logActivity, logActivities }));
+vi.mock("@/lib/in-app-notifications", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./in-app-notifications")>()),
+  createNotifications,
+}));
 vi.mock("@/lib/task-service", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./task-service")>()),
   announceStatusChange,
@@ -133,6 +138,42 @@ const silent = () => heldByBen(new Date(Date.now() - HOLD_LEASE_MS - 1_000));
 const HELD = { ok: false, status: 409, error: expect.stringMatching(/^AA-7 is held by Ben \(@ben\) through Claude Code/), holdConflict: { client: "Claude Code" } };
 
 beforeEach(() => vi.clearAllMocks());
+
+describe("telling people an agent asks (BP-1285)", () => {
+  it("sends the assignee and the watchers one notification, and no other for the move", async () => {
+    const { db } = board({ ...running(), watchers: [BEN, ANNA] });
+    await ask(db);
+
+    expect(createNotifications).toHaveBeenCalledTimes(1);
+    const [, sent] = createNotifications.mock.calls[0];
+    expect(sent).toMatchObject({
+      type: "agent_asks",
+      taskId: TASK,
+      projectId: PROJECT,
+      actorId: MACHINE,
+      title: "An agent needs an answer on AA-7",
+      digestTitle: "An agent needs an answer",
+      body: "Which database?",
+      email: { kicker: "An agent asks", taskPills: [{ label: "Review" }], taskMeta: "asked during Implement", quote: { who: "The agent", text: "Which database?" } },
+    });
+    expect([...new Set(sent.recipientIds)].sort()).toEqual([ANNA, BEN]);
+    expect(announceStatusChange.mock.calls[0][1]).toMatchObject({ tellFollowers: false });
+  });
+
+  it("puts a long question on one line and cuts it", async () => {
+    const { db } = board(running());
+    await askQuestion(db, { taskId: TASK, runId: "r1", workerId: "w1", actorId: MACHINE }, { ...ASKED, text: `One\n\n${"x".repeat(400)}` });
+    const { body } = createNotifications.mock.calls[0][1];
+    expect(body).toMatch(/^One x+…$/);
+    expect(body).toHaveLength(300);
+  });
+
+  it("says nothing when the run no longer holds the task", async () => {
+    const { db } = board(running());
+    await ask(db, "another");
+    expect(createNotifications).not.toHaveBeenCalled();
+  });
+});
 
 describe("a run that ends with a question", () => {
   it("leaves the record, moves the task to review and ends the run in one write", async () => {

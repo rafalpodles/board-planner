@@ -211,8 +211,19 @@ describe("reporting a question", () => {
     expect(api.comment.mock.calls[0][2]).toBe(
       "The execution worker stopped: the agent needs an answer before it can finish.\n\n```question\nWhich database?\n\nWhy it matters: It decides the schema\n\nOptions:\n1. Postgres (recommended)\n2. Mongo\n```\n\nThe worktree is kept."
     );
+    expect(api.comment.mock.calls[0][3]).toEqual({ repeatsQuestion: true });
     expect(api.askQuestion).toHaveBeenCalledWith(REQUEST);
     expect(outbox.pending()).toBe(0);
+  });
+
+  it("still says a comment kept through a redeploy repeats the question", async () => {
+    const { api, reporter, outbox } = board(async () => {});
+    api.comment.mockRejectedValueOnce(new Error("down"));
+    await reporter.asked(TASK, BY_STEP, "");
+    expect(outbox.pending()).toBe(1);
+
+    expect(await outbox.flush(api)).toMatchObject({ pending: 0, dropped: 0 });
+    expect(api.comment.mock.calls.at(-1)![3]).toEqual({ repeatsQuestion: true });
   });
 
   it.each([404, 405, 400, 422])("comments and moves as it always did where the board answers %i", async (status) => {

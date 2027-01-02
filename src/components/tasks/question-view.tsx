@@ -34,7 +34,7 @@ export function OptionList({ question }: { question: ApiTaskQuestion }) {
   return (
     <ul aria-label="Options" className="flex list-disc flex-col gap-1.5 pl-5" data-testid="question-options">
       {question.options.map((option) => (
-        <li key={option}>
+        <li key={option} className="text-body">
           <OptionText question={question} option={option} />
         </li>
       ))}
@@ -42,7 +42,17 @@ export function OptionList({ question }: { question: ApiTaskQuestion }) {
   );
 }
 
-export function GivenAnswer({ answer }: { answer: NonNullable<ApiTaskQuestion["answer"]> }) {
+/** The options stay in sight of an answer in words, which may speak of one of them */
+export function AnsweredQuestion({ question, answer }: { question: ApiTaskQuestion; answer: NonNullable<ApiTaskQuestion["answer"]> }) {
+  return (
+    <>
+      {!answer.option && <OptionList question={question} />}
+      <GivenAnswer answer={answer} />
+    </>
+  );
+}
+
+function GivenAnswer({ answer }: { answer: NonNullable<ApiTaskQuestion["answer"]> }) {
   return (
     <div className="flex flex-col gap-1 border-l-2 border-success pl-3" data-testid="question-answer">
       {answer.option && <p className={`text-body-strong text-text ${PLAIN_TEXT}`}>{answer.option}</p>}
