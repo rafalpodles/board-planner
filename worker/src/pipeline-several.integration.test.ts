@@ -1038,6 +1038,28 @@ describe("a run across several repositories", () => {
     }
   });
 
+  it.each(["claude", "codex"] as const)("tells the reviewer on %s, in each repository, that it does not have a file an answer names (BP-1325)", async (provider) => {
+    const reviewer = askedReviewer(provider);
+    const [first] = ANSWERED.answers;
+    try {
+      const run = build({
+        write: ({ api, web }) => {
+          write(api, "a.ts", "export const a = 1;\n");
+          write(web, "b.ts", "export const b = 1;\n");
+        },
+        gates: { review: reviewer.gate.run },
+      });
+      const lastQuestion = { ...ANSWERED, answers: [{ ...first, body: "As in /api/uploads/6512f0a1b2c3d4e5f6a70004" }] };
+
+      await runTaskInRepositories(run.deps, { ...taskWith(IMPLEMENT, REVIEW, PUSH), lastQuestion });
+
+      expect(reviewer.asked).toHaveLength(2);
+      for (const asked of reviewer.asked) expect(asked).toContain("You do not have any uploaded file the quoted words name by its address");
+    } finally {
+      reviewer.remove();
+    }
+  });
+
   it("runs a gate in every changed repository before the next entry", async () => {
     const run = build({ write: (w) => { write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); } });
 

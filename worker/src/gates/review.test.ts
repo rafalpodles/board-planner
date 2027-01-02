@@ -275,6 +275,27 @@ describe("reviewGate", () => {
       expect(after).toBe(`${before}\n\n${ANSWER_RULES}`);
     });
 
+    describe("names an uploaded file, which the reviewer does not get (BP-1325)", () => {
+      const ADDRESS = "/api/uploads/6512f0a1b2c3d4e5f6a70004";
+      const NOT_GIVEN =
+        " You do not have any uploaded file the quoted words name by its address (/api/uploads/ and an id): do not guess what it shows, and do not reject the change only because you cannot see it.";
+      const rulesOf = async (over: Partial<LastQuestion>) => {
+        const args = await asked({ lastQuestion: question(over) });
+        return args[args.indexOf("--append-system-prompt") + 1];
+      };
+
+      it.each<[string, Partial<LastQuestion>]>([
+        ["an answer", { answers: [answer(`Like this: ![screen](${ADDRESS})`)] }],
+        ["the question", { text: `Is ${ADDRESS} what you mean?` }],
+      ])("is told so when %s names one", async (_where, over) => {
+        expect((await rulesOf(over)).endsWith(`${ANSWER_RULES}${NOT_GIVEN}`)).toBe(true);
+      });
+
+      it.each(["See https://example.com/screen.png", "Uploads go through /api/uploads/"])("is not told so for %s", async (body) => {
+        expect((await rulesOf({ answers: [answer(body)] })).endsWith(ANSWER_RULES)).toBe(true);
+      });
+    });
+
     it("gives an answered refusal with its answer, which means nothing without it", async () => {
       const reason = "the diff touched auth.ts with no accompanying test";
       const prompt = (
