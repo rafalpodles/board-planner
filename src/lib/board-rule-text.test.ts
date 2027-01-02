@@ -61,6 +61,10 @@ describe("what a rule made from a comment begins as", () => {
     expect(person(`${"\u91D1".repeat(300)}\u3002\u984D`)).toBe("\u91D1".repeat(300));
   });
 
+  it("does not end with a joiner whose next letter was cut off", () => {
+    expect(person("\u0645\u06CC\u200C".repeat(150))).toBe("\u0645\u06CC\u200C".repeat(100).slice(0, -1));
+  });
+
   it("goes on past a word or a heading that says nothing by itself", () => {
     expect(person(`No. ${"word ".repeat(100)}`)).toMatch(/^No\. (word )+word$/);
     expect(person(`\u6CE8\u610F: ${"\u91D1".repeat(400)}`)).toBe(`\u6CE8\u610F: ${"\u91D1".repeat(296)}`);
@@ -88,7 +92,17 @@ describe("what a rule made from a comment begins as", () => {
   it("has the list that the reviewer's sentence announces, and nothing the worker adds after it", async () => {
     expect(await fromWorker(`${SAID}Two problems:\n\n1. No test.\n2. Rounded twice.\n\nSee line 4.`)).toBe("Two problems: 1. No test. 2. Rounded twice.");
     expect(await fromWorker(`${SAID}Two problems:\n\n- No test.\n- Rounded twice.`)).toBe("Two problems: - No test. - Rounded twice.");
+    expect(await fromWorker(`${SAID}Two problems:\n\n  1. No test.\n\n  2. Rounded twice.\n\nSee line 4.`)).toBe("Two problems: 1. No test. 2. Rounded twice.");
     expect(await fromWorker(`${SAID}The total is wrong:`)).toBe("The total is wrong:");
+    expect(await fromWorker(`${SAID}Two problems:\n- No test.\n\n- Rounded twice.`)).toBe("Two problems: - No test. - Rounded twice.");
+    expect(await fromWorker(`${SAID}No test.\n\n- Line 4.`)).toBe("No test.");
+  });
+
+  it("has the paragraph under the reviewer's heading, and begins past a blank line, but is never the worker's own words", async () => {
+    expect(await fromWorker(`${SAID}## Rounding\n\nThe total is rounded twice.\n\nSee line 4.`)).toBe("Rounding The total is rounded twice.");
+    expect(await fromWorker(`${SAID}\n\nNo test.`)).toBe("No test.");
+    expect(await fromWorker(`${SAID}## Rounding`)).toBe("Rounding");
+    expect(await fromWorker(SAID)).toBeNull();
   });
 
   it("is the reviewer's reason too when the worker says that it was given before", async () => {

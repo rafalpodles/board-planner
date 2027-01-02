@@ -35,18 +35,34 @@ function shortened(raw: string): string {
     if (index + segment.length > BOARD_RULE_MAX_LENGTH) break;
     end = index + segment.length;
   }
-  return text.slice(0, end);
+  return text.slice(0, end).replace(/[\u200C\u200D]+$/, "");
 }
 
-// The reviewer's own words, with the list they announce, and no other check's: each of those begins its reason in another way
+// No other check begins its reason like this
 const REVIEWER_REFUSED =
-  /^The execution worker blocked the merge at the \*\*.+?\*\* gate\.\n\n(?:In [^\n]+?: )?(?:A previous attempt [^\n]+\n\n)?the reviewer rejected the change: ((?:.*(?:\n.+)*:\n\n(?=[-*•] |\d+[.)] ))?.*(?:\n.+)*)/;
+  /^The execution worker blocked the merge at the \*\*.+?\*\* gate\.\n\n(?:In [^\n]+?: )?(?:A previous attempt [^\n]+\n\n)?the reviewer rejected the change: /;
+const LIST = /^[ \t]*(?:[-*•]|\d+[.)])\s/;
+const HEADING = /^#{1,6} .+$/;
+const WORKER_ADDS = /^(?:The work is |The change it refused:|\*\*The )/;
+
+/** The reviewer's first paragraph, with what it announces: a list, or the paragraph under a heading */
+function reviewersWords(body: string): string {
+  const begins = REVIEWER_REFUSED.exec(body);
+  if (!begins) return "";
+  const blocks = body.slice(begins[0].length).split(/\n[ \t]*\n/).filter((block) => block.trim());
+  const end = blocks.findIndex((block, at) => {
+    const before = blocks[at - 1] ?? "";
+    const listGoesOn = LIST.test(block) && (/:\s*$/.test(before) || before.split("\n").some((line) => LIST.test(line)));
+    return WORKER_ADDS.test(block) || !(at === 0 || HEADING.test(before.trim()) || listGoesOn);
+  });
+  return (end === -1 ? blocks : blocks.slice(0, end)).map((block) => block.trim().replace(/^#{1,6} /, "")).join("\n");
+}
 
 /** What a rule made from this comment begins as, or null for one that no rule is made from */
 export function ruleDraftFrom({ body, source, editedSource }: Pick<ApiComment, "body" | "source" | "editedSource">): string | null {
   if (editedSource && editedSource !== source) return null;
   if (source === "web-ui") return shortened(body) || null;
-  if (source === "worker") return shortened(REVIEWER_REFUSED.exec(body)?.[1] ?? "") || null;
+  if (source === "worker") return shortened(reviewersWords(body)) || null;
   return null;
 }
 
