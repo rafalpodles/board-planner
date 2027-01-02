@@ -353,7 +353,7 @@ describe("IntegrationsSection and the GitHub token's state (BP-1108)", () => {
     github({});
     openGithub();
     const hint = screen.getByText(/A fine-grained token for this repository/).textContent;
-    expect(hint).toContain("Pull requests, Commit statuses, Contents, and Deployments");
+    expect(hint).toContain("Pull requests, Commit statuses, Actions, Contents, and Deployments");
     expect(hint).toContain("needs a classic token with the repo scope");
   });
 

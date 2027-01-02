@@ -330,7 +330,7 @@ test.describe("what CI said stays known after the merge", () => {
   const asksAbout = async (request: APIRequestContext) =>
     (await askedFor(request)).filter((path) => path.includes(`/commits/${HEAD}/`));
 
-  test("a green read before the merge is kept without asking again, and the badge says merged", async ({ page, request }) => {
+  test("a green read before the merge gives way to the red found after it, which is then kept, and the badge says merged (BP-1340)", async ({ page, request }) => {
     await github(request, { pulls: [pull()], checks: { [HEAD]: passing } });
     await syncNow(request);
 
@@ -339,15 +339,15 @@ test.describe("what CI said stays known after the merge", () => {
       await syncNow(request);
       expect(await storedLink(request)).toMatchObject({
         state: "merged",
-        ci: "success",
-        ciPassed: true,
+        ci: "failure",
+        ciPassed: false,
         baseBranch: "main",
         draft: false,
         headRepository: "example/board",
         ciReadAt: expect.any(String),
       });
     }
-    expect(await asksAbout(request)).toEqual([]);
+    expect(await asksAbout(request)).toHaveLength(2);
 
     await signIn(page);
     await page.goto(`/projects/${PROJECT_KEY}`);
@@ -356,7 +356,7 @@ test.describe("what CI said stays known after the merge", () => {
     await expect(state(page).getByText(/· merged$/)).toBeAttached();
   });
 
-  test("a build still running at the merge is asked about once, and not again", async ({ request }) => {
+  test("a build still running at the merge is asked about until it ends, and not again", async ({ request }) => {
     await github(request, { pulls: [pull()], checks: { [HEAD]: running } });
     await syncNow(request);
 
@@ -365,6 +365,12 @@ test.describe("what CI said stays known after the merge", () => {
     expect(await asksAbout(request)).toHaveLength(2);
 
     expect(await syncNow(request)).toMatchObject({ tasksWritten: 0 });
+    expect(await asksAbout(request)).toHaveLength(4);
+
+    await github(request, { pulls: [merged()], checks: { [HEAD]: passing } });
+    await syncNow(request);
+    expect(await storedLink(request)).toMatchObject({ state: "merged", ci: "success", ciPassed: true });
+    await syncNow(request);
     expect(await asksAbout(request)).toHaveLength(2);
   });
 
