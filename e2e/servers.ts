@@ -283,6 +283,7 @@ export const PRODUCTION_SPECS: readonly string[] = [
   "request-log.spec.ts",
   "reserved-usernames.spec.ts",
   "reset-by-email.spec.ts",
+  "review-queue.spec.ts",
   "rows-announce-apart.spec.ts",
   "run-completion.spec.ts",
   "run-conflict.spec.ts",
