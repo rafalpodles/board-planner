@@ -1216,6 +1216,60 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       expect(row(heartbeatDeps?.preflight?.())).toMatchObject({ ok: true, warn: true, detail: expect.stringContaining(CLAUDE_LIMIT_REACHED) });
     });
 
+    // BP-1316. A poll every ten minutes: Claude Code reaches its limit on the first and is back at 40
+    describe("a codex that is away while claude is at its limit", () => {
+      async function awayFrom(minuteGone: number, minuteBack: number, home = signedInCodex()) {
+        const resetsAt = Math.round(Date.now() / 1000) + 35 * 60;
+        const limited = JSON.stringify({ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt } });
+        const offeredAt: number[] = [];
+        const askedAt: number[] = [];
+        let minute = 0;
+        await runOneTask(undefined, undefined, {
+          claudeAuth: () => SIGNED_IN,
+          agentResult: () => ({ code: 1, stdout: limited, stderr: "", timedOut: false }),
+          answerRun: (command, args) => {
+            if (args[0] !== "-lc" || args[1] !== "command -v codex") return undefined;
+            askedAt.push(minute);
+            return existsSync(join(home, "codex")) ? undefined : { code: 1, stdout: "", stderr: "", timedOut: false };
+          },
+          codexHome: home,
+          tasks: [CLAIMED],
+          passes: 11,
+          clockJumpOnSleepMs: 10 * 60_000,
+          onSleep: () => {
+            if (capabilities().includes("agent-codex")) offeredAt.push(minute);
+            minute += 10;
+            if (minute === minuteGone) rmSync(join(home, "codex"));
+            if (minute === minuteBack) writeFileSync(join(home, "codex"), "", { mode: 0o755 });
+          },
+        });
+        return { offeredAt, askedAt };
+      }
+
+      it("is used again without a restart when it was missing on the last poll before claude came back", async () => {
+        const { offeredAt } = await awayFrom(30, 40);
+
+        expect(offeredAt).toEqual([0, 10, 20, 50, 60, 70, 80, 90, 100]);
+      });
+
+      it("is asked for every 15 minutes and not on every poll when it was removed for good", async () => {
+        const { offeredAt, askedAt } = await awayFrom(30, Infinity);
+
+        expect(offeredAt).toEqual([0, 10, 20]);
+        expect(askedAt).toEqual([0, 30, 50, 70, 90]);
+      });
+
+      it("is never asked for once claude is back on a machine that never had it", async () => {
+        const home = signedInCodex();
+        rmSync(join(home, "codex"));
+        const { offeredAt, askedAt } = await awayFrom(Infinity, Infinity, home);
+
+        expect(offeredAt).toEqual([]);
+        // Twice at 0: preflight, and the poll right after the run that met the limit
+        expect(askedAt).toEqual([0, 0, 10, 20, 30]);
+      });
+    });
+
     it("stops claiming once Codex is signed out as well, and says claude is why", async () => {
       const home = signedInCodex();
       const { claims, logError, heartbeatDeps } = await runOneTask(undefined, undefined, {

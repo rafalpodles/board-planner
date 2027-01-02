@@ -302,6 +302,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   let probedSandboxRow: PreflightCheck | undefined;
   let sessionHold: { until: number; row: PreflightCheck; account: string } | null = null;
   let codexHold: { until: number; login: number; reason: string } | null = null;
+  let lostCodexAskedAt: number | null = null;
 
   function showLeftovers(): void {
     if (!preflight) return;
@@ -609,18 +610,22 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   }
 
   // Once per poll while claude cannot run and Codex is not usable either, so that `codex login`, like
-  // `claude auth login`, needs no restart
+  // `claude auth login`, needs no restart. While claude runs, only a Codex that an earlier ask lost is
+  // asked, and seldom: it may have been removed on purpose
   async function askCodexAgain(): Promise<void> {
-    if (!preflight || !claudeUnusable() || codexRunnable()) return;
+    if (!preflight || codexRunnable()) return;
+    if (!claudeUnusable() && (lostCodexAskedAt === null || Date.now() < lostCodexAskedAt + SESSION_HOLD_MS)) return;
     // A refresh forgets where a Codex that does not start is, and the end of its hold has to ask it. One
     // that is no longer there has to be looked for
     if (codexHeldForNotStarting() && existsSync(preflight.paths.codex ?? "")) return;
+    if (lostCodexAskedAt !== null || preflight.agents.includes("codex")) lostCodexAskedAt = Date.now();
     try {
       preflight = await refreshCodexSession({ runner: deps.runner, env: deps.env, isExecutable: deps.isExecutable }, preflight);
     } catch (error) {
       deps.logError(`could not ask codex whether it is signed in: ${String(error)}`);
       return;
     }
+    if (preflight.agents.includes("codex")) lostCodexAskedAt = null;
     reportRunnableAgents(preflight);
     // An npm-installed codex is `env node`, so a directory found only now goes on the PATH as at boot
     const repaired = pathWithTools(preflight.paths, deps.env.PATH ?? "");
