@@ -25,6 +25,7 @@ import { Select } from "@/components/ui/Select";
 import { SecretField } from "@/components/ui/SecretField";
 import { SettingRow } from "@/components/settings/SettingRow";
 import { ConnectionStatus } from "@/components/settings/ConnectionStatus";
+import { GithubWebhook } from "@/components/settings/GithubWebhook";
 import { diffById } from "@/lib/row-diff";
 import { distinctRowNames } from "@/lib/row-names";
 import { SettingsCard, EmptyState } from "@/components/settings/SettingsCard";
@@ -756,6 +757,7 @@ export function IntegrationsSection({
                       )
                     )}
                   </div>
+                  <GithubWebhook projectId={projectId} hasToken={project.githubTokenSet} />
                 </>
               );
             case "gitlab":
