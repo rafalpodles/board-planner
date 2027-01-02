@@ -244,3 +244,97 @@ describe("the last question of a task", () => {
     expect(await lastQuestionOf(db, PROJECT, TASK)).toMatchObject({ text: "Which database?", comments: [{ body: "Postgres" }] });
   });
 });
+
+describe("a question answered on the task itself (BP-1267)", () => {
+  const asked = (over: Row = {}) => ({
+    text: "Which database?",
+    reason: "It decides the schema",
+    options: ["Postgres", "Mongo"],
+    recommended: "Postgres",
+    askedBy: { kind: "worker", runId: "r1" },
+    state: "answered",
+    askedAt: at(0),
+    ...over,
+  });
+  const answered = (by: Types.ObjectId, option = "Mongo", text = "the cluster is there") => asked({ answer: { option, text, by, at: at(5) } });
+  const run = (outcome: string, runId: string, minutes: number, detail = outcome) =>
+    rows.AgentRun.push({ task: TASK, outcome, detail, runId, worker: new Types.ObjectId(), finishedAt: at(minutes), createdAt: at(minutes) });
+
+  it("reaches the next run once, in the option's own words, with what was asked", async () => {
+    const anna = person("anna", "member");
+    rows.Task[0].question = answered(anna);
+    run("blocked", "r1", -1, "Which database?");
+
+    expect(await lastQuestionOf(db, PROJECT, TASK)).toEqual({
+      outcome: "blocked",
+      text: "Which database?\n\nWhy it matters: It decides the schema\n\nOptions:\n1. Postgres (recommended)\n2. Mongo",
+      askedAt: at(0),
+      comments: [{ author: "anna Name", username: "anna", body: "Mongo\n\nthe cluster is there", createdAt: at(5) }],
+      olderLeftOut: false,
+    });
+  });
+
+  it("stands among the comments in the order they were written", async () => {
+    const anna = person("anna", "member");
+    rows.Task[0].question = answered(anna, "Postgres", "");
+    run("blocked", "r1", -1);
+    comment(anna, "before", { createdAt: at(2) });
+    comment(anna, "after", { createdAt: at(8) });
+
+    expect((await lastQuestionOf(db, PROJECT, TASK))?.comments.map((c) => c.body)).toEqual(["before", "Postgres", "after"]);
+  });
+
+  it("is still there when the asking run's own record never arrived", async () => {
+    rows.Task[0].question = answered(person("anna", "member"));
+    expect(await lastQuestionOf(db, PROJECT, TASK)).toMatchObject({ comments: [{ username: "anna" }] });
+
+    run("refused", "r0", -60, "an older refusal");
+    expect(await lastQuestionOf(db, PROJECT, TASK)).toMatchObject({ outcome: "blocked", comments: [{ username: "anna" }] });
+  });
+
+  it("gives way to what stopped a later run, and to a delivery", async () => {
+    rows.Task[0].question = answered(person("anna", "member"));
+    run("blocked", "r1", -1);
+    run("refused", "r2", 20, "no test");
+    expect(await lastQuestionOf(db, PROJECT, TASK)).toMatchObject({ outcome: "refused", text: "no test", comments: [] });
+
+    run("delivered", "r3", 30);
+    expect(await lastQuestionOf(db, PROJECT, TASK)).toBeNull();
+  });
+
+  it("is what the run recorded while nobody has answered it there", async () => {
+    rows.Task[0].question = asked({ state: "closed" });
+    run("blocked", "r1", -1, "as the run recorded it");
+    comment(person("anna", "member"), "in a comment", { createdAt: at(2) });
+
+    expect(await lastQuestionOf(db, PROJECT, TASK)).toMatchObject({ text: "as the run recorded it", comments: [{ body: "in a comment" }] });
+  });
+
+  it("keeps an answer whose writer's account is gone", async () => {
+    rows.Task[0].question = answered(new Types.ObjectId());
+    run("blocked", "r1", -1);
+
+    expect((await lastQuestionOf(db, PROJECT, TASK))?.comments).toMatchObject([{ username: "deleted-account" }]);
+  });
+});
+
+describe("a refused change that a person accepted", () => {
+  const refused = () => rows.AgentRun.push({ task: TASK, outcome: "refused", detail: "touches CI", worker: new Types.ObjectId(), finishedAt: at(0), createdAt: at(0) });
+
+  it("is settled once the machine delivered it, though no run says so", async () => {
+    refused();
+    rows.Task[0].decision = { state: "delivered", decidedAt: at(5) };
+
+    expect(await lastQuestionOf(db, PROJECT, TASK)).toBeNull();
+  });
+
+  it.each([
+    ["it waits for the machine", { state: "accepted", decidedAt: at(5) }],
+    ["the delivery was of an earlier change", { state: "delivered", decidedAt: at(-5) }],
+  ])("still counts while %s", async (_, decision) => {
+    refused();
+    rows.Task[0].decision = decision;
+
+    expect(await lastQuestionOf(db, PROJECT, TASK)).toMatchObject({ outcome: "refused", text: "touches CI" });
+  });
+});

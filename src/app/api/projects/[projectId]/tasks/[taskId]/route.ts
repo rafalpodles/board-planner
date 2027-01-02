@@ -21,7 +21,7 @@ import {
 import { severLinksToDeletedTask } from "@/lib/task-links";
 import { epicProgressFor } from "@/lib/epics";
 import { releaseUploads, uploadIdsIn } from "@/lib/upload-cleanup";
-import { ITaskExecution } from "@/types";
+import { ITask, ITaskExecution, IUser } from "@/types";
 import { withApiExecution } from "@/lib/task-execution-view";
 import { handoverVerdict } from "@/lib/handover-verdict";
 import {
@@ -30,6 +30,7 @@ import {
   prUrlNamesProjectRepo,
   DECISION_FIELDS_A_READER_NEEDS,
 } from "@/lib/task-decisions";
+import { answersAsAPerson, QUESTION_FIELDS_A_READER_NEEDS, toApiQuestion, whyUnanswerable } from "@/lib/task-question-record";
 
 
 export const GET = withProjectPermission("project.read", async (_request, { params, user, db }) => {
@@ -42,11 +43,11 @@ export const GET = withProjectPermission("project.read", async (_request, { para
   const task = await db.Task.findOne({ _id: taskId, project: projectId })
     // What the panel reads and the schema withholds. Named once, in `task-decisions.ts`, because
     // this route and `recordVerdict` were the two that had to be kept in step and were not.
-    .select(`${DECISION_FIELDS_A_READER_NEEDS} +hold +hold.sessionHash`)
+    .select(`${DECISION_FIELDS_A_READER_NEEDS} ${QUESTION_FIELDS_A_READER_NEEDS} +hold +hold.sessionHash`)
     .populate(taskPopulateFields)
     // Without this `decidedBy` is an ObjectId, `toApiDecision` answers null for it, and the panel
     // never says who accepted the change — the one fact the audit row exists to preserve.
-    .populate("decision.decidedBy", "username fullName");
+    .populate("decision.decidedBy question.answer.by earlierQuestions.answer.by", "username fullName");
 
   if (!task) {
     return NextResponse.json({ error: "Task not found" }, { status: 404 });
@@ -101,6 +102,8 @@ export const GET = withProjectPermission("project.read", async (_request, { para
     task.decision ? await mayDecide(db, task.decision.workerId, user, decider) : false,
     await prUrlNamesProjectRepo(db, task.decision?.prUrl, projectId)
   );
+  taskObj.question = task.question && toApiQuestion(task.question, await mayAnswer(db, user, projectId, task));
+  taskObj.earlierQuestions = task.earlierQuestions?.map((question) => toApiQuestion(question));
 
   return NextResponse.json(taskObj);
 });
@@ -115,6 +118,14 @@ async function deciderOf(db: ScopedDb, workerId: string | undefined) {
   return db.Worker.findById(workerId)
     .select("name lastSeenAt owner")
     .lean<{ name?: string; lastSeenAt?: Date | null; owner?: unknown } | null>();
+}
+
+async function mayAnswer(db: ScopedDb, user: IUser, projectId: string, task: ITask): Promise<boolean> {
+  if (!answersAsAPerson(user) || whyUnanswerable(task, String(task.question?._id))) return false;
+  const verdicts = await Promise.all(
+    (["edit", "move"] as const).map((action) => taskVerdict(db, user, projectId, String(task._id), action))
+  );
+  return verdicts.every((verdict) => verdict.kind === "allowed");
 }
 
 // Only runs still holding a task carry a workerId, so this reads a handful of documents at most —

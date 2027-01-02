@@ -55,6 +55,7 @@ function actionIcon(action: string) {
     case "unarchived":
       return "↺";
     case "handover_accepted":
+    case "question_answered":
       return "✓";
     case "hold_taken":
     case "hold_taken_over":
@@ -245,6 +246,8 @@ function describeAction(log: ApiActivityLog, people: ReadonlyMap<string, Mention
       return `${userName} could not move this task to ${formatValue("status", log.oldValue)}: ${log.newValue}`;
     case "rule_overridden":
       return `${userName} moved this task past the column’s rules, though ${log.newValue}. Reason: ${log.oldValue}`;
+    case "question_answered":
+      return `${userName} answered the agent's question`;
     // Whole, not clipped: an edit past the sixtieth character would read as a change to nothing
     case "criterion_added":
       return `${userName} added criterion “${log.newValue}”`;

@@ -1357,7 +1357,7 @@ export async function announceStatusChange(db: ScopedDb, a: StatusChangeAnnounce
   }).catch((err) => console.error("PM status trigger failed:", err));
 }
 
-const HANDED_ON = "This task is no longer assigned to you, so it was not changed.";
+export const HANDED_ON = "This task is no longer assigned to you, so it was not changed.";
 
 export async function updateTask(
   db: ScopedDb,
@@ -2619,6 +2619,14 @@ export async function claimNextTask(
               { $in: [{ $ifNull: ["$decision.state", ""] }, SUPERSEDABLE_DECISIONS] },
               { $mergeObjects: ["$decision", { state: "superseded" }] },
               "$decision",
+            ],
+          },
+          // Whole, for the reason above: a task nobody asked anything about must not grow a question
+          question: {
+            $cond: [
+              { $eq: [{ $ifNull: ["$question.state", ""] }, "open"] },
+              { $mergeObjects: ["$question", { state: "closed" }] },
+              "$question",
             ],
           },
         },

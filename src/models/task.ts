@@ -1,5 +1,5 @@
 import mongoose, { Schema, Model } from "mongoose";
-import { ITask, ITaskHold, ITaskHoldTakenBack, PRIORITIES, DEFAULT_PRIORITY, RECURRENCE_FREQUENCIES, TASK_DECISION_STATES, TRIAGE_MODES, TRIAGE_OUTCOMES, TRIAGE_STATES } from "@/types";
+import { ITask, ITaskHold, ITaskHoldTakenBack, ITaskQuestion, PRIORITIES, DEFAULT_PRIORITY, RECURRENCE_FREQUENCIES, TASK_DECISION_STATES, TASK_QUESTION_ASKERS, TASK_QUESTION_KINDS, TASK_QUESTION_STATES, TRIAGE_MODES, TRIAGE_OUTCOMES, TRIAGE_STATES } from "@/types";
 import { withOrganisation } from "@/lib/organisation-field";
 import { externalRefSchema } from "@/lib/import/external-ref";
 import { generatedBySchema } from "@/lib/ai-generated";
@@ -34,6 +34,38 @@ const holdTakenBackSchema = new Schema<ITaskHoldTakenBack>(
   },
   { _id: false }
 );
+
+const questionSchema = new Schema<ITaskQuestion>({
+  kind: { type: String, enum: TASK_QUESTION_KINDS, required: true },
+  askedBy: {
+    kind: { type: String, enum: TASK_QUESTION_ASKERS, required: true },
+    workerId: { type: String, default: "" },
+    runId: { type: String, default: "" },
+    step: { type: String, default: "" },
+    stepName: { type: String, default: "" },
+    stepIndex: { type: Number, default: null },
+  },
+  text: { type: String, required: true },
+  reason: { type: String, default: "" },
+  options: { type: [String], default: [] },
+  recommended: { type: String, default: "" },
+  state: { type: String, enum: TASK_QUESTION_STATES, required: true },
+  askedIn: { type: String, required: true },
+  returnTo: { type: String, default: "" },
+  askedAt: { type: Date, required: true },
+  answer: {
+    type: new Schema(
+      {
+        option: { type: String, default: "" },
+        text: { type: String, default: "" },
+        by: { type: Schema.Types.ObjectId, ref: "User", required: true },
+        at: { type: Date, required: true },
+      },
+      { _id: false }
+    ),
+    default: undefined,
+  },
+});
 
 const taskSchema = new Schema<ITask>(
   {
@@ -307,6 +339,10 @@ const taskSchema = new Schema<ITask>(
       },
       default: null,
     },
+    // Written by src/lib/task-questions.ts and closed by the claim; absent from updateTask's field list.
+    // Not selected, so that no list and no echoed task carries what a model wrote
+    question: { type: questionSchema, default: undefined, select: false },
+    earlierQuestions: { type: [questionSchema], default: undefined, select: false },
     archivedAt: {
       type: Date,
       default: null,

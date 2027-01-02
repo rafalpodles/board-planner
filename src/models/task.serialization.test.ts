@@ -80,6 +80,13 @@ describe("a recurrence stored before the interval had a bound", () => {
  *
  * `select: false` is the same decision made once: a reader that forgets gets nothing.
  */
+describe("what an agent's question publishes by default", () => {
+  it.each(["question", "earlierQuestions"])("withholds %s unless a reader asks for it, and does not make one up", (field) => {
+    expect(Task.schema.path(field).options.select).toBe(false);
+    expect(new Task({ title: "t" }).toObject()).not.toHaveProperty(field);
+  });
+});
+
 describe("what a refused change publishes by default", () => {
   const deselected = ["patch", "patchSha256", "attempts", "files", "protectedFiles"];
 

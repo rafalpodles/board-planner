@@ -1,0 +1,71 @@
+import { PM_USERNAME } from "@/lib/pm/username";
+import type { ApiTaskQuestion, ITask, ITaskQuestion, IUser } from "@/types";
+
+export const MAX_QUESTION_OPTIONS = 4;
+export const MAX_ANSWER_CHARS = 4_000;
+export const ANSWER_NEEDS_A_PERSON = "answering an agent's question needs an interactive session";
+
+export const NO_SUCH_QUESTION = "The task no longer waits on that question.";
+export const ALREADY_ANSWERED = "Somebody has already answered that question.";
+export const RUN_SINCE = "A run has taken the task up again since the question was asked.";
+export const MOVED_SINCE = "The task has been moved since the question was asked. Move it back to answer it, or answer in a comment.";
+export const ARCHIVED_SINCE = "The task is archived. Restore it to answer its question.";
+
+export const QUESTION_FIELDS_A_READER_NEEDS = "+question +earlierQuestions";
+
+type Asked = Pick<ITask, "question" | "status" | "archivedAt"> & { execution?: Partial<ITask["execution"]> | null };
+
+export function answersAsAPerson(user: Pick<IUser, "viaMachineCredential" | "username" | "kind">): boolean {
+  return user.viaMachineCredential !== true && user.kind !== "machine" && user.username !== PM_USERNAME;
+}
+
+/** Why no answer can be given to this question now, or "" when one can. */
+export function whyUnanswerable(task: Asked, questionId: string): string {
+  const question = task.question;
+  if (!question || String(question._id) !== questionId) return NO_SUCH_QUESTION;
+  if (question.state === "answered") return ALREADY_ANSWERED;
+  // A claim made by a deploy from before the record existed left it open, and only lastRunId tells
+  const askedByTheLastRun = question.askedBy.kind !== "worker" || task.execution?.lastRunId === question.askedBy.runId;
+  if (question.state === "closed" || task.execution?.runId || !askedByTheLastRun) return RUN_SINCE;
+  if (task.archivedAt) return ARCHIVED_SINCE;
+  return task.status === question.askedIn ? "" : MOVED_SINCE;
+}
+
+/** What is quoted to the next run: the option in its own words, so that it says what was agreed. */
+export function answerAsText({ option, text }: { option: string; text: string }): string {
+  return [option, text].filter(Boolean).join("\n\n");
+}
+
+export function questionAsText({ text, reason, options, recommended }: Pick<ITaskQuestion, "text" | "reason" | "options" | "recommended">): string {
+  const listed = options.map((option, index) => `${index + 1}. ${option}${option === recommended ? " (recommended)" : ""}`);
+  return [text, reason && `Why it matters: ${reason}`, listed.length > 0 && `Options:\n${listed.join("\n")}`].filter(Boolean).join("\n\n");
+}
+
+function personOf(ref: unknown) {
+  if (!ref || typeof ref !== "object" || !("username" in ref)) return null;
+  const user = ref as IUser;
+  return { _id: String(user._id), username: user.username, fullName: user.fullName };
+}
+
+export function toApiQuestion(question: ITaskQuestion, canAnswer = false): ApiTaskQuestion {
+  return {
+    id: String(question._id),
+    kind: question.kind,
+    askedBy: { kind: question.askedBy.kind, stepName: question.askedBy.stepName },
+    text: question.text,
+    reason: question.reason,
+    options: [...question.options],
+    recommended: question.recommended,
+    state: question.state,
+    canAnswer,
+    askedAt: new Date(question.askedAt).toISOString(),
+    answer: question.answer
+      ? {
+          option: question.answer.option,
+          text: question.answer.text,
+          by: personOf(question.answer.by),
+          at: new Date(question.answer.at).toISOString(),
+        }
+      : null,
+  };
+}

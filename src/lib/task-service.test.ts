@@ -564,6 +564,23 @@ describe("claimNextTask", () => {
    * so `decision.state` alone would grow a one-field decision on every task with `decision: null`,
    * which is nearly all of them.
    */
+  describe("a question still waiting on somebody (BP-1267)", () => {
+    async function claimedQuestion(before: Record<string, unknown>): Promise<unknown> {
+      findOneAndUpdate.mockResolvedValue({ _id: "t1", taskNumber: 1 });
+      await claimNextTask(db, "p1", "worker-a", "run-1", OWNER);
+      return evaluateExpr(claimSet(findOneAndUpdate.mock.calls[0]).question, before);
+    }
+
+    it("is closed by the claim, whole", async () => {
+      expect(await claimedQuestion({ question: { text: "Which?", state: "open" } })).toEqual({ text: "Which?", state: "closed" });
+    });
+
+    it("is left alone once answered, and not made up where there is none", async () => {
+      expect(await claimedQuestion({ question: { text: "Which?", state: "answered" } })).toEqual({ text: "Which?", state: "answered" });
+      expect(await claimedQuestion({})).toBeUndefined();
+    });
+  });
+
   describe("a change still waiting on somebody", () => {
     async function claimedDecision(before: unknown): Promise<unknown> {
       findOneAndUpdate.mockResolvedValue({ _id: "t1", taskNumber: 1 });

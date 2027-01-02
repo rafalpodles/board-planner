@@ -115,6 +115,12 @@ describe("ActivityTimeline", () => {
     await waitFor(() => expect(screen.getByText(`Owner Name ${sentence}`)).toBeTruthy());
   });
 
+  it("says who answered an agent's question", async () => {
+    api.get.mockResolvedValue([{ ...log, action: "question_answered", field: "", oldValue: "", newValue: "" }]);
+    render(<ActivityTimeline projectId="TP" taskId="t1" />);
+    await waitFor(() => expect(screen.getByText("Owner Name answered the agent's question")).toBeTruthy());
+  });
+
   it("counts a rewrite of many criteria in one row", async () => {
     api.get.mockResolvedValue([{ ...log, action: "updated", field: "checklist", newValue: "37" }]);
     render(<ActivityTimeline projectId="TP" taskId="t1" />);
