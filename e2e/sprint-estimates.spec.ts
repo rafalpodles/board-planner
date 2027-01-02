@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { ADMIN_AUTH } from "./api";
+import { silenceBoardPoll } from "./board-poll";
 import {
   ESTIMATE_DONE_NUMERIC_TASK_ID,
   ESTIMATE_FIELD_ID,
@@ -70,6 +71,7 @@ const card = (page: Page, taskNumber: number) =>
 test("the sprint header reads the points done out of the points planned, and a move to Done adds to it", async ({
   page,
 }) => {
+  await silenceBoardPoll(page);
   await signIn(page);
   await page.goto(SPRINT_URL);
 
@@ -90,8 +92,8 @@ test("the sprint header reads the points done out of the points planned, and a m
 
   // What the screen shows once the move is made; the client-side sum itself is pinned by the
   // planning test below, which holds the board's re-reads
-  await expect(page.getByTestId("sprint-progress")).toHaveText("3/4", { timeout: 1_000 });
-  await expect(estimateProgress(page)).toHaveText("8/8 Points", { timeout: 1_000 });
+  await expect(page.getByTestId("sprint-progress")).toHaveText("3/4");
+  await expect(estimateProgress(page)).toHaveText("8/8 Points");
 });
 
 test("the planning pane heads the sprint with its points, and moving tasks in and out moves them", async ({
