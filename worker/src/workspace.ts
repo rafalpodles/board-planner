@@ -7,7 +7,7 @@ import {
   ResolvedIdentity,
   resolveCommitIdentity,
 } from "./commit.js";
-import { WorkerConfig } from "./config.js";
+import { isGitRefName, WorkerConfig } from "./config.js";
 import { entriesOf, FETCH_ALL_OBJECTS } from "./diff.js";
 import { blobsFromBatch } from "./hidden-files.js";
 import { plantedConfig, UNREADABLE_CONFIG } from "./repos.js";
@@ -571,7 +571,7 @@ export function createWorkspace(
     };
     await dropPushed();
     if (left.size === 0 || heads.length === 0) return { left, remoteAnswered: true };
-    const fetched = await fetchObjects(...heads.map((head) => head.ref));
+    const fetched = await fetchObjects(...heads.map(({ ref, sha }) => (isGitRefName(ref) ? ref : sha)));
     await dropPushed();
     return { left, remoteAnswered: fetched?.code === 0 };
   }
@@ -688,27 +688,33 @@ export function createWorkspace(
   }
 
   /**
-   * Every diff of the run reads where the links lead, without the credentials of the remote. In a
-   * partial clone that may need a fetch, so it is made here, with them, before a model step is paid for.
+   * The checkout and every diff of the run read files and links without the credentials of the remote.
+   * In a partial clone that may need a fetch, so it is made here, with them, before a model step is paid for.
    */
-  async function bringLinks(env: () => NodeJS.ProcessEnv, commits: string[], whose: string): Promise<void> {
-    const blobs = new Set<string>();
-    for (const commit of new Set(commits)) {
-      for (const { blob } of entriesOf(await git(["ls-tree", "-r", "-z", "--full-tree", commit])).links) blobs.add(blob);
+  async function bringObjects(env: () => NodeJS.ProcessEnv, startSha: string, comparedWith: string[], whose: string): Promise<void> {
+    async function bring(what: string, args: string[], input?: Pick<RunOpts, "stdin" | "stdoutEncoding">, check?: (stdout: string) => void): Promise<string> {
+      try {
+        const read = await remoteRun(env, config.repoPath, args, {}, input);
+        if (read.code !== 0 || read.timedOut) throw new Error(read.stderr || `git ${args[0]} failed`);
+        check?.(read.stdout);
+        return read.stdout;
+      } catch (error) {
+        throw new BaseUnavailableError(
+          `could not read the ${what} of ${whose}: run \`${FETCH_ALL_OBJECTS}\` in ${config.repoPath} (${error instanceof Error ? error.message : String(error)})`
+        );
+      }
     }
-    if (blobs.size === 0) return;
-    const read = await remoteRun(env, config.repoPath, ["cat-file", "--batch"], {}, {
-      stdin: [...blobs].map((blob) => `${blob}\n`).join(""),
-      stdoutEncoding: "latin1",
-    });
-    try {
-      if (read.code !== 0 || read.timedOut) throw new Error(read.stderr || "git cat-file failed");
-      blobsFromBatch(read.stdout, blobs.size);
-    } catch (error) {
-      throw new BaseUnavailableError(
-        `could not read the symlinks of ${whose}: run \`${FETCH_ALL_OBJECTS}\` in ${config.repoPath} (${error instanceof Error ? error.message : String(error)})`
-      );
+
+    const { links: entries } = entriesOf(await bring("files", ["ls-tree", "-r", "-z", "--full-tree", startSha]));
+    const links = new Set(entries.map(({ blob }) => blob));
+    // Whatever those commits share with the start is the start's own, so what differs is the rest
+    for (const commit of new Set(comparedWith)) {
+      if (commit === startSha) continue;
+      await bring("files", ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--numstat", commit, startSha, "--"]);
     }
+    if (links.size === 0) return;
+    const stdin = [...links].map((blob) => `${blob}\n`).join("");
+    await bring("symlinks", ["cat-file", "--batch"], { stdin, stdoutEncoding: "latin1" }, (stdout) => blobsFromBatch(stdout, links.size));
   }
 
   /**
@@ -797,6 +803,13 @@ export function createWorkspace(
       const keep = (tip: string) => keepUnpushed(taskKey, branch, tip, [baseSha, startSha], onKept);
       const tip = await tipOf(branch);
       await keep(tip);
+      const judgedFrom = { baseSha: start?.mergeBase ?? baseSha, pushJudgedFrom: start?.pushJudgedFrom ?? baseSha };
+      if (remoteEnv) {
+        const whose = startFrom === undefined ? config.baseBranch : `${config.baseBranch} and ${startFrom.slice(0, SHORT)}`;
+        // The credentials go to a git that reads the shared config, as in the checkout below
+        await refuseIfPoisoned();
+        await bringObjects(remoteEnv, startSha, [baseSha, judgedFrom.baseSha, judgedFrom.pushJudgedFrom], whose);
+      }
       // Again, immediately before the checkout. The scan above and this command are separate
       // processes with a fetch between them — two network round-trips, which is a window an
       // attacker with a watcher can win: measured, replanting 50ms after the first scan got the
@@ -807,9 +820,6 @@ export function createWorkspace(
       if (moved !== tip) await keep(moved);
       // -B resets the branch instead of failing if a crashed previous attempt already created it
       await git(["worktree", "add", "-B", branch, "--", path, startSha]);
-      const judgedFrom = { baseSha: start?.mergeBase ?? baseSha, pushJudgedFrom: start?.pushJudgedFrom ?? baseSha };
-      const whose = startFrom === undefined ? config.baseBranch : `${config.baseBranch} and ${startFrom.slice(0, 10)}`;
-      if (remoteEnv) await bringLinks(remoteEnv, [judgedFrom.baseSha, judgedFrom.pushJudgedFrom, startSha], whose);
       const dir = recordDir(path, files.realpath, files.lstat);
       const gateHomePath = `${path}${GATE_HOME_SUFFIX}`;
       disk.makeDir(gateHomePath);

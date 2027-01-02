@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { collectDiff } from "./diff.js";
 import { createRunner, Runner } from "./exec.js";
 import { createPushedCommits } from "./pushed-commits.js";
-import { createWorkspace, CreateOptions, KeptCommits, RemoteUnavailableError, StartUnavailableError, startOf, Worktree } from "./workspace.js";
+import { BaseUnavailableError, createWorkspace, CreateOptions, KeptCommits, RemoteUnavailableError, StartUnavailableError, startOf, Worktree } from "./workspace.js";
 import { reparentInGraph } from "./__fixtures__/commit-graph.js";
 import { workerConfig } from "./__fixtures__/config.js";
 import { installedToolPath } from "./__fixtures__/tool-paths.js";
@@ -53,12 +54,12 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  const workspace = (runner: Runner = createRunner(), remote = origin) =>
+  const workspace = (runner: Runner = createRunner(), remote = origin, token: NodeJS.ProcessEnv = {}) =>
     createWorkspace(
       workerConfig({ repoPath: clone, worktreeRoot: join(dir, "worktrees"), baseBranch: "main" }),
       runner,
       gitPath,
-      () => ({}),
+      () => token,
       remote,
       { name: "worker", email: "worker@example.com" },
       undefined,
@@ -205,14 +206,93 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
         expect(worktree).toMatchObject({ baseSha: mergeBase, pushJudgedFrom: theirs, continuedFrom: start });
         expect(targetsAt([mergeBase, theirs, start])).toEqual(["../at-the-base", "../by-a-person", "../by-the-worker"]);
       });
+    });
 
-      it("says which commit's links it could not read when they cannot be fetched", async () => {
-        const { start } = linkedHistory();
+    describe.each(["blob:none", "tree:0"])("in a partial clone (%s) of a remote that wants credentials", (filter) => {
+      const url = () => `file://${origin}`;
+
+      /** Git fetches nothing by itself in a call that was not given the token. */
+      function privateRemote() {
+        const withToken: string[] = [];
+        const runner: Runner = {
+          run: (command, args, options) => {
+            if (!options.env?.GH_TOKEN) return createRunner().run(command, args, { ...options, env: { ...options.env, GIT_NO_LAZY_FETCH: "1" } });
+            withToken.push(args[0]);
+            return createRunner().run(command, args, options);
+          },
+        };
+        return { withToken, runner, create: (options?: CreateOptions) => workspace(runner, url(), { GH_TOKEN: "t" }).create("BP-1", "worker", options) };
+      }
+      /** Main has moved on from the merge base, so the clone holds neither its files nor those of the start. */
+      function movedOn() {
+        mkdirSync(join(person, "sub"));
+        writeFileSync(join(person, "sub", "old.txt"), "as it was\n");
+        writeFileSync(join(person, "theirs.txt"), "before\n");
+        const mergeBase = commit(person, "ours.txt", "before\n");
+        git(person, "push", "--quiet", "origin", "main");
+        git(person, "checkout", "--quiet", "-b", BRANCH);
+        writeFileSync(join(person, "ours.txt"), "by a person\n");
+        const theirs = commit(person, "theirs.txt", "by a person\n");
+        const start = commit(person, "ours.txt", "by the worker\n");
+        git(person, "push", "--quiet", "origin", BRANCH);
+        git(person, "checkout", "--quiet", "main");
+        writeFileSync(join(person, "sub", "old.txt"), "rewritten since\n");
+        personMovesMain("moved on\n");
+        createPushedCommits(store, () => {})("acme/api").making(BRANCH, { commit: start, base: theirs });
+
+        git(origin, "config", "uploadpack.allowFilter", "true");
+        rmSync(clone, { recursive: true });
+        execFileSync("git", ["clone", "--quiet", `--filter=${filter}`, url(), clone], { stdio: "pipe" });
+        return { mergeBase, theirs, start };
+      }
+
+      it("has every file of the start checked out and both ranges of the change to judge", async () => {
+        const { mergeBase, theirs, start } = movedOn();
+        const { runner, create } = privateRemote();
+
+        const worktree = await create({ startFrom: start });
+
+        expect(worktree).toMatchObject({ baseSha: mergeBase, pushJudgedFrom: theirs });
+        expect(readFileSync(join(worktree.path, "sub", "old.txt"), "utf8")).toBe("as it was\n");
+        expect((await collectDiff(runner, gitPath, worktree.path, mergeBase)).changedFiles).toEqual(["ours.txt", "theirs.txt"]);
+        expect((await collectDiff(runner, gitPath, worktree.path, theirs)).changedFiles).toEqual(["ours.txt"]);
+      });
+
+      it("blames the machine, and moves no branch, when the files cannot be fetched", async () => {
+        const { start } = movedOn();
         git(clone, "remote", "set-url", "origin", `file://${join(dir, "gone")}`);
 
-        const creating = workspace(createRunner(), url()).create("BP-1", "worker", { startFrom: start });
+        const failed = await privateRemote().create({ startFrom: start }).catch((error: unknown) => error);
 
-        await expect(creating).rejects.toThrow(`could not read the symlinks of main and ${start.slice(0, 10)}`);
+        expect(failed).toBeInstanceOf(BaseUnavailableError);
+        expect(String(failed)).toContain(`could not read the files of main and ${start.slice(0, 10)}: run \`git fetch --refetch --no-filter origin\``);
+        expect(branches()).toEqual(["main"]);
+      });
+
+      it("gives the token to no git that reads a config planted since the base was fetched", async () => {
+        const { start } = movedOn();
+        const { withToken, runner } = privateRemote();
+        const planting: Runner = {
+          run: async (command, args, options) => {
+            const said = await runner.run(command, args, options);
+            if (args[0] === "fetch") git(clone, "config", "filter.z.smudge", "cat");
+            return said;
+          },
+        };
+
+        const creating = workspace(planting, url(), { GH_TOKEN: "t" }).create("BP-1", "worker", { startFrom: start });
+
+        await expect(creating).rejects.toThrow(/filter\.z\.smudge/);
+        expect(withToken).not.toContain("ls-tree");
+      });
+
+      it("asks for no file when a run starts from base", async () => {
+        movedOn();
+        const { withToken, create } = privateRemote();
+
+        await create();
+
+        expect(withToken).toEqual(["ls-remote", "fetch", "ls-tree"]);
       });
     });
 
@@ -542,6 +622,39 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
     });
 
     // The tracking ref still shows the commit: the remote has since lost it
+    it("finds the commits under a remote branch whose name a refspec would not take", async () => {
+      await works(await create(), "one.txt", "one\n");
+      await workspace().destroy("BP-1");
+      personCommitsInClone("a correction\n");
+      git(clone, "push", "--quiet", "origin", `${BRANCH}:refs/heads/fix#1`);
+      git(person, "fetch", "--quiet", "origin");
+      git(person, "checkout", "--quiet", "-b", "more", "origin/fix#1");
+      commit(person, "more.txt", "more\n");
+      git(person, "push", "--quiet", "origin", "more:refs/heads/fix#1");
+
+      await create();
+
+      expect(keptBranches()).toEqual([]);
+    });
+
+    it("lets no branch name the remote answers with write a branch of the clone", async () => {
+      await works(await create(), "one.txt", "one\n");
+      await workspace().destroy("BP-1");
+      personCommitsInClone("a correction\n");
+      const unknown = personMovesMain("moved on\n");
+      const lying: Runner = {
+        run: async (command, args, options) => {
+          const said = await createRunner().run(command, args, options);
+          return args.includes("refs/heads/*") ? { ...said, stdout: `${unknown}\trefs/heads/main:refs/heads/planted\n` } : said;
+        },
+      };
+
+      await workspace(lying).create("BP-1", "worker");
+
+      expect(branches()).not.toContain("planted");
+      expect(keptBranches()).toHaveLength(1);
+    });
+
     it("does not take the clone's tracking refs for what the remote has", async () => {
       await works(await create(), "one.txt", "one\n");
       await workspace().destroy("BP-1");
