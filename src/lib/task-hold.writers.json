@@ -86,6 +86,10 @@
       "writes": 1,
       "why": "what is known of a pull request only"
     },
+    "src/lib/gitlab-sync.ts#rereadMergeRequest": {
+      "writes": 1,
+      "why": "what is known of a merge request only"
+    },
     "src/lib/import/links.ts#linkImported": {
       "writes": 1,
       "why": "links only"

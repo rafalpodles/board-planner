@@ -1,5 +1,6 @@
 import type { GeneratedBy } from "@/types";
 import { shownSource } from "@/lib/activity-source";
+import { readApprovedAs } from "@/lib/approval";
 
 const SHOWN_VALUE = 300;
 
@@ -57,6 +58,15 @@ type Activity = {
   sourceDetail?: string;
 };
 
+const isApproval = ({ action }: Activity) => action === "approval_given" || action === "approval_withdrawn";
+
+/** The row keeps the commit as the old value and the address as the new one, which read as a change say nothing */
+function approvalChange({ action, oldValue, newValue }: Activity) {
+  const { commit, baseBranch } = readApprovedAs(oldValue ?? "");
+  const approval = `${newValue ?? ""} at commit ${commit}${baseBranch ? `, going into ${baseBranch}` : ""}`;
+  return action === "approval_given" ? { from: "", to: approval } : { from: approval, to: "" };
+}
+
 const clip = (value: string) => (value.length > SHOWN_VALUE ? `${value.slice(0, SHOWN_VALUE)}…` : value);
 
 /**
@@ -80,6 +90,7 @@ export function activityLines(logs: Activity[], limit: number) {
       field: log.field || null,
       from: description ? "" : clip(log.oldValue ?? ""),
       to: description ? describedChange(log) : clip(log.newValue ?? ""),
+      ...(isApproval(log) ? approvalChange(log) : {}),
       ...(log.generatedBy ? { generatedBy: log.generatedBy } : {}),
       source: shownSource(log.source),
       ...(log.sourceDetail ? { sourceDetail: log.sourceDetail } : {}),

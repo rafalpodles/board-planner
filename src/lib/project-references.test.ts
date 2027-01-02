@@ -22,6 +22,7 @@ vi.mock("@/models/oauthCode", () => ({ OAuthCode: model("OAuthCode") }));
 vi.mock("@/models/worker", () => ({ Worker: model("Worker") }));
 vi.mock("@/models/user", () => ({ User: model("User") }));
 vi.mock("@/models/pmTrigger", () => ({ PmTrigger: model("PmTrigger") }));
+vi.mock("@/models/pullRequestApproval", () => ({ PullRequestApproval: model("PullRequestApproval") }));
 vi.mock("@/models/trackerLink", () => ({ TrackerLink: model("TrackerLink") }));
 vi.mock("@/models/trackerSync", () => ({ TrackerSync: model("TrackerSync") }));
 vi.mock("@/models/githubReread", () => ({ GithubReread: model("GithubReread") }));
@@ -124,6 +125,12 @@ describe("dropProjectReferences", () => {
     expect(on("GithubReread", "deleteMany")).toEqual([
       { model: "GithubReread", op: "deleteMany", filter: { project: PROJECT, organisation } },
     ]);
+  });
+
+  it("deletes the approvals of its pull requests", async () => {
+    await dropProjectReferences(scopedToDefaultOrganisation(), PROJECT);
+
+    expect(on("PullRequestApproval", "deleteMany")).toEqual([{ model: "PullRequestApproval", op: "deleteMany", filter: { project: PROJECT, organisation } }]);
   });
 
   it("deletes the project's links to another tracker and where its sync stood", async () => {

@@ -6,6 +6,8 @@ import type {
   ApiProjectColumn,
   ApiTaskTemplate,
   ApiTaskTriage,
+  ColumnRulesPreview,
+  IColumnRule,
 } from "@/types";
 import { echo } from "@/lib/echo";
 import type { AnyColumn } from "@/lib/columns";
@@ -22,6 +24,7 @@ export interface McpProject {
   customFields?: ApiCustomField[];
   categories?: ApiProjectCategory[];
   columns?: ApiProjectColumn[];
+  columnRules?: IColumnRule[];
   /** Only the single-project read carries these: where the repository is, and whether a token is stored (never the token) */
   repositoryUrl?: string;
   repositoryProvider?: "github" | "gitlab" | "";
@@ -529,6 +532,10 @@ export class PlannerClient {
 
   async replaceColumns(projectId: string, columns: AnyColumn[]): Promise<ApiProjectColumn[]> {
     return (await this.request("PUT", `/api/projects/${seg(projectId)}/columns`, { columns })) as ApiProjectColumn[];
+  }
+
+  async previewColumnRules(projectId: string, columnRules: IColumnRule[]): Promise<ColumnRulesPreview> {
+    return (await this.request("POST", `/api/projects/${seg(projectId)}/column-rules/preview`, { columnRules })) as ColumnRulesPreview;
   }
 
   async updateCustomField(projectId: string, fieldId: string, changes: Record<string, unknown>): Promise<ApiCustomField[]> {

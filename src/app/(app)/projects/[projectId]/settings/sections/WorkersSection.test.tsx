@@ -126,6 +126,31 @@ describe("WorkersSection", () => {
     expect(test.getAttribute("aria-describedby")).toContain(screen.getByTestId("gate-commands-hint").id);
   });
 
+  it("takes over a base branch saved in Board, and keeps one being typed here", async () => {
+    const section = (branch: string) => {
+      const { worker } = project();
+      return (
+        <SettingsProvider register={vi.fn()} unregister={vi.fn()}>
+          <WorkersSection
+            projectId="TP"
+            project={project({ worker: { ...worker!, policy: { ...worker!.policy, baseBranch: branch }, policyOverrides: ["baseBranch"] } as never })}
+            patchProject={vi.fn()} replaceProject={vi.fn()} isAdmin stats={null}
+          />
+        </SettingsProvider>
+      );
+    };
+    const { rerender } = render(section("main"));
+    await waitFor(() => expect(screen.queryByText("Loading…")).toBeNull());
+    const branch = screen.getByLabelText("Base Branch") as HTMLInputElement;
+
+    rerender(section("develop"));
+    expect(branch.value).toBe("develop");
+
+    fireEvent.change(branch, { target: { value: "release" } });
+    rerender(section("trunk"));
+    expect(branch.value).toBe("release");
+  });
+
   it("offers neither a nominee nor a claim scope", async () => {
     renderSection(true);
     await waitFor(() => expect(screen.queryByText("Loading…")).toBeNull());

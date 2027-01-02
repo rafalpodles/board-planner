@@ -29,6 +29,7 @@ import "./platformAuditLog";
 import "./platformSignIn";
 import "./pmTrigger";
 import "./project";
+import "./pullRequestApproval";
 import "./projectAuditLog";
 import "./rateLimit";
 import "./role";

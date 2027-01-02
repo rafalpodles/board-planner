@@ -22,6 +22,7 @@ export const POST = withProjectPermission("project.import", async (request, { pa
   await connectDB();
   const report = await runImport(db, projectId, new Types.ObjectId(String(user._id)), bundle.value, mapping.value, {
     dryRun: read.value.dryRun !== false,
+    byPerson: true,
   });
   return NextResponse.json(report);
 });

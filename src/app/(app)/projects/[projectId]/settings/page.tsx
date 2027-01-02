@@ -80,7 +80,7 @@ const SECTIONS: SectionMeta[] = [
     blurb:
       "Columns on the Kanban board. Automation (Claude Code, the PM agent, webhooks) follows the role you map a column to, not its name.",
     keywords:
-      "columns status role backlog approved active review blocked done order",
+      "columns status role backlog approved active review blocked done order rules merged ci approval criteria base branch",
     access: "column.manage",
     icon: sectionIcon(Columns3),
   },

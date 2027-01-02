@@ -239,6 +239,9 @@
   "src/app/api/projects/[projectId]/coda/sync/route.ts": [
     "project"
   ],
+  "src/app/api/projects/[projectId]/column-rules/preview/route.ts": [
+    "project"
+  ],
   "src/app/api/projects/[projectId]/columns/[columnId]/route.ts": [
     "project"
   ],
@@ -403,6 +406,9 @@
   ],
   "src/app/api/projects/[projectId]/tasks/[taskId]/answer/route.ts": [
     "automation"
+  ],
+  "src/app/api/projects/[projectId]/tasks/[taskId]/approval/route.ts": [
+    "project"
   ],
   "src/app/api/projects/[projectId]/tasks/[taskId]/archive/route.ts": [
     "tasks",

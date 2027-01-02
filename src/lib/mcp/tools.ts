@@ -450,7 +450,9 @@ export function registerPlannerTools(server: McpServer): void {
         "Get full task details by task key (e.g. 'CP-1'). An epic (a task with children) also answers children " +
         "(key, title, status) and progress: how many of them are done (total, done, byStatus), done being the board's done column. " +
         "proof says, for each pull request, whether CI passed on its current commit (verdict, against for what stands in the way, ci, and ciUrl to open it) " +
-        "and what each run reported of which commit; checks null is not reported and any standing but current is another commit, neither a pass. The checklist is a claim.",
+        "and what each run reported of which commit; checks null is not reported and any standing but current is another commit, neither a pass. The checklist is a claim. " +
+        "approvals names who approved each linked pull request on the board and at which commit; outOfDate means it no longer counts: a later commit came, it goes into another branch (baseBranch is the one approved), or its latest commit is not known. " +
+        "Only a person can give or withdraw one, in the app.",
       inputSchema: strictInput({ taskKey: z.string().describe("Task key (e.g. 'CP-1')") }),
     },
     async ({ taskKey }, extra) => {
@@ -1531,7 +1533,8 @@ export function registerPlannerTools(server: McpServer): void {
     {
       description:
         "What changed on a task, newest first: when, by whom, which field and the value before and after. A run of " +
-        "edits to one field by one person reads as one entry, as on the task page. At most 100 entries exist to read.",
+        "edits to one field by one person reads as one entry, as on the task page. approval_given and approval_withdrawn name " +
+        "the pull request a person approved on the board, the commit it was at and the branch it goes into. At most 100 entries exist to read.",
       inputSchema: strictInput({
         taskKey: z.string().describe("Task key (e.g. 'CP-1')"),
         limit: z.number().int().min(1).max(MAX_LIST_LIMIT).optional().describe("Entries to return (default 30)"),

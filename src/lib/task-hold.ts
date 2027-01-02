@@ -218,7 +218,7 @@ export function judgeHold(
   const requeues = leaves && (role === "approved" || role === "backlog");
   // Somebody dragging a card days after the session went quiet is not giving its work back
   const restores = requeues && (!!live || actor.kind !== "person");
-  const rules = leaves ? rulesEntering(task, write, board) : NO_RULES;
+  const rules = leaves ? rulesEntering(task, write, board, actor) : NO_RULES;
 
   return {
     guarded,
@@ -241,14 +241,16 @@ export function judgeHold(
   };
 }
 
-function rulesEntering(task: HoldableTask, write: { status?: string } & Pick<RuledTask, "category" | "checklist">, board: Board): RuleVerdict {
-  const verdict = judgeRules(board, write.status!, {
+function rulesEntering(task: HoldableTask, write: { status?: string } & Pick<RuledTask, "category" | "checklist">, board: Board, actor: HoldActor): RuleVerdict {
+  const ruled = {
     category: write.category ?? task.category,
     checklist: write.checklist ?? task.checklist,
     linkedPRs: task.linkedPRs,
     confirmed: task.confirmed,
     asked: task.asked,
-  });
+    approvals: task.approvals,
+  };
+  const verdict = judgeRules(board, write.status!, ruled, { byPerson: actor.kind === "person" });
   // What the write itself sets is not there yet to be matched. A rule that was not met leaves nothing to pin:
   // the write goes ahead only past the rules
   const filter = Object.fromEntries(

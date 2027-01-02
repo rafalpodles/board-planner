@@ -163,7 +163,7 @@ export interface IProjectColumn {
   triggersPmReview: boolean;
 }
 
-export const COLUMN_RULE_KINDS = ["merged", "ci", "checklist"] as const;
+export const COLUMN_RULE_KINDS = ["merged", "ci", "approved", "checklist"] as const;
 export type ColumnRuleKind = (typeof COLUMN_RULE_KINDS)[number];
 
 /** What a task of one of these categories needs before it may enter the column, one with the role done */
@@ -184,6 +184,8 @@ export type RuleShortfallReason =
   | "ci_not_reported"
   | "ci_none"
   | "ci_not_passed"
+  | "not_approved"
+  | "approval_out_of_date"
   | "unread"
   | "unticked";
 
@@ -212,6 +214,18 @@ export interface RuleConflict {
   unread?: string;
   /** The same in a few words, for a screen */
   unreadShort?: string;
+}
+
+/** What the rules of a board, saved or not, would make of the tasks in its review columns */
+export interface ColumnRulesPreview {
+  inReview: number;
+  /** One for each done column with rules */
+  columns: {
+    column: string;
+    stopped: number;
+    /** Most tasks first; a task that misses two things is under both. `tasks` names the newest few */
+    reasons: { reason: RuleShortfallReason; count: number; tasks: string[] }[];
+  }[];
 }
 
 export interface ApiProjectColumn {
@@ -1464,6 +1478,34 @@ export interface ILinkedPR {
   headRepository?: string | null;
 }
 
+/** A person's approval of one pull request as it stood at one commit, given on the board (BP-1290). One for each pull request of a board. */
+export interface IPullRequestApproval {
+  _id: Types.ObjectId;
+  project: Types.ObjectId;
+  /** `host/owner/name#number`, in lower case */
+  pullRequest: string;
+  /** Its address when it was approved */
+  url: string;
+  commit: string;
+  /** The branch it went into then; null when the board had not read it */
+  baseBranch?: string | null;
+  user: Types.ObjectId | IUser;
+  approvedAt: Date;
+}
+
+export interface ApiPullRequestApproval {
+  /** The linked pull request it is about, by the address of the link */
+  url: string;
+  commit: string;
+  /** The branch it went into when it was approved; null when that was not known */
+  baseBranch: string | null;
+  /** It counts for nothing now: a later commit came, it goes into another branch, or its latest commit is not known */
+  outOfDate: boolean;
+  /** Null once the account is deleted */
+  by: ApiUserSummary | null;
+  at: string;
+}
+
 export interface ApiLinkedPR {
   _id: string;
   provider?: "github" | "gitlab";
@@ -1698,6 +1740,7 @@ export interface ApiProject {
   icon: string;
   categories?: ApiProjectCategory[];
   columns?: ApiProjectColumn[];
+  columnRules?: IColumnRule[];
   taskTemplates: ApiTaskTemplate[];
   customFields: ApiCustomField[];
   estimateFieldId: string;
@@ -1910,6 +1953,8 @@ export interface ApiTask {
   createdAt: string;
   updatedAt: string;
   execution?: ApiTaskExecution;
+  /** Of the linked pull requests a person has approved (GET task only) */
+  approvals?: ApiPullRequestApproval[];
   /** The agent session working on it, live or expired (GET task and the hold route) */
   hold?: ApiTaskHold;
   decision?: ApiTaskDecision;
@@ -2111,6 +2156,7 @@ export type ActivityAction =
   | HoldAction
   | RuleAction
   | "question_answered"
+  | ApprovalAction
   // `field` holds the criterion's id, so an edit is folded per criterion rather than per list
   | CriterionAction;
 
@@ -2130,6 +2176,9 @@ export type RuleAction =
   | "rule_refused"
   // `oldValue` is the reason the person gave
   | "rule_overridden";
+
+// A person's approval of a pull request (BP-1290). `oldValue` is the commit, `newValue` the pull request's address
+export type ApprovalAction = "approval_given" | "approval_withdrawn";
 
 export type CriterionAction =
   | "criterion_added"

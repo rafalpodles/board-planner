@@ -20,6 +20,9 @@ describe("what a refused move is missing", () => {
     ["ci_not_reported", { pullRequest: 7 }, "Required check not reported on #7"],
     ["ci_none", { pullRequest: 7 }, "No CI on #7"],
     ["ci_not_passed", { pullRequest: 7 }, "No check passed on #7"],
+    ["not_approved", { rule: "approved", pullRequest: 7 }, "Pull request #7 not approved"],
+    ["approval_out_of_date", { rule: "approved", pullRequest: 7 }, "Approval out of date on #7"],
+    ["unread", { rule: "approved", pullRequest: 7 }, "Latest commit of #7 could not be read"],
     ["unread", { pullRequest: 7 }, "CI on #7 could not be read"],
     ["unread", { rule: "merged", pullRequest: 7 }, "Pull request #7 could not be read"],
     ["unread", { rule: "merged" }, "Pull request could not be read"],
@@ -59,6 +62,15 @@ describe("what a refused move is missing", () => {
     ])("is one thing with the cause in it when the board knew nothing: %s", (short, said) => {
       const nothing = [{ rule: "merged", reason: "unread", known: "unread", pullRequest: 7 }, { reason: "unread", known: "unread", pullRequest: 7 }] as const;
       expect(missingItems(unread(short, ...nothing, { rule: "checklist", reason: "unticked", open: 1 }))).toEqual({ items: [said, "1 acceptance criterion open"], cause: undefined });
+    });
+
+    it("is the latest commit for an approval, which the board itself knows", () => {
+      const both = [{ rule: "merged", reason: "unread", known: "unread", pullRequest: 7 }, { rule: "approved", reason: "unread", known: "unread", pullRequest: 7 }] as const;
+      expect(missingItems(unread("GitHub did not answer", ...both)).items).toEqual(["Pull request #7 and latest commit could not be read: GitHub did not answer"]);
+      const ci = { reason: "unread", known: "unread", pullRequest: 7 } as const;
+      expect(missingItems(unread("GitHub did not answer", both[0], ci, both[1])).items).toEqual(["Pull request #7, CI and latest commit could not be read: GitHub did not answer"]);
+      expect(missingItems(unread("GitHub did not answer", both[1])).items).toEqual(["Latest commit of #7 could not be read: GitHub did not answer"]);
+      expect(missingItems(unread("GitHub did not answer", { ...both[1], known: "approval_out_of_date" }))).toEqual({ items: ["Approval out of date on #7"], cause: "GitHub did not answer" });
     });
 
     it("is on the one line of a bulk move too", () => {

@@ -266,7 +266,7 @@ test("a link arriving and leaving is written into the task's own history", async
   await signIn(page);
   let history = await openHistory(page, SIBLING_TASK_NUMBER);
   await expect(
-    history.getByText(`E2E Admin linked github.com/example/board/pull/77`)
+    history.getByText(`E2E Admin linked example/board#77`)
   ).toBeVisible();
 
   // Retitled onto another task: the link leaves, which is the direction with nowhere else to look
@@ -277,12 +277,12 @@ test("a link arriving and leaving is written into the task's own history", async
 
   history = await openHistory(page, SIBLING_TASK_NUMBER);
   await expect(
-    history.getByText(`E2E Admin unlinked github.com/example/board/pull/77`)
+    history.getByText(`E2E Admin unlinked example/board#77`)
   ).toBeVisible();
   // And the row it left on the task that gained it
   const gained = await openHistory(page, DECOY_TASK_NUMBER);
   await expect(
-    gained.getByText(`E2E Admin linked github.com/example/board/pull/77`)
+    gained.getByText(`E2E Admin linked example/board#77`)
   ).toBeVisible();
 });
 
@@ -307,7 +307,7 @@ test("a round that only looked again writes nothing", async ({ page, request }) 
   const history = await openHistory(page, SIBLING_TASK_NUMBER);
 
   await expect(
-    history.getByText(`E2E Admin linked github.com/example/board/pull/78`)
+    history.getByText(`E2E Admin linked example/board#78`)
   ).toHaveCount(1);
   // The control: the round did reach this task, and the row carries what the second round said
   await openTheTask(page, SIBLING_TASK_NUMBER, SIBLING_TASK_TITLE);
@@ -344,7 +344,7 @@ test("a row the scheduled sync wrote names the sync, not Unknown", async ({ page
   const history = await openHistory(page, SIBLING_TASK_NUMBER);
 
   await expect(
-    history.getByText("The repository sync unlinked github.com/example/board/pull/91")
+    history.getByText("The repository sync unlinked example/board#91")
   ).toBeVisible();
   // The control: a deleted author is the same absence in the database and must still read as one
   await handle.collection("activitylogs").insertOne({

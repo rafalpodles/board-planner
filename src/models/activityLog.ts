@@ -26,6 +26,8 @@ const ACTIONS = [
   "rule_refused",
   "rule_overridden",
   "question_answered",
+  "approval_given",
+  "approval_withdrawn",
   "criterion_added",
   "criterion_removed",
   "criterion_edited",

@@ -83,7 +83,7 @@ test("a custom role is created, given on a board, and the holder's screens follo
   await useLicenceKey(request, e2eLicence());
   await signIn(page, "admin");
   await page.goto("/settings/roles");
-  await createRole(page, "Triager", "Commenter", ["Move tasks between columns"]);
+  await createRole(page, "Triager", "Commenter", ["Move tasks between columns and approve their pull requests"]);
   await expect(page.getByText("4 permissions · Not in use")).toBeVisible();
 
   const ownerContext = await browser.newContext();
