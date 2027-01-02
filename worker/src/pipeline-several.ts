@@ -245,7 +245,7 @@ export async function runTaskInRepositories(
       ? `\n\nWhat the run committed in ${stuck.map((leg) => leg.label).join(", ")} is not pushed${kept()}`
       : "";
   };
-  const settleStop = () => (legs.some((leg) => leg.state.pushedCommit) ? settle : undefined);
+  const settleStop = () => (legs.some((leg) => leg.state.pushedCommit !== "") ? settle : undefined);
   const end = async (ending: Ending): Promise<RunDisposition> => {
     if (ending.keep) keepWorktrees = true;
     settle(ending.outcome, ending.detail, ending.reason);

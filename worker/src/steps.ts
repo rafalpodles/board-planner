@@ -44,7 +44,7 @@ export interface RunState {
   pushed: boolean;
   /**
    * The commit the last push sent, which is what a pull request of this run carries. Null when that
-   * push got no answer and the remote could not say either.
+   * push got no answer and reading the remote did not settle it.
    */
   pushedCommit: string | null;
   prUrl: string;

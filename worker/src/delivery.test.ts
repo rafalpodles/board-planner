@@ -178,11 +178,15 @@ describe("push", () => {
   });
 
   describe("when the push gets no answer", () => {
-    const unanswered = (after: Partial<CommandResult>) => {
-      const answers: Partial<CommandResult>[] = [{ stdout: "" }, after];
-      const { runner, run } = fakeCli({ "git push": { code: -1, timedOut: true } });
+    const BEFORE = "b".repeat(40);
+    const branchAt = (commit: string, branch = "cp-158/worker") => `${commit}\trefs/heads/${branch}\n`;
+    const TIMED_OUT = { code: -1, timedOut: true };
+    const HUNG_UP = { code: 128, stderr: "fatal: the remote end hung up unexpectedly" };
+    const unanswered = (after: Partial<CommandResult>, how: Partial<CommandResult> = TIMED_OUT, before = "") => {
+      const answers: Partial<CommandResult>[] = [{ stdout: before }, after];
+      const { runner, run } = fakeCli({ "git push": how });
       const asked = vi.fn();
-      const pushed = { ours: () => [], pushing: vi.fn(), pushed: vi.fn() };
+      const pushed = { ours: () => [{ commit: BEFORE, base: BEFORE }], pushing: vi.fn(), pushed: vi.fn() };
       const answering = {
         run: async (...args: Parameters<typeof run>): Promise<CommandResult> => {
           if (!withoutConfigFlags(args[1]).includes("ls-remote")) return run(...args);
@@ -190,35 +194,43 @@ describe("push", () => {
           return { ...ok, ...answers.shift() };
         },
       };
-      const push = createDelivery(answering as typeof runner, gitPath, ghPath, "main", undefined, pushed).push("/wt", "cp-158/worker", COMMIT, "");
+      const push = createDelivery(answering as typeof runner, gitPath, ghPath, "main", undefined, pushed).push("/wt", "cp-158/worker", COMMIT, BEFORE);
       return { push, asked, pushed };
     };
     const COMMIT = "c".repeat(40);
 
-    it("counts it as landed when the remote then has the commit", async () => {
-      const { push, asked, pushed } = unanswered({ stdout: `${COMMIT}\trefs/heads/cp-158/worker\n` });
+    it.each([["timed out", TIMED_OUT], ["hung up", HUNG_UP]])("counts one that %s as landed when the remote then has the commit", async (_how, how) => {
+      const { push, asked, pushed } = unanswered({ stdout: branchAt(COMMIT) }, how);
       await push;
       expect(asked).toHaveBeenCalledTimes(2);
-      expect(pushed.pushed).toHaveBeenCalledWith("cp-158/worker", { commit: COMMIT, base: "" });
+      expect(pushed.pushed).toHaveBeenCalledWith("cp-158/worker", { commit: COMMIT, base: BEFORE });
     });
 
     it.each([
-      ["has no such branch", ""],
-      ["has another commit there", `${"d".repeat(40)}\trefs/heads/cp-158/worker\n`],
-      ["has it on another branch only", `${COMMIT}\trefs/heads/cp-158/worker-2\n`],
-    ])("fails as a push that did not land when the remote %s", async (_what, stdout) => {
-      const { push, pushed } = unanswered({ stdout });
+      ["still has no such branch", "", ""],
+      ["still has the branch where it was", branchAt(BEFORE), branchAt(BEFORE)],
+      ["has the commit on another branch only", "", branchAt(COMMIT, "cp-158/worker-2")],
+    ])("fails as a push that did not land when it was cut off and the remote %s", async (_what, before, stdout) => {
+      const { push, asked, pushed } = unanswered({ stdout }, HUNG_UP, before);
       const error = await push.catch((thrown: unknown) => thrown);
-      expect(String(error)).toMatch(/git push timed out/);
+      expect(String(error)).toMatch(/hung up unexpectedly/);
       expect(error).not.toBeInstanceOf(UnansweredPushError);
+      expect(asked).toHaveBeenCalledTimes(2);
       expect(pushed.pushed).not.toHaveBeenCalled();
     });
 
-    it("says that it is not known when the remote cannot be read either", async () => {
-      const { push, asked, pushed } = unanswered({ code: 128, stderr: "could not resolve host" });
+    it.each([
+      ["it timed out and the remote still has no such branch, which a slow one can add later", TIMED_OUT, "", { stdout: "" }],
+      ["it timed out and the branch is where it was", TIMED_OUT, branchAt(BEFORE), { stdout: branchAt(BEFORE) }],
+      ["it was cut off and the branch has moved to another commit", HUNG_UP, branchAt(BEFORE), { stdout: branchAt("d".repeat(40)) }],
+      ["it was cut off and the branch is gone", HUNG_UP, branchAt(BEFORE), { stdout: "" }],
+      ["it timed out and the remote cannot be read", TIMED_OUT, "", { code: 128, stderr: "could not resolve host" }],
+      ["it was cut off and the remote cannot be read", HUNG_UP, "", { code: 128, stderr: "could not resolve host" }],
+    ])("says that it is not known when %s", async (_what, how, before, after) => {
+      const { push, asked, pushed } = unanswered(after, how, before);
       const error = await push.catch((thrown: unknown) => thrown);
       expect(error).toBeInstanceOf(UnansweredPushError);
-      expect(String(error)).toMatch(/git push timed out/);
+      expect(String(error)).toMatch(how === TIMED_OUT ? /git push timed out/ : /hung up unexpectedly/);
       expect(asked).toHaveBeenCalledTimes(2);
       expect(pushed.pushed).not.toHaveBeenCalled();
     });

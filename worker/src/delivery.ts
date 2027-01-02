@@ -41,7 +41,7 @@ export class BranchTakenError extends Error {
   }
 }
 
-/** The push got no answer and the remote could not be read after it, so the commit may be there. */
+/** The push got no answer and reading the remote did not settle it, so the commit may be there. */
 export class UnansweredPushError extends Error {}
 
 export function pushFault(error: unknown): string {
@@ -103,12 +103,22 @@ function outputTail(result: CommandResult): string {
   return `[output truncated to the last ${MAX_OUTPUT_CHARS} characters]\n${output.slice(-MAX_OUTPUT_CHARS)}`;
 }
 
-function failure(label: string, result: CommandResult, note = ""): Error {
+class CommandFailure extends Error {
+  constructor(
+    message: string,
+    readonly timedOut: boolean,
+  ) {
+    super(message);
+  }
+}
+
+function failure(label: string, result: CommandResult, note = ""): CommandFailure {
   const suffix = note ? ` (${note})` : "";
-  if (result.timedOut)
-    return new Error(`${label} timed out after ${TIMEOUT_MS}ms${suffix}`);
-  return new Error(
-    `${label} failed (exit ${result.code})${suffix}: ${outputTail(result)}`,
+  return new CommandFailure(
+    result.timedOut
+      ? `${label} timed out after ${TIMEOUT_MS}ms${suffix}`
+      : `${label} failed (exit ${result.code})${suffix}: ${outputTail(result)}`,
+    result.timedOut,
   );
 }
 
@@ -682,9 +692,11 @@ export function createDelivery(
         } catch (error) {
           if (error instanceof RefusedRefError) throw error;
           const after = await remoteHeads(worktreePath, address, branch).catch(() => null);
-          if (!after) throw new UnansweredPushError((error as Error).message);
-          if (after.get(branch) !== commit) throw error;
-          return pushedCommits.pushed(branch, next);
+          if (after?.get(branch) === commit) return pushedCommits.pushed(branch, next);
+          // A remote still working on a push that timed out can take the commit after this read
+          const timedOut = error instanceof CommandFailure && error.timedOut;
+          if (after && !timedOut && after.get(branch) === heads.get(branch)) throw error;
+          throw new UnansweredPushError((error as Error).message);
         }
       }
 

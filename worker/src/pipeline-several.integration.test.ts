@@ -987,7 +987,7 @@ describe("a run across several repositories", () => {
     for (const name of names) expect(linkedWorktrees(name)).toBe(0);
   });
 
-  it("says nothing of pushed commits when one push got no answer and that remote could not be read", async () => {
+  it("says nothing of pushed commits when one push got no answer and reading that remote did not settle it", async () => {
     const run = build({
       write: (w) => { write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); },
       delivery: { web: { push: vi.fn().mockRejectedValue(new UnansweredPushError("git push timed out after 120000ms")) } },
@@ -999,6 +999,34 @@ describe("a run across several repositories", () => {
     expect(pushedTo(run, "api")).toHaveLength(1);
     expect(record).toMatchObject({ outcome: "failed", pullRequests: [] });
     expect(record).not.toHaveProperty("pushedCommits");
+  });
+
+  it.each([
+    ["the run's first push", [PUSH, PR], 1],
+    ["a push after its pull requests were open", [PUSH, PR, { ...IMPLEMENT, name: "Polish" }, PUSH], 2],
+  ])("leaves a record of pushes it cannot answer for when it is stopped during %s", async (_when, rest, unansweredAt) => {
+    const controller = new AbortController();
+    let pushes = 0;
+    const run = build({
+      write: (w, call) => { write(w.api, `api${call}.txt`, "a\n"); write(w.web, `web${call}.txt`, "w\n"); },
+      delivery: { api: { push: vi.fn(async () => {
+        if (++pushes < unansweredAt) return;
+        controller.abort();
+        throw new UnansweredPushError("git push timed out after 120000ms");
+      }) } },
+      signal: controller.signal,
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, ...rest));
+
+    expect(run.deps.recordRun).toHaveBeenCalledTimes(1);
+    const record = vi.mocked(run.deps.recordRun).mock.calls[0][1];
+    expect(record).toMatchObject({ outcome: "released", detail: "the run was stopped" });
+    expect(record).not.toHaveProperty("pushedCommits");
+    expect(record.pullRequests).toEqual(unansweredAt === 1 ? [] : [
+      { url: "https://github.com/acme/api/pull/3", commit: "", checks: [] },
+      { url: "https://github.com/acme/web/pull/9", commit: pushedTo(run, "web")[0][2], checks: [] },
+    ]);
   });
 
   it.each([

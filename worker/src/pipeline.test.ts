@@ -3356,7 +3356,7 @@ describe("the checks a pull request lists", () => {
       expect(recorded(h).pushedCommits).toEqual(pushedCommits);
     });
 
-    describe("when a push got no answer and the remote could not be read", () => {
+    describe("when a push got no answer and reading the remote did not settle it", () => {
       const silent = () => vi.fn<Delivery["push"]>().mockRejectedValue(new UnansweredPushError("git push timed out after 120000ms"));
 
       it.each([
@@ -3383,6 +3383,46 @@ describe("the checks a pull request lists", () => {
 
         expect(recorded(h).pullRequests).toEqual([{ url: "https://x/pull/7", commit: "", checks: [] }]);
         expect(recorded(h)).not.toHaveProperty("pushedCommits");
+      });
+
+      it.each([
+        ["that was the run's first", ["implement", "push", "pull-request"], 1, []],
+        ["its pull request was already open", ["implement", "push", "pull-request", "polish", "push"], 2, [{ url: "https://x/pull/7", commit: "", checks: [] }]],
+      ])("still leaves a record when the run is stopped during it and %s", async (_when, keys, unansweredAt, pullRequests) => {
+        const controller = new AbortController();
+        const run = committing(...keys);
+        const push = vi.fn<Delivery["push"]>(async () => {
+          if (push.mock.calls.length < unansweredAt) return;
+          controller.abort();
+          throw new UnansweredPushError("git push timed out after 120000ms");
+        });
+        const h = harness({ ...run.over, createDelivery: () => deliverySpy({ push }), signal: controller.signal });
+
+        await runTask(h.deps, run.task);
+
+        expect(h.recordRun).toHaveBeenCalledTimes(1);
+        expect(recorded(h)).toMatchObject({ outcome: "released", detail: "the run was stopped" });
+        expect(recorded(h).pullRequests).toEqual(pullRequests);
+        expect(recorded(h)).not.toHaveProperty("pushedCommits");
+      });
+
+      it("tells the person that the branch may have a refused commit, and keeps the worktree", async () => {
+        const reasonWhen = async (error: Error) => {
+          const run = committing("implement", "review");
+          const h = harness({ ...run.over, createDelivery: () => deliverySpy({ push: vi.fn<Delivery["push"]>().mockRejectedValue(error) }), gateFor: refusing("review") });
+          await runTask(h.deps, run.task);
+          expect(h.workspace.destroy).not.toHaveBeenCalled();
+          expect(h.reporter.gateRejected.mock.calls[0][3]).toBe("");
+          return h.reporter.gateRejected.mock.calls[0][2];
+        };
+
+        const unknown = await reasonWhen(new UnansweredPushError("git push timed out after 120000ms"));
+        expect(unknown).toContain("**The worker could not confirm that the branch was pushed**: Error: git push timed out after 120000ms. `cp-158/worker` may or may not have this work; it is also in the worktree at `");
+        expect(unknown).not.toMatch(/was not pushed|not on the remote/);
+
+        const failed = await reasonWhen(new Error("git push failed (exit 1)"));
+        expect(failed).toContain("**The branch was not pushed**: Error: git push failed (exit 1). This work is not on the remote;");
+        expect(failed).not.toContain("could not confirm");
       });
     });
 
