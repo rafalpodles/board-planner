@@ -480,6 +480,12 @@ describe("giving a task back", () => {
     expect(task().status).toBe("todo");
   });
 
+  it.each([[119, false], [121, true]])("says on the page whether another session may take it (%i minutes silent)", async (minutes, over) => {
+    await take();
+    age(minutes * 60_000);
+    expect(await holdOnPage(db, P, task() as never)).toMatchObject({ quiet: true, over });
+  });
+
   it("does not touch a worker's run, should a task ever carry both", async () => {
     await take();
     Object.assign(task(), { execution: { runId: "r1", phase: "agent" } });
@@ -839,6 +845,13 @@ describe("a session whose task a person took back", () => {
     toldOfAnother(await call());
     expect(task().status).toBe("todo");
     expect(await call()).toMatchObject({ ok: true });
+  });
+
+  it("tells the next session as well when the one it was taken from knows already", async () => {
+    await takenBack();
+    told(await take());
+    toldOfAnother(await take(second));
+    expect(await take(second)).toMatchObject({ ok: true });
   });
 
   it("is still told itself when another session of its connection was told first", async () => {

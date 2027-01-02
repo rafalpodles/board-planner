@@ -25,6 +25,7 @@ vi.mock("@/lib/grants", () => ({ check }));
 vi.mock("@/lib/task-service", () => ({
   updateTask,
   heldRunRefusal,
+  stillAssignable: async (_db: unknown, _project: string, assignment: unknown) => assignment,
   toApiExecution: (e: unknown) => e,
   taskPopulateFields: [],
   LINKED_TASK_ASSIGNEE: { path: "assignee", select: "username fullName" },
@@ -603,14 +604,15 @@ describe("GET: whether machines have given up on the task", () => {
 describe("GET: who holds the task (BP-1246)", () => {
   it("answers who, through what and until when, and none of the keys", async () => {
     const at = new Date("2027-01-01T10:00:00.000Z");
-    const hold = { user: TASK, client: "Codex", sessionHash: "s-key", credentialHash: "c-key", takenAt: at, renewedAt: at, from: { status: "todo" } };
-    const task = { hold, decision: null, relations: [], toObject: () => ({ taskNumber: 1, hold }) };
+    const hold = { user: TASK, client: "Codex", sessionHash: "s-key", credentialHash: "c-key", takenAt: at, renewedAt: at, from: { status: "ready", assignee: TASK } };
+    projectFindOne.mockReturnValue({ lean: async () => ({ columns: [{ id: "ready", label: "Ready", role: "approved", order: 0 }] }) });
+    const task = { assignee: TASK, hold, decision: null, relations: [], toObject: () => ({ taskNumber: 1, hold }) };
     const select = vi.fn(() => ({ populate: () => ({ populate: () => Promise.resolve(task) }) }));
     taskFindOne.mockReturnValue({ select });
     const res = await GET(new Request(`https://app.example.com/api/projects/p1/tasks/${TASK}`), ctx());
     const body = await res.json();
     expect(select).toHaveBeenCalledWith(expect.stringMatching(/\+hold \+hold\.sessionHash$/));
-    expect(body.hold).toMatchObject({ client: "Codex", session: "s-ke", since: "2027-01-01T10:00:00.000Z", expiresAt: "2027-01-01T12:00:00.000Z" });
+    expect(body.hold).toMatchObject({ client: "Codex", session: "s-ke", since: "2027-01-01T10:00:00.000Z", expiresAt: "2027-01-01T12:00:00.000Z", back: { column: "Ready", assignee: { username: "maya", fullName: "Maya Stone" } } });
     expect(JSON.stringify(body)).not.toMatch(/-key|Hash/);
   });
 });
