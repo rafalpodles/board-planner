@@ -68,6 +68,20 @@ describe("a machine that cannot run the board's checks (BP-1249)", () => {
   });
 });
 
+describe("the way to the docs (BP-1324)", () => {
+  const link = () => screen.queryByRole("link", { name: "What to Do When a Step Fails" });
+
+  it("is there while a step is left, and gone once every step is done", async () => {
+    await shown({ steps: DONE.steps.map((step) => (step.key === "task" ? { ...step, state: "waiting" } : step)) });
+    expect(link()?.getAttribute("href")).toBe(
+      "https://board-planner.com/docs/getting-started/set-up-with-your-coding-agent/#when-a-step-fails"
+    );
+    cleanup();
+    await shown({});
+    expect(link()).toBeNull();
+  });
+});
+
 /** On different moments the two would judge different agents */
 describe("the moment the checklist and the setup guide send (BP-1249)", () => {
   const ago = (ms: number) => new Date(Date.now() - ms).toISOString();

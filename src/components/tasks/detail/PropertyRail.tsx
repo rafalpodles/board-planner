@@ -223,59 +223,47 @@ function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }
     case "machine-disabled":
       return ctx.viewerIsInstanceAdmin ? (
         <>
-          Your machine is switched off in{" "}
+          Your machine is switched off. Switch it back on in{" "}
           <a href="/settings/workers" className="underline">
             Settings → Workers
           </a>
-          , so it takes no work; switch it back on there.
+          .
         </>
       ) : (
-        <>
-          An admin switched your machine off, so it takes no work, and only an
-          admin can switch it back on.
-        </>
+        <>An admin switched your machine off. Ask an admin to switch it back on.</>
       );
     case "machine-paused":
     case "machine-stopped": {
       const done = blocker.reason === "machine-paused" ? "paused" : "stopped";
       if (ctx.haltedBy === "machine") {
-        return (
-          <>
-            Your machine is connected but not taking work: it was {done} on the machine itself.
-            Resume it from the menubar app there.
-          </>
-        );
+        return <>Your machine was {done} on the machine itself. Resume it from its menubar app.</>;
       }
       // The board's own pause or stop comes from the fleet console, which only an instance admin
       // opens — and the menubar app's Resume lifts it too
       return ctx.viewerIsInstanceAdmin ? (
         <>
-          Your machine is connected but not taking work: it is {done}. Resume it in{" "}
+          Your machine is {done}. Resume it in{" "}
           <a href="/settings/workers" className="underline">
             Settings → Workers
-          </a>
-          , or from the menubar app on that machine.
+          </a>{" "}
+          or from its menubar app.
         </>
       ) : (
-        <>
-          Your machine is connected but not taking work: an admin {done} it. Resume it from
-          the menubar app on that machine, or ask an admin to.
-        </>
+        <>An admin {done} your machine. Resume it from its menubar app, or ask an admin to.</>
       );
     }
     case "machine-held":
       return (
         <>
-          Your machine is connected but not taking work: the Free plan runs one machine per
-          organisation, and another one was connected first.{" "}
+          The Free plan runs one machine per organisation, and another was connected first.{" "}
           {ctx.viewerIsInstanceAdmin ? (
             <a href={UPGRADE_HREF} className="underline">
               Upgrade to Pro
             </a>
           ) : (
             "An admin can upgrade to Pro"
-          )}{" "}
-          to use it too.
+          )}
+          .
         </>
       );
     case "machine-unbound":

@@ -65,13 +65,20 @@ describe("IntegrationsSection classifying the repository URL as it is typed", ()
     expect(githubRow()).toBeTruthy();
   });
 
+  it("links to the docs page that explains the repository", () => {
+    renderSection();
+    expect(screen.getByRole("link", { name: "How Repositories Work" }).getAttribute("href")).toBe(
+      "https://board-planner.com/docs/administration/integrations/#repository"
+    );
+  });
+
   it("still warns about a host nobody recognises", () => {
     renderSection();
 
     type("https://git.unknown.example/owner/repo");
 
     expect(screen.getByText("Host not recognised")).toBeTruthy();
-    expect(screen.getByText("No pull requests are linked. For a self-hosted GitLab, save its host below.")).toBeTruthy();
+    expect(screen.getByText("This host links no pull requests. For a self-hosted GitLab, save its host below.")).toBeTruthy();
     expect(githubRow()).toBeNull();
   });
 

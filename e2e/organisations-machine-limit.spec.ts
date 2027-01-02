@@ -454,7 +454,7 @@ test("a member whose machine the Free plan holds is told so on their task, and t
   const notice = page.getByRole("complementary").getByTestId("handover-notice");
   await expect(notice).toHaveAttribute("data-reason", "machine-held");
   await expect(notice).toContainText(
-    "Your machine is connected but not taking work: the Free plan runs one machine per organisation, and another one was connected first. An admin can upgrade to Pro to use it too."
+    "The Free plan runs one machine per organisation, and another was connected first. An admin can upgrade to Pro."
   );
 
   await signInOn(page.context(), ACME);

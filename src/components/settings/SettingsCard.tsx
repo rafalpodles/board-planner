@@ -4,7 +4,7 @@ import { Pill } from "@/components/ui/Pill";
 
 interface SettingsCardProps {
   title: string;
-  description?: string;
+  description?: React.ReactNode;
   instanceScoped?: boolean;
   status?: { label: string; on: boolean };
   danger?: boolean;

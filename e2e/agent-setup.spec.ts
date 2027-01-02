@@ -411,7 +411,7 @@ test.describe("a connected Mac that cannot do the board's work", () => {
     const row = step(page, "machine");
     await expect(row).toHaveAttribute("data-state", "waiting");
     await expect(row).toContainText(
-      `"${CODEX_HANDOVER_AGENT_NAME}" needs Codex. Sign in on your machine (codex login) and restart its worker.`
+      `"${CODEX_HANDOVER_AGENT_NAME}" needs Codex. Sign in on your machine (codex login) and restart its worker, or choose another agent.`
     );
     expect((await setupAnswer(page)).run).toBeNull();
 

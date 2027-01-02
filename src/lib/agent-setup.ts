@@ -208,7 +208,7 @@ function obstacleDetail(obstacle: NonNullable<AgentSetupFacts["obstacle"]>, fact
       };
     case "machine-lacks-cli":
       return {
-        detail: `"${agentName}" needs ${runsOn}${lacksTogether ? " on one machine" : ""}. Sign in on your machine ${signIn}.`,
+        detail: `"${agentName}" needs ${runsOn}${lacksTogether ? " on one machine" : ""}. Sign in on your machine ${signIn}, or choose another agent.`,
       };
     case "machine-refuses-gates":
       return {

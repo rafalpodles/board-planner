@@ -201,19 +201,19 @@ test.describe("a member's own task, as the board changes under it", () => {
     expect(reads).toEqual([`/api/projects/${PROJECT_KEY}/handover`]);
   });
 
-  test("a paused machine is named as connected but not taking work", async ({ page }) => {
+  test("a paused machine is named as paused, with how to resume it", async ({ page }) => {
     await setBoardReadiness({ repositoryUrl: HANDOVER_REPOSITORY, workerEnabled: true });
     await seedMachine("git@github.com:e2e/handover-board.git", { command: "pause" });
     await openAs(page, "member");
 
     await expect(notice(page)).toHaveAttribute("data-reason", "machine-paused");
     await expect(notice(page)).toHaveText(
-      "Nothing will run this yet. Your machine is connected but not taking work: an admin paused it. Resume it from the menubar app on that machine, or ask an admin to."
+      "Nothing will run this yet. An admin paused your machine. Resume it from its menubar app, or ask an admin to."
     );
     await expect(waiting(page)).toHaveCount(0);
   });
 
-  test("a stopped machine is named as connected but not taking work", async ({ page }) => {
+  test("a stopped machine is named as stopped", async ({ page }) => {
     await setBoardReadiness({ repositoryUrl: HANDOVER_REPOSITORY, workerEnabled: true });
     await seedMachine("git@github.com:e2e/handover-board.git", { command: "stop" });
     await openAs(page, "member");
@@ -361,7 +361,7 @@ test.describe("a member's own task, as the board changes under it", () => {
 
     await expect(notice(page)).toHaveAttribute("data-reason", "machine-paused");
     await expect(notice(page)).toHaveText(
-      "Nothing will run this yet. Your machine is connected but not taking work: it was paused on the machine itself. Resume it from the menubar app there."
+      "Nothing will run this yet. Your machine was paused on the machine itself. Resume it from its menubar app."
     );
 
     await machineSays(request, { halt: { paused: false, by: null, command: null } });
@@ -399,7 +399,7 @@ test.describe("a member's own task, as the board changes under it", () => {
 
     await expect(notice(page)).toHaveAttribute("data-reason", "machine-disabled");
     await expect(notice(page)).toHaveText(
-      "Nothing will run this yet. An admin switched your machine off, so it takes no work, and only an admin can switch it back on."
+      "Nothing will run this yet. An admin switched your machine off. Ask an admin to switch it back on."
     );
     await expect(notice(page).getByRole("link", { name: "Check it is running" })).toHaveCount(0);
   });

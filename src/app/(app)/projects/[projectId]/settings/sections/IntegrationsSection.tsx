@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
+import { REPOSITORY_DOCS_URL } from "@/lib/docs-urls";
 import { webhookDeliveryStatus } from "@/lib/webhook-delivery-status";
 import { useDraft } from "@/hooks/use-draft";
 import { clearsStoredToken } from "@/lib/host-bound-secrets";
@@ -577,6 +578,11 @@ export function IntegrationsSection({
               }
             : undefined
         }
+        description={
+          <a href={REPOSITORY_DOCS_URL} target="_blank" rel="noreferrer" className="text-primary underline">
+            How Repositories Work
+          </a>
+        }
       >
         <SettingRow
           label="Repository URL"
@@ -593,7 +599,7 @@ export function IntegrationsSection({
             <p className="mt-1.5 text-xs text-text-muted">
               {providerLabel
                 ? `Recognised as ${providerLabel}, so its connection is listed below.`
-                : "No pull requests are linked. For a self-hosted GitLab, save its host below."}
+                : "This host links no pull requests. For a self-hosted GitLab, save its host below."}
             </p>
           )}
         </SettingRow>

@@ -33,10 +33,16 @@ function staticImports(file: ts.SourceFile): string[] {
 const isLoader = (callee: ts.Expression) =>
   callee.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(callee) && callee.text === "require");
 
+function isCalledAtOnce(fn: ts.Node): boolean {
+  let outer = fn;
+  while (ts.isParenthesizedExpression(outer.parent)) outer = outer.parent;
+  return ts.isCallExpression(outer.parent) && outer.parent.expression === outer;
+}
+
 function calledImports(file: ts.SourceFile, when: "ever" | "atLoad"): string[] {
   const found: string[] = [];
   const visit = (node: ts.Node) => {
-    if (when === "atLoad" && ts.isFunctionLike(node)) return;
+    if (when === "atLoad" && ts.isFunctionLike(node) && !isCalledAtOnce(node)) return;
     if (ts.isCallExpression(node) && isLoader(node.expression) && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) {
       found.push(node.arguments[0].text);
     }
@@ -101,9 +107,13 @@ describe("what the browser is sent", () => {
     ['const crypto = await import("crypto");', ["crypto"]],
     ['const crypto = require("crypto");', ["crypto"]],
     ['if (ready) { require("node:crypto"); }', ["node:crypto"]],
+    ['(async () => { await import("crypto"); })();', ["crypto"]],
+    ['const hash = (function () { return require("crypto"); })();', ["crypto"]],
     ['import type { Hash } from "crypto";', []],
     ['const hash = async () => (await import("crypto")).createHash("sha256");', []],
     ['function hash() { return require("crypto"); }', []],
+    ['later(() => require("crypto"));', []],
+    ['(() => () => require("crypto"))();', []],
   ])("counts what runs as the module loads: %s", (text, expected) => {
     expect(loadedAtOnce(parse("sample.ts", text)).filter(isBuiltin)).toEqual(expected);
   });

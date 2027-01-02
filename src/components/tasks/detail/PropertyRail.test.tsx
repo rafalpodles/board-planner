@@ -1154,7 +1154,7 @@ describe("the hand-over notice, with the board judged too", () => {
 
     expect(notice().dataset.reason).toBe(reason);
     expect(notice().textContent).toBe(
-      `Nothing will run this yet. Your machine is connected but not taking work: an admin ${state} it. Resume it from the menubar app on that machine, or ask an admin to.`
+      `Nothing will run this yet. An admin ${state} your machine. Resume it from its menubar app, or ask an admin to.`
     );
     expect(screen.queryByRole("link", { name: "Settings → Workers" })).toBeNull();
     expect(screen.queryByTestId("handover-waiting")).toBeNull();
@@ -1166,7 +1166,7 @@ describe("the hand-over notice, with the board judged too", () => {
       withBoard({ machine: state }, {}, { viewerIsInstanceAdmin: true });
 
       expect(notice().textContent).toBe(
-        `Nothing will run this yet. Your machine is connected but not taking work: it is ${state}. Resume it in Settings → Workers, or from the menubar app on that machine.`
+        `Nothing will run this yet. Your machine is ${state}. Resume it in Settings → Workers or from its menubar app.`
       );
       expect(screen.getByRole("link", { name: "Settings → Workers" }).getAttribute("href")).toBe(
         "/settings/workers"
@@ -1184,7 +1184,7 @@ describe("the hand-over notice, with the board judged too", () => {
 
       expect(notice().dataset.reason).toBe(reason);
       expect(notice().textContent).toBe(
-        `Nothing will run this yet. Your machine is connected but not taking work: it was ${state} on the machine itself. Resume it from the menubar app there.`
+        `Nothing will run this yet. Your machine was ${state} on the machine itself. Resume it from its menubar app.`
       );
       expect(screen.queryByRole("link", { name: "Settings → Workers" })).toBeNull();
     }
@@ -1197,7 +1197,7 @@ describe("the hand-over notice, with the board judged too", () => {
 
     expect(notice().dataset.reason).toBe("machine-disabled");
     expect(notice().textContent).toBe(
-      "Nothing will run this yet. An admin switched your machine off, so it takes no work, and only an admin can switch it back on."
+      "Nothing will run this yet. An admin switched your machine off. Ask an admin to switch it back on."
     );
     expect(screen.queryByRole("link", { name: "Check it is running" })).toBeNull();
   });
@@ -1206,7 +1206,7 @@ describe("the hand-over notice, with the board judged too", () => {
     withBoard({ machine: "disabled" }, {}, { viewerIsInstanceAdmin: true });
 
     expect(notice().textContent).toBe(
-      "Nothing will run this yet. Your machine is switched off in Settings → Workers, so it takes no work; switch it back on there."
+      "Nothing will run this yet. Your machine is switched off. Switch it back on in Settings → Workers."
     );
     expect(screen.getByRole("link", { name: "Settings → Workers" }).getAttribute("href")).toBe(
       "/settings/workers"
@@ -1234,7 +1234,7 @@ describe("the hand-over notice, with the board judged too", () => {
 
     expect(notice().dataset.reason).toBe("machine-held");
     expect(notice().textContent).toBe(
-      "Nothing will run this yet. Your machine is connected but not taking work: the Free plan runs one machine per organisation, and another one was connected first. An admin can upgrade to Pro to use it too."
+      "Nothing will run this yet. The Free plan runs one machine per organisation, and another was connected first. An admin can upgrade to Pro."
     );
     expect(screen.queryByRole("link", { name: "Upgrade to Pro" })).toBeNull();
   });
@@ -1242,6 +1242,9 @@ describe("the hand-over notice, with the board judged too", () => {
   it("gives an admin whose machine waits on the Free plan the way to upgrade", () => {
     withBoard({ machine: "held" }, {}, { viewerIsInstanceAdmin: true });
 
+    expect(notice().textContent).toBe(
+      "Nothing will run this yet. The Free plan runs one machine per organisation, and another was connected first. Upgrade to Pro."
+    );
     expect(screen.getByRole("link", { name: "Upgrade to Pro" }).getAttribute("href")).toBe("/settings/organisation");
   });
 

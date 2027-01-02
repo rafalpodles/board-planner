@@ -14,6 +14,7 @@ import { agentSetupComplete, type SetupStep, type SetupStepKey } from "@/lib/age
 import { endSetup, keepSetupSince, readSetupSince } from "@/lib/agent-setup-since";
 import { projectPath, taskPath } from "@/lib/urls";
 import { APP_NAME } from "@/lib/brand";
+import { SETUP_STEP_FAILS_DOCS_URL } from "@/lib/docs-urls";
 import type { ApiAgentSetup } from "@/types";
 import { Loading } from "@/components/ui/Spinner";
 
@@ -207,6 +208,13 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
               <StepRow key={step.key} step={step} />
             ))}
           </ol>
+          {setup && !complete && (
+            <p className="mt-3 text-xs">
+              <a href={SETUP_STEP_FAILS_DOCS_URL} target="_blank" rel="noreferrer" className="text-primary underline">
+                What to Do When a Step Fails
+              </a>
+            </p>
+          )}
           {setup && complete && setup.needsAgent && setup.projectKey && (
             <p className="mt-4 text-sm text-text-muted" data-testid="setup-needs-agent">
               {setup.projectKey}-{setup.needsAgent.taskNumber} has no agent to run it.{" "}

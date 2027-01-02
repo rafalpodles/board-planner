@@ -452,7 +452,7 @@ describe("GET /api/onboarding/agent-setup", () => {
         expect(machine).toMatchObject({
           state: "waiting",
           detail:
-            "\"Default\" needs Codex. Sign in on your machine (codex login) and restart its worker.",
+            "\"Default\" needs Codex. Sign in on your machine (codex login) and restart its worker, or choose another agent.",
         });
         expect(run).toBeNull();
       });

@@ -401,12 +401,12 @@ test.describe("the repository URL field", () => {
       await expect(recognised).toBeVisible({ timeout: 1_000 });
     }).toPass({ timeout: 15_000 });
     await expect(page.getByText("Host not recognised", { exact: true })).toHaveCount(0);
-    await expect(page.getByText(/^No pull requests are linked\./)).toHaveCount(0);
+    await expect(page.getByText(/^This host links no pull requests\./)).toHaveCount(0);
     await expect(githubRow).toBeVisible();
 
     await field.fill("https://git.unknown.example/owner/repo");
     await expect(page.getByText("Host not recognised", { exact: true })).toBeVisible();
-    await expect(page.getByText(/^No pull requests are linked\./)).toBeVisible();
+    await expect(page.getByText(/^This host links no pull requests\./)).toBeVisible();
     await expect(recognised).toHaveCount(0);
     await expect(githubRow).toHaveCount(0);
 

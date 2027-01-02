@@ -399,6 +399,12 @@ describe("changing what a step may touch, under agents that already use it (BP-7
     expect((await put({ capability: "edit" })).status).toBe(200);
   });
 
+  it("records nothing in the audit log, as nothing was saved (BP-1323)", async () => {
+    agentsUsingIt({ name: "Careful", composition: breaksOnWrite });
+    await refusal();
+    expect(logInstanceAudit).not.toHaveBeenCalled();
+  });
+
   // /api/agents sends a personal agent only to its owner, so its name is not the admin's to read
   it("does not name another person's personal agent, only whose it is", async () => {
     agentsUsingIt({
