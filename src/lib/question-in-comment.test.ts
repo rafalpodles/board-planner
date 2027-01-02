@@ -34,7 +34,7 @@ async function worker(asks: object, { kept = true, whyItStopped = "" } = {}) {
 }
 
 const INTRO = "The execution worker stopped: the agent needs an answer before it can finish.";
-const ANSWER_THERE = "The question is shown above, on this task. Answer it there: a comment does not send the task back to work.";
+const ANSWER_THERE = "Answer above to send the task back to work.";
 
 describe("a comment that repeats the question the page shows", () => {
   it("points at the card and keeps the rest of what the worker wrote", async () => {
@@ -67,7 +67,7 @@ describe("a comment that repeats the question the page shows", () => {
     ["the reader may not answer, or the card takes no answer now", { canAnswer: false }],
   ])("does not send anybody to answer when %s", async (_name, over) => {
     const { comments, record } = await worker(ASKED);
-    expect(withoutRepeatedQuestion(comments[0], [record(over)])).toBe(`${INTRO}\n\nThe question is shown above, on this task.\n\nThe worktree is kept.`);
+    expect(withoutRepeatedQuestion(comments[0], [record(over)])).toBe(`${INTRO}\n\nThe question is shown above.\n\nThe worktree is kept.`);
   });
 
   it.each(["web-ui", "legacy"] as const)("leaves a comment from %s as it was written", async (source) => {

@@ -132,7 +132,7 @@ test("one notification leads to the card, an answer sends the task back, and the
   await expect(card(page).getByTestId("question-reason")).toContainText(REASON);
   await expect(card(page).locator("label").filter({ hasText: OWNERS })).toContainText("Recommended");
   const comment = page.getByText("The execution worker stopped: the agent needs an answer").locator("..");
-  await expect(comment).toContainText("The question is shown above, on this task.");
+  await expect(comment).toContainText("Answer above to send the task back to work.");
   await expect(comment).toContainText("The worktree is kept");
   await expect(comment).not.toContainText(REASON);
 
@@ -146,7 +146,7 @@ test("one notification leads to the card, an answer sends the task back, and the
   await expect(card(page).getByTestId("question-answer")).toContainText(NOBODY);
   await expect(card(page).getByTestId("question-answer")).toContainText("After one last export.");
   await expect(card(page).getByTestId("question-headline")).toBeFocused();
-  await expect(card(page).getByTestId("question-status")).toContainText("The next run reads this answer.");
+  await expect(card(page).getByTestId("question-headline")).toHaveText("Answered");
   expect((await mail()).filter((m) => m.to.includes(ADMIN_MAILBOX))).toHaveLength(1);
 
   const { body } = await claim(request);
@@ -158,7 +158,7 @@ test("one notification leads to the card, an answer sends the task back, and the
   await expect(card(page)).toHaveCount(0);
 });
 
-test("an answer that will start nothing says why", async ({ page, request }) => {
+test("an answer that will start nothing says so", async ({ page, request }) => {
   await ask(request);
   await (await db()).collection("projects").updateOne({ _id: PROJECT_ID }, { $set: { "worker.enabled": false } });
 
@@ -167,7 +167,7 @@ test("an answer that will start nothing says why", async ({ page, request }) => 
   await card(page).getByRole("textbox").fill("The owners.");
   await send(page).click();
 
-  await expect(card(page).getByTestId("question-will-not-run")).toContainText("The answer is saved and the task is in");
+  await expect(card(page).getByTestId("question-will-not-run")).toHaveText("Nothing will run it yet. See the Agent field.");
 });
 
 test("somebody whose role only reads sees the question and no way to answer", async ({ request, browser }) => {
@@ -178,7 +178,7 @@ test("somebody whose role only reads sees the question and no way to answer", as
   await openTask(page);
 
   await expect(card(page).getByTestId("question-options")).toContainText(NOBODY);
-  await expect(card(page).getByTestId("question-status")).toContainText("does not let you answer");
+  await expect(card(page).getByTestId("question-status")).toHaveText("To answer, you need the right to edit and move tasks.");
   await expect(card(page).getByRole("button")).toHaveCount(0);
   await expect(card(page).getByRole("textbox")).toHaveCount(0);
   await member.close();
@@ -220,7 +220,7 @@ test("of two people the second is told who answered, and keeps what they wrote",
   await send(page).click();
 
   await expect(card(page).getByTestId("question-answer")).toContainText(`Answered by ${MEMBER_FULL_NAME}`);
-  await expect(card(page).getByTestId("question-status")).toContainText("somebody else answered first");
+  await expect(card(page).getByTestId("question-status")).toContainText("Not sent: somebody answered first.");
   await expect(card(page).getByTestId("question-unsent")).toContainText("Mine came second.");
 });
 

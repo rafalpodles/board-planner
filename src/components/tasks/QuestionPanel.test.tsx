@@ -54,6 +54,7 @@ function open(first: Task = task(), { mayMove = true, columns = COLUMNS } = {}) 
 }
 
 const standing = () => screen.getByTestId("question-panel").dataset.standing;
+const headline = () => screen.getByTestId("question-headline").textContent;
 const status = () => screen.getByTestId("question-status").textContent;
 const button = () => screen.getByRole("button", { name: "Answer and Continue" }) as HTMLButtonElement;
 const write = (value: string) => fireEvent.change(screen.getByRole("textbox"), { target: { value } });
@@ -111,21 +112,23 @@ describe("an open question", () => {
     expect(screen.getByTestId("question-options").textContent).toContain("Postgres");
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.queryByRole("textbox")).toBeNull();
-    expect(status()).toMatch(/does not let you answer/);
+    expect(headline()).toBe("An agent needs an answer");
+    expect(status()).toBe("To answer, you need the right to edit and move tasks.");
   });
 });
 
 describe("an answered question", () => {
-  it("says who answered, what, and that the next run reads it", () => {
+  it("says who answered and what, and nothing more while a run is on its way", () => {
     open(task({ status: "todo", question: answeredBy(BEN), handover: { willRun: true } }));
     expect(screen.getByTestId("question-answer").textContent).toMatch(/^Mongothe cluster is thereAnswered by Ben Two · /);
-    expect(status()).toBe("The task is in To Do and waits for its assignee's machine. The next run reads this answer.");
+    expect(headline()).toBe("Answered");
+    expect(status()).toBe("");
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("says why nothing will run, in the words the task's agent row uses", () => {
+  it("sends the reader to the Agent field when nothing will run", () => {
     open(task({ status: "todo", question: answeredBy(BEN), handover: { willRun: false, why: "it waits on unfinished blockers (TP-9)" } }));
-    expect(screen.getByTestId("question-will-not-run").textContent).toBe("The answer is saved and the task is in To Do, but it waits on unfinished blockers (TP-9).");
+    expect(screen.getByTestId("question-will-not-run").textContent).toBe("Nothing will run it yet. See the Agent field.");
   });
 
   it("keeps the options beside an answer in words, and names an answerer who is gone", () => {
@@ -149,26 +152,26 @@ describe("an answer that is not taken", () => {
   it("keeps what was written when somebody else answered first, and says how to add it", async () => {
     await sendInto(task({ status: "todo", question: answeredBy(BEN), handover: { willRun: true } }), ALREADY_ANSWERED);
     expect(screen.getByTestId("question-unsent").textContent).toContain("keep them");
-    expect(status()).toMatch(/somebody else answered first\. To add it, post it as a comment before the next run starts/);
+    expect(status()).toBe("Not sent: somebody answered first. Post it as a comment for the next run.");
   });
 
   it("says only that somebody else was first when no run will read a comment", async () => {
     await sendInto(task({ status: "doing", execution: { phase: "Edit" } as never, question: answeredBy(BEN) }), ALREADY_ANSWERED);
-    expect(status()).toBe("Your answer was not sent, because somebody else answered first.");
+    expect(status()).toBe("Not sent: somebody answered first.");
     expect(screen.getByTestId("question-unsent").textContent).toContain("keep them");
   });
 
   it("tells somebody who answered in another window so, beside the answer that is saved", async () => {
     await sendInto(task({ status: "todo", question: answeredBy(ME), handover: { willRun: true } }), ALREADY_ANSWERED);
-    expect(status()).toMatch(/^You already answered this question, so this was not sent\./);
-    expect(status()).not.toMatch(/somebody else/);
+    expect(status()).toBe("Not sent: you already answered. Post it as a comment for the next run.");
     expect(screen.getByTestId("question-answer").textContent).toContain("the cluster is there");
     expect(screen.getByTestId("question-unsent").textContent).toContain("keep them");
   });
 
   it("calls nothing unsent when the saved answer is this very one", async () => {
     await sendInto(task({ status: "todo", question: answeredBy(ME, { option: "", text: "keep them" }) }), ALREADY_ANSWERED);
-    expect(status()).toBe("You already answered this question, and that answer is saved.");
+    expect(headline()).toBe("Answered");
+    expect(status()).toBe("");
     expect(screen.queryByTestId("question-unsent")).toBeNull();
   });
 
@@ -191,7 +194,7 @@ describe("an answer that is not taken", () => {
     await waitFor(() => expect(onMove).toHaveBeenCalledWith("checking"));
     becomes(task());
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("keep them");
-    expect(status()).toBe("Your answer is still here, and was not sent yet.");
+    expect(status()).toBe("Not sent. Try again.");
     write("");
     expect(status()).toBe("");
   });
@@ -204,14 +207,15 @@ describe("an answer that is not taken", () => {
     write("keep them");
     fireEvent.click(button());
     await waitFor(() => expect(standing()).toBe("taken"));
-    expect(status()).toMatch(/^Your answer was not sent\..*Taken by Ben Two through Claude Code since .* take the task back under Agent Session\.$/);
+    expect(headline()).toBe("Not answered: the task was taken by Ben Two");
+    expect(status()).toBe("To answer, take the task back.");
     expect(screen.getByTestId("question-panel").textContent).not.toMatch(/moved/i);
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByTestId("question-unsent").textContent).toContain("keep them");
 
     view.becomes(task());
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("keep them");
-    expect(status()).toBe("Your answer is still here. It was not sent, because the task was taken by Ben Two through Claude Code.");
+    expect(status()).toBe("Not sent: the task was taken by Ben Two.");
     view.becomes(task({ status: "doing", question: question({ canAnswer: false }), hold: { ...hold, over: true } }));
     expect(standing()).toBe("moved");
   });
@@ -223,7 +227,7 @@ describe("an answer that is not taken", () => {
     fireEvent.click(screen.getByRole("radio", { name: /Mongo/ }));
     write("keep them");
     fireEvent.click(button());
-    await waitFor(() => expect(status()).toBe("Your answer was not sent, because the agent has asked something else since. Check that what you wrote still fits."));
+    await waitFor(() => expect(status()).toBe("Not sent: the agent asked something new."));
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("keep them");
     expect(screen.getAllByRole("radio").some((each) => (each as HTMLInputElement).checked)).toBe(false);
     write("keep them, for 17");
@@ -236,7 +240,7 @@ describe("an answer that is not taken", () => {
     write("keep them");
     fireEvent.click(screen.getByRole("radio", { name: /Mongo/ }));
     fireEvent.click(button());
-    await waitFor(() => expect(status()).toBe("Your answer was not sent. The server could not be reached. Your answer is still here, so you can send it again."));
+    await waitFor(() => expect(status()).toBe("Not sent. Try again."));
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("keep them");
     expect((screen.getByRole("radio", { name: /Mongo/ }) as HTMLInputElement).checked).toBe(true);
     await waitFor(() => expect(document.activeElement).toBe(button()));
@@ -258,7 +262,7 @@ describe("an answer that is not taken", () => {
     const view = open();
     write("keep them");
     fireEvent.click(button());
-    await waitFor(() => expect(status()).toBe("Your answer was not sent. Could not save. Your answer is still here, so you can send it again."));
+    await waitFor(() => expect(status()).toBe("Not sent. Try again."));
     return view;
   }
 
@@ -268,7 +272,7 @@ describe("an answer that is not taken", () => {
   ])("does not carry the failure over to %s", async (_name, over) => {
     const { becomes } = await failedToSend();
     becomes(task(over));
-    expect(status()).not.toContain("Could not save");
+    expect(status()).not.toContain("Not sent");
   });
 
   it("drops the failure and holds the words still while it is sent again", async () => {
@@ -291,7 +295,7 @@ describe("a card that changes under somebody who writes", () => {
     becomes(task({ question: question({ id: "q2" }) }));
     expect((screen.getByRole("radio", { name: /Mongo/ }) as HTMLInputElement).checked).toBe(false);
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("keep them");
-    expect(status()).toBe("The agent has asked something else since. Check that what you wrote still fits.");
+    expect(status()).toBe("The agent asked something new.");
   });
 
   describe("when the answer was saved and only its reply was lost", () => {
@@ -303,7 +307,7 @@ describe("a card that changes under somebody who writes", () => {
       fireEvent.click(screen.getByRole("radio", { name: /Mongo/ }));
       write("keep them ");
       fireEvent.click(button());
-      await waitFor(() => expect(status()).toMatch(/could not be reached/));
+      await waitFor(() => expect(status()).toBe("Not sent. Try again."));
       return view;
     }
     function expectAnEmptyForm() {
@@ -323,7 +327,8 @@ describe("a card that changes under somebody who writes", () => {
       post.mockRejectedValueOnce(refusal(409, ALREADY_ANSWERED));
       view.afterReload(task({ status: "todo", question: SAVED }));
       fireEvent.click(button());
-      await waitFor(() => expect(status()).toBe("You already answered this question, and that answer is saved."));
+      await waitFor(() => expect(headline()).toBe("Answered"));
+      expect(status()).toBe("");
       view.becomes(next());
       expectAnEmptyForm();
     });
@@ -335,7 +340,8 @@ describe("a card that changes under somebody who writes", () => {
       view.afterReload(task({ status: "todo", question: saved }));
       fireEvent.click(screen.getByRole("radio", { name: /Mongo/ }));
       fireEvent.click(button());
-      await waitFor(() => expect(status()).toBe("You already answered this question, and that answer is saved."));
+      await waitFor(() => expect(headline()).toBe("Answered"));
+      expect(status()).toBe("");
       view.becomes(next(saved));
       expectAnEmptyForm();
     });
@@ -356,7 +362,7 @@ describe("a card that changes under somebody who writes", () => {
     ])("keeps the words when the saved answer is %s", async (_name, saved) => {
       (await lost()).becomes(next(saved));
       expect((screen.getByRole("textbox") as HTMLTextAreaElement).value.trim()).toBe("keep them");
-      expect(status()).toMatch(/asked something else since/);
+      expect(status()).toBe("The agent asked something new.");
     });
   });
 
@@ -434,7 +440,7 @@ describe("the column a question was asked in", () => {
     cleanup();
     const { onMove } = open(task({ status: "triage", question: question({ canAnswer: false }) }), { columns: SINCE });
     expect(standing()).toBe("moved");
-    expect(status()).toMatch(/in Triage now, and an answer is taken only in Checking/);
+    expect(status()).toBe("Move it back to answer.");
     fireEvent.click(screen.getByRole("button", { name: "Move Back to Checking" }));
     expect(onMove).toHaveBeenCalledWith("checking");
   });
@@ -446,25 +452,29 @@ describe("the column a question was asked in", () => {
   ])("closes the card once it is gone, with the task %s", (_name, over) => {
     open(task(over), { columns: SINCE.filter((column) => column.id !== "checking") });
     expect(standing()).toBe("closed");
+    expect(headline()).toBe("Not answered: its column was removed");
+    expect(status()).toBe("Post it as a comment for the next run.");
     expect(screen.queryByRole("button")).toBeNull();
   });
 });
 
 describe("a question an answer would be refused for", () => {
   it.each([
-    ["moved", { status: "todo" }, /in To Do now, and an answer is taken only in Checking/],
-    ["archived", { archivedAt: "2027-01-01T00:00:00Z" }, /Restore the task/],
-    ["running", { status: "doing", execution: { phase: "Edit" } as never }, /works without an answer now/],
-  ])("offers no answer once the task is %s", (expected, over, says) => {
+    ["moved", "Not answered: the task was moved", "Move it back to answer.", { status: "todo" }],
+    ["archived", "Not answered: the task is archived", "Restore it to answer.", { archivedAt: "2027-01-01T00:00:00Z" }],
+    ["new-run", "Not answered: a new run started", "", { status: "doing", execution: { phase: "Edit" } as never }],
+    ["new-run", "Not answered: a new run started", "", { question: question({ canAnswer: false, state: "closed" }) }],
+  ])("offers no answer and says why in a line: %s", (expected, title, line, over) => {
     open(task({ question: question({ canAnswer: false }), ...over }));
     expect(standing()).toBe(expected);
     expect(screen.queryByRole("button", { name: "Answer and Continue" })).toBeNull();
-    expect(status()).toMatch(says);
+    expect(headline()).toBe(title);
+    expect(status()).toBe(line);
   });
 
   it("offers the way back only to somebody who may move the task", () => {
     open(task({ status: "todo", question: question({ canAnswer: false }) }), { mayMove: false });
     expect(screen.queryByRole("button")).toBeNull();
-    expect(status()).toMatch(/Somebody who may move it can send it back/);
+    expect(status()).toBe("To answer, you need the right to edit and move tasks.");
   });
 });

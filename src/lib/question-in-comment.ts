@@ -15,7 +15,7 @@ export function withoutRepeatedQuestion({ body, source }: Pick<ApiComment, "body
     const asked = questions.find((question) => squashed(questionAsText(question)) === squashed(text));
     if (!asked) return block;
     return asked.canAnswer
-      ? "The question is shown above, on this task. Answer it there: a comment does not send the task back to work."
-      : "The question is shown above, on this task.";
+      ? "Answer above to send the task back to work."
+      : "The question is shown above.";
   });
 }

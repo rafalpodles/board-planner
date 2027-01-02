@@ -16,7 +16,7 @@ describe("earlier questions", () => {
     expect((screen.getByTestId("earlier-questions") as HTMLDetailsElement).open).toBe(false);
     expect(screen.getByText("Earlier Questions from Agents (2)")).toBeTruthy();
     const [unanswered, answered] = screen.getAllByRole("listitem", { hidden: true });
-    expect(unanswered.textContent).toMatch(/Question 2\?Asked .*Nobody answered it here/);
+    expect(unanswered.textContent).toMatch(/Question 2\?Asked .*· Not answered$/);
     expect(answered.textContent).toMatch(/Question 1\?BAnswered by Ben Two/);
   });
 

@@ -967,7 +967,7 @@ describe("TaskDetail, a question an agent asked (BP-1285)", () => {
     api.post.mockResolvedValue({ ...task, ...now });
     fireEvent.change(screen.getByRole("textbox", { name: "Your Answer" }), { target: { value: "Postgres" } });
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Answer and Continue" })));
-    await waitFor(() => expect(screen.getByTestId("question-will-not-run").textContent).toBe("The answer is saved and the task is in To Do, but no machine is on."));
+    await waitFor(() => expect(screen.getByTestId("question-will-not-run").textContent).toBe("Nothing will run it yet. See the Agent field."));
     expect(emitBoardRefresh).toHaveBeenCalledWith("TP");
   });
 

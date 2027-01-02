@@ -19,7 +19,7 @@ export function EarlierQuestions({ questions }: { questions: ApiTaskQuestion[] }
               <AnsweredQuestion question={question} answer={question.answer} />
             ) : (
               <p className="text-meta text-text-muted">
-                Asked {new Date(question.askedAt).toLocaleString()}. Nobody answered it here before the task went on.
+                Asked {new Date(question.askedAt).toLocaleString()} · Not answered
               </p>
             )}
           </li>
