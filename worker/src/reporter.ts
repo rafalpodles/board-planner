@@ -150,11 +150,11 @@ export function createReporter(
     // task screen shows it, and all there is on a board from before the record
     async asked(task, question, files) {
       lastRelease.delete(task.taskId);
-      await comment(
+      const commented = await comment(
         task,
         `The execution worker stopped: the agent needs an answer before it can finish.\n\n${literally(questionText(question))}\n\n${safeText(besideTheQuestion(question, files))}`
       );
-      const op = { projectId: task.projectId, taskId: task.taskId, runId: task.runId, review: statusIds.review, question };
+      const op = { projectId: task.projectId, taskId: task.taskId, runId: task.runId, review: statusIds.review, question, commented };
       try {
         await askOrMove(api, op);
       } catch (error) {

@@ -46,12 +46,14 @@ export async function askQuestion(
       { "execution.workerId": workerId, "execution.lastRunId": runId },
       // Kept already, and answered and claimed again before the worker heard so
       { "question.askedBy.workerId": workerId, "question.askedBy.runId": runId },
+      { earlierQuestions: { $elemMatch: { "askedBy.workerId": workerId, "askedBy.runId": runId } } },
     ],
   })
-    .select("+question")
+    .select("+question +earlierQuestions")
     .lean<ITask | null>();
   if (!task) return { ok: false, error: NOT_HELD_BY_THE_RUN, status: 412 };
-  if (task.question?.askedBy.runId === runId) return { ok: true };
+  const kept = [task.question, ...(task.earlierQuestions ?? [])];
+  if (kept.some((question) => question?.askedBy.runId === runId)) return { ok: true };
   if (task.execution.runId !== runId) return { ok: false, error: NOT_HELD_BY_THE_RUN, status: 412 };
 
   const projectId = String(task.project);

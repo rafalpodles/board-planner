@@ -70,8 +70,8 @@ review column. Somebody signed in to the app who may edit and move the task answ
 /api/projects/:id/tasks/:id/answer`): the task returns to the approved column it came from with all its
 attempts back, and the answer reaches the next run in `lastQuestion`. No token, connected app or machine
 can answer. A new claim closes a question nobody answered. A question that could not be delivered
-waits in the outbox; if the task has left the run by then, it becomes a comment that says it cannot be
-answered on the task. The next run gets the comments written since the question was recorded, so one
+waits in the outbox; if the task has left the run by then, a comment says it could not be kept on the
+task. The next run gets the comments written since the question was recorded, so one
 written while it still waited in the outbox is not among them. A board older than this has no such endpoint,
 so there the worker posts the comment and moves the task, and the run is recorded as `blocked` on
 either.

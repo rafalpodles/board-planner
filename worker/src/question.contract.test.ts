@@ -16,7 +16,7 @@ function bodyOf(source: string, name: string): string {
 const limit = (source: string, name: string) => Number(new RegExp(`const ${name} = ([\\d_]+);`).exec(source)?.[1].replaceAll("_", ""));
 
 describe("a question on both sides", () => {
-  it("is put into words the same way, so the comment and the next run say one thing", () => {
+  it("is put into words the same way, in the comment and in the next prompt", () => {
     expect(bodyOf(WORKER, "questionText")).toBe(bodyOf(RECORD, "questionAsText"));
   });
 

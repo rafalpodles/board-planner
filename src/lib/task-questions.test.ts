@@ -187,6 +187,17 @@ describe("a run that ends with a question", () => {
     expect(task()).toEqual(before);
   });
 
+  it("answers a late repeat the same once a newer question took its place", async () => {
+    const earlier = { ...(waiting().question as Doc), state: "answered" };
+    const newer = { ...earlier, askedBy: { kind: "worker", workerId: "w2", runId: "r2" } };
+    const { db, task } = board({ ...running({ workerId: "w3", runId: "r3", lastRunId: "r3" }), question: newer, earlierQuestions: [earlier] });
+    const before = structuredCloneWithIds(task());
+
+    expect(await ask(db)).toEqual({ ok: true });
+    expect(await ask(db, "r1", "w2")).toMatchObject({ ok: false, status: 412 });
+    expect(task()).toEqual(before);
+  });
+
   it("does not undo where a person put the task while it ran", async () => {
     const { db, task } = board({ ...running({ runId: "" }), status: "done" });
 
@@ -210,7 +221,7 @@ describe("a run that ends with a question", () => {
   it("keeps the answered question it replaces, and a bounded number of them", async () => {
     const answered: Doc = { ...(waiting().question as Doc), state: "answered", answer: { option: "", text: "Postgres", by: ANNA, at: new Date() } };
     (answered.askedBy as Doc).runId = "r0";
-    const many = Array.from({ length: EARLIER_QUESTIONS_KEPT }, (_, n) => ({ n }));
+    const many = Array.from({ length: EARLIER_QUESTIONS_KEPT }, (_, n) => ({ n, askedBy: { kind: "worker", workerId: "w9", runId: `old${n}` } }));
     const { db, task } = board({ ...running(), question: answered, earlierQuestions: many });
 
     await ask(db);
@@ -218,7 +229,7 @@ describe("a run that ends with a question", () => {
     const kept = task().earlierQuestions as Doc[];
     expect(kept).toHaveLength(EARLIER_QUESTIONS_KEPT);
     expect(kept.at(-1)).toMatchObject({ text: "Which database?", answer: { text: "Postgres" } });
-    expect(kept[0]).toEqual({ n: 1 });
+    expect(kept[0]).toMatchObject({ n: 1 });
   });
 
   it("does not keep a question nobody answered", async () => {

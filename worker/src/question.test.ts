@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiClient, ApiError } from "./api.js";
 import { createOutbox } from "./outbox.js";
 import {
+  ABOVE_NOT_KEPT,
   AskedByStep,
   filesAfterAQuestion,
   literally,
@@ -14,9 +15,15 @@ import {
   questionText,
   stoppedForAPerson,
 } from "./question.js";
+import { cleanUntrusted } from "./quote.js";
 import { createReporter } from "./reporter.js";
 import { scrub } from "./scrub.js";
 import { claimedTask } from "./__fixtures__/task.js";
+
+vi.mock("./quote.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./quote.js")>();
+  return { ...actual, cleanUntrusted: vi.fn(actual.cleanUntrusted) };
+});
 
 const ASKED = { text: "Which database?", reason: "It decides the schema", options: ["Postgres", "Mongo"], recommended: "Postgres" };
 const BY_STEP: AskedByStep = { ...ASKED, optionsLeftOut: 0, step: "implement", stepName: "Implement", stepIndex: 1 };
@@ -30,9 +37,8 @@ describe("what a model asked", () => {
     expect(stoppedForAPerson(result({ question: ASKED }), ENTRY, 1)).toBeNull();
   });
 
-  it("is asked when the step says blocked, gives no reason and fills the question", () => {
-    expect(stoppedForAPerson(result({ status: "blocked", blockedReason: " ", question: ASKED }), ENTRY, 1)).toEqual({ kind: "asked", question: BY_STEP });
-    expect(stoppedForAPerson(result({ status: "blocked", blockedReason: "no", question: ASKED }), ENTRY, 1)).toEqual({ kind: "blocked", reason: "no" });
+  it.each(["", " ", "See the question."])("is asked when the step says blocked because of %j and fills the question", (blockedReason) => {
+    expect(stoppedForAPerson(result({ status: "blocked", blockedReason, question: ASKED }), ENTRY, 1)).toEqual({ kind: "asked", question: BY_STEP });
     expect(stoppedForAPerson(result({ status: "blocked", question: { text: "" } }), ENTRY, 1)).toEqual({ kind: "blocked", reason: "" });
   });
 
@@ -83,7 +89,7 @@ describe("what a model asked", () => {
     expect(asked.recommended).toBe(asked.options[1]);
   });
 
-  it("is not changed when it is scrubbed again, so the comment, the record and the next prompt say one thing", () => {
+  it("is not changed when it is scrubbed again, field by field", () => {
     const assigned = 'API_KEY="abc",';
     const long = (limit: number) => `${"a".repeat(limit - 14)}\nAPI_KEY="${"b".repeat(40)}", and more`;
     for (const asked of [
@@ -100,6 +106,30 @@ describe("what a model asked", () => {
 
     expect(asked).toMatchObject({ options: ["a", "b", "c", "f"], recommended: "f", optionsLeftOut: 2 });
     expect(questionIn({ ...ASKED, options: ["a", "b", "c", "d", "e"], recommended: "b" })).toMatchObject({ options: ["a", "b", "c", "d"], optionsLeftOut: 1 });
+  });
+
+  it("counts as left out only what the limit dropped, not two that read the same once cut", () => {
+    const long = "x".repeat(MAX_OPTION_CHARS);
+    const asked = questionIn({ ...ASKED, options: [`${long}1`, `${long}2`, "b"] })!;
+
+    expect(asked.options).toHaveLength(2);
+    expect(asked.optionsLeftOut).toBe(0);
+    expect(questionIn({ ...ASKED, options: Array.from({ length: 5_000 }, (_, n) => `option ${n}`) })?.optionsLeftOut).toBe(4_996);
+  });
+
+  it("cleans a runaway list a bounded number of times, and its recommended option once", () => {
+    vi.mocked(cleanUntrusted).mockClear();
+    const recommended = `R${"r".repeat(100_000)}`;
+    questionIn({ ...ASKED, options: Array.from({ length: 5_000 }, (_, n) => `${n} ${"o".repeat(100_000)}`), recommended });
+
+    const seen = vi.mocked(cleanUntrusted).mock.calls.map(([text]) => text);
+    expect(seen.filter((text) => text.startsWith("R")).length).toBeLessThanOrEqual(10);
+    expect(seen.length).toBeLessThan(1_000);
+  });
+
+  it("finds a key block however late it ends", () => {
+    const key = `-----BEGIN PRIVATE KEY-----\n${"QUJD".repeat(10_000)}\n-----END PRIVATE KEY-----`;
+    expect(questionIn({ ...ASKED, text: `${key}\nWhich one?` })?.text).not.toContain("QUJD");
   });
 
   it("recommends nothing that is not among the options", () => {
@@ -192,6 +222,23 @@ describe("reporting a question", () => {
     expect(await outbox.flush(api)).toMatchObject({ pending: 1, dropped: 0 });
   });
 
+  it("says only that the question above was not kept where its comment is there", async () => {
+    const { api, reporter, outbox } = board(answers(412));
+    await reporter.asked(TASK, BY_STEP, "");
+
+    expect(api.comment.mock.calls.map(([, , body]) => body).slice(1)).toEqual([ABOVE_NOT_KEPT]);
+    expect(outbox.pending()).toBe(0);
+  });
+
+  it("lets a question go when the task itself is gone", async () => {
+    const { api, reporter, outbox } = board(answers(412));
+    api.comment.mockResolvedValueOnce(undefined).mockRejectedValue(new ApiError("gone", 404, ""));
+    await reporter.asked(TASK, BY_STEP, "");
+
+    expect(api.comment).toHaveBeenCalledTimes(2);
+    expect(outbox.pending()).toBe(0);
+  });
+
   it("says in the comment how many options were left out, and sends the board none of that", async () => {
     const { api, reporter } = board(async () => {});
     await reporter.asked(TASK, { ...BY_STEP, optionsLeftOut: 2 }, "The worktree is kept.");
@@ -200,12 +247,9 @@ describe("reporting a question", () => {
     expect(api.askQuestion).toHaveBeenCalledWith(REQUEST);
   });
 
-  it("leaves a question the run was too late for as a comment that says so, and moves nothing", async () => {
-    let late = false;
-    const { api, reporter, outbox } = board(async () => answers(late ? 412 : 500)());
-    await reporter.asked(TASK, BY_STEP, "");
-    late = true;
-    api.comment.mockClear();
+  it("leaves a question nobody has read yet as a comment of its own, and moves nothing", async () => {
+    const { api, outbox } = board(answers(412));
+    outbox.add({ kind: "question", projectId: TASK.projectId, taskId: TASK.taskId, runId: TASK.runId, review: "checking", question: BY_STEP, commented: false });
     api.comment.mockRejectedValueOnce(new ApiError("down", 502, ""));
 
     expect(await outbox.flush(api)).toMatchObject({ pending: 1, dropped: 0 });
@@ -220,7 +264,7 @@ describe("what becomes of the files", () => {
   it("is gone without a commit, and until the next run with one", () => {
     expect(filesAfterAQuestion({ keptAt: "", unpushed: "" })).toMatch(/^No files of this run are kept/);
     const kept = filesAfterAQuestion({ keptAt: "`/wt`", unpushed: "That is not pushed." });
-    expect(kept).toMatch(/^That is not pushed\. It is only on the worker host, in `\/wt`\. The next run, which an answer starts, replaces it/);
+    expect(kept).toMatch(/^That is not pushed\. It is only on the worker host, in `\/wt`\. The next run replaces it, so copy what you need first\.$/);
     expect(filesAfterAQuestion({ keptAt: "`/wt`", unpushed: "" })).toMatch(/^What the agent wrote after the last push is only/);
   });
 });
