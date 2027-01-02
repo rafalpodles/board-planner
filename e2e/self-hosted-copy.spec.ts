@@ -22,7 +22,7 @@ test("an admin's settings and audit log say audit log and your account, not inst
 
   await page.goto("/settings/audit");
   await expect(page.getByRole("heading", { name: "Audit Log" })).toBeVisible();
-  await expect(page.getByText(/^What changed across the organisation/)).toBeVisible();
+  await expect(page.getByText(/^Changes across the organisation/)).toBeVisible();
   await expect(page.getByText("This account and this instance")).toHaveCount(0);
   await expect(page.getByText("Instance audit log")).toHaveCount(0);
 });

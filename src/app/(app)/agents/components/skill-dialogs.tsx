@@ -84,7 +84,7 @@ function SkillFields({
   return (
     <div className="flex flex-col gap-4">
       {readOnly && (
-        <p className="text-dense text-text-muted">An admin changes skills. You can read this one here.</p>
+        <p className="text-dense text-text-muted">Only an admin can change this skill.</p>
       )}
       {skill && (
         <p className="text-meta text-text-muted">
@@ -105,7 +105,7 @@ function SkillFields({
       <Textarea
         label="Description"
         value={description}
-        placeholder="What the skill does, and when an agent should use it"
+        placeholder="What it does and when to use it"
         rows={2}
         readOnly={readOnly}
         onChange={(e) => setDescription(e.target.value)}
@@ -170,7 +170,7 @@ function SkillFields({
         <>
           {files.length + 1 >= SKILL_MAX_FILES ? (
             <p role="status" className="text-meta text-text-muted">
-              A skill may hold at most {SKILL_MAX_FILES} files, {SKILL_ENTRY_FILE} among them.
+              At most {SKILL_MAX_FILES} files, {SKILL_ENTRY_FILE} included.
             </p>
           ) : (
             <Button

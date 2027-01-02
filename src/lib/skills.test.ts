@@ -150,7 +150,7 @@ describe("changing a skill", () => {
   it("refuses an edit made on an older version", async () => {
     const id = await first();
     await update(id, 1, draft("one", 20));
-    expect(await update(id, 1, draft("one", 30))).toMatchObject({ ok: false, status: 409, error: expect.stringMatching(/Copy your text first/) });
+    expect(await update(id, 1, draft("one", 30))).toMatchObject({ ok: false, status: 409, error: expect.stringMatching(/Copy your text/) });
     expect(stored()).toBe(20);
   });
 

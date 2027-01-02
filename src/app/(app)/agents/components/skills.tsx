@@ -51,14 +51,14 @@ export function SkillCatalog({
         <LoadFailed
           testId="skills-stale"
           variant="row"
-          message="Failed to refresh the skills, so what follows may be out of date."
+          message="Failed to refresh. This list may be out of date."
           busy={store.refreshing}
           onRetry={store.reload}
         />
       )}
       <Section
         title="Skills"
-        hint="Written instructions for one kind of work. The library only keeps them for now: agents do not read them yet, and the PM agent does not get them in this version."
+        hint="Written instructions for agents. Not used by agents yet."
       >
         {skills ? (
           <>

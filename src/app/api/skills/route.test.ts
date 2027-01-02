@@ -122,7 +122,7 @@ describe("what is refused before the library", () => {
 
   it("is an edit or a deletion that does not say which version it was made on", async () => {
     expect((await call(one.PUT, DRAFT)).status).toBe(400);
-    expect((await call(one.DELETE, {})).status).toBe(400);
+    for (const body of [{}, { revision: { $gt: 0 } }]) expect((await call(one.DELETE, body)).status).toBe(400);
     expect(touched()).toEqual([]);
   });
 

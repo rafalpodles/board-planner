@@ -181,8 +181,7 @@ const GROUPS: SettingsGroup[] = [
         id: "audit",
         label: "Audit Log",
         title: "Audit Log",
-        description:
-          "What changed across the organisation and who changed it: machines, skills, accounts and how they are signed into. Each project keeps its own log of its settings.",
+        description: "Changes across the organisation, and who made them.",
         keywords: "audit log history changes who when",
         icon: History,
       },

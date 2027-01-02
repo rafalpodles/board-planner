@@ -31,7 +31,7 @@ describe("a skill's name", () => {
   );
 
   it("keeps the name of a board's own rules free", () => {
-    expect(errorOf(skill({ name: "board-rules" }))).toMatch(/board's own rules/);
+    expect(errorOf(skill({ name: "board-rules" }))).toMatch(/is reserved/);
   });
 });
 
@@ -80,7 +80,7 @@ describe("the limits", () => {
   it("counts a file in bytes, not characters, and names the number", () => {
     expect(errorOf(skill({ files: [entry("x".repeat(SKILL_FILE_MAX_BYTES))] }))).toBeNull();
     expect(errorOf(skill({ files: [entry("x".repeat(SKILL_FILE_MAX_BYTES + 1))] }))).toBe(
-      "SKILL.md is 64 KB (65,537 bytes); a file may have at most 64 KB"
+      "SKILL.md is too large: at most 64 KB"
     );
     expect(errorOf(skill({ files: [entry("ż".repeat(SKILL_FILE_MAX_BYTES / 2 + 1))] }))).toMatch(/at most 64 KB/);
   });
@@ -88,7 +88,7 @@ describe("the limits", () => {
   it("takes twenty files and refuses the twenty-first", () => {
     const files = (count: number) => [entry(), ...Array.from({ length: count - 1 }, (_, i) => ({ path: `f${i}.md`, text: "" }))];
     expect(errorOf(skill({ files: files(SKILL_MAX_FILES) }))).toBeNull();
-    expect(errorOf(skill({ files: files(SKILL_MAX_FILES + 1) }))).toBe("A skill may hold at most 20 files; this one has 21");
+    expect(errorOf(skill({ files: files(SKILL_MAX_FILES + 1) }))).toBe("A skill may hold at most 20 files");
   });
 
   it("takes 256 KB a skill and no more", () => {

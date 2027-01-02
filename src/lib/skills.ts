@@ -11,12 +11,12 @@ const NOT_FOUND: SkillRefusal = { ok: false, status: 404, error: "Skill not foun
 const CHANGED_MEANWHILE: SkillRefusal = {
   ok: false,
   status: 409,
-  error: "Somebody else changed this skill while you were editing it. Copy your text first, then open the skill again to see their version.",
+  error: "Somebody else changed this skill. Copy your text, then open it again.",
 };
 const CHANGED_BEFORE_DELETE: SkillRefusal = {
   ok: false,
   status: 409,
-  error: "Somebody else changed this skill after you loaded it. Cancel and read their version, then delete it if you still want to.",
+  error: "Somebody else changed this skill. Read it again before you delete it.",
 };
 const nameTaken = (name: string): SkillRefusal => ({ ok: false, status: 409, error: `There is already a skill called ${name}` });
 const overLimit = (error: string): SkillRefusal => ({ ok: false, status: 400, error });

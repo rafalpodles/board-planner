@@ -52,6 +52,7 @@ function press(key: string, init: KeyboardEventInit = {}) {
 function clickScrim(container: HTMLElement) {
   const scrim = container.firstElementChild!;
   fireEvent.mouseDown(scrim);
+  fireEvent.mouseUp(scrim);
   fireEvent.click(scrim);
 }
 
@@ -367,8 +368,18 @@ describe("Modal dismissal, still intact", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
 
     fireEvent.mouseDown(screen.getByLabelText("Name"));
+    fireEvent.mouseUp(container.firstElementChild!);
     fireEvent.click(container.firstElementChild!);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays when a press began beside it and was let go inside", () => {
+    const onClose = vi.fn();
+    const { container } = renderModal({ onClose });
+    fireEvent.mouseDown(container.firstElementChild!);
+    fireEvent.mouseUp(screen.getByLabelText("Name"));
+    fireEvent.click(container.firstElementChild!);
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("closes from the header button", () => {

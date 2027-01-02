@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { ADMIN_AUTH, MEMBER_AUTH, SAME_ORIGIN } from "./api";
-import { cutOffAtTheRight, expectNoHorizontalPageScroll } from "./reachable";
+import { cutOffAtTheRight, expectNoHorizontalPageScroll, expectNothingClippedIn } from "./reachable";
 import { seed } from "./seed";
 import { signIn } from "./session";
 
@@ -34,6 +34,7 @@ const button = (within: Page | Locator, name: string) => within.getByRole("butto
 async function expectRoom(page: Page) {
   await expectNoHorizontalPageScroll(page);
   expect(await cutOffAtTheRight(page)).toEqual([]);
+  await expectNothingClippedIn(page.getByRole("tabpanel", { name: "Skills" }).getByRole("list"));
 }
 
 async function expectRoomIn(dialog: Locator) {
@@ -52,7 +53,7 @@ for (const width of [1280, 375]) {
     await signIn(page);
     await openSkills(page);
     await expect(page.getByText("No skills yet.")).toBeVisible();
-    await expect(page.getByText(/agents do not read them yet, and the PM agent does not get them in this version/)).toBeVisible();
+    await expect(page.getByText("Written instructions for agents. Not used by agents yet.")).toBeVisible();
 
     await button(page, "New Skill").click();
     const dialog = page.getByRole("dialog");

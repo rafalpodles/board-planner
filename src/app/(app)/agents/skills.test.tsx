@@ -72,7 +72,7 @@ describe("the skills tab", () => {
     await openTab();
     expect(screen.getByText("2 files · 2 KB")).toBeTruthy();
     expect(screen.getByTestId("skills-usage").textContent).toBe("1 of 30 skills, 2 KB of 1 MB");
-    expect(screen.getByText(/agents do not read them yet, and the PM agent does not get them in this version/)).toBeTruthy();
+    expect(screen.getByText("Written instructions for agents. Not used by agents yet.")).toBeTruthy();
   });
 
   it("shows a skill's words as text", async () => {
@@ -126,7 +126,7 @@ describe("somebody who is not an admin", () => {
 
   it("reads a skill whole and changes nothing in it", async () => {
     await openSkill();
-    expect(screen.getByText("An admin changes skills. You can read this one here.")).toBeTruthy();
+    expect(screen.getByText("Only an admin can change this skill.")).toBeTruthy();
     expect(valueOf("Instructions (SKILL.md)")).toBe(HOSTILE);
     expect(valueOf("File Name")).toBe("a.md");
     const fields = screen.getByRole("dialog").querySelectorAll<HTMLInputElement>("input, textarea");
@@ -174,7 +174,7 @@ describe("a new skill", () => {
     await openNew();
     for (let i = 1; i < 20; i++) fireEvent.click(button("+ Add File"));
     expect(screen.queryByRole("button", { name: "+ Add File" })).toBeNull();
-    expect(screen.getByRole("status").textContent).toMatch(/at most 20 files/);
+    expect(screen.getByRole("status").textContent).toBe("At most 20 files, SKILL.md included.");
   });
 
   it("says what is wrong without asking the server, and keeps what was typed", async () => {
@@ -193,7 +193,7 @@ describe("a new skill", () => {
     type("Name", "review");
     type("Description", long);
     fireEvent.click(inDialog("Create"));
-    expect((await screen.findByRole("alert")).textContent).toBe("A skill's description may have at most 1024 characters");
+    expect((await screen.findByRole("alert")).textContent).toBe("The description may have at most 1024 characters");
     expect(valueOf("Description")).toBe(long);
     expect(api.post).not.toHaveBeenCalled();
   });
@@ -238,6 +238,12 @@ describe("an opened skill", () => {
   it("says who edited it last and when", async () => {
     await openSkill();
     expect(screen.getByText("Edited by anna on 2 Jan 2027")).toBeTruthy();
+  });
+
+  it("does not jump to a file it holds", async () => {
+    await openSkill();
+    expect(screen.getByLabelText("File Name")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("dialog"));
   });
 
   it("covers the page while it is read, so nothing else can be opened over it", async () => {
