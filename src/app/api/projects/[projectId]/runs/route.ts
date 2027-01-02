@@ -76,11 +76,13 @@ function reachedRemoteIn(body: Record<string, unknown>, addressOf: Map<string, s
 const amountIn = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 
+const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
+
 function taskContextIn(value: unknown): SentTaskContext | undefined {
   const { epic, links, fields, cut, characters } = (value ?? {}) as Record<string, unknown>;
   const counts = [links, fields, characters];
   if (typeof epic !== "boolean" || typeof cut !== "boolean") return undefined;
-  if (!counts.every((count) => Number.isSafeInteger(count) && (count as number) >= 0)) return undefined;
+  if (!counts.every(isCount)) return undefined;
   return { epic, cut, links: links as number, fields: fields as number, characters: characters as number };
 }
 
@@ -188,6 +190,7 @@ export const POST = withProjectAccessOrWorker("run.manage", async (request, { pa
     repairs: Number.isInteger(body.repairs) ? amountIn(body.repairs) : undefined,
     repairCostUsd: amountIn(body.repairCostUsd),
     taskContext: taskContextIn(body.taskContext),
+    pictures: isCount(body.pictures) ? body.pictures : undefined,
   };
 
   try {

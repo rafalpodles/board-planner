@@ -6,6 +6,8 @@ import { unexpectedHistory } from "./provenance.js";
 import { AskedByStep, stoppedForAPerson } from "./question.js";
 import { RecordedDir } from "./sandbox.js";
 import { StreamEvent } from "./stream.js";
+import { PictureInChangeError } from "./picture-leak.js";
+import { GivenPicture } from "./pictures.js";
 import { describedOnPushedCommit } from "./run-record.js";
 import { SentTaskContext } from "./task-context.js";
 import { ClaimedTask, ExecutionResult, JudgedCheck, SnapshotEntry } from "./types.js";
@@ -79,6 +81,7 @@ export interface StepContext {
   onEvent?: (event: StreamEvent) => void;
   onCost?: (usd: number | undefined) => void;
   onContext?: (sent: SentTaskContext) => void;
+  onPictures?: (given: GivenPicture[]) => void;
   baseSha: string;
   runner: Runner;
   gitPath: string;
@@ -212,6 +215,7 @@ export async function runStep(
     onEvent: ctx.onEvent,
     onCost: ctx.onCost,
     onContext: ctx.onContext,
+    onPictures: ctx.onPictures,
     brief: {
       provider: entry.provider,
       prompt: entry.prompt ?? "",
@@ -254,7 +258,7 @@ export async function runStep(
       // Set before anything is returned, and for every failure rather than the refusal alone: what
       // the agent wrote is in the worktree and in no history, whichever call threw.
       ctx.state.uncommittedWork = true;
-      if (error instanceof TamperedCheckoutError) {
+      if (error instanceof TamperedCheckoutError || error instanceof PictureInChangeError) {
         return { kind: "tampered", finding: error.finding, message: error.message };
       }
       return { kind: "error", message: String(error) };

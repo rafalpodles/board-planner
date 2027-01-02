@@ -27,6 +27,7 @@ import { filesAfterAQuestion, questionText } from "./question.js";
 import { Reporter } from "./reporter.js";
 import { SHUTDOWN_SIGNAL } from "./commands.js";
 import { scrub } from "./scrub.js";
+import { GivenPicture } from "./pictures.js";
 import { SentTaskContext } from "./task-context.js";
 import { OutcomeKind, Phase, Telemetry } from "./telemetry.js";
 import {
@@ -683,6 +684,11 @@ export async function runTask(
   const onContext = (sent: SentTaskContext): void => {
     taskContext = sent;
   };
+  // Of every step so far: one can leave a picture where only a later one gets it committed
+  const pictures = new Map<string, GivenPicture>();
+  const onPictures = (given: GivenPicture[]): void => {
+    for (const picture of given) pictures.set(picture.fileId, picture);
+  };
 
   // Every exit goes through here but a stop before anything was pushed, which leaves no record. That
   // makes it the one place a run can be recorded from.
@@ -705,6 +711,7 @@ export async function runTask(
         ...reached(),
         stoppedAtMerge,
         taskContext,
+        pictures: pictures.size || undefined,
       }),
     );
   };
@@ -832,7 +839,7 @@ export async function runTask(
           commit: async (message) => {
             const tampered = await worktree.tampering();
             if (tampered) throw new TamperedCheckoutError(tampered);
-            return commitAll(runner, deps.gitPath, worktree.path, message, worktree.commitIdentity, worktree.baseSha, onOwnCommands ? ignoredBeforeSteps : undefined);
+            return commitAll(runner, deps.gitPath, worktree.path, message, worktree.commitIdentity, worktree.baseSha, onOwnCommands ? ignoredBeforeSteps : undefined, [...pictures.values()]);
           },
           // What a gate left must not reach the gate after this step: that one judges a new tree
           treeChanged: onOwnCommands ? () => worktree.emptyGateHome() : undefined,
@@ -843,6 +850,7 @@ export async function runTask(
           onEvent,
           onCost: cost.add,
           onContext,
+          onPictures,
           baseSha: worktree.baseSha,
           runner,
           gitPath: deps.gitPath,

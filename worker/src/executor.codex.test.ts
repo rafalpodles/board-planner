@@ -6,6 +6,7 @@ import { codexAgent } from "./agents/codex.js";
 import { UNCONFINED_ESCAPE_HATCH } from "./env.js";
 import { createExecutor } from "./executor.js";
 import { CommandResult, Runner } from "./exec.js";
+import { NO_PICTURES } from "./pictures.js";
 import { recordDir, SANDBOX_COMMAND } from "./sandbox.js";
 import { claimedTask } from "./__fixtures__/task.js";
 import { workerConfig } from "./__fixtures__/config.js";
@@ -82,6 +83,16 @@ it("gives a codex step what the board holds around the task, as it does Claude C
   await executeWith(run, { taskContext: { fields: [{ name: "Size", value: "M" }], epic: null, links: [] } });
 
   expect(run.mock.calls[0][1].join("\n")).toContain('- "Size": "M"');
+});
+
+it("tells a codex step to open a picture with the tool Codex has for it (BP-1287)", async () => {
+  const run = vi.fn<Runner["run"]>(async () => ok());
+  const given = [{ fileId: "6a9d0f0b5d781bded2cb9901", from: "description" as const, path: "/tmp/p/picture-1.png", blobs: [] }];
+  const executor = createExecutor(workerConfig(), { run }, codexAgent(CODEX, { sourceHome, tmp }), undefined, async () => ({ ...NO_PICTURES, given }));
+
+  await executor.execute({ task: claimedTask(), worktreePath: worktree, worktreeDir: recordDir(worktree), brief: { prompt: "do it", capability: "edit", model: "gpt-x", fallbackModel: "", timeoutMs: 1000 } });
+
+  expect(run.mock.calls[0][1].join("\n")).toContain("Open the ones you need with the view_image tool:");
 });
 
 describe("a codex step's run home", () => {

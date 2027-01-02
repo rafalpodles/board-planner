@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { ApiClient } from "./api.js";
@@ -10,7 +10,8 @@ import { WorkerConfig } from "./config.js";
 import { Delivery } from "./delivery.js";
 import { collectDiff } from "./diff.js";
 import { createRunner, Runner } from "./exec.js";
-import { Executor } from "./executor.js";
+import { ExecuteOptions, Executor } from "./executor.js";
+import { blobIdsOf } from "./picture-leak.js";
 import { gitArgs, localGitEnv } from "./git-safety.js";
 import { hiddenFromGit } from "./hidden-files.js";
 import { PipelineDeps, runTask } from "./pipeline.js";
@@ -246,7 +247,8 @@ describe.skipIf(process.platform !== "darwin")("a worktree whose .git file a con
       agent: { agentId: "a1", name: "a", sequence: [IMPLEMENT, SIZE, PUSH] },
     };
 
-    function run(step: (path: string) => Promise<void>) {
+    function run(step: (path: string, options: ExecuteOptions, call: number) => Promise<void>, asked = task) {
+      let calls = 0;
       const reporter = {
         blocked: vi.fn<Reporter["blocked"]>(async () => {}),
         asked: vi.fn<Reporter["asked"]>(async () => {}),
@@ -271,10 +273,11 @@ describe.skipIf(process.platform !== "darwin")("a worktree whose .git file a con
         noteBaseMoved: vi.fn<Delivery["noteBaseMoved"]>(async () => {}),
         pullRequestState: vi.fn<Delivery["pullRequestState"]>(async () => "open"),
       };
+      const recordRun = vi.fn<PipelineDeps["recordRun"]>();
       const gate = { name: "Size", run: vi.fn(async () => ({ ok: true, reason: "" })) };
       const executor: Executor = {
-        async execute({ worktreePath }) {
-          await step(worktreePath);
+        async execute(options) {
+          await step(options.worktreePath, options, calls++);
           return {
             kind: "result",
             result: { status: "completed", summary: "s", filesChanged: [], testsAdded: [], blockedReason: "" },
@@ -316,11 +319,60 @@ describe.skipIf(process.platform !== "darwin")("a worktree whose .git file a con
         gateFor: () => gate,
         runner: createRunner(),
         gitPath,
-        recordRun: () => {},
+        recordRun,
         quarantineProject: () => {},
       };
-      return { done: runTask(deps, task), reporter, delivery, gate };
+      return { done: runTask(deps, asked), reporter, delivery, gate, recordRun };
     }
+
+    describe("a step that was given a picture of the task (BP-1287)", () => {
+      const SHOT = Buffer.from("\x89PNG\r\n\x1a\nwhat the person saw", "latin1");
+      const picture = { fileId: "6a9d0f0b5d781bded2cb9901", from: "description" as const, path: "/tmp/p/picture-1.png", blobs: blobIdsOf(SHOT) };
+      const twice = { ...task, agent: { ...task.agent, sequence: [IMPLEMENT, IMPLEMENT, SIZE, PUSH] } };
+
+      it("ends the run for a person when it put the picture in the change, pushing nothing and keeping the worktree", async () => {
+        let kept = "";
+        const h = run(async (path, { onPictures }) => {
+          kept = path;
+          onPictures?.([picture]);
+          writeFileSync(join(path, "shot.png"), SHOT);
+        });
+        await h.done;
+
+        expect(h.reporter.failed).toHaveBeenCalledTimes(1);
+        expect(h.reporter.failed.mock.calls[0][1]).toContain('refusing to commit a picture of the task: "shot.png"');
+        expect(h.reporter.requeued).not.toHaveBeenCalled();
+        expect(h.gate.run).not.toHaveBeenCalled();
+        expect(h.delivery.push).not.toHaveBeenCalled();
+        expect(existsSync(join(kept, "shot.png"))).toBe(true);
+        expect(git(parent, "rev-parse", "refs/heads/bp-1/worker").trim()).toBe(worktree.baseSha);
+      });
+
+      it("knows the picture at every later commit of the run, and records how many it gave", async () => {
+        const h = run(async (path, { onPictures }, call) => {
+          if (call === 0) onPictures?.([picture]);
+          writeFileSync(join(path, call === 0 ? "a.ts" : "shot.png"), call === 0 ? "export {};\n" : SHOT);
+        }, twice);
+        await h.done;
+
+        expect(h.reporter.failed.mock.calls[0][1]).toContain('"shot.png"');
+        expect(h.delivery.push).not.toHaveBeenCalled();
+        expect(h.recordRun.mock.calls[0][1].pictures).toBe(1);
+      });
+
+      it("delivers a change without it, and a run given none records none", async () => {
+        const h = run(async (path, { onPictures }) => {
+          onPictures?.([picture]);
+          writeFileSync(join(path, "a.ts"), "export {};\n");
+        });
+        await h.done;
+        expect(h.delivery.push).toHaveBeenCalledTimes(1);
+
+        const none = run(async (path) => writeFileSync(join(path, "a.ts"), "export {};\n"));
+        await none.done;
+        expect(none.recordRun.mock.calls[0][1].pictures).toBeUndefined();
+      });
+    });
 
     it("refuses to commit what a step wrote through a rewritten .git file, and runs nothing after it", async () => {
       let fake = "";

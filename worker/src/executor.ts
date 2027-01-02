@@ -9,7 +9,7 @@ import { claudeAgent } from "./agents/claude.js";
 import { codexAgent } from "./agents/codex.js";
 import { startFault } from "./agents/start.js";
 import { lastQuestionNote } from "./last-question.js";
-import { NO_PICTURES, picturesNote, PictureSource, StepPictures } from "./pictures.js";
+import { GivenPicture, NO_PICTURES, picturesNote, PictureSource, StepPictures } from "./pictures.js";
 import { MAX_OPTION_CHARS, MAX_OPTIONS, MAX_REASON_CHARS, MAX_TEXT_CHARS } from "./question.js";
 import { quoteName } from "./quote.js";
 import { StreamEvent } from "./stream.js";
@@ -118,11 +118,11 @@ function layoutNote(repositories: readonly WorktreeRef[]): string {
   ].join("\n");
 }
 
-function buildPrompt(task: ClaimedTask, context: string, pictures: string): string {
+function buildPrompt(task: ClaimedTask, context: string): string {
   const criteria = task.acceptanceCriteria.length
     ? `\n\nAcceptance criteria:\n${task.acceptanceCriteria.map((c) => `- ${c}`).join("\n")}`
     : "";
-  return `Task ${task.taskKey}: ${task.title}\n\n${task.description}${criteria}${context}${lastQuestionNote(task)}${pictures}`;
+  return `Task ${task.taskKey}: ${task.title}\n\n${task.description}${criteria}${context}${lastQuestionNote(task)}`;
 }
 
 const MAX_BUFFERED_LINE = 1_000_000;
@@ -222,6 +222,8 @@ export interface ExecuteOptions {
   onCost?: (usd: number | undefined) => void;
   /** Told what the prompt held around the task, once per call that is about to run */
   onContext?: (sent: SentTaskContext) => void;
+  /** Told which pictures the step can open, before it runs */
+  onPictures?: (given: GivenPicture[]) => void;
 }
 
 export interface Executor {
@@ -242,7 +244,7 @@ export function createExecutor(
     codex: !codex ? undefined : typeof codex === "string" ? codexAgent(codex) : codex,
   };
   return {
-    async execute({ task, worktreePath, worktreeDir, brief, repositories, checkoutGitDirs = [], signal, onEvent, onCost, onContext }) {
+    async execute({ task, worktreePath, worktreeDir, brief, repositories, checkoutGitDirs = [], signal, onEvent, onCost, onContext, onPictures }) {
       const provider = brief.provider || "claude";
       const chosen = Object.hasOwn(agents, provider) ? agents[provider] : undefined;
       // Before anything is made: a machine that cannot run this step will be just as unable on the
@@ -274,8 +276,9 @@ export function createExecutor(
       const parser = onEvent ? incrementalParser(agent.parseEvents, onEvent) : undefined;
 
       const context = taskContextNote(task.taskContext);
+      const asked = buildPrompt(task, context.text);
       const agentArgs = agent.editArgs({
-        prompt: buildPrompt(task, context.text, picturesNote(pictures, agent.opensPicturesWith)),
+        prompt: `${asked}${picturesNote(pictures, agent.opensPicturesWith, asked)}`,
         systemPrompt: systemPromptFor(brief, agent.hasShell, repositories, gateCommandsOf(config), pictures.given.length > 0),
         capability: brief.capability,
         model: agent.id === "claude" ? modelOr(brief.model || config.model, DEFAULT_MODEL) : brief.model.trim(),
@@ -310,6 +313,7 @@ export function createExecutor(
       }
 
       if (context.sent) onContext?.(context.sent);
+      if (pictures.given.length > 0) onPictures?.(pictures.given);
       const result = await runner.run(
         spawn.command,
         spawn.args,

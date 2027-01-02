@@ -1,6 +1,7 @@
 import { Runner } from "./exec.js";
 import { gitArgs, localGitEnv, operatorGitEnv, requireGitPath } from "./git-safety.js";
 import { hiddenFromGit, IgnoredFiles, PORCELAIN_STATUS } from "./hidden-files.js";
+import { KnownPicture, refuseStagedPictures } from "./picture-leak.js";
 import { plantedConfig, UNREADABLE_CONFIG } from "./repos.js";
 
 const TIMEOUT_MS = 60_000;
@@ -168,6 +169,8 @@ export async function commitAll(
   identity: CommitIdentity,
   baseSha: string,
   ignoredByGates?: IgnoredFiles,
+  /** What the run gave the agent to look at, which may not be in what it commits */
+  pictures: readonly KnownPicture[] = [],
 ): Promise<string> {
   const git = (args: string[]) =>
     runner.run(requireGitPath(gitPath), gitArgs(args), {
@@ -234,6 +237,8 @@ export async function commitAll(
   const add = await git(["add", "--all", "--"]);
   if (add.code !== 0)
     throw new Error(`git add failed: ${add.stderr || add.stdout}`);
+
+  await refuseStagedPictures(git, baseSha, pictures);
 
   const commit = await git(["commit", "--no-verify", "-m", message]);
   if (commit.code !== 0)

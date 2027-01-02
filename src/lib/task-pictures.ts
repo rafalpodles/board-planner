@@ -1,7 +1,8 @@
 import { Types } from "mongoose";
 import type { ScopedDb } from "@/lib/db-scope";
-import { editorCommentsSince } from "@/lib/editor-comments";
+import { editorCommentsSince, type EditorComment } from "@/lib/editor-comments";
 import { LONGEST_SIGNATURE, pictureTypeOf, type PictureType } from "@/lib/image-type";
+import { lastStopOf } from "@/lib/last-question";
 import { uploadIdsIn } from "@/lib/upload-cleanup";
 import { organisationUploads } from "@/lib/upload-ownership";
 
@@ -26,8 +27,9 @@ export const MAX_PICTURE_BYTES = 5 * 1024 * 1024;
 const EVER = new Date(0);
 
 /**
- * The uploaded files this task names: its description, its criteria, then the newest comments written
- * in the app by somebody who may edit the task now. What a picture shows reaches an agent as surely as
+ * The uploaded files this task names: in the answers to what last stopped it, its description, its
+ * criteria, then its other comments, newest first. A comment counts when it was written in the app by
+ * somebody who may edit the task now. What a picture shows reaches an agent as surely as
  * text does, so a comment gives one under the rule that lets its text in (editor-comments.ts).
  */
 export async function filesNamedBy(
@@ -36,15 +38,24 @@ export async function filesNamedBy(
 ): Promise<TaskFiles> {
   const task = await db.Task.findOne({ _id: taskId, project: projectId }, "description checklist.text").lean();
   if (!task) return { files: [], more: false };
-  const { comments, olderLeftOut } = await editorCommentsSince(db, { projectId, taskId, since: EVER, namingFiles: true });
+  const [stop, { comments, olderLeftOut }] = await Promise.all([
+    lastStopOf(db, projectId, taskId),
+    editorCommentsSince(db, { projectId, taskId, since: EVER, namingFiles: true }),
+  ]);
+  const newestFirst = [...comments].reverse();
+  const answers = stop ? newestFirst.filter(({ createdAt }) => createdAt > stop.askedAt) : [];
 
   const named = new Map<string, NamedFile>();
   const add = (text: string | undefined, source: Omit<NamedFile, "fileId">) => {
     for (const fileId of uploadIdsIn(text)) if (!named.has(fileId)) named.set(fileId, { fileId, ...source });
   };
+  const addComments = (written: EditorComment[]) => {
+    for (const { body, author, createdAt } of written) add(body, { from: "comment", author, writtenAt: createdAt });
+  };
+  addComments(answers);
   add(task.description, { from: "description" });
   for (const item of task.checklist ?? []) add(item.text, { from: "criteria" });
-  for (const { body, author, createdAt } of [...comments].reverse()) add(body, { from: "comment", author, writtenAt: createdAt });
+  addComments(newestFirst);
 
   return { files: [...named.values()].slice(0, MAX_NAMED_FILES), more: olderLeftOut || named.size > MAX_NAMED_FILES };
 }

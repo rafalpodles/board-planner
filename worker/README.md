@@ -76,9 +76,17 @@ the board for them, one at a time, and the board gives a file only to the machin
 this task, and only one of the same board. They go into `cp-pictures-<pid>-…` in the temp directory, outside every
 checkout. The step can read them and nothing more; they are removed as it ends, however it ends, and what
 a killed worker left is removed at the next start. PNG, JPEG, GIF and WebP, told by their bytes: at most ten a step,
-5 MB each and 20 MB together, and the prompt says which files were left out and why. The review gate is
-not given them. Nothing here fails a run: on a board older than this worker, or one that does not answer,
-the step works without. Both tools were measured to open a picture by its path under this worker's
+5 MB each and 20 MB together: those in the answers to what last stopped the task first, then the
+description, the criteria, and the other comments from the newest. The prompt names each file left out and why, and
+says that any other upload address in it is a file the agent does not have. The review gate is
+not given them. A picture that cannot be fetched fails no run: on a board older than this worker, or one
+that does not answer, the step works without.
+
+A change may not hold a given picture. Codex has a shell and could copy one into the worktree, so every
+commit of the run is checked: a staged file with the same bytes ends the run for a person, naming the
+file, unless the base commit or its history already holds those bytes. A picture that was converted,
+resized or encoded into another file is not recognised. The run's record says how many pictures it was given.
+Both tools were measured to open a picture by its path under this worker's
 profile: Claude Code 2.1.358 with `Read`, Codex 0.167.0 with `view_image`.
 
 An agent that needs a person's decision ends its step with `needs_answer`: one question, why it

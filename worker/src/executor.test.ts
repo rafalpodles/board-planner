@@ -795,7 +795,7 @@ describe("createExecutor", () => {
     const DIR = join(userInfo().homedir, "tmp", "cp-pictures-1-a");
     const given = (over: Partial<StepPictures> = {}) => {
       const remove = vi.fn();
-      const pictures = { ...NO_PICTURES, dir: DIR, given: [{ ...FILE, path: `${DIR}/picture-1.png` }], remove, ...over };
+      const pictures = { ...NO_PICTURES, dir: DIR, given: [{ ...FILE, path: `${DIR}/picture-1.png`, blobs: ["b1"] }], remove, ...over };
       return { remove, source: vi.fn<PictureSource>().mockResolvedValue(pictures) };
     };
     const ran = () => runnerReturning({ code: 0, stdout: completed(FIXTURE_RESULT), stderr: "", timedOut: false });
@@ -848,6 +848,29 @@ describe("createExecutor", () => {
       const gone = { ...options, worktreeDir: { ...recordDir(worktreePath), path: join(worktreePath, "gone") } };
       await createExecutor(config, runner, CLAUDE_PATH, undefined, refused.source).execute(gone as never);
       expect(refused.remove).toHaveBeenCalledOnce();
+    });
+
+    it("reach a read-only step too, and the caller is told which before the step runs", async () => {
+      const { runner, run } = ran();
+      const { source } = given();
+      const onPictures = vi.fn(() => expect(run).not.toHaveBeenCalled());
+      const brief = { ...options.brief, capability: "read-only" as const };
+
+      await createExecutor(config, runner, CLAUDE_PATH, undefined, source).execute({ ...options, brief, onPictures });
+
+      expect(onPictures).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ fileId: FILE.fileId, blobs: ["b1"] })]);
+      const args = argsOf(run);
+      expect(args[args.lastIndexOf("-p") + 1]).toContain(`${DIR}/picture-1.png`);
+    });
+
+    it("are missing by name wherever the prompt quotes an address, an epic's description included", async () => {
+      const epic = { key: "CP-10", title: "Invoices", status: "Planned", description: `as on ![x](/api/uploads/${FILE.fileId})`, descriptionCut: false };
+      const { runner, run } = ran();
+
+      await createExecutor(config, runner, CLAUDE_PATH).execute({ ...options, task: claimedTask({ taskContext: { fields: [], epic, links: [] } }) });
+
+      const args = argsOf(run);
+      expect(args[args.lastIndexOf("-p") + 1]).toMatch(/Any \/api\/uploads address in the text above is a file you do not have: do not guess what it shows\.$/);
     });
 
     it("are not fetched for a step this machine cannot run", async () => {

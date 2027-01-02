@@ -2710,6 +2710,8 @@ export interface IAgentRun {
   repairCostUsd?: number;
   /** Absent from an older worker or board, and from a run that never reached a coding step */
   taskContext?: SentTaskContext;
+  /** How many pictures of the task its coding steps could open; absent for none */
+  pictures?: number;
   createdAt: Date;
   updatedAt: Date;
 }

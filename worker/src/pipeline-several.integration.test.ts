@@ -10,6 +10,7 @@ import { BranchTakenError, Delivery, UnansweredPushError } from "./delivery.js";
 import { collectDiff } from "./diff.js";
 import { createRunner, Runner } from "./exec.js";
 import { Executor } from "./executor.js";
+import { blobIdsOf } from "./picture-leak.js";
 import { PipelineDeps } from "./pipeline.js";
 import { RepositoryRunDeps, runTaskInRepositories, SeveralRepositoriesDeps } from "./pipeline-several.js";
 import { Reporter } from "./reporter.js";
@@ -233,6 +234,26 @@ describe("a run across several repositories", () => {
 
     expect(execute.mock.calls[0][0].task.taskContext).toEqual(task.taskContext);
     expect(vi.mocked(run.deps.recordRun).mock.calls[0][1].taskContext).toEqual(sent);
+  });
+
+  it("commits a given picture in no repository, and looks for it in each (BP-1287)", async () => {
+    const shot = Buffer.from("\x89PNG\r\n\x1a\nwhat the person saw", "latin1");
+    const picture = { fileId: "6a9d0f0b5d781bded2cb9901", from: "description" as const, path: "/tmp/p/picture-1.png", blobs: blobIdsOf(shot) };
+    const run = build();
+    const execute = vi.fn<Executor["execute"]>(async ({ onPictures, repositories = [] }) => {
+      onPictures?.([picture]);
+      writeFileSync(join(repositories[0].path, "a.ts"), "export {};\n");
+      writeFileSync(join(repositories[1].path, "shot.png"), shot);
+      return { kind: "result", result: COMPLETED };
+    });
+
+    await runTaskInRepositories({ ...run.deps, executor: { execute } }, taskWith(IMPLEMENT, PUSH));
+
+    expect(run.reporter.failed.mock.calls[0][1]).toContain('web: refusing to commit a picture of the task: "shot.png"');
+    expect(pushedTo(run, "api")).toEqual([]);
+    expect(pushedTo(run, "web")).toEqual([]);
+    expect(linkedWorktrees("web")).toBe(1);
+    expect(vi.mocked(run.deps.recordRun).mock.calls[0][1].pictures).toBe(1);
   });
 
   it("commits and pushes each repository the agent changed, opens a pull request in each and lists them in one another", async () => {

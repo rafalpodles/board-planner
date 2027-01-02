@@ -53,6 +53,8 @@ export interface RunRecord {
   repairCostUsd?: number;
   /** What the coding steps were told around the task; absent when none ran or the board sent nothing. */
   taskContext?: SentTaskContext;
+  /** How many pictures of the task its steps were given; absent for none. */
+  pictures?: number;
 }
 
 export interface DeliveredPullRequest {
@@ -147,7 +149,7 @@ export function recordFor(
    * attempt does not start cold; `detail` used to be left blank here for exactly the field it now
    * fills. */
   reason?: string,
-  facts: Pick<RunRecord, "costReported" | "pullRequests" | "pushedCommits" | "stoppedAtMerge" | "taskContext"> = {}
+  facts: Pick<RunRecord, "costReported" | "pullRequests" | "pushedCommits" | "stoppedAtMerge" | "taskContext" | "pictures"> = {}
 ): RunRecord {
   const refused = kind === "gateRejected";
   return {

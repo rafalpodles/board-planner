@@ -3,7 +3,9 @@ import { Readable } from "node:stream";
 import mongoose from "mongoose";
 
 const editorCommentsSince = vi.fn();
+const lastStopOf = vi.fn();
 vi.mock("@/lib/editor-comments", () => ({ editorCommentsSince }));
+vi.mock("@/lib/last-question", () => ({ lastStopOf }));
 
 const { filesNamedBy, MAX_NAMED_FILES, MAX_PICTURE_BYTES, readPicture } = await import("./task-pictures");
 
@@ -23,6 +25,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   task = { description: "", checklist: [] };
   editorCommentsSince.mockResolvedValue({ comments: [], olderLeftOut: false });
+  lastStopOf.mockResolvedValue(null);
 });
 
 describe("the files a task names", () => {
@@ -39,6 +42,22 @@ describe("the files a task names", () => {
       ],
       more: false,
     });
+  });
+
+  it("come first from what people answered since a run last stopped for them", async () => {
+    task = { description: `${link(1)} ${link(4)}`, checklist: [{ text: link(2) }] };
+    lastStopOf.mockResolvedValue({ outcome: "blocked", text: "Which one?", askedAt: new Date(Date.UTC(2027, 0, 1, 0, 2)) });
+    editorCommentsSince.mockResolvedValue({ comments: [comment(link(3), 1), comment(link(5), 2), comment(link(4), 3), comment(link(6), 4)], olderLeftOut: false });
+
+    expect((await named()).files.map(({ fileId, from }) => [fileId, from])).toEqual([
+      [id(6), "comment"],
+      [id(4), "comment"],
+      [id(1), "description"],
+      [id(2), "criteria"],
+      [id(5), "comment"],
+      [id(3), "comment"],
+    ]);
+    expect(lastStopOf).toHaveBeenCalledWith(db, PROJECT, TASK);
   });
 
   it("come from comments that name a file, whenever an editor wrote them", async () => {

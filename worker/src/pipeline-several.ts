@@ -39,6 +39,8 @@ import { describedOnPushedCommit, onTheRemote, recordFor, toldOfTheRemote } from
 import { scrub } from "./scrub.js";
 import { failedToMerge, RunState } from "./steps.js";
 import { StreamEvent } from "./stream.js";
+import { PictureInChangeError } from "./picture-leak.js";
+import { GivenPicture } from "./pictures.js";
 import { SentTaskContext } from "./task-context.js";
 import { OutcomeKind } from "./telemetry.js";
 import { gitArgs, localGitEnv, requireGitPath } from "./git-safety.js";
@@ -151,6 +153,10 @@ export async function runTaskInRepositories(
   const onContext = (sent: SentTaskContext): void => {
     taskContext = sent;
   };
+  const pictures = new Map<string, GivenPicture>();
+  const onPictures = (given: GivenPicture[]): void => {
+    for (const picture of given) pictures.set(picture.fileId, picture);
+  };
   const settle = (outcome: OutcomeKind, detail?: string, reason?: string): void => {
     telemetry?.emit(
       detail === undefined
@@ -164,6 +170,7 @@ export async function runTaskInRepositories(
         ...reached(),
         stoppedAtMerge,
         taskContext,
+        pictures: pictures.size || undefined,
       }),
     );
   };
@@ -391,6 +398,7 @@ export async function runTaskInRepositories(
       onEvent,
       onCost: cost.add,
       onContext,
+      onPictures,
       brief: {
         provider: entry.provider,
         prompt: entry.prompt ?? "",
@@ -433,6 +441,7 @@ export async function runTaskInRepositories(
             leg.worktree.commitIdentity,
             leg.worktree.baseSha,
             onOwnCommands ? leg.ignoredBeforeSteps : undefined,
+            [...pictures.values()],
           );
           if (sha) {
             leg.state.commits.push(sha);
@@ -441,7 +450,7 @@ export async function runTaskInRepositories(
           leg.state.committed = leg.state.committed || sha !== "";
         } catch (error) {
           for (const each of legs) each.state.uncommittedWork = true;
-          if (error instanceof TamperedCheckoutError) {
+          if (error instanceof TamperedCheckoutError || error instanceof PictureInChangeError) {
             return { kind: "tampered", finding: error.finding, message: `${leg.label}: ${error.message}` };
           }
           return { kind: "error", message: `${leg.label}: ${String(error)}` };
