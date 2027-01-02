@@ -1598,7 +1598,7 @@ export async function updateTask(
     }
   }
 
-  if (assignment && updates.assignee === undefined) activities.push(logAssigneeMove(db, projectId, taskId, actorId, oldTask.assignee, assignment.assignee));
+  if (assignment) activities.push(logAssigneeMove(db, projectId, taskId, actorId, oldTask.assignee, assignment.assignee));
   if (hold.takes) activities.push(logTake(db, projectId, taskId, actorId, oldTask.hold, hold.takes));
 
   await Promise.all(activities);

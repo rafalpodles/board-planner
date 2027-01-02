@@ -415,6 +415,12 @@ describe("the other writers", () => {
     expect(String(task().assignee)).toBe(String(MAYA));
   });
 
+  it("says in the history who it went back to when the edit form sends the whole task, and says it once", async () => {
+    await updateTask(db, P, T, { title: "a", assignee: "maya", status: "todo" }, String(OLA), false, null, { holdActor: PERSON });
+    expect(String(task().assignee)).toBe(String(OLA));
+    expect(store.logs.filter((l) => l.field === "assignee")).toEqual([expect.objectContaining({ oldValue: "maya", newValue: "ola" })]);
+  });
+
   it("the hold stays when the task moves between two active columns", async () => {
     await changeStatus(db, P, T, "pairing", String(OLA), { holdActor: PERSON });
     expect(hold()).toBeDefined();
