@@ -5,6 +5,7 @@ import { useApi } from "@/hooks/use-api";
 import { useAuth } from "@/hooks/use-auth";
 import { ApiApiToken } from "@/types";
 import { useProjects } from "@/hooks/use-projects";
+import { useShownBriefly } from "@/hooks/use-shown-briefly";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
@@ -78,7 +79,7 @@ export default function TokensPage() {
   const [scope, setScope] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
   const [newToken, setNewToken] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const { shown: copied, show: showCopied } = useShownBriefly();
   const [confirming, setConfirming] = useState<Confirming | null>(null);
   const [revoking, setRevoking] = useState(false);
   const lastDialog = useRef<{ title: string; message: string; confirmLabel: string; loadingLabel: string } | null>(null);
@@ -298,8 +299,7 @@ export default function TokensPage() {
                 variant="secondary"
                 onClick={() => {
                   navigator.clipboard.writeText(newToken);
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 2000);
+                  showCopied();
                 }}
               >
                 {copied ? "Copied!" : "Copy"}

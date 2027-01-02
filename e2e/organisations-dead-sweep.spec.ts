@@ -7,6 +7,7 @@ import { E2E_PLATFORM_REQUEST_KEY, e2eLicence } from "./licence-key";
 import { mailFor } from "./mailbox";
 import { ACME, GLOBEX, ORGANISATIONS_API, PLATFORM_HOST, asOrganisation, bearer, seedTwoOrganisations } from "./organisations";
 import { withDb } from "./platform-sign-in";
+import { e2eRoute } from "./dev-only";
 
 test.skip(!RUN_ORGANISATIONS_SERVER, "needs the ORGANISATION_DOMAIN server — set E2E_ORGANISATIONS_SERVER=1");
 
@@ -17,7 +18,7 @@ test.skip(!RUN_ORGANISATIONS_SERVER, "needs the ORGANISATION_DOMAIN server — s
  */
 
 const sweep = async (request: APIRequestContext, body: { daysFromNow?: number; days?: number } = {}) => {
-  const response = await request.post(`${ORGANISATIONS_API}/api/e2e/dead-organisations`, { data: body });
+  const response = await request.post(e2eRoute("/api/e2e/dead-organisations", ORGANISATIONS_API), { data: body });
   expect(response.status(), await response.text()).toBe(200);
   return response.json() as Promise<{ looked: number; noticed: number; cleared: number; suspended: number; deleted: number }>;
 };

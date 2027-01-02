@@ -20,6 +20,7 @@ import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { useAuth } from "@/hooks/use-auth";
 import { useProjects } from "@/hooks/use-projects";
 import { useLeaveGuard } from "@/hooks/use-leave-guard";
+import { useShownBriefly } from "@/hooks/use-shown-briefly";
 import { PageContent } from "@/components/shell/PageContent";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -135,7 +136,7 @@ export default function AgentDetailPage() {
     lookup
   );
 
-  const [saved, setSaved] = useState(false);
+  const { shown: saved, show: showSaved } = useShownBriefly();
   const [refusal, setRefusal] = useState("");
   // `store.renameAgent` and `PUT /api/agents/:id`'s name/description have existed since the
   // catalog was written and nothing ever called them, so a typo in an agent's name was permanent
@@ -223,8 +224,7 @@ export default function AgentDetailPage() {
                   try {
                     await store.saveComposition(agent._id, composition);
                     setSavedAs(composition);
-                    setSaved(true);
-                    window.setTimeout(() => setSaved(false), 2000);
+                    showSaved();
                   } catch (error) {
                     setRefusal(error instanceof Error ? error.message : "Could not save");
                   }

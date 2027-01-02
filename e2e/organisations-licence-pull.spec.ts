@@ -6,6 +6,7 @@ import { PLATFORM_HEADERS, platformSigningString } from "../src/lib/platform-req
 import { E2E_LICENCE_PULL_KEY, e2eLicence } from "./licence-key";
 import { ACME, GLOBEX, ORGANISATIONS_API, asOrganisation, bearer, originOf, seedTwoOrganisations, type OrganisationFixture } from "./organisations";
 import { freshAddress, provideAddressAndCode, withDb } from "./platform-sign-in";
+import { e2eRoute } from "./dev-only";
 
 test.skip(!RUN_ORGANISATIONS_SERVER, "needs the ORGANISATION_DOMAIN server — set E2E_ORGANISATIONS_SERVER=1");
 test.describe.configure({ mode: "serial" });
@@ -59,7 +60,7 @@ test.beforeEach(async () => {
   trialForEveryone = false;
 });
 
-const pull = (request: APIRequestContext) => request.post(`${ORGANISATIONS_API}/api/e2e/licence-pull`, { headers: { "sec-fetch-site": "same-origin" } });
+const pull = (request: APIRequestContext) => request.post(e2eRoute("/api/e2e/licence-pull", ORGANISATIONS_API), { headers: { "sec-fetch-site": "same-origin" } });
 
 async function planOf(request: APIRequestContext, who: OrganisationFixture): Promise<string> {
   return (await (await request.get(`${ORGANISATIONS_API}/api/entitlements`, { headers: { ...asOrganisation(who), ...bearer(who) } })).json()).plan;

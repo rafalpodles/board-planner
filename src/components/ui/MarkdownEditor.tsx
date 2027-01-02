@@ -277,7 +277,7 @@ export function MarkdownEditor({
             handleKeyDown(e);
           }}
           onBlur={(e) => {
-            setTimeout(autocomplete.close, 150);
+            autocomplete.closeAfterBlur();
             if (previewFirst) handleBlur(e);
           }}
           onFileUpload={onFileUpload}

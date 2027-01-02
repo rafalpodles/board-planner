@@ -18,6 +18,7 @@ import {
   signInOn,
   signInWithToken,
 } from "./organisations";
+import { e2eRoute } from "./dev-only";
 
 test.skip(!RUN_ORGANISATIONS_SERVER, "needs the ORGANISATION_DOMAIN server — set E2E_ORGANISATIONS_SERVER=1");
 
@@ -110,11 +111,11 @@ test.beforeEach(async ({ request }) => {
     expect(response.status(), await response.text()).toBe(200);
     return (await response.json()).markdown as string;
   });
-  for (const who of [ACME, GLOBEX]) expect((await request.post(`${ORGANISATIONS_API}/api/e2e/organisation-cache`, { headers: asOrganisation(who) })).status()).toBe(204);
+  for (const who of [ACME, GLOBEX]) expect((await request.post(e2eRoute("/api/e2e/organisation-cache", ORGANISATIONS_API), { headers: asOrganisation(who) })).status()).toBe(204);
 });
 
 test.afterEach(async ({ request }) => {
-  for (const who of [ACME, GLOBEX]) await request.post(`${ORGANISATIONS_API}/api/e2e/organisation-cache`, { headers: asOrganisation(who) });
+  for (const who of [ACME, GLOBEX]) await request.post(e2eRoute("/api/e2e/organisation-cache", ORGANISATIONS_API), { headers: asOrganisation(who) });
 });
 
 async function exportFromAcme(page: Page): Promise<Buffer> {
