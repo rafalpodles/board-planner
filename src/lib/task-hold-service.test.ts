@@ -787,6 +787,8 @@ describe("a session whose task a person took back", () => {
     expect(await changeStatus(db, P, T, "review", String(OLA), { holdActor: olasNameless })).toMatchObject({ ok: true });
     Object.assign(task(), { status: "todo" });
     told(await changeStatus(db, P, T, "review", String(MAYA), { holdActor: agent(null) }));
+    Object.assign(task(), { status: "todo", holdTakenBack: { ...(task().holdTakenBack as Doc), told: false } });
+    expect(await take(olasNameless)).toMatchObject({ ok: true });
   });
 
   it("is not in anybody else's way, nor in its own a day later", async () => {
