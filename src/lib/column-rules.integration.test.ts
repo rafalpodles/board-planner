@@ -787,6 +787,30 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
     }
   });
 
+  it("moves it on a sync of a repository renamed on GitHub, and not when a criterion is unticked before the write", async () => {
+    const { syncGithubPullRequests } = await import("./github-sync");
+    const { Task } = await import("@/models/task");
+    const columns = COLUMNS.map((column) => (column.id === "ready_to_test" ? { ...column, role: "done" } : column));
+    github.repositories = { "acme/app": "acme/renamed" };
+    for (const [unticked, landsIn] of [[false, "ready_to_test"], [true, "in_review"]] as const) {
+      await board([MERGED, CHECKLIST].map((rule) => ({ ...rule, column: "ready_to_test" })), { columns });
+      const id = await task({ checklist: [{ text: "One", done: true }] });
+      const project = (await db.Project.findById(projectId).lean())!;
+      github.pulls.set(5, { number: 5, merged: true, title: `feat: it (${project.key}-1)` });
+      const real = Task.updateOne.bind(Task);
+      const spy = vi.spyOn(Task, "updateOne").mockImplementation(((...args: Parameters<typeof real>) => {
+        const query = real(...args);
+        if (!unticked || (args[1] as { $set?: { status?: string } })?.$set?.status !== "ready_to_test") return query;
+        const exec = query.exec.bind(query);
+        query.exec = (async () => { await Task.collection.updateOne({ _id: new Types.ObjectId(id) }, { $set: { "checklist.0.done": false } }); return exec(); }) as never;
+        return query;
+      }) as never);
+      await syncGithubPullRequests(db, project as never, adminId);
+      spy.mockRestore();
+      expect(await stored(id)).toMatchObject({ status: landsIn, checklist: [{ done: !unticked }] });
+    }
+  });
+
   it("costs no query of its own, without rules or with rules that are met", async () => {
     const measure = async (over: Record<string, unknown>) => {
       const calls: string[] = [];
