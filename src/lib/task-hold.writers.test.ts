@@ -93,6 +93,11 @@ describe("every writer of a status has decided what a done column's rules are to
     expect(Object.entries(exempt).filter(([, why]) => !why.trim())).toEqual([]);
   });
 
+  it("says what a writer that is judged in part lets in unjudged", () => {
+    const inPart: Record<string, string> = writers.rules.judgedInPart;
+    expect(Object.entries(inPart).filter(([key, why]) => !judged.includes(key) || !why.trim())).toEqual([]);
+  });
+
   it("has no writer in either list that is gone", () => {
     const known = new Set([...all, ...creators].map(({ key }) => key));
     expect([...judged, ...Object.keys(exempt)].filter((key) => !known.has(key))).toEqual([]);

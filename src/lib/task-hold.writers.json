@@ -178,6 +178,9 @@
       "src/lib/task-service.ts#writeTask",
       "src/lib/import/engine.ts#writeChunk"
     ],
+    "judgedInPart": {
+      "src/lib/import/engine.ts#writeChunk": "judges a move of a task the board already has. A task it does not have yet, from a file or from Jira, comes in where its source says, a done column included: it was finished there, and landing old finished work in review would flood the board and could be written back to Jira"
+    },
     "exempt": {
       "src/app/api/projects/[projectId]/tasks/[taskId]/route.ts#DELETE": "a deleted task enters no column",
       "src/lib/github-sync.ts#syncGithubRepository": "moves a merged task between review columns, and leaves it where it is when the next one is a done column with rules",
@@ -185,7 +188,7 @@
       "src/lib/task-archive-service.ts#archiveTask": "an archived task keeps its column",
       "src/lib/task-archive-service.ts#unarchiveTask": "back in the column it was archived in, which it had entered before",
       "src/lib/task-hold-service.ts#takeTask": "into an active column",
-      "src/lib/task-hold-service.ts#releaseHold": "back to the column the task was taken from",
+      "src/lib/task-hold-service.ts#releaseHold": "back to the column the task was taken from, and to an approved one when that was a done column",
       "src/lib/task-service.ts#claimNextTask": "into an active column",
       "src/lib/task-service.ts#releaseTask": "back to an approved column, or to review once a run has failed too often",
       "src/lib/task-service.ts#sweepExpiredTasks": "back to an approved column, or to review once a run has failed too often",

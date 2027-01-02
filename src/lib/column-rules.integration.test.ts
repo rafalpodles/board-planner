@@ -224,6 +224,15 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       expect(await db.ActivityLog.countDocuments({ task: id, action: "rule_refused" })).toBe(0);
     });
 
+    it("takes no merged pull request that names another task of the board", async () => {
+      const [id, other] = [await task(), await task()];
+      const { key } = (await db.Project.findById(projectId).lean())!;
+      github.pulls.set(5, { number: 5, merged: true, title: `feat: it (${key}-2)` });
+      refusedFor(await move(id, "adminToken"), "merged:no_pull_request", "ci:no_pull_request");
+      expect((await stored(id)).linkedPRs ?? []).toEqual([]);
+      expect((await move(other, "adminToken")).status).toBe(200);
+    });
+
     it("finds the second pull request when the one it knows was closed", async () => {
       const id = await task({ linkedPRs: [link({ state: "closed", ci: "none", ciPassed: false })] });
       const { key } = (await db.Project.findById(projectId).lean())!;
@@ -396,6 +405,54 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       expect((await save(id, "memberToken", { title: "Renamed" })).status).toBe(200);
       expect((await save(id, "memberToken", { status: "ready_to_test" })).status).toBe(200);
     });
+  });
+
+  describe("a category the rules name", () => {
+    it("is not taken off a task by a machine, and the whole save is refused", async () => {
+      const id = await task();
+      for (const body of [{ category: "docs" }, { category: "docs", status: "done" }, { category: "docs", title: "Renamed" }]) {
+        const answer = await save(id, "adminToken", body);
+        expect(answer.status).toBe(403);
+        expect(answer.body.error).toBe(
+          'The category was not changed from "feature" to "docs": Done asks for Pull Request Merged, CI Green of the first and not of the second, so only a person may change it, in the app.'
+        );
+      }
+      expect(await stored(id)).toMatchObject({ status: "in_review", category: "feature", title: "A task" });
+      expect((await save(id, "member", { category: "docs" })).status).toBe(200);
+    });
+
+    it("is a machine's to set where that drops no rule", async () => {
+      const id = await task({ category: "docs" });
+      expect((await save(id, "adminToken", { category: "feature" })).status).toBe(200);
+      expect((await save(id, "adminToken", { category: "feature", title: "Renamed" })).status).toBe(200);
+      await board([]);
+      expect((await save(await task(), "adminToken", { category: "docs" })).status).toBe(200);
+    });
+
+    it("stays as it is under AI triage, which still applies its other suggestions", async () => {
+      const { applyOne } = await import("@/ee/ai/triage");
+      const suggest = (field: string, value: string) => ({ _id: new Types.ObjectId(), field, value, reason: "", outcome: "open", previous: field === "category" ? "feature" : "" });
+      const suggestions = [suggest("category", "docs"), suggest("assignee", "owner")];
+      const id = await task({ triage: { state: "ready", mode: "auto", queuedAt: new Date(), attempts: 1, explicit: [], suggestions } });
+      for (const { _id } of suggestions) await applyOne(db, id, String(_id), adminId, "apply", { byTriage: true });
+      const after = await stored(id);
+      expect(after).toMatchObject({ category: "feature", triage: { suggestions: [{ outcome: "open" }, { outcome: "applied" }] } });
+      expect(after.assignee).toBeTruthy();
+    });
+  });
+
+  it("does not go back into a done column, with rules or without, when a session gives it up: it waits to be taken", async () => {
+    const { releaseHold } = await import("./task-hold-service");
+    const { changeStatus } = await import("./task-service");
+    const agent = { kind: "connection", overMcp: true, user: adminId, credential: "token:1", session: "s1", client: "an agent" } as const;
+    for (const rules of [[MERGED], []]) {
+      await board(rules);
+      const id = await task({ status: "done" });
+      expect(await changeStatus(db, projectId, id, "doing", adminId, { holdActor: agent })).toMatchObject({ ok: true });
+      expect((await stored(id)).hold?.from.status).toBe("done");
+      expect(await releaseHold(db, projectId, id, adminId, agent)).toMatchObject({ ok: true });
+      expect((await stored(id)).status).toBe("todo");
+    }
   });
 
   describe("creating a task in a done column (createTask)", () => {

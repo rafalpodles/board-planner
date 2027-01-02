@@ -77,7 +77,7 @@ import {
   type HoldActor,
   type HoldVerdict,
 } from "@/lib/task-hold";
-import { asUnread, judgeRules, needsPullRequest, RULE_PATHS, type RuleBoard, type Unread } from "@/lib/column-rules";
+import { asUnread, judgeRules, leavesRules, needsPullRequest, RULE_PATHS, type RuleBoard, type Unread } from "@/lib/column-rules";
 import { recordRuleOverride, recordRuleRefusal, rereadForRules, ruleRefusal, type RereadDepth, type RuleRefusal } from "@/lib/rule-evidence";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { withAiMark } from "@/lib/pm/username";
@@ -1426,8 +1426,10 @@ async function writeTask(
   if (updates.agent === "") updates.agent = null;
 
   // Both refusals below are sliced: they reach a model as a tool result, same as noAccessToAssign.
+  let categoryRules: RuleBoard | null = null;
   if (updates.category !== undefined || updates.status !== undefined) {
-    const proj = await db.Project.findById(projectId, "categories columns").lean();
+    const proj = await db.Project.findById(projectId, "categories columns columnRules").lean();
+    categoryRules = proj;
     if (updates.category !== undefined) {
       const names = (proj?.categories || []).map((c) => c.name);
       if (names.length > 0 && !names.includes(String(updates.category))) {
@@ -1493,6 +1495,11 @@ async function writeTask(
     .lean();
   if (!oldTask) {
     return { ok: false, error: "Task not found", status: 404 };
+  }
+
+  if (updates.category !== undefined && holdActor.kind !== "person") {
+    const left = leavesRules(categoryRules, oldTask.category, String(updates.category));
+    if (left) return { ok: false, error: left, status: 403 };
   }
 
   if (changes !== undefined) {

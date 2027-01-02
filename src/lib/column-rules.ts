@@ -47,6 +47,15 @@ export function rulesOf(board: RuleBoard | null | undefined, column: string): IC
   return rules.length > 0 && roleOf(board, column) === "done" ? rules : [];
 }
 
+/** Why a machine may not give a task this category: a done column asks something of the old one and not of the new one */
+export function leavesRules(board: RuleBoard | null | undefined, before: string | undefined, after: string): string | null {
+  const left = (board?.columnRules ?? []).filter(({ categories }) => categories.includes(before ?? "") && !categories.includes(after));
+  if (left.length === 0) return null;
+  const column = columnFor(board, left[0].column)?.label ?? left[0].column;
+  const asked = left.filter((rule) => rule.column === left[0].column).map(({ rule }) => COLUMN_RULE_LABELS[rule]).join(", ");
+  return `The category was not changed from "${echo(before)}" to "${echo(after)}": ${column} asks for ${asked} of the first and not of the second, so only a person may change it, in the app.`;
+}
+
 export const isOwnPullRequest = (board: RuleBoard, url: string): boolean =>
   repositoryUrlCandidates(board).length > 0 && prUrlNamesProjectRepo(url, board);
 
