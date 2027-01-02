@@ -43,6 +43,8 @@ describe("judgeRules", () => {
     ["a closed one", { linkedPRs: [pr({ state: "closed" })] }, ["merged:closed", "ci:closed"]],
     ["red CI", { linkedPRs: [pr({ ci: "failure", ciPassed: false })] }, ["ci:ci_failed"]],
     ["running CI", { linkedPRs: [pr({ ci: "running", ciPassed: false })] }, ["ci:ci_running"]],
+    ["a required check that never reported", { linkedPRs: [pr({ ci: "running", ciLabel: "gate", ciNotReported: true, ciPassed: false })] }, ["ci:ci_not_reported"]],
+    ["a required check that never reported, whatever else passed", { linkedPRs: [pr({ ciNotReported: true })] }, ["ci:ci_not_reported"]],
     ["no CI", { linkedPRs: [pr({ ci: "none", ciPassed: false })] }, ["ci:ci_none"]],
     ["CI nobody read", { linkedPRs: [pr({ ci: "unknown", ciPassed: false })] }, ["ci:unread"]],
     ["green with nothing that passed", { linkedPRs: [pr({ ci: "success", ciPassed: false })] }, ["ci:ci_not_passed"]],
@@ -91,6 +93,8 @@ describe("judgeRules", () => {
     const still = (over: RuledTask) => sift(filter as never)(task(over) as never);
     expect(still({})).toBe(true);
     expect(still({ linkedPRs: [pr({ ci: "failure", ciPassed: false })] })).toBe(false);
+    expect(still({ linkedPRs: [pr({ ciNotReported: false })] })).toBe(true);
+    expect(still({ linkedPRs: [pr({ ciNotReported: true })] })).toBe(false);
     expect(still({ linkedPRs: [pr({ state: "open" })] })).toBe(false);
     expect(still({ linkedPRs: [pr({ baseBranch: "playground" })] })).toBe(false);
     expect(still({ linkedPRs: [] })).toBe(false);

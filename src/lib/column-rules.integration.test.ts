@@ -28,6 +28,8 @@ const github = vi.hoisted(() => ({
   /** What each repository address answers as today */
   repositories: { "acme/app": "acme/app" } as Record<string, string>,
   ci: 200,
+  /** The checks each base branch requires, or the status GitHub refuses to say it with */
+  required: [] as string[] | number,
 }));
 
 vi.mock("@/lib/safe-fetch", async (importOriginal) => ({
@@ -41,6 +43,12 @@ vi.mock("@/lib/safe-fetch", async (importOriginal) => ({
     await github.reading?.();
     const repository = github.repositories[pathname.split("/").slice(2, 4).join("/")];
     if (!repository) return new Response("{}", { status: 404 });
+    if (pathname.includes("/branches/")) {
+      if (typeof github.required === "number") return new Response("{}", { status: github.required });
+      const required_status_checks = github.required.map((context) => ({ context }));
+      const rulesets = required_status_checks.length > 0 ? [{ type: "required_status_checks", parameters: { required_status_checks } }] : [];
+      return new Response(JSON.stringify(pathname.includes("/rules/") ? rulesets : { protected: false }), { status: 200, headers: { "content-type": "application/json" } });
+    }
     if (pathname.includes("/commits/") && github.ci !== 200) return new Response("{}", { status: github.ci });
     const shape = (pull: Pull) => ({
       number: pull.number,
@@ -158,6 +166,7 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
     github.reading = null;
     github.repositories = { "acme/app": "acme/app" };
     github.ci = 200;
+    github.required = [];
     await board([MERGED, CI]);
   });
 
@@ -329,6 +338,30 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       refusedFor(answer, "ci:unread");
       expect(answer.body.ruleConflict?.unread).toBe(why);
       expect(answer.body.error).toContain(why);
+    });
+
+    it("takes no green for a pass while a check the base branch requires has not reported", async () => {
+      await board([CI]);
+      github.pulls.set(7, { number: 7, merged: true });
+      github.required = ["gate"];
+      const id = await task({ linkedPRs: [link({ ci: "running", ciPassed: false })] });
+      const answer = await move(id, "admin");
+      refusedFor(answer, "ci:ci_not_reported");
+      expect(answer.body.error).toContain("a check that main requires has not reported on its pull request #7 (gate)");
+      expect((await stored(id)).linkedPRs).toMatchObject([{ ci: "running", ciNotReported: true, ciPassed: false }]);
+
+      github.required = ["ci"];
+      expect(await move(id, "admin")).toMatchObject({ status: 200, body: { status: "done" } });
+      expect((await stored(id)).linkedPRs).toMatchObject([{ ci: "success", ciNotReported: false, ciPassed: true }]);
+    });
+
+    it("refuses while GitHub does not say what the base branch requires", async () => {
+      await board([CI]);
+      github.pulls.set(7, { number: 7, merged: true });
+      github.required = 500;
+      const answer = await move(await task({ linkedPRs: [link({ ci: "running", ciPassed: false })] }), "admin");
+      refusedFor(answer, "ci:unread");
+      expect(answer.body.ruleConflict?.unread).toBe("GitHub did not say what CI has found");
     });
 
     it("lets nobody spend the board's rereads alone, and a worker's report needs none", async () => {

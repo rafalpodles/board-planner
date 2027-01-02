@@ -22,7 +22,7 @@ export type RuleBoard = RepositoryFields & {
 };
 
 type Link = Pick<ILinkedPR, "number" | "state" | "url"> &
-  Partial<Pick<ILinkedPR, "provider" | "ci" | "ciLabel" | "ciPassed" | "baseBranch" | "updatedAt">>;
+  Partial<Pick<ILinkedPR, "provider" | "ci" | "ciLabel" | "ciNotReported" | "ciPassed" | "baseBranch" | "updatedAt">>;
 
 export interface RuledTask {
   category?: string;
@@ -75,9 +75,10 @@ function mergedShortfall(pr: Link, base: string): Omit<RuleShortfall, "rule"> | 
 function ciShortfall(pr: Link, base: string): Omit<RuleShortfall, "rule"> | null {
   const where = mergedShortfall(pr, base);
   if (where && where.reason !== "not_merged") return where;
-  if (pr.ciPassed) return null;
   const named = `its pull request #${pr.number}`;
   const check = pr.ciLabel ? ` (${echo(pr.ciLabel)})` : "";
+  if (pr.ciNotReported) return { reason: "ci_not_reported", text: `a check that ${base} requires has not reported on ${named}${check}` };
+  if (pr.ciPassed) return null;
   switch (pr.ci) {
     case "failure":
       return { reason: "ci_failed", text: `CI failed on ${named}${check}` };
@@ -169,7 +170,7 @@ export function judgeRules(board: RuleBoard | null | undefined, column: string, 
           url: { $in: verdict.met },
           baseBranch: baseBranchOf(board),
           state: wanted.has("merged") ? "merged" : { $in: ["open", "merged"] },
-          ...(wanted.has("ci") ? { ciPassed: true } : {}),
+          ...(wanted.has("ci") ? { ciPassed: true, ciNotReported: { $ne: true } } : {}),
         },
       };
     } else missing.push(...verdict);

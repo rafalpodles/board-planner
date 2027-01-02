@@ -181,6 +181,7 @@ export type RuleShortfallReason =
   | "closed"
   | "ci_failed"
   | "ci_running"
+  | "ci_not_reported"
   | "ci_none"
   | "ci_not_passed"
   | "unread"
