@@ -151,6 +151,61 @@ describe("killing the whole process group", () => {
   );
 });
 
+// BP-1312. With the sandbox the reaper ends these; without it nothing did, once the command was gone
+describe("what a stopped command leaves behind", () => {
+  const ends = [
+    ["a time limit", (_stop: AbortController) => {}, 1500],
+    ["a stop", (stop: AbortController) => stop.abort(), 60_000],
+  ] as const;
+
+  // Ignores SIGTERM and says so in `file`, in the command's own group or, detached, in its own session
+  function leaver(file: string, detached: boolean, ignoresTerm = false): string {
+    const child = `process.on('SIGTERM', () => {}); require('fs').writeFileSync(${JSON.stringify(file)}, String(process.pid)); setInterval(() => {}, 1000)`;
+    return `
+      require("child_process").spawn(process.execPath, ["-e", ${JSON.stringify(child)}], { stdio: "ignore", detached: ${detached} });
+      ${ignoresTerm ? 'process.on("SIGTERM", () => {});' : ""}
+      setInterval(() => {}, 1000);
+    `;
+  }
+
+  async function leftBy(script: (file: string) => string, end: (stop: AbortController) => void, timeoutMs: number) {
+    const file = join(tmpdir(), `bp1312-${process.pid}-${Date.now()}`);
+    const bystander = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", detached: true });
+    const stop = new AbortController();
+    try {
+      const running = createRunner().run(process.execPath, ["-e", script(file)], { cwd: process.cwd(), timeoutMs, signal: stop.signal });
+      await vi.waitFor(() => expect(existsSync(file) && readFileSync(file, "utf8")).toBeTruthy(), { timeout: 5000 });
+      const left = Number(readFileSync(file, "utf8"));
+      expect(alive(left)).toBe(true);
+
+      end(stop);
+      const result = await running;
+
+      await vi.waitFor(() => expect(alive(left)).toBe(false), { timeout: 2000 });
+      expect(alive(bystander.pid!)).toBe(true);
+      return result;
+    } finally {
+      bystander.kill("SIGKILL");
+      reap({ stubborn: file, obedient: `${file}-none` });
+    }
+  }
+
+  for (const [name, end, timeoutMs] of ends) {
+    it(`ends a child that ignores SIGTERM after ${name}, though the command itself obeyed it`, async () => {
+      const result = await leftBy((file) => leaver(file, false), end, timeoutMs);
+      expect(result.timedOut).toBe(name === "a time limit");
+    }, 30_000);
+
+    it(`ends a child in a session of its own after ${name}`, async () => {
+      await leftBy((file) => leaver(file, true), end, timeoutMs);
+    }, 30_000);
+  }
+
+  it("ends a child in a session of its own when the command had to be killed as well", async () => {
+    await leftBy((file) => leaver(file, true, true), ends[1][1], ends[1][2]);
+  }, 30_000);
+});
+
 describe("killGroup", () => {
   it("treats a group that is already gone as done rather than as a failure", async () => {
     const child = spawn(process.execPath, ["-e", ""], { stdio: "ignore", detached: true });

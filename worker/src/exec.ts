@@ -1,4 +1,5 @@
 import { ChildProcess, spawn } from "child_process";
+import { createDescendants } from "./descendants.js";
 import { childEnv, unconfinedAgentAllowed } from "./env.js";
 import { createReaper, markConfinedSpawn, Reaper, SpawnMarker, workerMarkFor, writableIn } from "./reap.js";
 import { SANDBOX_COMMAND } from "./sandbox.js";
@@ -66,6 +67,14 @@ export function killGroup(
   }
 }
 
+function killProcess(pid: number): void {
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch {
+    // gone already, or not this user's to end
+  }
+}
+
 export interface RunnerOptions {
   reaper?: Reaper;
   platform?: NodeJS.Platform;
@@ -95,6 +104,7 @@ export function createRunner(options: RunnerOptions = {}): Runner {
         let killTimer: NodeJS.Timeout | undefined;
         let drainTimer: NodeJS.Timeout | undefined;
         let onAbort: (() => void) | undefined;
+        let endLeftovers: (() => void) | undefined;
 
         function clearTimers(): void {
           if (timer) clearTimeout(timer);
@@ -107,6 +117,7 @@ export function createRunner(options: RunnerOptions = {}): Runner {
           if (settled) return;
           settled = true;
           clearTimers();
+          endLeftovers?.();
           resolve(result);
         }
 
@@ -129,8 +140,16 @@ export function createRunner(options: RunnerOptions = {}): Runner {
           function terminate(): void {
             if (terminating) return;
             terminating = true;
+            // The reaper finds what a confined command leaves, wherever it went
+            const descendants = command !== SANDBOX_COMMAND && child.pid ? createDescendants(child.pid) : undefined;
+            descendants?.look();
+            endLeftovers = () => {
+              const running = descendants?.look() ?? [];
+              killGroup(child, "SIGKILL");
+              running.forEach(killProcess);
+            };
             killGroup(child, "SIGTERM");
-            killTimer = setTimeout(() => killGroup(child, "SIGKILL"), SIGKILL_GRACE_MS);
+            killTimer = setTimeout(endLeftovers, SIGKILL_GRACE_MS);
           }
 
           timer = setTimeout(() => {
