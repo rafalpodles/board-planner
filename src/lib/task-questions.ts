@@ -4,9 +4,21 @@ import type { ScopedDb } from "@/lib/db-scope";
 import { logActivities, logActivity } from "@/lib/activity";
 import { columnIdsWithRole, getProjectColumns } from "@/lib/columns";
 import { escalationColumnId } from "@/lib/escalation";
-import { announceStatusChange, FREE_QUESTIONS, HANDED_ON, taskPopulateFields, UNSET_RUN } from "@/lib/task-service";
-import { ALREADY_ANSWERED, whyUnanswerable } from "@/lib/task-question-record";
-import type { ITask, ITaskQuestion, TaskQuestionKind } from "@/types";
+import { judgeHold, liveHold, refuseHold, UNATTENDED, WITH_HOLD, type HoldActor } from "@/lib/task-hold";
+import { taskKeyOf } from "@/lib/task-key";
+import {
+  announceStatusChange,
+  CHANGED_MEANWHILE,
+  FREE_QUESTIONS,
+  HANDED_ON,
+  logAssigneeMove,
+  NO_RUN,
+  stillAssignable,
+  taskPopulateFields,
+  UNSET_RUN,
+} from "@/lib/task-service";
+import { MOVED_SINCE, whyUnanswerable } from "@/lib/task-question-record";
+import type { ApiTaskHold, ITask, ITaskQuestion, TaskQuestionKind } from "@/types";
 
 /** Answered questions kept on a task once newer ones take their place. */
 export const EARLIER_QUESTIONS_KEPT = 20;
@@ -25,9 +37,7 @@ export interface AskedQuestion {
   stepIndex: number | null;
 }
 
-type Refused = { ok: false; error: string; status: number };
-
-const noLiveRun = { "execution.runId": { $in: ["", null] } };
+type Refused = { ok: false; error: string; status: number; holdConflict?: ApiTaskHold };
 
 /**
  * A run ends with a question: the record, the move to review and the end of the run in one write, pinned
@@ -49,7 +59,7 @@ export async function askQuestion(
       { earlierQuestions: { $elemMatch: { "askedBy.workerId": workerId, "askedBy.runId": runId } } },
     ],
   })
-    .select("+question +earlierQuestions")
+    .select(`+question +earlierQuestions ${WITH_HOLD}`)
     .lean<ITask | null>();
   if (!task) return { ok: false, error: NOT_HELD_BY_THE_RUN, status: 412 };
   const kept = [task.question, ...(task.earlierQuestions ?? [])];
@@ -60,6 +70,8 @@ export async function askQuestion(
   const project = await db.Project.findById(projectId, "columns key").lean();
   const askedIn = escalationColumnId(getProjectColumns(project));
   if (!askedIn) return { ok: false, error: NO_COLUMN_TO_ASK_IN, status: 422 };
+  const hold = judgeHold(task, { status: askedIn }, UNATTENDED, project);
+  if (hold.conflict) return refuseHold(db, hold.conflict, taskKeyOf(project?.key, task.taskNumber), UNATTENDED, "moved");
 
   const question: ITaskQuestion = {
     _id: new Types.ObjectId(),
@@ -72,10 +84,10 @@ export async function askQuestion(
   };
   const free = (task.execution.questions ?? 0) < FREE_QUESTIONS && task.execution.attempts > 0;
   const moved = await db.Task.findOneAndUpdate(
-    { _id: taskId, project: projectId, status: task.status, "execution.workerId": workerId, "execution.runId": runId },
+    { _id: taskId, project: projectId, ...hold.filter, status: task.status, "execution.workerId": workerId, "execution.runId": runId },
     {
       $set: { status: askedIn, question },
-      $unset: UNSET_RUN,
+      $unset: { ...UNSET_RUN, ...(hold.ends ? { hold: "" } : {}) },
       $inc: { "execution.questions": 1, ...(free ? { "execution.attempts": -1 } : {}) },
       ...(task.question?.state === "answered"
         ? { $push: { earlierQuestions: { $each: [task.question], $slice: -EARLIER_QUESTIONS_KEPT } } }
@@ -91,6 +103,12 @@ export async function askQuestion(
   return { ok: true };
 }
 
+/** An agent session that took the task moved it, and who has it says more than that it moved */
+async function refuseAnswer(db: ScopedDb, task: ITask, why: string, taskKey: string, holdActor: HoldActor): Promise<Refused> {
+  const hold = why === MOVED_SINCE ? liveHold(task) : null;
+  return hold ? refuseHold(db, hold, taskKey, holdActor, "answered") : { ok: false, error: why, status: 409 };
+}
+
 /**
  * A person's answer and the task's way back to work, as one write: the filter repeats everything
  * `whyUnanswerable` judged, so of two answers, or an answer and a claim, one wins.
@@ -99,38 +117,47 @@ export async function answerQuestion(
   db: ScopedDb,
   { projectId, taskId, questionId, actorId }: { projectId: string; taskId: string; questionId: string; actorId: string },
   answer: { option: string; text: string },
-  { whileAssignedTo = null }: { whileAssignedTo?: string | null } = {}
+  { whileAssignedTo = null, holdActor = UNATTENDED }: { whileAssignedTo?: string | null; holdActor?: HoldActor } = {}
 ): Promise<{ ok: true; task: ITask; question: ITaskQuestion } | Refused> {
   await connectDB();
-  const read = () => db.Task.findOne({ _id: taskId, project: projectId }).select("+question").lean<ITask | null>();
+  const read = () => db.Task.findOne({ _id: taskId, project: projectId }).select(`+question ${WITH_HOLD}`).lean<ITask | null>();
   const task = await read();
   if (!task) return { ok: false, error: "Task not found", status: 404 };
+  const project = await db.Project.findById(projectId, "columns key").lean();
+  const key = taskKeyOf(project?.key, task.taskNumber);
   const why = whyUnanswerable(task, questionId);
   const question = task.question;
-  if (why || !question) return { ok: false, error: why, status: 409 };
+  if (why || !question) return refuseAnswer(db, task, why, key, holdActor);
   if (answer.option && !question.options.includes(answer.option)) {
     return { ok: false, error: "That is not one of the question's options.", status: 400 };
   }
 
-  const project = await db.Project.findById(projectId, "columns key").lean();
   const approved = columnIdsWithRole(project, "approved");
   const returnTo = approved.includes(question.returnTo) ? question.returnTo : approved[0];
   if (!returnTo) return { ok: false, error: "The board has no approved column to send the task back to.", status: 409 };
+
+  const hold = judgeHold(task, { status: returnTo }, holdActor, project);
+  if (hold.conflict) return refuseHold(db, hold.conflict, key, holdActor, "answered");
+  const assignment = await stillAssignable(db, projectId, hold.assignment);
 
   const given = { ...answer, by: new Types.ObjectId(actorId), at: new Date() };
   const answered = await db.Task.findOneAndUpdate(
     {
       _id: taskId,
       project: projectId,
+      ...hold.filter,
       status: question.askedIn,
       archivedAt: null,
       "question._id": question._id,
       "question.state": "open",
-      ...noLiveRun,
+      ...NO_RUN,
       ...(question.askedBy.kind === "worker" ? { "execution.lastRunId": question.askedBy.runId } : {}),
       ...(whileAssignedTo ? { assignee: whileAssignedTo } : {}),
     },
-    { $set: { status: returnTo, "question.state": "answered", "question.answer": given, "execution.attempts": 0 } },
+    {
+      $set: { status: returnTo, ...assignment, "question.state": "answered", "question.answer": given, "execution.attempts": 0 },
+      ...(hold.ends ? { $unset: { hold: "" } } : {}),
+    },
     { returnDocument: "after" }
   ).populate(taskPopulateFields);
 
@@ -138,8 +165,9 @@ export async function answerQuestion(
     const now = await read();
     if (!now) return { ok: false, error: "Task not found", status: 404 };
     const since = whyUnanswerable(now, questionId);
-    if (!since && whileAssignedTo) return { ok: false, error: HANDED_ON, status: 403 };
-    return { ok: false, error: since || ALREADY_ANSWERED, status: 409 };
+    if (since) return refuseAnswer(db, now, since, key, holdActor);
+    if (whileAssignedTo && String(now.assignee) !== whileAssignedTo) return { ok: false, error: HANDED_ON, status: 403 };
+    return { ok: false, error: CHANGED_MEANWHILE, status: 409 };
   }
 
   const row = { projectId, taskId, userId: actorId };
@@ -147,6 +175,7 @@ export async function answerQuestion(
     { ...row, action: "question_answered" },
     { ...row, action: "status_changed", field: "status", oldValue: task.status, newValue: returnTo },
   ]);
+  if (assignment) await logAssigneeMove(db, projectId, taskId, actorId, task.assignee, assignment.assignee);
   await announceStatusChange(db, { projectId, taskId, oldTask: task, task: answered, actorId, project });
   return { ok: true, task: answered as ITask, question: { ...question, state: "answered", answer: given } };
 }

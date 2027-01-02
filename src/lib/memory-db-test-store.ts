@@ -137,8 +137,7 @@ export function memoryDb(seed: Record<string, Row[]> = {}) {
       calls.push({ model: name, op: "distinct", filter });
       const seen = new Map<string, unknown>();
       for (const row of rowsOf(name).filter((r) => matches(r, filter))) {
-        const value = at(row, field);
-        for (const item of Array.isArray(value) ? value : [value]) {
+        for (const item of valuesAt(row, field.split(".")).flat()) {
           if (item !== null && item !== undefined) seen.set(String(item), item);
         }
       }

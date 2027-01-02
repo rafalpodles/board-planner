@@ -3,6 +3,7 @@ import { isValidObjectId } from "mongoose";
 import { withWorker } from "@/lib/middleware";
 import { readJsonBody } from "@/lib/request-body";
 import { rendersBlank } from "@/lib/identifiers";
+import { refusalBody } from "@/lib/task-hold";
 import { askQuestion } from "@/lib/task-questions";
 import { MAX_QUESTION_OPTIONS } from "@/lib/task-question-record";
 
@@ -53,6 +54,6 @@ export const POST = withWorker(async (request, { worker, db }) => {
       stepIndex: Number.isSafeInteger(asked.stepIndex) && (asked.stepIndex as number) >= 0 ? (asked.stepIndex as number) : null,
     }
   );
-  if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+  if (!result.ok) return NextResponse.json(refusalBody(result), { status: result.status });
   return NextResponse.json({ state: "open" }, { status: 201 });
 });

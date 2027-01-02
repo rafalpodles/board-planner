@@ -7,6 +7,8 @@
     "src/lib/task-archive-service.ts#archiveTask": 1,
     "src/lib/task-hold-service.ts#releaseHold": 1,
     "src/lib/task-hold-service.ts#takeTask": 2,
+    "src/lib/task-questions.ts#answerQuestion": 1,
+    "src/lib/task-questions.ts#askQuestion": 1,
     "src/lib/task-service.ts#writeStatus": 1,
     "src/lib/task-service.ts#claimNextTask": 1,
     "src/lib/task-service.ts#writeTask": 2

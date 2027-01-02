@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { withProjectAccessOrWorker } from "@/lib/middleware";
 import { readAuthenticatedJsonBody } from "@/lib/request-body";
+import { holdActorOf, refusalBody } from "@/lib/task-hold";
 import { taskVerdict } from "@/lib/task-permission";
 import { rendersBlank } from "@/lib/identifiers";
 import { answerQuestion } from "@/lib/task-questions";
@@ -37,9 +38,9 @@ export const POST = withProjectAccessOrWorker(
       db,
       { projectId, taskId, questionId, actorId: String(user._id) },
       { option, text },
-      { whileAssignedTo: heldAsAssignee || edit.asAssignee ? String(user._id) : null }
+      { whileAssignedTo: heldAsAssignee || edit.asAssignee ? String(user._id) : null, holdActor: holdActorOf(user, request) }
     );
-    if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+    if (!result.ok) return NextResponse.json(refusalBody(result), { status: result.status });
     const by = { _id: user._id, username: user.username, fullName: user.fullName };
     const { question } = result;
     return NextResponse.json({

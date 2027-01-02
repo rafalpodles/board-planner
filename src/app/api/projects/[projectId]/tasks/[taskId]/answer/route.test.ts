@@ -71,16 +71,16 @@ describe("POST .../tasks/:taskId/answer", () => {
 
   it("pins the write to the assignee for somebody who may act only on their own tasks", async () => {
     await post({ question: "q1", text: "yes" });
-    expect(answerQuestion.mock.calls[0][3]).toEqual({ whileAssignedTo: null });
+    expect(answerQuestion.mock.calls[0][3]).toEqual({ whileAssignedTo: null, holdActor: { kind: "person" } });
 
     heldAsAssignee = true;
     await post({ question: "q1", text: "yes" });
-    expect(answerQuestion.mock.calls[1][3]).toEqual({ whileAssignedTo: "u1" });
+    expect(answerQuestion.mock.calls[1][3]).toMatchObject({ whileAssignedTo: "u1" });
 
     heldAsAssignee = false;
     taskVerdict.mockResolvedValue({ kind: "allowed", asAssignee: true });
     await post({ question: "q1", text: "yes" });
-    expect(answerQuestion.mock.calls[2][3]).toEqual({ whileAssignedTo: "u1" });
+    expect(answerQuestion.mock.calls[2][3]).toMatchObject({ whileAssignedTo: "u1" });
   });
 
   it("needs the question it answers, and an option or a text", async () => {
@@ -95,6 +95,15 @@ describe("POST .../tasks/:taskId/answer", () => {
 
     expect(body).toMatchObject({ status: "todo", question: { id: "q1", state: "answered", answer: { option: "A", by: { username: "anna" } } } });
     expect(body.question.askedBy).toEqual({ kind: "worker", stepName: "Implement" });
+  });
+
+  it("says beside the refusal which agent session holds the task", async () => {
+    answerQuestion.mockResolvedValue({ ok: false, error: "AA-7 is held by Ben", status: 409, holdConflict: { client: "Claude Code" } });
+
+    const response = await post({ question: "q1", text: "yes" });
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "AA-7 is held by Ben", holdConflict: { client: "Claude Code" } });
   });
 
   it("passes a lost race on as 409", async () => {

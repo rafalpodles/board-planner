@@ -12,10 +12,12 @@ vi.mock("@/lib/task-service", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./task-service")>()),
   announceStatusChange,
 }));
+vi.mock("@/lib/grants", async (importOriginal) => ({ ...(await importOriginal<typeof import("./grants")>()), canBeAssigned: async () => true }));
 
 const { askQuestion, answerQuestion, EARLIER_QUESTIONS_KEPT, NOT_HELD_BY_THE_RUN } = await import("./task-questions");
 const { ALREADY_ANSWERED, ARCHIVED_SINCE, MOVED_SINCE, NO_SUCH_QUESTION, RUN_SINCE } = await import("./task-question-record");
-const { FREE_QUESTIONS, HANDED_ON } = await import("./task-service");
+const { CHANGED_MEANWHILE, FREE_QUESTIONS, HANDED_ON } = await import("./task-service");
+const { HOLD_LEASE_MS, PERSON, UNATTENDED } = await import("./task-hold");
 
 type Doc = Record<string, unknown>;
 
@@ -65,6 +67,7 @@ function board(task: Doc, { columns = COLUMNS, beforeWrite }: { columns?: Doc[];
       },
     },
     Project: { findById: () => query({ _id: PROJECT, key: "AA", columns }) },
+    User: { findById: (id: unknown) => query(String(id) === BEN ? { _id: BEN, username: "ben", fullName: "Ben" } : { _id: id, username: "anna", fullName: "Anna" }) },
   };
   return { db: db as never, task: () => doc as Doc, remove: () => (doc = null) };
 }
@@ -115,7 +118,19 @@ const waiting = (over: Doc = {}, question: Doc = {}): Doc => ({
 });
 
 const answer = (db: never, actorId = ANNA, given = { option: "", text: "Postgres" }, options = {}) =>
-  answerQuestion(db, { projectId: PROJECT, taskId: TASK, questionId: String(QUESTION_ID), actorId }, given, options);
+  answerQuestion(db, { projectId: PROJECT, taskId: TASK, questionId: String(QUESTION_ID), actorId }, given, { holdActor: PERSON, ...options });
+
+const heldByBen = (renewedAt = new Date()): Doc => ({
+  user: new Types.ObjectId(BEN),
+  client: "Claude Code",
+  sessionHash: "s",
+  credentialHash: "c",
+  takenAt: renewedAt,
+  renewedAt,
+  from: { status: "review", assignee: new Types.ObjectId(ANNA), assignedBy: null, pmAssignedFor: null },
+});
+const silent = () => heldByBen(new Date(Date.now() - HOLD_LEASE_MS - 1_000));
+const HELD = { ok: false, status: 409, error: expect.stringMatching(/^AA-7 is held by Ben \(@ben\) through Claude Code/), holdConflict: { client: "Claude Code" } };
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -242,6 +257,28 @@ describe("a run that ends with a question", () => {
 
     expect(task()).not.toHaveProperty("earlierQuestions");
   });
+
+  it("is refused, naming the holder, on a task an agent session holds", async () => {
+    const { db, task } = board({ ...running(), hold: heldByBen() });
+
+    expect(await ask(db)).toMatchObject(HELD);
+    expect(task()).toMatchObject({ status: "doing", hold: { client: "Claude Code" } });
+    expect(task()).not.toHaveProperty("question");
+  });
+
+  it("changes nothing when a session takes the task between the read and the write", async () => {
+    const { db, task } = board(running(), { beforeWrite: (doc) => put(doc, "hold", heldByBen()) });
+
+    expect(await ask(db)).toMatchObject({ ok: false, status: 409 });
+    expect(task()).not.toHaveProperty("question");
+  });
+
+  it("drops a hold that ran out", async () => {
+    const { db, task } = board({ ...running(), hold: silent() });
+
+    expect(await ask(db)).toEqual({ ok: true });
+    expect(task()).not.toHaveProperty("hold");
+  });
 });
 
 describe("an answer", () => {
@@ -346,6 +383,56 @@ describe("an answer", () => {
 
     expect(await answer(db, ANNA, { option: "", text: "yes" }, { whileAssignedTo: ANNA })).toEqual({ ok: false, error: HANDED_ON, status: 403 });
     expect(task().status).toBe("review");
+  });
+
+  const taken = (doc: Doc) => Object.assign(doc, { status: "doing", assignee: BEN, hold: heldByBen() });
+
+  it("names the agent session that took the task, and leaves it the task", async () => {
+    const { db, task } = board(waiting());
+    taken(task());
+    const before = structuredCloneWithIds(task());
+
+    expect(await answer(db)).toMatchObject(HELD);
+    expect(task()).toEqual(before);
+  });
+
+  it("names a session that took it between the read and the write", async () => {
+    const { db, task } = board(waiting(), { beforeWrite: taken });
+
+    expect(await answer(db, ANNA, { option: "", text: "yes" }, { whileAssignedTo: ANNA })).toMatchObject(HELD);
+    expect(task()).toMatchObject({ status: "doing", question: { state: "open" }, hold: { client: "Claude Code" } });
+  });
+
+  it("says only that the task moved once that session's hold ran out", async () => {
+    const { db } = board(waiting({ status: "doing", hold: silent() }));
+
+    expect(await answer(db)).toEqual({ ok: false, error: MOVED_SINCE, status: 409 });
+  });
+
+  it("ends a hold in the question's own column as any move by a person does, and gives its assignment back", async () => {
+    const { db, task } = board(waiting({ assignee: BEN, hold: heldByBen() }));
+
+    expect(await answer(db)).toMatchObject({ ok: true });
+    expect(task()).not.toHaveProperty("hold");
+    expect(String(task().assignee)).toBe(ANNA);
+    expect(logActivity).toHaveBeenCalledWith(db, PROJECT, TASK, ANNA, "updated", "assignee", "ben", "anna");
+  });
+
+  it("gives whoever is not a person no way round a hold", async () => {
+    const held = board(waiting({ hold: heldByBen() }));
+    expect(await answer(held.db, ANNA, undefined, { holdActor: UNATTENDED })).toMatchObject(HELD);
+    expect(await answer(held.db, ANNA, undefined, { holdActor: undefined })).toMatchObject(HELD);
+
+    const since = board(waiting(), { beforeWrite: (doc) => put(doc, "hold", heldByBen()) });
+    expect(await answer(since.db, ANNA, undefined, { holdActor: UNATTENDED })).toMatchObject({ ok: false, status: 409 });
+
+    for (const { task } of [held, since]) expect(task()).toMatchObject({ status: "review", question: { state: "open" } });
+  });
+
+  it("does not say the task was handed on, or answered, when only its hold changed", async () => {
+    const { db } = board(waiting(), { beforeWrite: (doc) => put(doc, "hold", heldByBen()) });
+
+    expect(await answer(db, ANNA, { option: "", text: "yes" }, { whileAssignedTo: ANNA })).toEqual({ ok: false, error: CHANGED_MEANWHILE, status: 409 });
   });
 
   it("takes only an option the question has", async () => {

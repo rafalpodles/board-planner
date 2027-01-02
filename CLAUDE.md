@@ -153,7 +153,8 @@ src/
   `select: false`, so only the task's own GET serves them. `POST …/tasks/:id/answer` takes an answer only
   from a person's session (`answersAsAPerson`) that may edit and move the task; the answer, the move back
   to the approved column and `execution.attempts: 0` are one conditional write, so a second answer, a
-  claim, a move or an archive in between is **409**. A
+  claim, a move or an archive in between is **409**. Both writes go through `judgeHold`; a session that
+  took the task moved it to an active column, so an answer is then refused naming the holder. A
   claim closes an open question. The answer travels in the next claim's `lastQuestion`, with the chosen
   option in its own words. Task import drops the record and keeps the history row; a person's own export
   holds the answers they gave, and MCP `get_task` only counts the earlier ones
