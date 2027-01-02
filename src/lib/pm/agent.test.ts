@@ -363,6 +363,7 @@ describe("proposals (BP-1174)", () => {
   });
 
   it("adds each proposed change to the answer's proposal, and records no action as done", async () => {
+    raiseBoardVersion.mockClear();
     permissionsIn.mockResolvedValue(["project.read", "column.manage"]);
     chatCompletion
       .mockResolvedValueOnce(toolCall("propose_column_change", { action: "add", label: "QA", role: "review" }))
@@ -374,6 +375,7 @@ describe("proposals (BP-1174)", () => {
     const answer = createdMessages[createdMessages.length - 1];
     expect(addToProposal.mock.calls.map((call) => call[2])).toEqual([proposed, proposed]);
     expect(answer.actions).toEqual([]);
+    expect(raiseBoardVersion).not.toHaveBeenCalled();
   });
 
   it("shows each proposing tool the changes the answer proposed before it, and not one the person had decided", async () => {
@@ -497,7 +499,7 @@ describe("a tool call naming a parameter the tool does not declare", () => {
     expect(toolReplies().join("\n")).toContain("stray");
   });
 
-  it("raises the board's version for a tool that wrote, and not for one that was refused or only proposes (BP-1248)", async () => {
+  it("raises the board's version for a tool that wrote, and not for one that was refused (BP-1248)", async () => {
     const calls = async (tool: string, result: unknown) => {
       raiseBoardVersion.mockClear();
       changeStatusExecute.mockResolvedValueOnce(result);

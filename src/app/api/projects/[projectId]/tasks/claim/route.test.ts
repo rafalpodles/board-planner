@@ -747,6 +747,7 @@ describe("claiming a task whose agent runs on a coding CLI", () => {
     const response = await claim();
 
     expect(response.status).toBe(204);
+    expect(raiseBoardVersion, "once for the claim, once for the give-back").toHaveBeenCalledTimes(2);
     expect(releaseTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, "t1", expect.objectContaining({ refund: true }));
   });
 

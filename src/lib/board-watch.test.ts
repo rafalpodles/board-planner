@@ -99,9 +99,9 @@ describe("watchBoard (BP-1248)", () => {
   it("says once that a board was deleted", async () => {
     const { db, versions } = organisation();
     const onChange = vi.fn();
-    watch(db, OTHER, onChange);
+    watch(db, BOARD, onChange);
     await second();
-    versions.delete(OTHER);
+    versions.delete(BOARD);
     await second();
     await second();
     expect(onChange).toHaveBeenCalledTimes(2);
@@ -119,6 +119,16 @@ describe("watchBoard (BP-1248)", () => {
     await second();
     expect(onChange).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not call a watcher that another one's call has just ended", async () => {
+    const { db } = organisation();
+    const ended = vi.fn();
+    let stop = () => {};
+    watch(db, OTHER, () => stop());
+    stop = watch(db, OTHER, ended);
+    await second();
+    expect(ended).not.toHaveBeenCalled();
   });
 
   it("waits for a slow answer before it asks again", async () => {
