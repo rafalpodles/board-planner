@@ -236,9 +236,8 @@ const RECIPES: Record<string, Recipe> = {
     handled: { status: 400, body: /was must be the rule's text/ },
   },
   "DELETE /api/projects/[projectId]/board-rules/[ruleId]": {
-    // A well-formed id no rule has: the handler looks and deletes nothing
-    send: (request, path) => request.delete(path, { headers: SAME_ORIGIN }),
-    handled: { status: 404, body: /Somebody else removed this rule/ },
+    send: withBody("delete", {}),
+    handled: { status: 400, body: /was must be the rule's text/ },
   },
   "DELETE /api/projects/[projectId]/templates": {
     send: withBody("delete", {}),

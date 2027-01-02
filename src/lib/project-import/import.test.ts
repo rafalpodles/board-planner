@@ -233,6 +233,7 @@ describe("an import", () => {
     try {
       const fake = fakeDb();
       const report = await runProjectImport(fake.db, IMPORTER, spooled, parseOptions(spooled.options), { dryRun: false });
+      expect(report.counts.boardRules).toBe(1);
       expect(report.leftOut).toContain("2 board rules that a board here may not have");
       expect(fake.writes.find((w) => w.model === "Project")!.rows[0].boardRules).toEqual([expect.objectContaining({ text: "One.", author: null })]);
       expect(fake.writes.find((w) => w.model === "ProjectAuditLog" && w.rows[0].action === "project_imported")!.rows[0].lines).toContain("1 board rule for its agents");

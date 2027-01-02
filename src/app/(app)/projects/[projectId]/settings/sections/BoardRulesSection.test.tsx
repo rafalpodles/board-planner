@@ -85,7 +85,7 @@ describe("the rules of a board in its settings", () => {
     await press("Delete Two.");
     expect(within(screen.getByRole("dialog")).queryByRole("alert")).toBeNull();
     await press("Delete", within(screen.getByRole("dialog")));
-    expect(api.del).toHaveBeenLastCalledWith("/api/projects/TP/board-rules/r2");
+    expect(api.del).toHaveBeenLastCalledWith("/api/projects/TP/board-rules/r2", { was: "Two." });
     expect(screen.getByText("No rules yet.")).toBeTruthy();
   });
 

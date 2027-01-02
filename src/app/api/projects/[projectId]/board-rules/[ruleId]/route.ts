@@ -8,6 +8,7 @@ import { withProjectPermission } from "@/lib/middleware";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { readAuthenticatedJsonBody } from "@/lib/request-body";
 
+const noWas = () => NextResponse.json({ error: "was must be the rule's text as you read it" }, { status: 400 });
 const noSuchRule = () => NextResponse.json({ error: "No such rule" }, { status: 404 });
 
 export const PUT = withProjectPermission("agent.manage", async (request, { params, user, db }) => {
@@ -19,7 +20,7 @@ export const PUT = withProjectPermission("agent.manage", async (request, { param
   const read = await readAuthenticatedJsonBody(request);
   if (!read.ok) return read.response;
   const { was } = read.value;
-  if (typeof was !== "string") return NextResponse.json({ error: "was must be the rule's text before the change" }, { status: 400 });
+  if (typeof was !== "string") return noWas();
   const rule = parseBoardRule(read.value.text);
   if (!rule.ok) return NextResponse.json({ error: rule.error }, { status: 400 });
 
@@ -29,13 +30,18 @@ export const PUT = withProjectPermission("agent.manage", async (request, { param
   return NextResponse.json(changed.rules);
 });
 
-export const DELETE = withProjectPermission("agent.manage", async (_request, { params, user, db }) => {
+export const DELETE = withProjectPermission("agent.manage", async (request, { params, user, db }) => {
   const refused = machineRefusal(user);
   if (refused) return refused;
   const { projectId, ruleId } = await params;
   if (!isValidObjectId(ruleId)) return noSuchRule();
   await connectDB();
-  const removed = await removeBoardRule(db, projectId, ruleId);
+  const read = await readAuthenticatedJsonBody(request);
+  if (!read.ok) return read.response;
+  const { was } = read.value;
+  if (typeof was !== "string") return noWas();
+
+  const removed = await removeBoardRule(db, projectId, ruleId, was);
   if (!removed.ok) return NextResponse.json({ error: removed.error }, { status: removed.status });
   await logProjectAudit(db, projectId, user._id, "board_rule_removed", removed.changed);
   return NextResponse.json(removed.rules);

@@ -58,7 +58,7 @@ export function BoardRulesSection({ projectId, active }: { projectId: string; ac
     setDeletePending(true);
     setDeleteError("");
     try {
-      show(await api.del(`/api/projects/${projectId}/board-rules/${rule._id}`));
+      show(await api.del(`/api/projects/${projectId}/board-rules/${rule._id}`, { was: rule.text }));
       setDeleting(null);
       toast("Rule deleted", "success");
     } catch (reason) {

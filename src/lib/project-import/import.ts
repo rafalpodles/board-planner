@@ -182,6 +182,7 @@ export async function planImport(db: ScopedDb, spooled: SpooledExport, options: 
       comments: counts.Comment ?? 0,
       history: counts.ActivityLog ?? 0,
       sprints: counts.Sprint ?? 0,
+      boardRules: rulesIn(spooled.project).length,
       auditEntries: counts.ProjectAuditLog ?? 0,
       files: counts[FILES] ?? 0,
       fileBytes: spooled.fileBytes,
@@ -352,7 +353,7 @@ export async function runProjectImport(
     const grantees = await db.User.find({ _id: { $in: [...grants.keys()] } }).select("username").lean<{ _id: Types.ObjectId; username: string }[]>();
     const usernameOf = new Map(grantees.map((account) => [String(account._id), account.username]));
     await db.Grant.insertMany(grantRows);
-    const importedRules = rulesIn(spooled.project).length;
+    const importedRules = plan.preview.counts.boardRules;
     await db.ProjectAuditLog.create({
       project,
       user: importer,

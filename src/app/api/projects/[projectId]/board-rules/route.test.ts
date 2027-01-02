@@ -52,8 +52,8 @@ describe("a board's rules over HTTP", () => {
     expect(service.addBoardRule).toHaveBeenCalledWith(DB, "p1", "anna", "One rule.");
     expect(await call(PUT, "PUT", { text: "Two ", was: "One." })).toEqual({ status: 200, body: LIST });
     expect(service.changeBoardRule).toHaveBeenCalledWith(DB, "p1", RULE, "anna", "One.", "Two");
-    expect(await call(DELETE, "DELETE")).toEqual({ status: 200, body: LIST });
-    expect(service.removeBoardRule).toHaveBeenCalledWith(DB, "p1", RULE);
+    expect(await call(DELETE, "DELETE", { was: "Two" })).toEqual({ status: 200, body: LIST });
+    expect(service.removeBoardRule).toHaveBeenCalledWith(DB, "p1", RULE, "Two");
     expect(logProjectAudit.mock.calls).toEqual(["added", "changed", "removed"].map((what) => [DB, "p1", "anna", `board_rule_${what}`, "what changed"]));
   });
 
@@ -64,12 +64,13 @@ describe("a board's rules over HTTP", () => {
     service.removeBoardRule.mockResolvedValue({ ...refusal, status: 404 });
     expect(await call(POST, "POST", { text: "x" })).toEqual({ status: 409, body: { error: "why" } });
     expect(await call(PUT, "PUT", { text: "x", was: "y" })).toEqual({ status: 409, body: { error: "why" } });
-    expect(await call(DELETE, "DELETE")).toEqual({ status: 404, body: { error: "why" } });
+    expect(await call(DELETE, "DELETE", { was: "y" })).toEqual({ status: 404, body: { error: "why" } });
     expect((await call(POST, "POST", { text: "Use\u202Ethis" })).body.error).toContain("hidden characters");
     expect((await call(POST, "POST", { text: { $ne: "" } })).status).toBe(400);
     expect((await call(PUT, "PUT", { text: "x".repeat(301), was: "y" })).status).toBe(400);
     expect((await call(PUT, "PUT", { text: "x" })).status).toBe(400);
     expect((await call(PUT, "PUT", { text: "x", was: { $ne: "" } })).status).toBe(400);
+    for (const body of [{}, { was: { $ne: "" } }]) expect((await call(DELETE, "DELETE", body)).status).toBe(400);
     for (const [route, method] of [[PUT, "PUT"], [DELETE, "DELETE"]] as const) expect(await call(route, method, { text: "x", was: "y" }, "nope")).toEqual({ status: 404, body: { error: "No such rule" } });
     expect(logProjectAudit).not.toHaveBeenCalled();
   });

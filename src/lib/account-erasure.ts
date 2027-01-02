@@ -190,6 +190,13 @@ export async function eraseReferencesTo(db: ScopedDb, userId: Id): Promise<void>
   await db.Role.updateMany({ createdBy: userId }, { $set: { createdBy: null } }, quiet);
   await db.Skill.updateMany({ editedBy: userId }, { $set: { editedBy: null } }, quiet);
   await db.Skill.updateMany({ "previous.editedBy": userId }, { $set: { "previous.editedBy": null } }, quiet);
+  for (const field of ["author", "editedBy"]) {
+    await db.Project.updateMany(
+      { [`boardRules.${field}`]: userId },
+      { $set: { [`boardRules.$[theirs].${field}`]: null } },
+      { ...quiet, arrayFilters: [{ [`theirs.${field}`]: userId }] }
+    );
+  }
 }
 
 /**
@@ -243,6 +250,8 @@ export const ORPHAN_SOURCES = [
   ["Role", "createdBy"],
   ["Skill", "editedBy"],
   ["Skill", "previous.editedBy"],
+  ["Project", "boardRules.author"],
+  ["Project", "boardRules.editedBy"],
 ] as const;
 
 export interface OrphanReferences {

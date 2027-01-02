@@ -66,7 +66,7 @@ export async function addBoardRule(db: ScopedDb, projectId: string, author: Id, 
   return rules.some((each) => each.text === text) ? ALREADY_THERE : FULL;
 }
 
-/** `was` is the text the person read before changing it */
+/** `was` is the text the person read before they changed it, or removed it */
 export async function changeBoardRule(db: ScopedDb, projectId: string, ruleId: string, editor: Id, was: string, text: string): Promise<Written> {
   const _id = new Types.ObjectId(ruleId);
   const { modifiedCount } = await db.Project.updateOne(
@@ -82,15 +82,13 @@ export async function changeBoardRule(db: ScopedDb, projectId: string, ruleId: s
   return rule.text === was ? ALREADY_THERE : CHANGED;
 }
 
-export async function removeBoardRule(db: ScopedDb, projectId: string, ruleId: string): Promise<Written> {
+export async function removeBoardRule(db: ScopedDb, projectId: string, ruleId: string, was: string): Promise<Written> {
   const _id = new Types.ObjectId(ruleId);
-  const before = await db.Project.findOneAndUpdate(
-    { _id: projectId, "boardRules._id": _id },
-    { $pull: { boardRules: { _id } } },
-    { returnDocument: "before", projection: "boardRules" }
-  ).lean();
-  if (!before) return (await storedRules(db, projectId)) ? GONE : NO_PROJECT;
-  return written(db, projectId, before.boardRules?.find((each) => String(each._id) === String(_id))?.text ?? "");
+  const { modifiedCount } = await db.Project.updateOne({ _id: projectId, boardRules: { $elemMatch: { _id, text: was } } }, { $pull: { boardRules: { _id } } });
+  if (modifiedCount > 0) return written(db, projectId, was);
+  const rules = await storedRules(db, projectId);
+  if (!rules) return NO_PROJECT;
+  return rules.some((each) => String(each._id) === String(_id)) ? CHANGED : GONE;
 }
 
 /** As a claim hands them over, and how many break a check made after they were saved */

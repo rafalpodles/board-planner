@@ -1,8 +1,11 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import mongoose, { Types } from "mongoose";
 import { BOARD_RULES_MAX } from "./board-rule-text";
+import { eraseReferencesTo, findOrphanReferences } from "./account-erasure";
 import { addBoardRule, boardRules, changeBoardRule, removeBoardRule } from "./board-rules";
 import { scoped, type ScopedDb } from "./db-scope";
+
+vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 
 // Two people at once is mongod's to settle, which no double of it can show. The unit job has none:
 // MONGODB_INTEGRATION_URI=mongodb://127.0.0.1:27017/db_integration npx vitest run src/lib/board-rules.integration.test.ts
@@ -56,7 +59,7 @@ describe.skipIf(!uri)("a board's rules, on a real database (BP-1277)", () => {
     expect(both.filter(({ ok }) => ok)).toHaveLength(1);
     expect(both.find(({ ok }) => !ok)).toEqual({ ok: false, status: 409, error: "A board may have at most 40 rules. Remove one first." });
     expect(await texts()).toHaveLength(BOARD_RULES_MAX);
-    await removeBoardRule(db, board, (await boardRules(db, board))![0]._id);
+    await removeBoardRule(db, board, (await boardRules(db, board))![0]._id, "rule 1");
     expect((await add("room again")).ok).toBe(true);
   });
 
@@ -89,9 +92,10 @@ describe.skipIf(!uri)("a board's rules, on a real database (BP-1277)", () => {
     await changeBoardRule(db, board, one._id, ben, "rule 1", "Ben's.");
     expect(await changeBoardRule(db, board, one._id, anna, "rule 1", "Anna's.")).toMatchObject({ status: 409, error: "Somebody else changed this rule. Open it again." });
     expect(await changeBoardRule(db, board, two._id, anna, "rule 2", "Ben's.")).toMatchObject({ status: 409, error: "This board already has this rule" });
-    await removeBoardRule(db, board, two._id);
+    expect(await removeBoardRule(db, board, one._id, "rule 1")).toMatchObject({ status: 409, error: "Somebody else changed this rule. Open it again." });
+    expect(await removeBoardRule(db, board, two._id, "rule 2")).toMatchObject({ ok: true, changed: "rule 2" });
     expect(await changeBoardRule(db, board, two._id, anna, "rule 2", "x")).toMatchObject({ status: 404, error: "Somebody else removed this rule." });
-    expect(await removeBoardRule(db, board, two._id)).toMatchObject({ status: 404 });
+    expect(await removeBoardRule(db, board, two._id, "rule 2")).toMatchObject({ status: 404 });
     expect(await texts()).toEqual(["Ben's."]);
   });
 
@@ -99,10 +103,10 @@ describe.skipIf(!uri)("a board's rules, on a real database (BP-1277)", () => {
     await add("Ours.");
     const [{ _id }] = (await boardRules(db, board))!;
     const other = String((await db.Project.create({ name: "Other", key: "OT", owner: anna } as never))._id);
-    expect(await removeBoardRule(db, other, _id)).toMatchObject({ status: 404 });
+    expect(await removeBoardRule(db, other, _id, "Ours.")).toMatchObject({ status: 404 });
     const stranger = scoped(new Types.ObjectId());
     expect(await boardRules(stranger, board)).toBeNull();
-    for (const done of [await addBoardRule(stranger, board, anna, "x"), await changeBoardRule(stranger, board, _id, anna, "Ours.", "x"), await removeBoardRule(stranger, board, _id)]) {
+    for (const done of [await addBoardRule(stranger, board, anna, "x"), await changeBoardRule(stranger, board, _id, anna, "Ours.", "x"), await removeBoardRule(stranger, board, _id, "Ours.")]) {
       expect(done).toEqual({ ok: false, status: 404, error: "Project not found" });
     }
     expect(await texts()).toEqual(["Ours."]);
@@ -112,6 +116,19 @@ describe.skipIf(!uri)("a board's rules, on a real database (BP-1277)", () => {
     await add("One.", ben);
     await db.User.deleteOne({ _id: ben });
     expect((await boardRules(db, board))![0]).toMatchObject({ text: "One.", author: null });
+  });
+
+  it("forgets who wrote and who changed it when their account is erased, and nobody else", async () => {
+    await add("One.", ben);
+    await add("Two.");
+    const [, two] = (await boardRules(db, board))!;
+    await changeBoardRule(db, board, two._id, ben, "Two.", "Better.");
+    expect((await findOrphanReferences(db)).ids).toEqual([]);
+    await db.User.deleteOne({ _id: ben });
+    expect((await findOrphanReferences(db)).bySource).toEqual({ "Project.boardRules.author": 1, "Project.boardRules.editedBy": 1 });
+    await eraseReferencesTo(db, String(ben));
+    const stored = (await db.Project.findById(board, "boardRules").lean())!.boardRules!;
+    expect(stored.map(({ text, author, editedBy }) => [text, author && String(author), editedBy])).toEqual([["One.", null, null], ["Better.", String(anna), null]]);
   });
 
   it("is marked when it breaks a check made after it was saved", async () => {

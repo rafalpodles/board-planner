@@ -31,11 +31,11 @@ const LOADED_AT_THE_TOP = new Set(["agents/openai.yaml", "hooks/hooks.json", "mo
 
 const SCRIPT_TYPES =
   /\.(?:sh|bash|zsh|ksh|csh|fish|ps1|psm1|bat|cmd|vbs|applescript|awk|tcl|py|pyw|ipynb|rb|pl|pm|php|lua|r|jl|jsx?|mjs|cjs|tsx?|mts|cts|go|rs|java|kts?|groovy|gradle|scala|swift|dart|exs?|c|cc|cpp|h|hpp|cs|mk|command|bats)$|(?:^|\/)(?:(?:Make|Rake|Just)file|Dockerfile(?:\.[\w-]+)?)$/i;
-// What no screen draws, what turns text round, and what ends a line for an interpreter but not for the reader: nobody
+// What no screen draws or each draws in its own way, what turns text round, and what ends a line for an interpreter but not for the reader: nobody
 // would see what is saved. An emoji may have its own marks, and a joiner to the next one; a file may begin with a
 // byte order mark and a line with a form feed, as sources and licences have: further in, Python forgets the indentation.
 const UNSEEN =
-  /[\0-\x08\v\x0E-\x1F\x7F-\x9F\u2028\u2029\uFFF9-\uFFFB]|\r(?!\n)|(?<!^|\n)\f|(?<!^)\uFEFF|(?<!\p{Extended_Pictographic}|[#*\d](?=\uFE0F\u20E3))[\uFE0E\uFE0F]|(?<![\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D|\u200D(?!\p{Extended_Pictographic})|(?![\u200D\uFE0E\uFE0F\uFEFF])\p{Default_Ignorable_Code_Point}/u;
+  /[\0-\x08\v\x0E-\x1F\x7F-\x9F\u2028\u2029\u2800\uFFF9-\uFFFB\p{Co}\p{Noncharacter_Code_Point}]|\r(?!\n)|(?<!^|\n)\f|(?<!^)\uFEFF|(?<!\p{Extended_Pictographic}|[#*\d](?=\uFE0F\u20E3))[\uFE0E\uFE0F]|(?<![\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D|\u200D(?!\p{Extended_Pictographic})|(?![\u200D\uFE0E\uFE0F\uFEFF])\p{Default_Ignorable_Code_Point}/u;
 
 // Claude Code runs these while it loads a skill, before anybody is asked: a command in backticks after a `!` that
 // begins a word, and a block opened with three backticks and a `!`. What it fills in (`$1`, `${NAME}`) may be empty;
