@@ -679,10 +679,10 @@ describe("a person whose write loses to somebody else's", () => {
 });
 
 describe("a person whose role moves only some tasks, when an agent takes the one they move", () => {
-  const moveThroughTheRoute = (permissions: string[]) => {
+  const moveThroughTheRoute = (permissions: string[], meanwhile = () => takenBy(first)) => {
     vi.mocked(permissionsIn).mockResolvedValue(["project.read", ...permissions] as never);
     getAuthUser.mockResolvedValue({ _id: OLA, username: "ola", role: "member", organisation: DEFAULT_ORGANISATION_ID, viaMachineCredential: false });
-    store.beforeWrite = () => takenBy(first);
+    store.beforeWrite = meanwhile;
     const request = new Request(`https://app.example.com/api/projects/${P}/tasks/${T}/status`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ status: "review" }) });
     return PATCH(request, { params: Promise.resolve({ projectId: P, taskId: T }) });
   };
@@ -693,6 +693,11 @@ describe("a person whose role moves only some tasks, when an agent takes the one
     expect([response.status, (await response.json()).error]).toEqual([403, expect.stringContaining("no longer assigned to you")]);
     expect(task().status).toBe("doing");
     expect(hold()).toMatchObject({ sessionHash: "session-1" });
+  });
+
+  it("is refused too when somebody only reassigned it", async () => {
+    expect((await moveThroughTheRoute(["task.edit.assigned"], () => { task().assignee = MAYA; })).status).toBe(403);
+    expect(task().status).toBe("todo");
   });
 
   it.each([["task.edit.own"], ["task.move"]])("still moves it with %s, which does not depend on the assignee", async (permission) => {
