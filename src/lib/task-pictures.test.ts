@@ -128,7 +128,7 @@ describe("reading one picture", () => {
     holding([svg, svg, svg]);
 
     expect(await readPicture(db, PROJECT, id(1))).toEqual({ kind: "not-a-picture" });
-    expect(streams[0].destroyed).toBe(true);
+    expect(streams[0]).toMatchObject({ destroyed: true, readableEnded: false });
   });
 
   it("refuses a picture over the limit as it is read, whatever length its row says", async () => {
@@ -137,7 +137,7 @@ describe("reading one picture", () => {
 
     holding([PNG, Buffer.alloc(MAX_PICTURE_BYTES - PNG.length), Buffer.alloc(1), Buffer.alloc(MAX_PICTURE_BYTES)]);
     expect(await readPicture(db, PROJECT, id(1))).toEqual({ kind: "too-large" });
-    expect(streams[0].destroyed).toBe(true);
+    expect(streams[0]).toMatchObject({ destroyed: true, readableEnded: false });
   });
 
   it("finds no picture in a file with no bytes, and none where the file cannot be read", async () => {

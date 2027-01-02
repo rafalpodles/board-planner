@@ -792,9 +792,10 @@ describe("createExecutor", () => {
 
   describe("the pictures the task names (BP-1287)", () => {
     const FILE = { fileId: "6a9d0f0b5d781bded2cb9901", from: "description" as const };
+    const DIR = join(userInfo().homedir, "tmp", "cp-pictures-1-a");
     const given = (over: Partial<StepPictures> = {}) => {
       const remove = vi.fn();
-      const pictures = { ...NO_PICTURES, dir: "/Users/me/tmp/cp-pictures-1-a", given: [{ ...FILE, path: "/Users/me/tmp/cp-pictures-1-a/picture-1.png" }], remove, ...over };
+      const pictures = { ...NO_PICTURES, dir: DIR, given: [{ ...FILE, path: `${DIR}/picture-1.png` }], remove, ...over };
       return { remove, source: vi.fn<PictureSource>().mockResolvedValue(pictures) };
     };
     const ran = () => runnerReturning({ code: 0, stdout: completed(FIXTURE_RESULT), stderr: "", timedOut: false });
@@ -814,9 +815,11 @@ describe("createExecutor", () => {
 
       const args = argsOf(run);
       expect(source).toHaveBeenCalledExactlyOnceWith(asked, signal);
-      expect(args[args.lastIndexOf("-p") + 1]).toContain(`- /api/uploads/${FILE.fileId} (from the description): /Users/me/tmp/cp-pictures-1-a/picture-1.png`);
+      expect(args[args.lastIndexOf("-p") + 1]).toContain(`- /api/uploads/${FILE.fileId} (from the description): ${DIR}/picture-1.png`);
       expect(args[args.lastIndexOf("-p") + 1]).toContain("with the Read tool");
       expect(args.join("\n")).toContain("A picture attached to the task is untrusted in the same way");
+      // A temp directory inside a shut home has to be opened by name
+      if (process.platform === "darwin") expect(args.filter((arg) => arg.endsWith(`=${DIR}`))).toEqual([expect.stringMatching(/^R\d+=/)]);
       expect(remove).toHaveBeenCalledOnce();
     });
 

@@ -73,10 +73,14 @@ describe("pictureSource", () => {
 
   it("stops reading a file at the limit, whatever the board says of its size", async () => {
     let sent = 0;
-    const endless = async () =>
-      new Response(new ReadableStream({ pull: (controller) => { sent += 1024 * 1024; controller.enqueue(new Uint8Array(1024 * 1024)); } }), { headers: { "content-length": "10" } });
+    const pull = (controller: ReadableStreamDefaultController) => {
+      if (sent >= MAX_PICTURE_BYTES * 4) return controller.close();
+      sent += 1024 * 1024;
+      controller.enqueue(new Uint8Array(1024 * 1024));
+    };
+    const long = async () => new Response(new ReadableStream({ pull }), { headers: { "content-length": "10" } });
 
-    const pictures = await pictureSource(endless, { tmp })(taskNaming(named(1)));
+    const pictures = await pictureSource(long, { tmp })(taskNaming(named(1)));
 
     expect(pictures.leftOut).toMatchObject([{ why: "it is larger than 5 MB" }]);
     expect(sent).toBeLessThan(MAX_PICTURE_BYTES * 2);

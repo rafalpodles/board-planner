@@ -60,6 +60,7 @@ describe("GET a picture of a task", () => {
     });
     expect(readPicture).toHaveBeenCalledWith(expect.anything(), PROJECT, FILE);
     expect(check).toHaveBeenCalledWith(expect.anything(), { _id: OWNER, role: "member" }, PROJECT, "project.read");
+    expect(findOwner.mock.calls[0][0]).toMatchObject({ _id: OWNER, deactivatedAt: null });
   });
 
   it("asks whether this machine holds that run of that task on that board", async () => {
