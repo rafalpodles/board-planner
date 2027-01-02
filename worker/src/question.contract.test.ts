@@ -30,9 +30,10 @@ describe("a question on both sides", () => {
   });
 
   it("is never cut by the server, which would cut what the person was shown in the comment", () => {
-    expect(limit(ROUTE, "MAX_TEXT_CHARS")).toBeGreaterThanOrEqual(MAX_TEXT_CHARS);
-    expect(limit(ROUTE, "MAX_REASON_CHARS")).toBeGreaterThanOrEqual(MAX_REASON_CHARS);
-    expect(limit(ROUTE, "MAX_OPTION_CHARS")).toBeGreaterThanOrEqual(MAX_OPTION_CHARS);
+    expect(limit(RECORD, "MAX_QUESTION_CHARS")).toBeGreaterThanOrEqual(MAX_TEXT_CHARS);
+    expect(limit(RECORD, "MAX_REASON_CHARS")).toBeGreaterThanOrEqual(MAX_REASON_CHARS);
+    expect(limit(RECORD, "MAX_OPTION_CHARS")).toBeGreaterThanOrEqual(MAX_OPTION_CHARS);
     expect(limit(RECORD, "MAX_QUESTION_OPTIONS")).toBe(MAX_OPTIONS);
+    expect(ROUTE).toMatch(/import \{ MAX_OPTION_CHARS, MAX_QUESTION_CHARS, MAX_QUESTION_OPTIONS, MAX_REASON_CHARS[^}]*\} from "@\/lib\/task-question-record"/);
   });
 });
