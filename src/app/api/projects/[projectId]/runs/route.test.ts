@@ -169,14 +169,17 @@ describe("POST .../runs keeps what a run was told around its task", () => {
 
 // BP-1287
 describe("POST .../runs keeps how many pictures a run was given", () => {
-  it("stores the count, and nothing that is not one", async () => {
+  it("stores the count", async () => {
     await post({ pictures: 3 });
-    expect(stored().pictures).toBe(3);
 
-    for (const pictures of [-1, 1.5, "3", null]) {
-      await post({ pictures });
-      expect(stored().pictures).toBeUndefined();
-    }
+    expect(stored().pictures).toBe(3);
+  });
+
+  it.each([-1, 1.5, "3", null, undefined])("keeps the record and no count for %j", async (pictures) => {
+    const res = await post({ pictures });
+
+    expect(res.status).toBe(201);
+    expect(stored().pictures).toBeUndefined();
   });
 });
 

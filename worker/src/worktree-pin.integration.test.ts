@@ -350,14 +350,14 @@ describe.skipIf(process.platform !== "darwin")("a worktree whose .git file a con
 
       it("knows the picture at every later commit of the run, and records how many it gave", async () => {
         const h = run(async (path, { onPictures }, call) => {
-          if (call === 0) onPictures?.([picture]);
+          onPictures?.([call === 0 ? picture : { ...picture, fileId: "6a9d0f0b5d781bded2cb9902", blobs: blobIdsOf(Buffer.from("another")) }]);
           writeFileSync(join(path, call === 0 ? "a.ts" : "shot.png"), call === 0 ? "export {};\n" : SHOT);
         }, twice);
         await h.done;
 
         expect(h.reporter.failed.mock.calls[0][1]).toContain('"shot.png"');
         expect(h.delivery.push).not.toHaveBeenCalled();
-        expect(h.recordRun.mock.calls[0][1].pictures).toBe(1);
+        expect(h.recordRun.mock.calls[0][1].pictures).toBe(2);
       });
 
       it("delivers a change without it, and a run given none records none", async () => {

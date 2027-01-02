@@ -57,6 +57,7 @@ describe.each(["sha1", "sha256"])("what the worker commits after a step that was
     put("logo.png", SHOT);
     await expect(commit()).rejects.toThrow('"logo.png"');
 
+    git("reset", "-q");
     put(".gitattributes", "*.png text\n");
     await expect(commit()).rejects.toThrow('"logo.png"');
     expect(git("cat-file", "-s", ":logo.png")).not.toBe(String(SHOT.length));
@@ -78,6 +79,21 @@ describe.each(["sha1", "sha256"])("what the worker commits after a step that was
     rmSync(join(repo, "old.png"));
     rebase();
     put("restored.png", SHOT);
+
+    expect(await commit()).toMatch(/^[0-9a-f]{40,64}$/);
+  });
+
+  it("may hold bytes that came to the base in a merge, which the log shows no change for", async () => {
+    git("checkout", "-qb", "side");
+    put("side.ts", "export {};\n");
+    rebase();
+    git("checkout", "-q", "main");
+    put("main.ts", "export {};\n");
+    rebase();
+    git("merge", "-q", "--no-commit", "--no-ff", "side");
+    put("merged.png", SHOT);
+    rebase();
+    put("copy.png", SHOT);
 
     expect(await commit()).toMatch(/^[0-9a-f]{40,64}$/);
   });
