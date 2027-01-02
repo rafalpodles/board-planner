@@ -139,7 +139,7 @@ test("the board shows which task waits for an answer, and taking it back closes 
   await expect(card(page).getByTestId("question-headline")).toHaveText("Not answered: the agent stopped waiting");
   await expect(card(page).getByRole("button")).toHaveCount(0);
 
-  expect(accepted(await answerOf(holder, question))).toMatchObject({ state: "closed", next: expect.stringContaining("no longer holds the task") });
+  expect(accepted(await answerOf(holder, question))).toMatchObject({ state: "closed", next: expect.stringContaining("whoever asked no longer holds it") });
   expect(refused(await holder.callTool("ask_person", ASKED))).toContain(`took ${KEY} back from this session`);
   await page.reload();
   await page.getByText("Earlier Questions from Agents (1)").click();
