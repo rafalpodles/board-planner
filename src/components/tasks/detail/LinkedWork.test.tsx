@@ -183,7 +183,7 @@ describe("refreshing", () => {
 });
 
 describe("what is proven about a pull request (BP-1291)", () => {
-  const proof = (over: { url: string } & Record<string, unknown>) => ({ state: "open", commit: "a1b2c3d4", verdict: "proven", ci: "success", reports: [], ...over });
+  const proof = (over: { url: string } & Record<string, unknown>) => ({ state: "open", commit: "a1b2c3d4", verdict: "proven", against: [], ci: "success", reports: [], ...over });
   const unread = proof({ url: "https://github.com/o/r/pull/40", state: null, commit: null, verdict: "notProven", ci: null });
 
   it("sits under the pull request it is about", () => {
@@ -209,6 +209,49 @@ describe("what is proven about a pull request (BP-1291)", () => {
 
     expect(screen.getByRole("link", { name: "o/r/pull/40" }).getAttribute("href")).toBe(unread.url);
     expect(screen.getByTestId("pr-proof").textContent).toContain("the board has not read this pull request");
+  });
+
+  const withProof = (over: object, linkedPRs = task().linkedPRs) =>
+    renderSection({ task: task({ linkedPRs, proof: { pullRequests: [proof({ url: task().linkedPRs[0].url })], lastRunWithoutPullRequest: null, ...over } } as never) });
+
+  it("reads GitLab's from the link it stands under", () => {
+    const [link] = task().linkedPRs;
+    const proofs = { pullRequests: [proof({ url: link.url, verdict: "notProven", ci: null })] };
+    withProof(proofs, [{ ...link, provider: "gitlab" }]);
+    expect(screen.getByTestId("pr-proof").textContent).toContain("the board reads no CI from GitLab");
+  });
+
+  it("says nobody reported only where somebody would have", () => {
+    withProof({ expectsReports: false });
+    expect(screen.queryByText("Agent Checks")).toBeNull();
+    cleanup();
+    withProof({ expectsReports: true });
+    expect(screen.getByText("Agent Checks")).toBeTruthy();
+  });
+
+  it("says since when the board cannot read GitHub, and only of what may have moved", () => {
+    const stopped = /The board has not been able to read GitHub since 1 Jan( 2027)?, so a newer commit may be missing here\./;
+    const githubRejectedAt = "2027-01-01T12:00:00.000Z";
+    const [link] = task().linkedPRs;
+    withProof({});
+    expect(screen.queryByText(stopped)).toBeNull();
+    for (const [over, said] of [
+      [{ state: "open" }, true],
+      [{ state: "merged" }, false],
+      [{ state: "open", provider: "gitlab" }, false],
+    ] as const) {
+      cleanup();
+      withProof({ githubRejectedAt }, [{ ...link, ...over } as never]);
+      expect(screen.queryByText(stopped) !== null, JSON.stringify(over)).toBe(said);
+    }
+    cleanup();
+    withProof({ githubRejectedAt, pullRequests: [unread] }, []);
+    expect(screen.getByText(stopped)).toBeTruthy();
+  });
+
+  it("counts those left out", () => {
+    withProof({ omitted: 3 });
+    expect(screen.getByText("3 more pull requests are not shown.")).toBeTruthy();
   });
 
   it("adds nothing to a task with no proof", () => {

@@ -1,6 +1,6 @@
 import { Types } from "mongoose";
 import { beforeEach, describe, expect, it } from "vitest";
-import { taskProofs } from "./task-proof";
+import { MAX_RUNS_READ, taskProofs } from "./task-proof";
 
 const REPO = "https://github.com/acme/board";
 const HEAD = "a".repeat(40);
@@ -20,37 +20,58 @@ let asked: { model: string; filter: unknown; fields: string }[];
 
 const at = (minute: number) => new Date(Date.UTC(2027, 0, 2, 10, minute));
 const run = (minute: number, over: Record<string, unknown> = {}) => ({
+  _id: new Types.ObjectId(),
   task: TASK,
   worker: MINE,
   outcome: "delivered",
   refusedBy: "",
   detail: "",
+  startedAt: at(minute - 1),
   finishedAt: at(minute),
   ...over,
 });
 const on = (number: number, commit: string, checks?: unknown[]) => ({ url: `${REPO}/pull/${number}`, commit, ...(checks ? { checks } : {}) });
 const link = (number: number, over: Record<string, unknown> = {}) =>
-  ({ provider: "github", url: `${REPO}/pull/${number}`, state: "open", ci: "success", headSha: HEAD, ...over }) as never;
+  ({
+    provider: "github",
+    url: `${REPO}/pull/${number}`,
+    state: "open",
+    updatedAt: at(40),
+    ci: "success",
+    ciPassed: true,
+    ciReadAt: at(40),
+    headSha: HEAD,
+    baseBranch: "main",
+    headRepository: "Acme/Board",
+    ...over,
+  }) as never;
 
 function query(model: string, filter: unknown, rows: (order: Record<string, number>) => unknown) {
   let order = {};
+  let most = Infinity;
   const call = { model, filter, fields: "" };
   asked.push(call);
   const chain = {
     select: (fields: string) => ((call.fields = fields), chain),
     sort: (spec: Record<string, number>) => ((order = spec), chain),
+    limit: (n: number) => ((most = n), chain),
     populate: () => chain,
-    lean: async () => rows(order),
+    lean: async () => {
+      const found = rows(order);
+      return Array.isArray(found) ? found.slice(0, most) : found;
+    },
   };
   return chain;
 }
 
 const db = {
   AgentRun: {
-    find: (filter: { project: string; task: { $in: unknown[] } }) =>
+    find: (filter: { task?: unknown; _id?: { $in: unknown[] } }) =>
       query("AgentRun", filter, ({ finishedAt = 0 }) =>
         runs
-          .filter((r) => filter.task.$in.map(String).includes(String(r.task)))
+          .filter((r) => (filter._id ? filter._id.$in.map(String).includes(String(r._id)) : String(r.task) === String(filter.task)))
+          // As the select without it does
+          .map(({ detail, ...r }) => (filter._id ? { ...r, detail } : r) as Record<string, unknown>)
           .sort((a, b) => finishedAt * ((a.finishedAt as Date).getTime() - (b.finishedAt as Date).getTime()))
       ),
   },
@@ -111,7 +132,7 @@ describe("the verdict", () => {
     ];
     const proof = await first([link(1)]);
     expect(proof.verdict).toBe("proven");
-    expect(proof.reports.map(({ outOfDate }) => outOfDate)).toEqual([false, true]);
+    expect(proof.reports.map(({ standing }) => standing)).toEqual(["current", "outOfDate"]);
   });
 
   it("is none for a pull request closed without merging, and the same rule for a merged one", async () => {
@@ -119,9 +140,124 @@ describe("the verdict", () => {
     expect((await first([link(1, { state: "merged" })])).verdict).toBe("proven");
   });
 
+  it.each([
+    ["nothing ran in it", { ciPassed: false, ciLabel: null }, "nothingRan"],
+    ["one that ran did not end in a pass", { ciPassed: false, ciLabel: "e2e" }, "ciIncomplete"],
+    ["it was stored before a pass was told apart", { ciPassed: undefined, ciReadAt: undefined, ciLabel: null }, "ciIncomplete"],
+  ])("is not proven by a green CI when %s", async (_when, over, objection) => {
+    expect(await first([link(1, over)])).toMatchObject({ ci: "success", verdict: "notProven", against: [objection] });
+  });
+
+  it("tells no CI result from CI that was not read", async () => {
+    expect((await first([link(1, { ci: "none", ciPassed: false })])).ci).toBe("none");
+    expect((await first([link(1, { ci: "none", ciPassed: false, ciReadAt: null })])).ci).toBe("unknown");
+    expect((await first([link(1, { ci: undefined, ciPassed: undefined, ciReadAt: undefined })])).ci).toBe("unknown");
+  });
+
+  it("is never proven for a fork, or for a repository that is gone", async () => {
+    expect(await first([link(1)])).toMatchObject({ verdict: "proven", against: [], headRepository: "Acme/Board", baseBranch: "main" });
+    expect(await first([link(1, { headRepository: "mallory/board" })])).toMatchObject({
+      verdict: "notProven",
+      against: ["fork"],
+      headRepository: "mallory/board",
+    });
+    expect(await first([link(1, { headRepository: null })])).toMatchObject({ verdict: "notProven", against: ["headRepositoryGone"] });
+    expect(await first([link(1, { headRepository: "mallory/board", ci: "running", ciPassed: false })])).toMatchObject({ verdict: "notProven" });
+  });
+
   it("takes no CI from GitLab, nor for a commit it does not know", async () => {
     expect(await first([link(1, { provider: "gitlab", headSha: HEAD })])).toMatchObject({ ci: null, verdict: "notProven" });
     expect(await first([link(1, { headSha: null })])).toMatchObject({ ci: null, commit: null, verdict: "notProven" });
+  });
+});
+
+describe("a commit the board has not seen", () => {
+  const pushed = (minute: number, over = {}) => run(minute, { pullRequests: [on(1, OLDER, [passed])], ...over });
+
+  it("keeps the older one from reading proven, and is not out of date itself", async () => {
+    runs = [pushed(41, { pullRequests: [on(1, OLDER, [refused])] }), run(9, { pullRequests: [on(1, HEAD, [passed])] })];
+    const proof = await first([link(1)]);
+    expect(proof).toMatchObject({ commit: HEAD, ci: "success", verdict: "notProven", against: ["newerCommit"] });
+    expect(proof.reports.map(({ standing }) => standing)).toEqual(["current", "newer"]);
+  });
+
+  it("does so when its checks passed, and while CI is running", async () => {
+    runs = [pushed(41)];
+    expect((await first([link(1)])).verdict).toBe("notProven");
+    expect((await first([link(1, { ci: "running", ciPassed: false })])).verdict).toBe("notProven");
+  });
+
+  it("is out of date once the pull request has changed since", async () => {
+    runs = [pushed(41)];
+    expect(await first([link(1, { updatedAt: at(41) })])).toMatchObject({ verdict: "proven", reports: [{ standing: "outOfDate" }] });
+  });
+
+  it("cannot be the head of a pull request already merged", async () => {
+    runs = [pushed(41)];
+    expect(await first([link(1, { state: "merged", mergedAt: at(40) })])).toMatchObject({ verdict: "proven", reports: [{ standing: "outOfDate" }] });
+  });
+
+  it("sorts behind the current one, before those with no commit and the older", async () => {
+    runs = [
+      run(44, { pullRequests: [on(1, "")] }),
+      pushed(43),
+      pushed(42, { pullRequests: [on(1, OLDER, [refused])] }),
+      pushed(5),
+      run(2, { pullRequests: [on(1, HEAD, [passed])] }),
+    ];
+    expect((await first([link(1)])).reports.map(({ standing, at: when }) => [standing, when])).toEqual([
+      ["current", at(2).toISOString()],
+      ["newer", at(42).toISOString()],
+      ["newer", at(43).toISOString()],
+      ["unknown", at(44).toISOString()],
+      ["outOfDate", at(5).toISOString()],
+    ]);
+  });
+});
+
+describe("a refused run", () => {
+  const refusedRun = (minute: number, over = {}) => run(minute, { outcome: "refused", refusedBy: "review", ...over });
+
+  it("with no checks refuses the commit it names, and says what refused it", async () => {
+    for (const checks of [undefined, []]) {
+      runs = [refusedRun(5, { pullRequests: [on(1, HEAD, checks)] })];
+      expect(await first([link(1)])).toMatchObject({ verdict: "notProven", against: ["runRefused"], reports: [{ refusedBy: "review" }] });
+    }
+    runs = [refusedRun(5, { refusedBy: undefined, pullRequests: [on(1, HEAD)] })];
+    expect((await first([link(1)])).reports[0].refusedBy).toBe("");
+  });
+
+  it("leaves it to the checks when they are there: another pull request of the run may be the refused one", async () => {
+    runs = [refusedRun(5, { pullRequests: [on(1, HEAD, [passed]), on(2, HEAD, [refused])] })];
+    const proof = (await proofOf([link(1), link(2)]))!;
+    expect(proof.pullRequests.map(({ verdict, against }) => [verdict, against])).toEqual([
+      ["proven", []],
+      ["notProven", ["checkRefused"]],
+    ]);
+    expect(proof.pullRequests[0].reports[0]).not.toHaveProperty("refusedBy");
+  });
+
+  it("that names no pull request withholds the proof until the pull request changes", async () => {
+    for (const pullRequests of [undefined, [], [on(1, "")]]) {
+      runs = [refusedRun(41, { pullRequests }), run(9, { pullRequests: [on(1, HEAD, [passed])] })];
+      expect(await first([link(1)])).toMatchObject({ verdict: "notProven", against: ["laterRunRefused"] });
+      expect(await first([link(1, { headSha: OLDER, updatedAt: at(42) })])).toMatchObject({ verdict: "proven", against: [] });
+    }
+  });
+
+  it("is not hidden by a later run that says nothing of the pull request, and is by one that does", async () => {
+    runs = [run(43, { outcome: "failed" }), refusedRun(41)];
+    expect((await first([link(1)])).against).toEqual(["laterRunRefused"]);
+    runs = [run(43, { pullRequests: [on(1, HEAD, [passed])] }), refusedRun(41)];
+    expect((await first([link(1)])).verdict).toBe("proven");
+  });
+
+  it("says nothing of a pull request merged before it started", async () => {
+    const merged = { state: "merged", mergedAt: at(40) };
+    runs = [refusedRun(45)];
+    expect((await first([link(1, merged)])).verdict).toBe("proven");
+    runs = [refusedRun(45, { startedAt: at(30) })];
+    expect((await first([link(1, merged)])).against).toEqual(["laterRunRefused"]);
   });
 });
 
@@ -161,10 +297,10 @@ describe("a report", () => {
       run(2, { pullRequests: [on(1, HEAD, [])] }),
       run(1, { pullRequests: [on(1, "")] }),
     ];
-    expect((await first([link(1)])).reports.map(({ commit, outOfDate, checks }) => ({ commit, outOfDate, checks }))).toEqual([
-      { commit: HEAD, outOfDate: false, checks: null },
-      { commit: HEAD, outOfDate: false, checks: [] },
-      { commit: null, outOfDate: null, checks: null },
+    expect((await first([link(1)])).reports.map(({ commit, standing, checks }) => ({ commit, standing, checks }))).toEqual([
+      { commit: HEAD, standing: "current", checks: null },
+      { commit: HEAD, standing: "current", checks: [] },
+      { commit: null, standing: "unknown", checks: null },
     ]);
   });
 
@@ -190,6 +326,12 @@ describe("a report", () => {
     ]);
   });
 
+  it("finds its pull request past a slash at the end of either address", async () => {
+    runs = [run(1, { pullRequests: [{ ...on(1, HEAD, [refused]), url: `${REPO}/pull/1/` }] })];
+    expect((await proofOf([link(1)]))!.pullRequests).toMatchObject([{ reports: [{ checks: [refused] }] }]);
+    expect((await proofOf([link(1, { url: `${REPO}/pull/1//` })]))!.pullRequests).toMatchObject([{ reports: [{ checks: [refused] }], against: ["checkRefused"] }]);
+  });
+
   it("is capped with the count of the rest, and a refusal is not what gets cut", async () => {
     runs = [
       run(0, { pullRequests: [on(1, HEAD, [refused])] }),
@@ -206,9 +348,22 @@ describe("a report", () => {
 describe("a pull request only a run knows", () => {
   it("is listed when it is in the board's repository, and proves nothing", async () => {
     runs = [run(1, { pullRequests: [on(40, HEAD, [passed]), { url: "https://evil.example/acme/board/pull/1", commit: HEAD, checks: [passed] }] })];
+    expect(await proofOf([])).not.toHaveProperty("omitted");
     expect((await proofOf([]))!.pullRequests).toEqual([
       expect.objectContaining({ url: `${REPO}/pull/40`, state: null, commit: null, verdict: "notProven", ci: null }),
     ]);
+  });
+
+  it("is listed once however it is spelled, and no more than ten are", async () => {
+    runs = [
+      run(2, { pullRequests: [{ ...on(40, HEAD), url: `${REPO.toUpperCase()}/PULL/40/` }] }),
+      run(1, { pullRequests: Array.from({ length: 12 }, (_, i) => on(40 + i, HEAD)) }),
+    ];
+    const proof = (await proofOf([]))!;
+    expect(proof.pullRequests).toHaveLength(10);
+    expect(proof.pullRequests[0].reports).toHaveLength(2);
+    expect(proof.omitted).toBe(2);
+    expect(proof.lastRunWithoutPullRequest).toBeNull();
   });
 
   it("is not listed on a board that names no repository, or is gone", async () => {
@@ -250,7 +405,52 @@ describe("the last run", () => {
   });
 });
 
+describe("the last run that stopped at the merge", () => {
+  const last = async () => (await proofOf([link(1)]))!.lastRunWithoutPullRequest!.mergeRefused;
+
+  it("is known from its record, without its text", async () => {
+    runs = [run(5, { outcome: "failed", stoppedAtMerge: true, pullRequests: [] })];
+    expect(await last()).toBe(true);
+    runs = [run(5, { outcome: "failed", stoppedAtMerge: false, detail: "gh pr merge failed: blocked" })];
+    expect(await last()).toBe(false);
+    expect(asked.filter(({ fields }) => fields.includes("detail"))).toEqual([]);
+  });
+
+  it("is read from the text of an older worker's, and of no other run", async () => {
+    runs = [run(5, { outcome: "failed", detail: "gh pr merge failed: blocked" }), run(4, { outcome: "failed", detail: "private" })];
+    expect(await last()).toBe(true);
+    expect(asked.filter(({ fields }) => fields.includes("detail"))).toEqual([
+      { model: "AgentRun", filter: { _id: { $in: [runs[0]._id] } }, fields: "detail" },
+    ]);
+  });
+});
+
+describe("what the board says beside it", () => {
+  it("expects reports where workers run or one has run", async () => {
+    expect((await proofOf([link(1)]))!.expectsReports).toBe(false);
+    project = { ...project, worker: { enabled: true } };
+    expect((await proofOf([link(1)]))!.expectsReports).toBe(true);
+    project = { ...project, worker: { enabled: true, lockedByInstance: true } };
+    expect((await proofOf([link(1)]))!.expectsReports).toBe(false);
+    runs = [run(1)];
+    expect((await proofOf([link(1)]))!.expectsReports).toBe(true);
+  });
+
+  it("says since when GitHub refuses the board", async () => {
+    expect(await proofOf([link(1)])).not.toHaveProperty("githubRejectedAt");
+    project = { ...project, githubConnection: { rejectedAt: at(3) } };
+    expect((await proofOf([link(1)]))!.githubRejectedAt).toBe(at(3).toISOString());
+  });
+});
+
 describe("what is read", () => {
+  it("stops at a limit, past which nothing is proven", async () => {
+    runs = Array.from({ length: MAX_RUNS_READ }, (_, i) => run(i / 10));
+    expect((await first([link(1)])).verdict).toBe("proven");
+    runs.push(run(0, { pullRequests: [on(1, HEAD, [refused])], finishedAt: at(-1) }));
+    expect(await first([link(1)])).toMatchObject({ verdict: "notProven", against: ["tooManyRuns"] });
+  });
+
   it("is newest first, whatever order the records are stored in", async () => {
     runs = [
       run(1, { pullRequests: [on(1, HEAD, [passed])] }),
@@ -273,8 +473,11 @@ describe("what is read", () => {
     expect(asked[0]).toMatchObject({ model: "AgentRun", filter: { project: "p1" } });
   });
 
-  it("asks for no machine and no board when no run was made", async () => {
+  it("asks for no machine when no run was made, and for nothing more when there is no pull request either", async () => {
     await proofOf([link(1)]);
+    expect(asked.map(({ model }) => model)).toEqual(["AgentRun", "Project"]);
+    asked = [];
+    expect(await proofOf([])).toBeUndefined();
     expect(asked.map(({ model }) => model)).toEqual(["AgentRun"]);
   });
 });

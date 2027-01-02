@@ -43,7 +43,11 @@ const pull = (number: number, over: Record<string, unknown> = {}) => ({
   updatedAt: new Date(),
   ci: "success",
   ciLabel: null,
+  ciPassed: true,
+  ciReadAt: new Date(),
   headSha: HEAD,
+  baseBranch: "main",
+  headRepository: "acme/board",
   ...over,
 });
 
@@ -117,6 +121,7 @@ async function report(
 
 const open = (page: Page) => page.goto(`/projects/${PROJECT_KEY}/tasks/${TASK_NUMBER}`);
 const proofs = (page: Page) => page.getByTestId("pr-proof");
+const firstLine = (page: Page, at = 0) => proofs(page).nth(at).locator("p").first();
 const reports = (page: Page) => page.getByTestId("check-report");
 
 test.beforeEach(async () => {
@@ -132,7 +137,7 @@ test("the first line answers for the commit to be merged, and a refusal stays be
   await taskWith([pull(12)], [{ text: "The header stays", done: true }]);
   await signIn(page, "member");
   await open(page);
-  await expect(proofs(page)).toContainText("Proven: CI passed on a1b2c3d");
+  await expect(firstLine(page)).toHaveText("✓ Proven: CI passed on a1b2c3d");
   await expect(proofs(page)).toContainText("Agent ChecksNot Reported");
   await expect(page.getByText("Ticked by whoever works the task. Nothing checks it.")).toBeVisible();
 
@@ -141,7 +146,7 @@ test("the first line answers for the commit to be merged, and a refusal stays be
   await report(request, asMachine(SECOND_WORKER_ID), 5, { pullRequests: [{ url, commit: HEAD, checks: [build, tests] }] });
   await page.reload();
 
-  await expect(proofs(page)).toContainText("Not Proven: CI passed on a1b2c3d, but a check refused it");
+  await expect(firstLine(page)).toHaveText("✕ Not Proven: CI passed on a1b2c3d, but a check refused it");
   await expect(reports(page)).toHaveCount(2);
   await expect(reports(page).nth(0)).toContainText("review refused");
   await expect(reports(page).nth(0)).toContainText(`reported by ${WORKER_NAME}, owner's machine, 30m ago`);
@@ -201,6 +206,48 @@ test("nothing that is missing, late or a person's own word reads as a pass", asy
   await expect(reports(page).nth(1)).toContainText("No Result for This Commit");
   await expect(reports(page).nth(2)).toContainText("Not Reported");
   await expect(reports(page).nth(3)).toContainText("posted by a person, not a worker");
+});
+
+test("a green commit is not proven while the board knows of something later, or cannot vouch for it", async ({ page, request }) => {
+  const anHourAgo = new Date(Date.now() - 60 * 60_000);
+  await taskWith([
+    pull(12, { updatedAt: anHourAgo }),
+    pull(13, { ciPassed: false }),
+    pull(14, { headRepository: "mallory/board" }),
+    pull(15, { ci: "none", ciPassed: false, ciReadAt: null }),
+  ]);
+  await report(request, asMachine(WORKER_ID), 90, { pullRequests: [{ url: `${REPO}/pull/12`, commit: HEAD, checks: [build] }] });
+  await report(request, asMachine(WORKER_ID), 30, { outcome: "refused", refusedBy: "review", pullRequests: [{ url: `${REPO}/pull/12`, commit: OLDER, checks: [build, reviewRefused] }] });
+  const db = await database();
+  await db.collection("projects").updateOne({ _id: PROJECT_ID }, { $set: { "githubConnection.rejectedAt": anHourAgo } });
+  await signIn(page, "member");
+  await open(page);
+
+  await expect(firstLine(page)).toHaveText("Not Proven: CI passed on a1b2c3d, but a run reported a newer commit");
+  await expect(reports(page)).toHaveCount(2);
+  await expect(reports(page).nth(1)).toContainText("Newer Commit✓ build passed✕ review refused");
+  await expect(firstLine(page, 1)).toHaveText("Not Proven: nothing actually ran in CI on a1b2c3d");
+  await expect(firstLine(page, 2)).toHaveText("Not Proven: CI passed on a1b2c3d, but it comes from a fork");
+  await expect(firstLine(page, 3)).toHaveText("Not Proven: CI was not read for a1b2c3d");
+  await expect(page.getByText("The board has not been able to read GitHub since")).toBeVisible();
+
+  // Somebody pushes again, and the board reads it
+  await db.collection("tasks").updateOne({ _id: TASK_ID }, { $set: { "linkedPRs.0.headSha": "c".repeat(40), "linkedPRs.0.updatedAt": new Date() } });
+  await page.reload();
+  await expect(firstLine(page)).toHaveText("✓ Proven: CI passed on ccccccc");
+});
+
+test("a refused run that says too little still keeps a commit from reading proven", async ({ page, request }) => {
+  await taskWith([pull(12, { updatedAt: new Date(Date.now() - 60 * 60_000) })]);
+  await report(request, asMachine(WORKER_ID), 30, { outcome: "refused", refusedBy: "review", pullRequests: [] });
+  await signIn(page, "member");
+  await open(page);
+  await expect(firstLine(page)).toHaveText("Not Proven: CI passed on a1b2c3d, but a later run was refused");
+
+  await report(request, asMachine(WORKER_ID), 20, { outcome: "refused", refusedBy: "review", pullRequests: [{ url: `${REPO}/pull/12`, commit: HEAD }] });
+  await page.reload();
+  await expect(firstLine(page)).toHaveText("✕ Not Proven: CI passed on a1b2c3d, but a run on it was refused");
+  await expect(reports(page)).toContainText("Run Refused: review");
 });
 
 test("a pull request the board has not read shows, and so does a last run that has none", async ({ page, request }) => {
@@ -279,12 +326,15 @@ test("get_task answers the facts the page shows, and none of a record's own text
         state: "open",
         commit: HEAD,
         verdict: "notProven",
+        against: ["checkRefused"],
+        baseBranch: "main",
+        headRepository: "acme/board",
         ci: "success",
         ciUrl: `${REPO}/pull/12/checks`,
         reports: [
           {
             commit: HEAD,
-            outOfDate: false,
+            standing: "current",
             checks: [build, reviewRefused],
             fromWorker: true,
             machine: WORKER_NAME,
@@ -294,6 +344,7 @@ test("get_task answers the facts the page shows, and none of a record's own text
         ],
       },
     ],
+    expectsReports: true,
     lastRunWithoutPullRequest: null,
   });
   expect((await overRest.json()).proof).toEqual(parsed.proof);

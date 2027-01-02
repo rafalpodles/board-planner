@@ -2579,10 +2579,15 @@ export interface SentTaskContext {
 export interface ApiCheckReport {
   /** The commit the checks judged; null when the record does not name one */
   commit: string | null;
-  /** Judged a commit that is not the pull request's head. Null when one of the two is not known. */
-  outOfDate: boolean | null;
+  /**
+   * Against the pull request's head: that commit, one reported after the board last saw the pull request
+   * change, or an older one. `unknown` when one of the two commits is.
+   */
+  standing: "current" | "newer" | "outOfDate" | "unknown";
   /** Null when nobody reported them. A gate that is not in the list has no result, which is not a pass. */
   checks: RunCheck[] | null;
+  /** The run was refused and its checks do not say by which: what refused it, or an empty string */
+  refusedBy?: string;
   /** False: posted with a person's credential and no machine behind it */
   fromWorker: boolean;
   /** Null when no machine sent it, or when that machine has been removed since */
@@ -2591,6 +2596,24 @@ export interface ApiCheckReport {
   at: string;
 }
 
+/**
+ * Why a pull request is not proven whatever CI says:
+ * `checkRefused`, `runRefused` the current commit was refused; `newerCommit` a run reported a commit the
+ * board has not seen; `laterRunRefused` a later run was refused and named no commit; `fork`,
+ * `headRepositoryGone` its author may have changed the workflow that made it green; `nothingRan`,
+ * `ciIncomplete` green without a pass; `tooManyRuns` not every record was read.
+ */
+export type ProofObjection =
+  | "checkRefused"
+  | "runRefused"
+  | "newerCommit"
+  | "laterRunRefused"
+  | "fork"
+  | "headRepositoryGone"
+  | "nothingRan"
+  | "ciIncomplete"
+  | "tooManyRuns";
+
 export interface ApiPullRequestProof {
   url: string;
   /** Null for a pull request a run reported and the board has not read yet */
@@ -2598,10 +2621,14 @@ export interface ApiPullRequestProof {
   /** Its head as the board last read it: the commit that would be merged, or was */
   commit: string | null;
   /**
-   * `proven` only when CI passed on `commit` and no check refused that same commit. A passing report
+   * `proven` only when something in CI ran and passed on `commit`, and `against` is empty. A passing report
    * never proves anything, since whoever enrolled a machine can send one. Null once closed unmerged.
    */
   verdict: "proven" | "waiting" | "notProven" | null;
+  against: ProofObjection[];
+  baseBranch: string | null;
+  /** `owner/name` the commit comes from; null when the board does not know it */
+  headRepository: string | null;
   /** What CI said of `commit`. Null when the board has no way to read it. */
   ci: CiState | null;
   /** Where to open that result: the failed check's own page, else the pull request's checks. Null when there is none. */
@@ -2616,6 +2643,12 @@ export interface ApiPullRequestProof {
 
 export interface ApiTaskProof {
   pullRequests: ApiPullRequestProof[];
+  /** Pull requests only a run named, left out of the list when there are too many */
+  omitted?: number;
+  /** The board runs workers or one has run, so a pull request nobody reported on is worth saying */
+  expectsReports: boolean;
+  /** Since when GitHub refuses the board's token: what is known of an open pull request stopped there */
+  githubRejectedAt?: string;
   /** The newest run, when it reported on none of the pull requests above: one that was refused, say */
   lastRunWithoutPullRequest:
     | (Pick<ApiAgentRun, "outcome" | "refusedBy" | "mergeRefused"> & Pick<ApiCheckReport, "fromWorker" | "machine" | "owner" | "at">)

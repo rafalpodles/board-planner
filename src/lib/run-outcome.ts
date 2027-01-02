@@ -46,12 +46,10 @@ export function costLabel({ costUsd, costComplete }: { costUsd: number | null; c
  * Who is reading, which changes exactly one label.
  *
  * The fleet's run history has a Machine column and fills it; a project's recent runs has neither
- * the column nor the name behind it — `toApiRun` does not carry the worker, and adding it would
- * put every machine's name in front of every project member to answer a question none of them can
- * act on: an instance admin gets the column, and the machine's owner is notified locally (BP-614).
+ * the column nor the name behind it, since `toApiRun` does not carry the worker. The page of one task
+ * does name its machine and that machine's owner to every member (BP-1291), beside this label.
  *
- * So the project's view says what happened to the task rather than what happened to a machine it
- * cannot name. "Didn't finish" and the neighbouring "Back in the queue" are different words for
+ * So the project's view says what happened to the task rather than what happened to a machine. "Didn't finish" and the neighbouring "Back in the queue" are different words for
  * different outcomes, which is the distinction BP-609 recorded them apart for.
  *
  * Not "Didn't run", which the same row contradicts: a fault is not only a machine that failed

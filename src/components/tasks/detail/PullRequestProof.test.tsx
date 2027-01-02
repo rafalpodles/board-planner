@@ -11,7 +11,7 @@ const OLDER = "0f0f0f0".padEnd(40, "1");
 
 const report = (over: Partial<ApiCheckReport> = {}): ApiCheckReport => ({
   commit: HEAD,
-  outOfDate: false,
+  standing: "current",
   checks: [{ name: "build", result: "passed" }],
   fromWorker: true,
   machine: "build-mini",
@@ -19,14 +19,27 @@ const report = (over: Partial<ApiCheckReport> = {}): ApiCheckReport => ({
   at: new Date(Date.now() - 5 * 60_000).toISOString(),
   ...over,
 });
-const older = (over: Partial<ApiCheckReport> = {}) => report({ commit: OLDER, outOfDate: true, ...over });
+const older = (over: Partial<ApiCheckReport> = {}) => report({ commit: OLDER, standing: "outOfDate", ...over });
 const refusal = { name: "review", result: "refused" as const };
 
-const show = (over: Partial<ApiPullRequestProof> = {}, provider?: "gitlab") =>
+const show = (over: Partial<ApiPullRequestProof> = {}, provider?: "gitlab", expectsReports = true) =>
   render(
     <PullRequestProof
-      proof={{ url: "https://github.com/o/r/pull/1", state: "open", commit: HEAD, verdict: "proven", ci: "success", ciUrl: null, reports: [], ...over }}
+      proof={{
+        url: "https://github.com/o/r/pull/1",
+        state: "open",
+        commit: HEAD,
+        verdict: "proven",
+        against: [],
+        baseBranch: "main",
+        headRepository: "o/r",
+        ci: "success",
+        ciUrl: null,
+        reports: [],
+        ...over,
+      }}
       provider={provider}
+      expectsReports={expectsReports}
     />
   );
 const firstLine = () => screen.getByTestId("pr-proof").querySelector("p")!.textContent;
@@ -47,13 +60,36 @@ describe("the first line", () => {
     expect(firstLine()).toBe(line);
   });
 
-  it("names a refusal of that commit beside what CI said", () => {
-    const reported = { verdict: "notProven" as const, reports: [report({ checks: [refusal] })] };
-    show(reported);
-    expect(firstLine()).toBe("✕ Not Proven: CI passed on a1b2c3d, but a check refused it");
-    cleanup();
-    show({ ...reported, ci: "running" });
+  it.each([
+    [["checkRefused"], "✕ Not Proven: CI passed on a1b2c3d, but a check refused it"],
+    [["runRefused"], "✕ Not Proven: CI passed on a1b2c3d, but a run on it was refused"],
+    [["newerCommit"], "Not Proven: CI passed on a1b2c3d, but a run reported a newer commit"],
+    [["laterRunRefused"], "Not Proven: CI passed on a1b2c3d, but a later run was refused"],
+    [["fork"], "Not Proven: CI passed on a1b2c3d, but it comes from a fork"],
+    [["headRepositoryGone"], "Not Proven: CI passed on a1b2c3d, but the repository it came from is gone"],
+    [["tooManyRuns"], "Not Proven: CI passed on a1b2c3d, but the task has too many runs to read them all"],
+    [["nothingRan"], "Not Proven: nothing actually ran in CI on a1b2c3d"],
+    [["ciIncomplete"], "Not Proven: no full pass from CI on a1b2c3d"],
+    [["newerCommit", "fork"], "Not Proven: CI passed on a1b2c3d, but a run reported a newer commit and it comes from a fork"],
+    [["fork", "nothingRan"], "Not Proven: nothing actually ran in CI on a1b2c3d, and it comes from a fork"],
+  ] as [ApiPullRequestProof["against"], string][])("gives %o as the reason", (against, line) => {
+    show({ verdict: "notProven", against });
+    expect(firstLine()).toBe(line);
+  });
+
+  it("adds the reason to a CI that did not pass either", () => {
+    show({ verdict: "notProven", ci: "running", against: ["checkRefused"] });
     expect(firstLine()).toBe("✕ Not Proven: CI is running on a1b2c3d, and a check refused it");
+  });
+
+  it.each([
+    [{}, "text-success"],
+    [{ verdict: "waiting", ci: "running" }, "text-warning"],
+    [{ verdict: "notProven", ci: "failure" }, "text-danger"],
+    [{ verdict: "notProven", against: ["runRefused"] }, "text-danger"],
+  ] as [Partial<ApiPullRequestProof>, string][])("colours the sign of %o with %s", (over, tone) => {
+    show(over);
+    expect(screen.getByTestId("pr-proof").querySelector("p [aria-hidden]")!.className).toBe(tone);
   });
 
   it("blames no one for what GitLab does not tell the board", () => {
@@ -71,6 +107,8 @@ describe("the link to CI", () => {
     [{ verdict: "notProven", ci: "failure" }, "CI failed"],
     [{ verdict: "proven", ci: "success" }, "CI passed"],
     [{ verdict: "waiting", ci: "running" }, "CI is running"],
+    [{ verdict: "notProven", against: ["nothingRan"] }, "nothing actually ran in CI"],
+    [{ verdict: "notProven", against: ["ciIncomplete"] }, "no full pass from CI"],
   ] as [Partial<ApiPullRequestProof>, string][])("for %o is on %s, and says it opens a new tab", (over, words) => {
     show({ ...over, ciUrl: URL });
     expect(links()).toHaveLength(1);
@@ -99,6 +137,28 @@ describe("the checks", () => {
     expect(screen.getByTestId("pr-proof").textContent).not.toMatch(/✓|passed/);
   });
 
+  it("are not mentioned where no one is expected to report, until someone does", () => {
+    show({}, undefined, false);
+    expect(screen.getByTestId("pr-proof").textContent).toBe("✓ Proven: CI passed on a1b2c3d");
+    cleanup();
+    show({ reports: [report()] }, undefined, false);
+    expect(screen.getByRole("list", { name: "Agent Checks" }).children).toHaveLength(1);
+  });
+
+  it.each([
+    ["review", "✕ Run Refused: review"],
+    ["", "✕ Run Refused"],
+  ])("name what refused a run that lists none: %o", (refusedBy, said) => {
+    show({ verdict: "notProven", against: ["runRefused"], reports: [report({ checks: null, refusedBy })] });
+    expect(reports()[0].querySelector("div")!.textContent).toBe(said);
+  });
+
+  it("colour a refusal, and never as a pass", () => {
+    show({ verdict: "notProven", against: ["checkRefused"], reports: [report({ checks: [refusal] })] });
+    expect(screen.getByText("✕", { selector: "li span" }).className).toBe("text-danger");
+    expect(screen.getByText("refused").className).toContain("text-danger");
+  });
+
   it.each([
     [null, "Not Reported"],
     [[], "No Result for This Commit"],
@@ -112,7 +172,7 @@ describe("the checks", () => {
     const tick = () => screen.getByText("✓", { selector: "li span" }).className;
     show({ verdict: "notProven", ci: "none", reports: [report()] });
     expect(tick()).toContain("text-success");
-    for (const other of [older(), report({ fromWorker: false }), report({ outOfDate: null })]) {
+    for (const other of [older(), report({ fromWorker: false }), report({ standing: "unknown" }), report({ standing: "newer" })]) {
       cleanup();
       show({ verdict: "notProven", ci: "none", reports: [other] });
       expect(tick()).not.toContain("text-success");
@@ -143,6 +203,19 @@ describe("reports for another commit", () => {
     expect(reports()).toHaveLength(1);
     expect(reports()[0].textContent).toMatch(/^Out of Date/);
     expect(screen.getByRole("button", { name: "Show 1 Out of Date" })).toBeTruthy();
+  });
+
+  it("stay open under their own name when the board has not seen that commit", () => {
+    const newer = report({ commit: OLDER, standing: "newer", checks: [refusal] });
+    show({ verdict: "notProven", against: ["newerCommit"], reports: [report(), newer, older()] });
+    expect(reports()).toHaveLength(2);
+    expect(reports()[1].textContent).toMatch(/^Newer Commit✕ review refused/);
+    expect(screen.getByRole("button").textContent).toBe("Show 1 Out of Date");
+  });
+
+  it("count the refusals among those folded, whichever way each was refused", () => {
+    show({ reports: [report(), older({ checks: [refusal] }), older({ checks: null, refusedBy: "review" }), older()] });
+    expect(screen.getByRole("button").textContent).toBe("Show 3 Out of Date, 2 Refused");
   });
 
   it("are folded away behind the current ones, with a refusal among them named", () => {

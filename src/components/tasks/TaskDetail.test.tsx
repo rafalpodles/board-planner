@@ -137,6 +137,24 @@ describe("TaskDetail", () => {
     expect(screen.getByText("Description")).toBeTruthy();
   });
 
+  it("says beside a proof what a ticked criterion is worth, and how the last run ended", async () => {
+    const claim = "Ticked by whoever works the task. Nothing checks it.";
+    renderDetail();
+    await loaded();
+    expect(screen.queryByText(claim)).toBeNull();
+    expect(screen.queryByTestId("last-run")).toBeNull();
+    cleanup();
+
+    const lastRunWithoutPullRequest = { outcome: "refused", refusedBy: "review", mergeRefused: false, fromWorker: true, machine: "build-mini", owner: "ann", at: new Date().toISOString() };
+    const proven = { ...task, proof: { pullRequests: [], expectsReports: true, lastRunWithoutPullRequest } };
+    const answer = api.get.getMockImplementation()!;
+    api.get.mockImplementation((url: string) => (url.includes("/tasks/") ? Promise.resolve(proven) : answer(url)));
+    renderDetail();
+    await loaded();
+    expect(screen.getByText(claim)).toBeTruthy();
+    expect(screen.getByTestId("last-run").textContent).toContain("build-mini, ann's machine");
+  });
+
   // typeof null === "object", so a deleted creator used to take the populated branch and throw
   it("renders a task whose creator was deleted", async () => {
     api.get.mockImplementation((url: string) => {

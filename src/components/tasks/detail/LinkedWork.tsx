@@ -9,6 +9,7 @@ import { TaskLinks } from "@/components/tasks/TaskLinks";
 import { PullRequestState } from "@/components/tasks/PullRequestBadge";
 import { SectionLabel } from "./atoms";
 import { PullRequestProof } from "./PullRequestProof";
+import { formatDay } from "@/lib/connection-health";
 
 interface LinkedWorkProps {
   projectId: string;
@@ -48,8 +49,10 @@ export function LinkedWork({
   const { toast } = useToast();
   const [refreshing, setRefreshing] = useState(false);
   const prs = task.linkedPRs || [];
-  const proofs = task.proof?.pullRequests ?? [];
+  const { pullRequests: proofs = [], expectsReports = false, omitted = 0, githubRejectedAt } = task.proof ?? {};
   const unread = proofs.filter((proof) => proof.state === null);
+  const mayHaveMoved = unread.length > 0 || prs.some((pr) => pr.state === "open" && pr.provider !== "gitlab");
+  const stoppedAt = githubRejectedAt && mayHaveMoved ? formatDay(new Date(githubRejectedAt)) : null;
   // GitLab has its own sync, in project settings. Without this the button appears on a GitLab-only
   // task and the GitHub endpoint answers "…is not a GitHub repository" every time — a correct
   // sentence under a wrong label.
@@ -138,7 +141,7 @@ export function LinkedWork({
                       agrees on. It is the same look rendered as plain text, and the row is the link. */}
                   <PullRequestState pr={pr} says="status" className="shrink-0" />
                 </a>
-                {proof && <PullRequestProof proof={proof} provider={pr.provider} />}
+                {proof && <PullRequestProof proof={proof} provider={pr.provider} expectsReports={expectsReports} />}
               </div>
             );
           })}
@@ -147,9 +150,15 @@ export function LinkedWork({
               <a href={proof.url} target="_blank" rel="noopener noreferrer" className={ROW}>
                 <span className="min-w-0 flex-1 truncate">{proof.url.replace(/^https?:\/\/[^/]+\//, "")}</span>
               </a>
-              <PullRequestProof proof={proof} />
+              <PullRequestProof proof={proof} expectsReports={expectsReports} />
             </div>
           ))}
+          {omitted > 0 && <p className="px-3 text-xs text-text-muted">{omitted} more pull requests are not shown.</p>}
+          {stoppedAt && (
+            <p className="break-words px-3 text-xs text-warning">
+              The board has not been able to read GitHub since {stoppedAt}, so a newer commit may be missing here.
+            </p>
+          )}
         </div>
       )}
 
