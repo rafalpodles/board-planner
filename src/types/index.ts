@@ -2055,6 +2055,8 @@ export interface ApiTaskExecution {
   // the server's clock when this was serialised, so ages can be measured against it rather than
   // against the reader's, which may be minutes off in either direction
   asOf?: string;
+  // Worked out by the server, in a board's list only, where phaseAt then comes with a quiet run alone
+  quiet?: boolean;
   stopAskedAt?: string;
   // Only on the task's own page
   stop?: ApiRunStop;

@@ -139,6 +139,7 @@ describe.skipIf(!uri)("the board's version, on a real database (BP-1248)", () =>
 
   it("moves once for a worker's new phase, however often it is repeated, and not for a run that is not there", async () => {
     await db.Task.updateOne({ _id: taskId }, { $set: { execution: { workerId: WORKER, runId: "r1", startedAt: new Date(), attempts: 1 } } });
+    const { updatedAt } = (await db.Task.findById(taskId).lean())!;
     const { recordTaskPhase } = await import("./task-service");
     const report = (seq: number, phase: string, runId = "r1") => recordTaskPhase(db, { taskId, workerId: WORKER, runId, seq, phase });
 
@@ -151,6 +152,7 @@ describe.skipIf(!uri)("the board's version, on a real database (BP-1248)", () =>
     expect(await report(21, "agent", "r0")).toBe(false);
     expect(await version()).toBe(2);
     expect((await db.Task.findById(taskId).lean())!.execution).toMatchObject({ phase: "gates:build", phaseSeq: 20 });
+    expect((await db.Task.findById(taskId).lean())!.updatedAt, "a report is not an edit, and would make the list another one").toEqual(updatedAt);
   });
 
   it("moves when an agent session takes a task and gives it back, and when one gone quiet is heard again by a read", async () => {

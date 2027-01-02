@@ -10,7 +10,8 @@ const columns = [
   { id: "c3", label: "Building", color: "#111", role: "active", order: 2 },
   { id: "c6", label: "On Hold", color: "#111", role: "blocked", order: 5 },
 ] as never;
-const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+const now = Date.now();
+const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
 const maya = { _id: "u1", username: "maya", fullName: "Maya Stone" };
 
 function line(over: Record<string, unknown>) {
@@ -29,6 +30,13 @@ describe("the line under a title in Now", () => {
 
   it("names the machine and what it does, since the run started", () => {
     expect(line({ execution: run })).toBe("Worker: Maya's MacBook · agent | started 20m ago");
+  });
+
+  it("counts a run's times by the server's clock, whatever the browser's says", () => {
+    const byServer = { ...run, startedAt: "2020-01-01T10:00:00.000Z", phaseAt: "2020-01-01T10:20:00.000Z", asOf: "2020-01-01T10:30:00.000Z" };
+    expect(line({ execution: { ...byServer, quiet: false } })).toContain("started 30m ago");
+    cleanup();
+    expect(line({ execution: { ...byServer, quiet: true } })).toContain("last heard 10m ago");
   });
 
   it("says when a quiet run was last heard from, not when it started", () => {

@@ -69,6 +69,7 @@ export function ActivityLine({ task, activity, columns }: ActivityLineProps) {
   if (run) {
     const look = runLook(quiet ? "quiet" : "live");
     const heard = run.phaseAt ?? run.startedAt;
+    const ago = (at: string) => agoOrOn(at, run.asOf ? Date.parse(run.asOf) : undefined);
     return (
       <div data-testid="activity-line" className={`${line} ${look.text}`}>
         <span className="min-w-0 wrap-anywhere">
@@ -78,8 +79,8 @@ export function ActivityLine({ task, activity, columns }: ActivityLineProps) {
           {run.workerName || run.workerId || "a worker"} · {run.phase ?? "starting"}
         </span>
         {quiet
-          ? heard && <Since at={heard}>last heard {agoOrOn(heard)}</Since>
-          : run.startedAt && <Since at={run.startedAt}>started {agoOrOn(run.startedAt)}</Since>}
+          ? heard && <Since at={heard}>last heard {ago(heard)}</Since>
+          : run.startedAt && <Since at={run.startedAt}>started {ago(run.startedAt)}</Since>}
       </div>
     );
   }

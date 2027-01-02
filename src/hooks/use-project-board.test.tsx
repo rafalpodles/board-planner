@@ -1404,21 +1404,58 @@ describe("a board nothing has happened to (BP-1230)", () => {
     expect(board.loadedScope).toBe("all");
   });
 
-  it("is still drawn again once a minute, because ages and overdue marks move on their own", async () => {
+  it("is still drawn again within a minute, because ages and overdue marks move on their own", async () => {
     const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
     try {
       await mounted();
       const { tasks } = board;
-      now.mockReturnValue(1_000_000 + 59_999);
+      now.mockReturnValue(1_000_000 + 49_999);
       await act(async () => poll.tick());
       expect(board.tasks).toBe(tasks);
-      now.mockReturnValue(1_000_000 + 60_000);
+      now.mockReturnValue(1_000_000 + 50_000);
       await act(async () => poll.tick());
       expect(board.tasks).not.toBe(tasks);
       expect(board.tasks).toEqual(tasks);
     } finally {
       now.mockRestore();
     }
+  });
+
+  describe("with a worker's run on it (BP-1313)", () => {
+    const run = { workerId: "w1", phase: "agent", startedAt: "2027-01-02T10:00:00.000Z", quiet: false };
+    const serve = (readAt: () => string | null, execution: object) =>
+      api.get.mockImplementation((path: string, opts?: Asked & { onReadAt?: (at: string | null) => void }) => {
+        if (!path.includes("/tasks")) return Promise.resolve(path.endsWith("/sprints") ? [] : { ...PROJECT });
+        opts?.onReadAt?.(readAt());
+        if (opts?.ifNoneMatch === "v1") return Promise.resolve(null);
+        opts?.onTag?.("v1");
+        return Promise.resolve([{ ...task("t1", 0), execution }, task("t2", 1)]);
+      });
+
+    it("counts the run's age from the server's time, which moves on while the list stays the same", async () => {
+      const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+      try {
+        let readAt = "2027-01-02T10:05:00.000Z";
+        serve(() => readAt, run);
+        await mounted();
+        expect(board.tasks[0].execution).toEqual({ ...run, asOf: readAt });
+        expect(board.tasks[1].execution).toBeUndefined();
+
+        readAt = "2027-01-02T10:06:00.000Z";
+        now.mockReturnValue(1_000_000 + 60_000);
+        await act(async () => poll.tick());
+        expect(board.tasks[0].execution).toEqual({ ...run, asOf: readAt });
+      } finally {
+        now.mockRestore();
+      }
+    });
+
+    it("keeps the time in the rows of a server that puts it there", async () => {
+      const older = { ...run, quiet: undefined, asOf: "2027-01-02T10:05:00.000Z" };
+      serve(() => null, older);
+      await mounted();
+      expect(board.tasks[0].execution).toEqual(older);
+    });
   });
 });
 

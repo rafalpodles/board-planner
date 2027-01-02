@@ -102,6 +102,19 @@ test("runs, sessions and people stand in one group, each with the time it began"
   await expect(line(page, SIBLING_TASK_TITLE)).toContainText(/in this column for (under a minute|\d+m)/);
 });
 
+for (const hours of [-3, 3]) {
+  test(`a run's times are the server's, in a browser whose clock is ${hours} hours off`, async ({ page }) => {
+    await page.clock.install({ time: Date.now() + hours * 60 * MINUTE });
+    await setTaskRow(HELD_TASK_ID, { "execution.startedAt": new Date(Date.now() - 20.5 * MINUTE) });
+    await openNow(page);
+    await expect(line(page, HELD_TASK_TITLE)).toContainText(/started 2[01]m ago/);
+
+    await setTaskRow(HELD_TASK_ID, { "execution.phaseAt": new Date(Date.now() - 12.5 * MINUTE) });
+    await page.reload();
+    await expect(line(page, HELD_TASK_TITLE)).toContainText(/Quiet · .*last heard 1[23]m ago/);
+  });
+}
+
 test("a person's task says no time when its history does not show when it came", async ({ page }) => {
   await setTaskRow(SIBLING_TASK_ID, { assignee: MEMBER_ID });
   await openNow(page);

@@ -275,4 +275,23 @@ describe("useApi asking only for what changed", () => {
     await expect(result.current.get("/api/x", { ifNoneMatch: 'W/"a"' })).resolves.toBeNull();
     expect(noteApiStatus).toHaveBeenCalledWith(304, expect.anything());
   });
+
+  it("asks for the time of the read only when told to, and hands it over with a 304 too", async () => {
+    const { result } = renderHook(() => useApi());
+    const onReadAt = vi.fn();
+    const at = "2027-01-02T10:00:00.000Z";
+
+    vi.mocked(fetch).mockResolvedValueOnce(response(200, "OK", [1], { "x-read-at": at }));
+    await result.current.get("/api/x", { onReadAt });
+    vi.mocked(fetch).mockResolvedValueOnce(response(304, "Not Modified", undefined, { "x-read-at": at }));
+    await result.current.get("/api/x", { onReadAt });
+    vi.mocked(fetch).mockResolvedValueOnce(response(200, "OK", [1]));
+    await result.current.get("/api/x", { onReadAt });
+    vi.mocked(fetch).mockResolvedValueOnce(response(200, "OK", [1]));
+    await result.current.get("/api/x");
+
+    expect(onReadAt.mock.calls).toEqual([[at], [at], [null]]);
+    const asked = vi.mocked(fetch).mock.calls.map(([, init]) => (init!.headers as Record<string, string>)["x-read-at"]);
+    expect(asked).toEqual(["1", "1", "1", undefined]);
+  });
 });

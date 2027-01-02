@@ -83,8 +83,8 @@ export function isValidTimezone(timeZone: string): boolean {
   }
 }
 
-export function timeAgo(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime();
+export function timeAgo(dateStr: string, now = Date.now()): string {
+  const diff = now - new Date(dateStr).getTime();
   const mins = Math.floor(diff / 60_000);
   if (mins < 1) return "just now";
   if (mins < 60) return `${mins}m ago`;
@@ -103,9 +103,9 @@ export function forHowLong(since: string): string {
   return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
 }
 
-export function agoOrOn(dateStr: string): string {
-  const days = Math.floor((Date.now() - new Date(dateStr).getTime()) / 86_400_000);
-  if (days < 30) return timeAgo(dateStr);
+export function agoOrOn(dateStr: string, now = Date.now()): string {
+  const days = Math.floor((now - new Date(dateStr).getTime()) / 86_400_000);
+  if (days < 30) return timeAgo(dateStr, now);
   const date = new Date(dateStr).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
   return `on ${date}`;
 }

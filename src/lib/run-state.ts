@@ -39,6 +39,7 @@ export function runStateOf(
   sinceFetch = 0
 ): RunState | null {
   if (!execution) return null;
+  if (execution.quiet !== undefined) return execution.quiet ? "quiet" : "live";
   const silentFor = ageAt(execution.phaseAt ?? execution.startedAt, execution.asOf, sinceFetch);
   return Number.isFinite(silentFor) && silentFor > QUIET_MS ? "quiet" : "live";
 }
