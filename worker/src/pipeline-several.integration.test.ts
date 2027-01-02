@@ -257,7 +257,7 @@ describe("a run across several repositories", () => {
     expect(reason).toContain("web: `bp-1/worker` holds commits by Jan");
     expect(reason).toContain("on other branches, with no pull request opened from them: api `bp-1/worker-2`, web `bp-1/worker-3`. Delete a branch once nobody needs it");
     expect(reason.indexOf("bp-1/worker-3")).toBeLessThan(reason.indexOf("by Jan"));
-    expect(vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1]).toMatchObject({ outcome: "failed", stoppedAtMerge: false, pullRequests: [] });
+    expect(vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1]).toMatchObject({ outcome: "failed", stoppedAtMerge: false, pullRequests: [], pushedCommits: [] });
   });
 
   it("does not deny the pull requests an earlier step of the run opened", async () => {

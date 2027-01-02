@@ -3338,6 +3338,25 @@ describe("the checks a pull request lists", () => {
     });
 
     it.each([
+      ["nothing of the run reached the branch before", ["implement", "review"], []],
+      ["an earlier push did", ["implement", "build", "push", "polish", "review"], [{ commit: "sha-edit-1", checks: [passed("build")] }]],
+    ])("is never one put aside on another branch, where %s", async (_when, keys, pushedCommits) => {
+      const run = committing(...keys);
+      const push = vi.fn<Delivery["push"]>(async () => {
+        if (run.shas.length === keys.filter((key) => key === "implement" || key === "polish").length) {
+          throw new BranchTakenError("`cp-158/worker` holds commits by Jan", "cp-158/worker-2");
+        }
+      });
+      const h = harness({ ...run.over, createDelivery: () => deliverySpy({ push }), gateFor: refusing("review") });
+
+      await runTask(h.deps, run.task);
+
+      expect(push.mock.calls.at(-1)![2]).toBe(run.shas.at(-1));
+      expect(recorded(h)).toMatchObject({ outcome: "refused", pullRequests: [] });
+      expect(recorded(h).pushedCommits).toEqual(pushedCommits);
+    });
+
+    it.each([
       ["the refused commit was withheld", ["implement", "protected-paths"], "protected-paths", undefined],
       ["the push failed", ["implement", "review"], "review", new Error("git push failed (exit 1)")],
       ["the run's own pull request carries it", ["implement", "push", "pull-request", "review"], "review", undefined],
