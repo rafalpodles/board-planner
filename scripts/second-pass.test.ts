@@ -105,6 +105,18 @@ test("two", () => ran("two"));
     expect(await runStep({ "set-up.spec.ts": setUp })).toEqual({ code: 0, first: [], again: ["one", "two"] });
   });
 
+  it("runs the spec file again, not the helper that declares its tests", async () => {
+    const helper = `
+export const declare = (name: string, flakes: boolean) => {
+  test(name, () => { ran(name); if (flakes && !second) throw new Error("flaked"); });
+  test.describe("nested", () => test(name + " nested", () => ran(name + " nested")));
+};`;
+    const spec = (name: string, flakes: boolean) => `import { declare } from "./helper"; declare("${name}", ${flakes});`;
+    const specs = { "helper.ts": helper, "flaky.spec.ts": spec("flaky", true), "steady.spec.ts": spec("steady", false) };
+    const { code, again } = await runStep(specs, { env: { SPECS: "e2e/flaky.spec.ts e2e/steady.spec.ts" } });
+    expect({ code, again }).toEqual({ code: 0, again: ["flaky", "flaky nested"] });
+  });
+
   it("leaves a file alone for a test that skips itself", async () => {
     const skips = `test.skip("never", () => ran("never")); test("at run time", () => { test.skip(true, "why"); });`;
     const fails = `test("flaky", () => { ran("flaky"); if (!second) throw new Error("flaked"); });`;
@@ -137,7 +149,7 @@ describe("the files a report asks to run again", () => {
   type Test = { status: string; expectedStatus: string; results: { status: string }[] };
   const passed: Test = { status: "expected", expectedStatus: "passed", results: [{ status: "passed" }] };
   const again = (file: string, test: Test, { nested = false } = {}) => {
-    const specs = [{ file, tests: [passed] }, { file, tests: [test] }];
+    const specs = [{ tests: [passed] }, { tests: [test] }];
     const suite = nested ? { file, specs: [], suites: [{ file, specs }] } : { file, specs };
     return filesToRunAgain({ config: { rootDir: "/repo/e2e" }, suites: [suite], errors: [] }, "/repo");
   };
