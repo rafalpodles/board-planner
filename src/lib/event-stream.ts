@@ -72,6 +72,7 @@ export function eventStream(pingMs: number, begin: (stream: EventStream) => Begu
     timer.unref();
     const open = () => send(": open\n\n");
     const opening = begun.openAfterMs ? setTimeout(open, begun.openAfterMs) : undefined;
+    opening?.unref();
     state.open.add(end);
     release = () => {
       release = null;
