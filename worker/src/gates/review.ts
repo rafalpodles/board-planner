@@ -1,15 +1,14 @@
-import { sealedHomesFor } from "../sealed-home.js";
+import { confineAgent } from "../sealed-home.js";
 import { lstatSync, realpathSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
 import { DEFAULT_REVIEW_MODEL, modelOr } from "../config.js";
-import { agentEnv } from "../env.js";
 import { CommandResult, Runner, wasStarted } from "../exec.js";
 import { AgentRun, CodingAgent } from "../agents/agent.js";
 import { claudeAgent } from "../agents/claude.js";
-import { confineTool } from "../sandbox.js";
+import { startFault } from "../agents/start.js";
 import { nodeWorktreeDisk, WorktreeDisk } from "../worktree-disk.js";
 import { gitArgs, localGitEnv, requireGitPath } from "../git-safety.js";
 import { plantedConfig } from "../repos.js";
@@ -265,11 +264,6 @@ export function reviewGate(
         return { ok: false, reason: "there is no patch to review" };
       }
 
-      // Same allowlist as the implementer: the CLI authenticates from its logged-in session under
-      // HOME, and the reviewer judges a diff written by an agent, so it is the last place that
-      // should hold the operator's board or GitHub credential
-      const env = agentEnv();
-
       const checkout = await reviewCheckout(
         runner,
         gitPath,
@@ -298,9 +292,13 @@ export function reviewGate(
         // confine. It is what keeps the gate shut if either of those changes: a write tool added to
         // the reviewer's capability, or `--safe-mode` narrowed. Confined to the clean checkout,
         // which is a throwaway directory, so nothing it leaves survives the gate that made it.
-        const spawn = confineTool(agent.tool, agent.path, reviewArgs, {
-          writable: [...(agent.reviewerWritesCheckout ? [checkout.path] : []), ...run.writable],
-          sealedHomes: { ...sealedHomesFor([...agent.sessionReadable(), checkout.path]), keychain: true },
+        //
+        // Same environment as the implementer: the CLI authenticates from its logged-in session under
+        // HOME, and the reviewer judges a diff written by an agent, so it is the last place that
+        // should hold the operator's board or GitHub credential
+        const spawn = confineAgent(agent, run, reviewArgs, {
+          writable: agent.reviewerWritesCheckout ? [checkout.path] : [],
+          readable: [checkout.path],
         });
         // machineFault, not a plain refusal: an unconfinable machine has not judged the change, and
         // reporting it as the reviewer rejecting one would blame the diff and push its branch.
@@ -311,7 +309,7 @@ export function reviewGate(
         const result = await runner.run(
           spawn.command,
           spawn.args,
-          { cwd: checkout.path, timeoutMs, env: { ...env, ...run.env }, signal: context.signal },
+          { cwd: checkout.path, timeoutMs, env: spawn.env, signal: context.signal },
         );
         if (wasStarted(result)) context.onCost?.(agent.costOf(result));
         if (result.machineFault) return { ok: false, reason: result.machineFault, machineFault: true };
@@ -327,6 +325,8 @@ export function reviewGate(
         if (result.code !== 0 && agent.hitUsageLimit(result)) {
           return { ok: false, reason: `the review could not be completed: ${agent.id} usage limit reached` };
         }
+        const startFailure = await startFault(agent, runner, result, context.signal);
+        if (startFailure) return { ok: false, reason: startFailure, machineFault: true };
         if (result.code !== 0) {
           return {
             ok: false,

@@ -71,6 +71,7 @@ const KNOWN_EXTRAS = [
   "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", // commit.ts
   "SSH_AUTH_SOCK", "GH_TOKEN", "GITHUB_TOKEN", "GH_CONFIG_DIR", "XDG_CONFIG_HOME", // delivery.ts's alsoAllow
   ...Object.keys(hardenedGitConfig(GH_PATH)), // delivery.ts's git hardening
+  "CODEX_HOME", // codex.ts's runIn, naming the home a run has to itself
 ];
 const PERMITTED = new Set<string>([...ALLOWED, ...KNOWN_EXTRAS]);
 const gitPath = installedToolPath("git");

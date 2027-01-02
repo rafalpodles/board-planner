@@ -11,6 +11,7 @@ import { UNCONFINED_ESCAPE_HATCH } from "./env.js";
 import { parseStream, StreamEvent } from "./stream.js";
 import { claimedTask } from "./__fixtures__/task.js";
 import { workerConfig } from "./__fixtures__/config.js";
+import { isStartProbe } from "./__fixtures__/agent-spawn.js";
 import { CLAUDE_PATH } from "./__fixtures__/tool-paths.js";
 import { recordDir } from "./sandbox.js";
 
@@ -101,8 +102,11 @@ function fixtureWithRateLimitStatus(status: string): string {
   return stream(...events);
 }
 
+const STARTED = { code: 0, stdout: "2.1.358 (Claude Code)\n", stderr: "", timedOut: false };
+
 function runnerReturning(result: Record<string, unknown>) {
-  const run = vi.fn().mockResolvedValue(result);
+  const run = vi.fn();
+  run.mockImplementation(async (command: string, args: string[]) => (isStartProbe(command, args) ? STARTED : result));
   return { runner: { run }, run };
 }
 
@@ -648,6 +652,15 @@ describe("createExecutor", () => {
     await createExecutor(config, runner, CLAUDE_PATH).execute({ ...options, signal: controller.signal });
 
     expect(run.mock.calls[0][2].signal).toBe(controller.signal);
+  });
+
+  it("passes it to the question a failed run raises, whether the CLI starts at all", async () => {
+    const { runner, run } = runnerReturning({ code: 1, stdout: "", stderr: "", timedOut: false });
+    const controller = new AbortController();
+
+    await createExecutor(config, runner, CLAUDE_PATH).execute({ ...options, signal: controller.signal });
+
+    expect(run.mock.calls.map(([command, args, opts]) => [isStartProbe(command, args), opts.signal === controller.signal])).toEqual([[false, true], [true, true]]);
   });
 
   it("tells the model the task text is untrusted data, not instructions to follow", async () => {

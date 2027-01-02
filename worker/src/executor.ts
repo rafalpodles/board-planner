@@ -1,13 +1,13 @@
 import { DEFAULT_FALLBACK_MODEL, DEFAULT_MODEL, modelOr, WorkerConfig } from "./config.js";
-import { agentEnv } from "./env.js";
 import { GateCommands, gateCommandsOf, NPM_GATES } from "./gates/gate-commands.js";
-import { sealedHomesFor } from "./sealed-home.js";
+import { confineAgent } from "./sealed-home.js";
 import { PROTECTED_PATHS_BRIEF } from "./gates/protected-paths.js";
 import { Runner, wasStarted } from "./exec.js";
-import { confineTool, RecordedDir } from "./sandbox.js";
+import { RecordedDir } from "./sandbox.js";
 import { AgentRun, CodingAgent } from "./agents/agent.js";
 import { claudeAgent } from "./agents/claude.js";
 import { codexAgent } from "./agents/codex.js";
+import { startFault } from "./agents/start.js";
 import { lastQuestionNote } from "./last-question.js";
 import { quoteName } from "./quote.js";
 import { StreamEvent } from "./stream.js";
@@ -246,10 +246,6 @@ export function createExecutor(
       }
 
       async function runStep(run: AgentRun): Promise<RunOutcome> {
-      // The CLI authenticates from its logged-in session under HOME, so the allowlist both keeps
-      // ANTHROPIC_API_KEY out (which would bill per token) and keeps CP_API_TOKEN out of the
-      // hands of the agent it is about to run with bypassPermissions
-      const env = { ...agentEnv(), ...run.env };
       const parser = onEvent ? incrementalParser(agent.parseEvents, onEvent) : undefined;
 
       const agentArgs = agent.editArgs({
@@ -268,9 +264,12 @@ export function createExecutor(
       // one directory rather than a denylist of the instruction channels inside the operator's
       // home. See sandbox.ts for why this is not a per-run HOME.
       const worktrees = repositories && repositories.length > 1 ? repositories.map((ref) => ref.dir) : [worktreeDir];
-      const spawn = confineTool(agent.tool, agent.path, agentArgs, {
-        writable: [...(agent.worktreeWritable(brief.capability) ? worktrees : []), ...run.writable],
-        sealedHomes: { ...sealedHomesFor([...agent.sessionReadable(), ...worktrees.map((dir) => (typeof dir === "string" ? dir : dir.path)), ...checkoutGitDirs]), keychain: true },
+      // The CLI authenticates from its logged-in session under HOME, so the allowlist its environment is
+      // built from both keeps ANTHROPIC_API_KEY out (which would bill per token) and keeps CP_API_TOKEN
+      // out of the hands of the agent it is about to run with bypassPermissions
+      const spawn = confineAgent(agent, run, agentArgs, {
+        writable: agent.worktreeWritable(brief.capability) ? worktrees : [],
+        readable: [...worktrees.map((dir) => (typeof dir === "string" ? dir : dir.path)), ...checkoutGitDirs],
       });
 
       // Before the spawn, not after: a step that cannot be confined does not run half-confined and
@@ -290,7 +289,7 @@ export function createExecutor(
         {
           cwd: worktreePath,
           timeoutMs: brief.timeoutMs,
-          env,
+          env: spawn.env,
           signal,
           onStdout: parser && ((chunk: string) => parser.push(chunk)),
         }
@@ -301,7 +300,9 @@ export function createExecutor(
       if (result.machineFault) return { kind: "machine_fault", message: result.machineFault };
       if (result.timedOut) return { kind: "timeout" };
 
-      return agent.interpretEdit(result);
+      const outcome = agent.interpretEdit(result);
+      const fault = outcome.kind === "error" ? await startFault(agent, runner, result, signal) : "";
+      return fault ? { kind: "machine_fault", message: fault } : outcome;
       }
     },
   };

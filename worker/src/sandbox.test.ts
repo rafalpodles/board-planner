@@ -427,7 +427,7 @@ describe("a shut home", () => {
     const profile = (spawn: unknown) => (spawn as { args: string[] }).args[1];
 
     beforeEach(() => {
-      home = mkdtempSync(join(tmpdir(), "bp985-beside-"));
+      home = realpathSync(mkdtempSync(join(tmpdir(), "bp985-beside-")));
       mkdirSync(wt(), { recursive: true });
     });
 

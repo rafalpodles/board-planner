@@ -1,5 +1,5 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "fs";
-import { agentArgs, answerSandboxProbe, isAgentSpawn, isLoginRenewal, isSandboxProbe } from "./__fixtures__/agent-spawn.js";
+import { agentArgs, answerSandboxProbe, isAgentSpawn, isLoginRenewal, isSandboxProbe, isStartProbe } from "./__fixtures__/agent-spawn.js";
 import { SANDBOX_COMMAND } from "./sandbox.js";
 import { tmpdir } from "os";
 import { dirname, join } from "path";
@@ -440,7 +440,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         }
         // Preflight asking each resolved tool whether it runs, which is not the agent spawn below
         // even though it is the same absolute path
-        if (!isSandboxProbe(command, args) && isPreflightAsking(command, args)) {
+        if (isStartProbe(command, args) || (!isSandboxProbe(command, args) && isPreflightAsking(command, args))) {
           return { code: 0, stdout: "", stderr: "", timedOut: false };
         }
         // Who the run commits as, asked once before the agent starts (BP-516). A machine git will
@@ -616,6 +616,8 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       preflightRejection?: unknown;
       // What `claude auth status` answers, and what the agent's spawn does in place of its usual run
       claudeAuth?: (nth: number) => CommandResult;
+      // What `--version` inside the sandbox answers, for the one CLI named; it starts otherwise
+      startProbe?: { cli: "claude" | "codex"; answer: (nth: number, path: string) => CommandResult };
       agentResult?: (args: string[]) => CommandResult | undefined;
       // A Codex installed and signed in, on disk, since whether it still is is asked of the disk
       codexHome?: string;
@@ -642,6 +644,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     const reportsBeforePreflight: ReturnType<NonNullable<HeartbeatDeps["preflight"]>>[] = [];
     let preflightFailures = opts.preflightThrows === true ? Infinity : Number(opts.preflightThrows ?? 0);
     let claudeAsked = 0;
+    let startsAsked = 0;
     let codexAsked = 0;
     let codexRenewals = 0;
     const stateDir = mkdtempSync(join(tmpdir(), "cp-wiring-run-"));
@@ -752,6 +755,9 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
             prViews.push(runOpts);
             return Promise.resolve({ code: 0, stdout: opts.prView, stderr: "", timedOut: false });
           }
+          if (opts.startProbe && isStartProbe(command, args) && args[args.length - 2].endsWith(`/${opts.startProbe.cli}`)) {
+            return Promise.resolve(opts.startProbe.answer(startsAsked++, args[args.length - 2]));
+          }
           if (opts.claudeAuth && command.endsWith("/claude") && args[0] === "auth") {
             return Promise.resolve(opts.claudeAuth(claudeAsked++));
           }
@@ -763,7 +769,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
           }
           const codex = opts.codexHome && join(opts.codexHome, "codex");
           if (command === codex && args[0] === "debug") codexRenewals += 1;
-          if (opts.codexResult && codex && command === SANDBOX_COMMAND && args.includes(codex)) return Promise.resolve(opts.codexResult());
+          if (opts.codexResult && codex && command === SANDBOX_COMMAND && args.includes(codex) && !isStartProbe(command, args)) return Promise.resolve(opts.codexResult());
           const answer = isAgentSpawn(command, args) && !isPreflightAsking(command, args) ? opts.agentResult?.(agentArgs(command, args)) : undefined;
           if (answer) return Promise.resolve(answer);
           return opts.gateNode && command === opts.gateNode.path && args[0] === "--version"
@@ -1257,6 +1263,114 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       expect(codexRow(heartbeatDeps)).toMatchObject({ ok: true, warn: true, detail: expect.stringContaining(CODEX_LOGIN_NOT_RENEWED) });
     });
 
+    it("takes no Codex task once a run finds that it does not start inside the sandbox", async () => {
+      const started = { code: 0, stdout: "codex-cli\n", stderr: "", timedOut: false };
+      const not = { code: 71, stdout: "", stderr: "sandbox-exec: no\n", timedOut: false };
+      const { api, claims, heartbeatDeps } = await runOneTask(undefined, undefined, {
+        codexHome: signedInCodex(),
+        startProbe: { cli: "codex", answer: (nth) => (nth === 0 ? started : not) },
+        codexResult: () => not,
+        tasks: [ON_CODEX],
+        passes: 3,
+      });
+
+      expect(api.release).toHaveBeenCalledTimes(1);
+      expect(api.release.mock.calls[0]).not.toContainEqual({ refund: false });
+      expect(claims).toBeGreaterThan(1);
+      expect(capabilities()).not.toContain("agent-codex");
+      expect(codexRow(heartbeatDeps)).toMatchObject({ ok: true, warn: true, detail: expect.stringContaining("codex does not start inside this worker's sandbox: sandbox-exec: no. ") });
+    });
+
+    it("asks whether it starts before it takes a Codex task again, and takes one once it does", async () => {
+      const started = { code: 0, stdout: "codex-cli\n", stderr: "", timedOut: false };
+      const not = { code: 71, stdout: "", stderr: "sandbox-exec: no\n", timedOut: false };
+      const offered: boolean[] = [];
+      const { api } = await runOneTask(undefined, undefined, {
+        codexHome: signedInCodex(),
+        // At startup, after the run, and as each hold ends
+        startProbe: { cli: "codex", answer: (nth) => [started, not, not, started][nth] ?? started },
+        codexResult: () => not,
+        tasks: [ON_CODEX],
+        passes: 4,
+        clockJumpOnSleepMs: 16 * 60_000,
+        onSleep: () => offered.push(capabilities().includes("agent-codex")),
+      });
+
+      expect(offered).toEqual([false, false, true, true]);
+      expect(api.release).toHaveBeenCalledTimes(1);
+      expect(api.comment).toHaveBeenCalledTimes(1);
+    });
+
+    describe("asked again while it does not start", () => {
+      const started = { code: 0, stdout: "codex-cli\n", stderr: "", timedOut: false };
+      const not = { code: 71, stdout: "", stderr: "sandbox-exec: no\n", timedOut: false };
+
+      // A pass every ten minutes; it started at startup, and then not before `repairedAt`
+      async function asked(repairedAt: number, passes: number, opts: object) {
+        let minute = 0;
+        const asks: number[] = [];
+        const offeredAt: number[] = [];
+        const { api } = await runOneTask(undefined, undefined, {
+          codexHome: signedInCodex(),
+          startProbe: { cli: "codex", answer: (nth) => (asks.push(minute), nth === 0 || minute >= repairedAt ? started : not) },
+          codexResult: () => not,
+          tasks: [ON_CODEX],
+          passes,
+          clockJumpOnSleepMs: 10 * 60_000,
+          onSleep: () => {
+            if (capabilities().includes("agent-codex")) offeredAt.push(minute);
+            minute += 10;
+          },
+          ...opts,
+        });
+        return { asks, offeredAt, api };
+      }
+
+      it("is asked when its 15 minutes are up and not on every poll", async () => {
+        const { asks, offeredAt } = await asked(Infinity, 6, {});
+
+        expect(asks).toEqual([0, 0, 20, 40]);
+        expect(offeredAt).toEqual([]);
+      });
+
+      it("is found once repaired, though Claude Code could not run for a part of that time", async () => {
+        const limited = JSON.stringify({ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: Math.round(Date.now() / 1000) + 35 * 60 } });
+        const { asks, offeredAt, api } = await asked(50, 8, {
+          tasks: [ON_CODEX, CLAIMED],
+          agentResult: () => ({ code: 1, stdout: `${limited}\n`, stderr: "", timedOut: false }),
+        });
+
+        expect(api.release).toHaveBeenCalledTimes(2);
+        expect(asks).toEqual([0, 0, 20, 40, 60]);
+        expect(offeredAt).toEqual([60, 70]);
+      });
+
+      it("is found where it was installed anew, on a machine with nothing but Codex", async () => {
+        const [home, elsewhere] = [signedInCodex(), signedInCodex()];
+        const offeredAt: number[] = [];
+        let minute = 0;
+        const opts = {
+          unresolvedTools: ["claude"],
+          codexHome: home,
+          startProbe: { cli: "codex" as const, answer: (nth: number, path: string) => (nth === 0 || path.startsWith(elsewhere) ? started : not) },
+          codexResult: () => not,
+          tasks: [ON_CODEX],
+          passes: 4,
+          clockJumpOnSleepMs: 10 * 60_000,
+          onSleep: () => {
+            if (capabilities().includes("agent-codex")) offeredAt.push(minute);
+            minute += 10;
+            if (minute !== 10) return;
+            rmSync(join(home, "codex"));
+            opts.codexHome = elsewhere;
+          },
+        };
+        await runOneTask(undefined, undefined, opts);
+
+        expect(offeredAt).toEqual([20, 30]);
+      });
+    });
+
     const LIMIT = { ...ended(), stdout: `${JSON.stringify({ type: "turn.failed", error: { message: "You’ve hit your usage limit." } })}\n` };
 
     it("does not run into a usage limit again at once: no Codex task is asked for after the first", async () => {
@@ -1398,6 +1512,98 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       );
       expect(logError).toHaveBeenCalledWith(`not claiming any work: ${CLAUDE_SIGNED_OUT}`);
       expect(row(heartbeatDeps?.preflight?.())).toMatchObject({ ok: false });
+    });
+
+    // BP-1309: what `auth status` and `--version` answer outside the sandbox says nothing of this
+    describe("a CLI that does not start inside the sandbox", () => {
+      const NOT_STARTING = { code: 71, stdout: "", stderr: "sandbox-exec: execvp() of '/opt/homebrew/bin/claude' failed: No such file or directory\n", timedOut: false };
+      const STARTING = { code: 0, stdout: "2.1.358 (Claude Code)\n", stderr: "", timedOut: false };
+      const REASON = "claude does not start inside this worker's sandbox: sandbox-exec: execvp() of '/opt/homebrew/bin/claude' failed: No such file or directory (this check keeps ~/.claude and the Keychain shut)";
+      const homes: string[] = [];
+      afterAll(() => homes.forEach((home) => rmSync(home, { recursive: true, force: true })));
+      const signedInCodex = () => {
+        const home = mkdtempSync(join(tmpdir(), "cp-codex-"));
+        homes.push(home);
+        writeFileSync(join(home, "auth.json"), "{}");
+        writeFileSync(join(home, "codex"), "");
+        return home;
+      };
+
+      it("claims nothing and says why, and takes work once it starts, without a restart", async () => {
+        const blocked = await runOneTask(undefined, undefined, { startProbe: { cli: "claude", answer: () => NOT_STARTING }, passes: 2 });
+
+        expect(blocked.claims).toBe(0);
+        expect(blocked.logError).toHaveBeenCalledWith(`not claiming any work: ${REASON}`);
+        expect(row(blocked.heartbeatDeps?.preflight?.())).toEqual({ name: "claude", ok: false, stopsClaims: true, detail: REASON });
+
+        const fixed = await runOneTask(undefined, undefined, { startProbe: { cli: "claude", answer: (nth) => (nth < 2 ? NOT_STARTING : STARTING) }, passes: 3 });
+
+        expect(fixed.claimed).toBe(true);
+        expect(fixed.log).toHaveBeenCalledWith("claude starts inside the sandbox again");
+        expect(row(fixed.heartbeatDeps?.preflight?.())).toMatchObject({ ok: true });
+      });
+
+      it("still takes the tasks that run on Codex, offered those alone", async () => {
+        const { claims, heartbeatDeps } = await runOneTask(undefined, undefined, {
+          codexHome: signedInCodex(),
+          startProbe: { cli: "claude", answer: () => NOT_STARTING },
+          tasks: [],
+          passes: 2,
+        });
+
+        expect(claims).toBeGreaterThan(0);
+        expect(capabilities()).toContain("agent-codex");
+        expect(capabilities()).not.toContain("agent-claude");
+        expect(row(heartbeatDeps?.preflight?.())).toMatchObject({ ok: true, warn: true, detail: expect.stringContaining(REASON) });
+      });
+
+      it("goes on with Claude Code when it is Codex that does not start", async () => {
+        const { claims, heartbeatDeps } = await runOneTask(undefined, undefined, {
+          codexHome: signedInCodex(),
+          startProbe: { cli: "codex", answer: () => NOT_STARTING },
+          tasks: [],
+          passes: 2,
+        });
+
+        expect(claims).toBeGreaterThan(0);
+        expect(capabilities()).toContain("agent-claude");
+        expect(capabilities()).not.toContain("agent-codex");
+        expect(heartbeatDeps?.preflight?.()?.checks.find((check) => check.name === "codex")).toMatchObject({
+          ok: true,
+          warn: true,
+          detail: expect.stringContaining("codex does not start inside this worker's sandbox"),
+        });
+      });
+
+      it("hands a task back unspent when a run finds it so, and asks for no more until it starts", async () => {
+        const starts = { working: true };
+        const { api, claims, heartbeatDeps } = await runOneTask(undefined, undefined, {
+          startProbe: { cli: "claude", answer: () => (starts.working ? STARTING : NOT_STARTING) },
+          agentResult: () => ((starts.working = false), NOT_STARTING),
+          tasks: [CLAIMED, CLAIMED],
+          passes: 3,
+        });
+
+        expect(claims).toBe(1);
+        expect(api.release).toHaveBeenCalledTimes(1);
+        expect(api.release.mock.calls[0]).not.toContainEqual({ refund: false });
+        expect(api.comment).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.stringContaining(REASON));
+        expect(row(heartbeatDeps?.preflight?.())).toMatchObject({ ok: false, stopsClaims: true, detail: REASON });
+      });
+
+      it("charges an agent that only says so: the CLI starts, whatever the run printed and exited with", async () => {
+        const { api, claims, heartbeatDeps } = await runOneTask(undefined, undefined, {
+          startProbe: { cli: "claude", answer: () => STARTING },
+          agentResult: () => NOT_STARTING,
+          tasks: [CLAIMED, CLAIMED],
+          passes: 3,
+        });
+
+        expect(claims).toBeGreaterThan(1);
+        expect(api.release).toHaveBeenCalledTimes(2);
+        for (const call of api.release.mock.calls) expect(call).toContainEqual({ refund: false });
+        expect(row(heartbeatDeps?.preflight?.())).toMatchObject({ ok: true });
+      });
     });
 
     describe("a login that `auth status` still calls good", () => {
@@ -1805,7 +2011,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       },
     };
     const confined = (everyCall: string[][]) =>
-      everyCall.filter(([command, ...args]) => command === SANDBOX_COMMAND && !args.includes("/bin/sh"));
+      everyCall.filter(([command, ...args]) => command === SANDBOX_COMMAND && !args.includes("/bin/sh") && !isStartProbe(command, args));
 
     // BP-1239: a run cannot renew the login it uses, so each one, the reviewer's too, starts on a fresh one
     it("renews claude's login, outside the sandbox, right before the step and before the review", async () => {
@@ -2023,7 +2229,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         }
         // Preflight asking each resolved tool whether it runs, which is not the agent spawn below
         // even though it is the same absolute path
-        if (!isSandboxProbe(command, args) && isPreflightAsking(command, args)) {
+        if (isStartProbe(command, args) || (!isSandboxProbe(command, args) && isPreflightAsking(command, args))) {
           return { code: 0, stdout: "", stderr: "", timedOut: false };
         }
         if (isSandboxProbe(command, args)) {
@@ -2335,7 +2541,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
   it("hands the sandbox the agent's path as preflight resolved it", async () => {
     const { everyCall } = await runOneTask();
 
-    const agent = everyCall.find(([command, ...args]) => command === SANDBOX_COMMAND && !args.includes("/bin/sh"));
+    const agent = everyCall.find(([command, ...args]) => command === SANDBOX_COMMAND && !args.includes("/bin/sh") && !isStartProbe(command, args));
     expect(agent, "the agent was never handed to the sandbox").toBeDefined();
     expect(agent).toContain("/opt/homebrew/bin/claude");
     expect(agent).not.toContain("claude");

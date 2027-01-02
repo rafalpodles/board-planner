@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { CommandResult, createRunner, Runner } from "./exec.js";
 import { SANDBOX_COMMAND, UNCONFINED_REASON } from "./sandbox.js";
 import { UNCONFINED_ESCAPE_HATCH } from "./env.js";
-import { answerSandboxProbe, isSandboxProbe } from "./__fixtures__/agent-spawn.js";
+import { answerSandboxProbe, isSandboxProbe, isStartProbe } from "./__fixtures__/agent-spawn.js";
 import { CLAUDE_SIGNED_OUT } from "./agents/claude.js";
 import {
   asReported,
@@ -652,7 +652,7 @@ describe("the sandbox check", () => {
     const m = machine();
     const runner: Runner = {
       run: async (command, args, opts) => {
-        if (command !== SANDBOX_COMMAND) return m.runner.run(command, args, opts);
+        if (!isSandboxProbe(command, args)) return m.runner.run(command, args, opts);
         // Both writes land: the probe really ran — so this is not the "never ran" row below — and
         // the sandbox let it out.
         writeFileSync(args[args.length - 1], "ran");
@@ -675,7 +675,7 @@ describe("the sandbox check", () => {
     const m = machine();
     const runner: Runner = {
       run: async (command, args, opts) => {
-        if (command !== SANDBOX_COMMAND) return m.runner.run(command, args, opts);
+        if (!isSandboxProbe(command, args)) return m.runner.run(command, args, opts);
         writeFileSync(args[args.length - 1], "ran");
         writeFileSync(args[args.length - 3], "0");
         return { code: 0, stdout: "", stderr: "", timedOut: false };
@@ -694,7 +694,7 @@ describe("the sandbox check", () => {
     const m = machine();
     const runner: Runner = {
       run: async (command, args, opts) => {
-        if (command !== SANDBOX_COMMAND) return m.runner.run(command, args, opts);
+        if (!isSandboxProbe(command, args)) return m.runner.run(command, args, opts);
         writeFileSync(args[args.length - 1], "ran");
         writeFileSync(args[args.length - 3], "1");
         writeFileSync(join(dirname(args[args.length - 4]), "launched.txt"), "launched");
@@ -713,7 +713,7 @@ describe("the sandbox check", () => {
     const m = machine();
     const runner: Runner = {
       run: async (command, args, opts) => {
-        if (command !== SANDBOX_COMMAND) return m.runner.run(command, args, opts);
+        if (!isSandboxProbe(command, args)) return m.runner.run(command, args, opts);
         writeFileSync(args[args.length - 1], "ran");
         return { code: 0, stdout: "", stderr: "", timedOut: false };
       },
@@ -730,7 +730,7 @@ describe("the sandbox check", () => {
     const m = machine();
     const runner: Runner = {
       run: async (command, args, opts) => {
-        if (command !== SANDBOX_COMMAND) return m.runner.run(command, args, opts);
+        if (!isSandboxProbe(command, args)) return m.runner.run(command, args, opts);
         writeFileSync(args[args.length - 1], "ran");
         return { code: -1, stdout: "", stderr: "", timedOut: true };
       },
@@ -767,7 +767,7 @@ describe("the sandbox check", () => {
     const m = machine();
     const runner: Runner = {
       run: async (command, args, opts) => {
-        if (command !== SANDBOX_COMMAND) return m.runner.run(command, args, opts);
+        if (!isSandboxProbe(command, args)) return m.runner.run(command, args, opts);
         writeFileSync(args[args.length - 1], "ran");
         return { code: 0, stdout: "", stderr: "", timedOut: false, machineFault: "a process a confined step started may still be running: cannot kill process 42" };
       },
@@ -876,9 +876,50 @@ describe("the sandbox check", () => {
 
     await runPreflight({ ...depsFor(m), runner });
 
-    expect(probed).toHaveLength(1);
-    expect(existsSync(probed[0])).toBe(false);
+    expect(probed.length).toBeGreaterThan(0);
+    expect(probed.filter((dir) => existsSync(dir))).toEqual([]);
   }, 45_000);
+});
+
+// BP-1309. What a CLI answers outside the sandbox says nothing of whether a step can start it
+describe.skipIf(process.platform !== "darwin")("whether each CLI starts inside the sandbox", () => {
+  const asked = (m: ReturnType<typeof machine>) => m.calls.filter(([command, ...args]) => isStartProbe(command, args)).map((argv) => argv[argv.length - 2]);
+  const HAS = ["git", "npm", "claude", "gh", "codex"];
+
+  it("asks it of both", async () => {
+    const m = machine({ has: HAS });
+
+    await runPreflight(depsFor(m));
+
+    expect(asked(m).map((path) => path.split("/").pop())).toEqual(["claude", "codex"]);
+  });
+
+  // A claude found off the PATH puts its folder there for every step, and may need it to start
+  it("asks it with the PATH a step will have", async () => {
+    const m = machine({ has: ["git", "npm", "gh"], onDiskOnly: { claude: "/Users/someone/.local/bin/claude" } });
+    const paths: (string | undefined)[] = [];
+    const runner: Runner = { run: (command, args, opts) => (isStartProbe(command, args) && paths.push(opts.env?.PATH), m.runner.run(command, args, opts)) };
+
+    await runPreflight({ ...depsFor(m), runner });
+
+    expect(paths).toEqual([expect.stringContaining("/Users/someone/.local/bin")]);
+  });
+
+  it("asks a signed-out claude to sign in first", async () => {
+    const m = machine({ claudeAuth: ok(JSON.stringify({ loggedIn: false })) });
+
+    await runPreflight(depsFor(m));
+
+    expect(asked(m)).toEqual([]);
+  });
+
+  it("asks nothing where the operator accepted running unconfined", async () => {
+    const m = machine({ has: HAS });
+
+    await runPreflight(depsFor(m, { env: { ...env, [UNCONFINED_ESCAPE_HATCH]: "1" } }));
+
+    expect(asked(m)).toEqual([]);
+  });
 });
 
 // BP-779. A run on a pinned machine used to commit as whatever the global git config named — a

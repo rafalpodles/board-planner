@@ -1,6 +1,7 @@
 import { capabilityHeaders, reportAgents } from "./capabilities.js";
 import { CLAUDE_SIGNED_OUT, claudeAgent } from "./agents/claude.js";
 import { codexAgent, codexLoginStamp, codexUsable, sweepRunHomes } from "./agents/codex.js";
+import { saysCannotStart, startConfined } from "./agents/start.js";
 import {
   accessSync,
   constants,
@@ -81,6 +82,8 @@ import {
   PreflightReport,
   markClaudeLimitReached,
   markClaudeLoginRefused,
+  claudeCannotStart,
+  markClaudeCannotStart,
   refreshClaudeSession,
   refreshCodexSession,
   runPreflight,
@@ -502,9 +505,26 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   }
 
   // A new login lifts it at once; otherwise one run is let through when the time is up
+  function codexHoldIsOver(): boolean {
+    return !codexHold || Date.now() >= codexHold.until || codexLoginStamp(codexSourceHome(deps.env)) !== codexHold.login;
+  }
+
+  // This one stands until the CLI was asked again, which needs no run to find out
+  function codexHeldForNotStarting(): boolean {
+    return !!codexHold && saysCannotStart("codex", codexHold.reason);
+  }
+
   function codexHeld(): string {
-    const stands = codexHold && Date.now() < codexHold.until && codexLoginStamp(codexSourceHome(deps.env)) === codexHold.login;
-    return stands ? codexHold!.reason : "";
+    return codexHold && (codexHeldForNotStarting() || !codexHoldIsOver()) ? codexHold.reason : "";
+  }
+
+  async function askWhetherCodexStarts(): Promise<void> {
+    if (!codexHeldForNotStarting() || !codexHoldIsOver()) return;
+    const path = preflight?.paths.codex;
+    const start = path ? await startConfined(codexAgent(path), deps.runner) : undefined;
+    if (start && !start.started) return holdCodex(start.reason, codexLoginStamp(codexSourceHome(deps.env)));
+    codexHold = null;
+    deps.log("the hold on codex is up");
   }
 
   function holdCodex(reason: string, login: number): void {
@@ -524,11 +544,24 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     return claudeRow()?.detail === CLAUDE_SIGNED_OUT;
   }
 
-  // Once per poll while claude says it is signed out, and after a run found it so, which is how a
-  // session that ended under a running worker first shows: `claude auth login` needs no restart
+  function claudeDown(): boolean {
+    return claudeSignedOut() || claudeCannotStart(preflight);
+  }
+
+  // A new version of the CLI can end it, so it is asked again on every poll, like a signed-out one
+  function stopClaimsForClaudeStart(reason: string): void {
+    if (!preflight) return;
+    preflight = markClaudeCannotStart(preflight, reason);
+    reportRunnableAgents(preflight);
+    deps.logError(`taking no task that runs on Claude Code: ${reason}`);
+  }
+
+  // Once per poll while claude says it is signed out or does not start, and after a run found it so, which
+  // is how a session that ended under a running worker first shows: `claude auth login` needs no restart
   async function askClaudeAgain(): Promise<void> {
     if (!preflight) return;
     const wasSignedOut = claudeSignedOut();
+    const wasNotStarting = claudeCannotStart(preflight);
     try {
       preflight = await refreshClaudeSession({ runner: deps.runner, env: deps.env }, preflight);
     } catch (error) {
@@ -536,7 +569,8 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
       return;
     }
     reportRunnableAgents(preflight);
-    if (wasSignedOut && !claudeSignedOut()) deps.log("claude is signed in again");
+    if (wasSignedOut && !claudeDown()) deps.log("claude is signed in again");
+    if (wasNotStarting && !claudeDown()) deps.log("claude starts inside the sandbox again");
   }
 
   // `auth status` reads the stored token and never asks the server, so an expired or revoked one reads
@@ -545,7 +579,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   async function holdClaimsForSession(): Promise<void> {
     await askClaudeAgain();
     const row = claudeRow();
-    if (!preflight || !row || claudeSignedOut()) return;
+    if (!preflight || !row || claudeDown()) return;
     sessionHold = { until: Date.now() + SESSION_HOLD_MS, row, account: preflight.account };
     preflight = markClaudeLoginRefused(preflight);
     reportRunnableAgents(preflight);
@@ -568,6 +602,9 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   // `claude auth login`, needs no restart
   async function askCodexAgain(): Promise<void> {
     if (!preflight || !claudeUnusable() || codexRunnable()) return;
+    // A refresh forgets where a Codex that does not start is, and the end of its hold has to ask it. One
+    // that is no longer there has to be looked for
+    if (codexHeldForNotStarting() && existsSync(preflight.paths.codex ?? "")) return;
     try {
       preflight = await refreshCodexSession({ runner: deps.runner, env: deps.env, isExecutable: deps.isExecutable }, preflight);
     } catch (error) {
@@ -589,7 +626,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
       sessionHold = null;
       deps.log("the hold on claude is up");
       await askClaudeAgain();
-    } else if (claudeSignedOut()) {
+    } else if (claudeDown()) {
       await askClaudeAgain();
     }
   }
@@ -974,7 +1011,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
       loginRanOutOn.add(key);
       return true;
     };
-    const claude = claudeAgent(resolvedToolPath("claude"), deps.runner, () => forgiveLogin("claude"), holdClaudeForLimit);
+    const claude = claudeAgent(resolvedToolPath("claude"), deps.runner, () => forgiveLogin("claude"), holdClaudeForLimit, stopClaimsForClaudeStart);
     // Empty where Codex is not installed and signed in, which is what both users below read as absent
     const codexPath = resolvedToolPath("codex") || undefined;
     const codex =
@@ -1161,6 +1198,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     await retryLeftovers().catch((error) => deps.logError(`reaping what an earlier run left failed: ${String(error)}`));
     await retryPreflight();
     await retryClaudeSession();
+    await askWhetherCodexStarts();
     await askCodexAgain();
     await refreshServerState();
     // Before the flush, so a settlement this pass produces goes out with it rather than waiting a
@@ -1223,7 +1261,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   }
 
   function claudeUnusable(): string {
-    if (claudeSignedOut() || sessionHold) return claudeRow()?.detail ?? CLAUDE_LOGIN_REFUSED;
+    if (claudeDown() || sessionHold) return claudeRow()?.detail ?? CLAUDE_LOGIN_REFUSED;
     return isAbsolute(preflight?.paths.claude ?? "") ? "" : `${CLAUDE_MISSING}, and no task can run without it or a signed-in Codex`;
   }
 

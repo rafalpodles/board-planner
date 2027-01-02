@@ -1,4 +1,4 @@
-import { lstatSync, readdirSync, readlinkSync, realpathSync } from "fs";
+import { lstatSync, readdirSync, readlinkSync, realpathSync, statSync } from "fs";
 import { basename, dirname, isAbsolute, join, resolve } from "path";
 import { UNCONFINED_ESCAPE_HATCH, unconfinedAgentAllowed } from "./env.js";
 import { ResolvedTool, unresolvedToolReason } from "./tool-path.js";
@@ -313,13 +313,50 @@ function sealedHomeRules(homeNames: string[], readableNames: string[], ancestorN
   ];
 }
 
-export const directoryHolds = (directory: string, path: string): boolean =>
-  path === directory || path.startsWith(directory === "/" ? "/" : `${directory}/`);
+// A folder has more than one spelling: the disk ignores case, and the data volume is mounted here too.
+// Measured on macOS 26.6: a subpath rule ignores case as well, and never matches this second spelling
+const DATA_VOLUME = "/System/Volumes/Data";
+
+function identity(path: string, read: (path: string) => { dev: number; ino: number } = lstatSync): string | null {
+  try {
+    const { dev, ino } = read(path);
+    return `${dev}:${ino}`;
+  } catch {
+    return null;
+  }
+}
+
+/** The one spelling the kernel matches a rule against, with every link resolved; throws like realpath. */
+export function kernelPath(path: string): string {
+  const real = realpathSync.native(path);
+  const short = real.startsWith(`${DATA_VOLUME}/`) ? real.slice(DATA_VOLUME.length) : real;
+  return identity(short) === identity(real) ? short : real;
+}
+
+/** Whether a path is a directory or something under it, by which folders they are and not by how they are spelt. */
+export function directoryHolds(directory: string, path: string): boolean {
+  if (path === directory || path.startsWith(directory === "/" ? "/" : `${directory}/`)) return true;
+  const held = identity(directory, statSync);
+  if (!held) return false;
+  for (let at = path; ; at = dirname(at)) {
+    if (identity(at) === held) return true;
+    if (at === dirname(at)) return false;
+  }
+}
+
+// The leaf keeps its name: it may be a link, or not be there
+function parentInKernelSpelling(path: string): string {
+  try {
+    return join(kernelPath(dirname(path)), basename(path));
+  } catch {
+    return path;
+  }
+}
 
 // Every directory from a path up to the outermost home it sits under, that home included
 function ancestorsUnder(homes: string[], paths: string[]): string[] {
   const found = new Set<string>();
-  for (const path of paths) {
+  for (const path of paths.map(parentInKernelSpelling)) {
     const [home] = homes.filter((candidate) => path.startsWith(`${candidate}/`)).sort((a, b) => a.length - b.length);
     if (!home) continue;
     for (let parent = dirname(path); parent.length >= home.length; parent = dirname(parent)) found.add(parent);

@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { childEnv } from "../env.js";
 import { CommandResult, Runner } from "../exec.js";
-import { programDirectory, realHomes } from "../sealed-home.js";
+import { realHomes } from "../sealed-home.js";
 import { isRateLimitEvent, lastResultEvent, parseStream, ResultEvent, StreamEvent } from "../stream.js";
 import { RunOutcome } from "../types.js";
 import { AgentRun, Capability, CodingAgent, EditCall, NO_RUN, ReviewCall, Verdict } from "./agent.js";
@@ -165,6 +165,7 @@ export function claudeAgent(
   forgive: () => boolean = () => true,
   /** Told when the account has nothing left to spend, with when that ends, in seconds, if the CLI said */
   hold: (resetsAt: number | undefined) => void = () => {},
+  cannotStart: (reason: string) => void = () => {},
 ): CodingAgent {
   const loginFault = (result: CommandResult, final: ResultEvent | undefined): string | null => {
     if (signedOut(result, final)) return CLAUDE_SIGNED_OUT;
@@ -178,9 +179,11 @@ export function claudeAgent(
     reviewerWritesCheckout: true,
     reviewCheckoutWithout: [],
     hasShell: false,
+    cannotStart,
     // Measured: without the keychains the CLI answers "Not logged in", and it reads no other part of a home
     sessionReadable: () =>
-      realHomes().flatMap((home) => [join(home, ".claude"), join(home, ".claude.json"), join(home, "Library", "Keychains")]).concat(programDirectory(path)),
+      realHomes().flatMap((home) => [join(home, ".claude"), join(home, ".claude.json"), join(home, "Library", "Keychains")]),
+    runIn: () => ({ env: RUN.env, writable: RUN.writable }),
     async prepare() {
       if (runner && path) await renewLogin(runner, path);
       return RUN;
