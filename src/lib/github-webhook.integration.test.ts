@@ -184,6 +184,21 @@ describe.skipIf(!uri)("a delivery from GitHub, on a real database (BP-1256)", ()
     expect(asked.filter((path) => path.includes("/branches/"))).toHaveLength(2);
   }, 40_000);
 
+  it("judges a merge by what the branch requires at that moment, not by the list a build's events share", async () => {
+    required = ["e2e", "stuck"];
+    await deliver("pull_request", { action: "opened", repository: { html_url: REPOSITORY }, pull_request: pull() });
+    await followedUp();
+    expect((await task()).linkedPRs).toMatchObject([{ ci: "running", ciLabel: "stuck", ciNotReported: true }]);
+
+    required = ["e2e"];
+    asked = [];
+    pullState = { state: "closed", merged_at: "2027-01-02T11:00:00Z", updated_at: "2027-01-02T11:00:00Z" };
+    await deliver("pull_request", { action: "closed", repository: { html_url: REPOSITORY }, pull_request: pull() });
+    await followedUp();
+    expect((await task()).linkedPRs).toMatchObject([{ state: "merged", ci: "success", ciLabel: "e2e", ciPassed: true, ciNotReported: false }]);
+    expect({ reads: pullReads(), aboutRules: asked.filter((path) => path.includes("/branches/")).length }).toEqual({ reads: 2, aboutRules: 4 });
+  }, 40_000);
+
   it("says that CI was not read when GitHub did not answer about it", async () => {
     ciStatus = 502;
     await deliver("pull_request", { action: "opened", repository: { html_url: REPOSITORY }, pull_request: pull() });

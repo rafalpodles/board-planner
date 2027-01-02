@@ -546,7 +546,10 @@ async function syncGithubRepository(
   return storeRound(db, project, repositoryUrl, source, pulls, actor, transitionOnly);
 }
 
-/** A build sends an event for each of its jobs, and each one asking what the branch requires would ask the same again. */
+/**
+ * A build sends an event for each of its jobs, and each one asking what the branch requires would ask the
+ * same again. Not for a merged pull request: no later round puts its answer right.
+ */
 const DELIVERY = { acceptRecent: true };
 
 /**
@@ -563,7 +566,7 @@ export async function syncGithubPullRequest(
   const source = githubSource(db, project, repositoryUrl);
   if (!source.ok) return source;
   const pull = await fetchPull(source.owner, source.repo, number, source.token);
-  const round = await storeRound(db, project, repositoryUrl, source, [pull], null, undefined, DELIVERY);
+  const round = await storeRound(db, project, repositoryUrl, source, [pull], null, undefined, pull.merged_at ? undefined : DELIVERY);
   if (!round.ok) return round;
   const { ciUnread = false, prsOvertaken = 0, taskNumbers: _taskNumbers, ...result } = round;
   return { ...result, ciUnread, prsOvertaken };
@@ -789,7 +792,7 @@ export type RereadPullRequest = Omit<CheckedPR, "matchedTaskNumbers" | "missingA
  * Asks GitHub about one linked pull request now, stores the answer on every task of the project that
  * holds it, and returns it. For a decision about to be made on that pull request, so it asks even
  * about one a sync never would again. What the base branch requires is asked as well, unless the caller
- * takes a list read in the last five minutes.
+ * takes a list read in the last five minutes and the pull request has not merged.
  *
  * `ci` is `unknown` when the checks could not be read; what was stored for the same commit is then
  * kept. Null when the pull request is not one of this project's repositories'. A refusal by GitHub
@@ -823,7 +826,7 @@ export async function rereadPullRequest(
           parsed.repo,
           pull.headSha,
           token,
-          await requiredChecksOf(parsed.owner, parsed.repo, token, requirements)(pull.baseBranch)
+          await requiredChecksOf(parsed.owner, parsed.repo, token, pull.state === "merged" ? undefined : requirements)(pull.baseBranch)
         )
       : { ci: "unknown" as const, ciLabel: null, ciPassed: false, ciReadAt: null };
     const fresh = { ...pull, ...checks };

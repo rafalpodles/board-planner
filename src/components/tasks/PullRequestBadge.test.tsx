@@ -79,6 +79,16 @@ describe("the sentence it carries", () => {
     expect(pullRequestSummary(pr({ ci: "running", ciLabel: "e2e", ciNotReported: true }))).toContain("not reported: e2e");
   });
 
+  it("does not say passed twice about a check whose own name ends in it", () => {
+    const said = (ciLabel: string, ci: CiState = "success") => pullRequestStatusText(pr({ ci, ciLabel }));
+    expect(said("CI passed")).toBe("CI passed");
+    expect(said("All Checks Passed")).toBe("All Checks Passed");
+    expect(said("bypassed")).toBe("bypassed passed");
+    expect(said("passed smoke")).toBe("passed smoke passed");
+    expect(said("CI passed", "failure")).toBe("CI passed failed");
+    expect(said("CI passed", "running")).toBe("CI passed running");
+  });
+
   it("still says what happened when nothing named the check", () => {
     expect(pullRequestSummary(pr({ ci: "failure", ciLabel: null }))).toContain("checks failed");
   });

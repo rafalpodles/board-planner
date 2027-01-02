@@ -18,7 +18,8 @@ export const JOIN_WINDOW_MS = 3_000;
 export const REREAD_LEASE_MS = 2 * 60 * 1000;
 /**
  * Pull requests read, each up to five requests, out of 5,000 an hour that the account's other boards share.
- * What their base branch requires is two more, at most once in five minutes for each branch (BP-1311).
+ * What their base branch requires is two more: at most once in five minutes for each branch, and at every
+ * read of a merged one (BP-1311).
  */
 export const REREADS_PER_HOUR = 300;
 

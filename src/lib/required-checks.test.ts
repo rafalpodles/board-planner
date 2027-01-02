@@ -466,6 +466,17 @@ describe("what a base branch requires", () => {
       expect(asked).toHaveLength(8);
     });
 
+    it("removes a list once it is too old to be taken", async () => {
+      const readAt = Date.now();
+      await recently();
+      vi.setSystemTime(readAt + RECENT_LIST_MS);
+      await recently("r", "recent", "next");
+      // Back to when the first list would still be taken, had it been left there
+      vi.setSystemTime(readAt);
+      await recently();
+      expect(asked.filter((path) => path === "branches/main")).toHaveLength(2);
+    });
+
     it("keeps an answer GitHub will go on giving, and not a moment without one", async () => {
       refused = { match: "rules/", status: 502 };
       expect(await recently()).toBeNull();

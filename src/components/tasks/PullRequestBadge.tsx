@@ -47,7 +47,7 @@ export function pullRequestStatusText(
     closed: "closed without merging",
     open: "open",
     running: pr.ciNotReported ? `not reported: ${what}` : `${what} running`,
-    success: `${what} passed`,
+    success: /\bpassed$/i.test(what) ? what : `${what} passed`,
     failure: `${what} failed`,
     // The one state GitHub never reports. "Not read" rather than "could not be read", because it
     // covers two causes: a request that failed, and a pull request past the sync's cap that nobody

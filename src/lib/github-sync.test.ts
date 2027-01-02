@@ -1649,6 +1649,38 @@ describe("what CI said, after the merge (BP-1289)", () => {
       expect(paths.filter((path) => path.endsWith("/check-runs"))).toHaveLength(4);
     });
 
+    it("never judges a merged one by a list read before, since no later round puts it right", async () => {
+      rules.main = [requires("job-0"), requires("stuck")];
+      const pull = { ...open };
+      answering(pull);
+      github[HEAD] = runs("success");
+      const event = () => syncGithubPullRequest(db, board(), "https://github.com/o/r", 1);
+      await event();
+      expect(stored()).toMatchObject({ ci: "running", ciLabel: "stuck", ciNotReported: true });
+
+      rules.main = [requires("job-0")];
+      Object.assign(pull, merged);
+      await event();
+      expect(stored()).toMatchObject({ state: "merged", ci: "success", ciLabel: "job-0", ciPassed: true, ciNotReported: false });
+      expect(aboutRules()).toHaveLength(4);
+    });
+
+    it("asks what is required for a merged one a delivery reads again, too", async () => {
+      rules.main = [requires("job-0"), requires("stuck")];
+      const pull = { ...open };
+      answering(pull);
+      github[HEAD] = runs("success");
+      await syncGithubPullRequest(db, board(), "https://github.com/o/r", 1);
+      taskUpdateMany.mockResolvedValue({ modifiedCount: 1 });
+      const again = () => rereadPullRequest(db, board(), stored() as never, { acceptRecent: true });
+
+      rules.main = [requires("job-0")];
+      expect(await again()).toMatchObject({ state: "open", ci: "running", ciLabel: "stuck" });
+      Object.assign(pull, merged);
+      expect(await again()).toMatchObject({ state: "merged", ci: "success", ciLabel: "job-0", ciPassed: true });
+      expect(aboutRules()).toHaveLength(4);
+    });
+
     it("leaves a decision and the sync asking GitHub themselves, and takes what they learned", async () => {
       answering(open);
       github[HEAD] = runs("success");

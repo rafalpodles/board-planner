@@ -400,7 +400,7 @@ test.describe("a base branch that requires checks", () => {
     await syncNow(request);
     await page.goto(`/projects/${PROJECT_KEY}`);
     await expect(state(page)).toHaveAttribute("data-look", "success");
-    await expect(state(page).getByText(/CI passed passed/)).toBeAttached();
+    await expect(state(page).getByText(/· CI passed$/)).toBeAttached();
     expect(await storedLink(request)).toMatchObject({ ci: "success", ciPassed: true });
 
     const asked = await askedFor(request);
