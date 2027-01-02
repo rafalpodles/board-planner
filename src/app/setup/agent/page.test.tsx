@@ -96,14 +96,14 @@ describe("once on screen (BP-1155)", () => {
     api.get.mockResolvedValue({ ...SETUP, offered: true, machineConnected: true });
     render(<AgentSetupPage />);
     await screen.findByTestId("setup-skip");
-    expect(screen.queryByText(/The approval of this Mac stays yours/)).toBeNull();
+    expect(screen.queryByText(/You approve this Mac in your browser/)).toBeNull();
   });
 
   it("tells who approves the Mac when the prompt enrols one", async () => {
     query.value = "project=PAY";
     api.get.mockResolvedValue({ ...SETUP, offered: true, machineConnected: false });
     render(<AgentSetupPage />);
-    expect(await screen.findByText(/The approval of this Mac stays yours/)).toBeTruthy();
+    expect(await screen.findByText(/You approve this Mac in your browser/)).toBeTruthy();
   });
 });
 
@@ -128,7 +128,7 @@ describe("the prompt (BP-1155)", () => {
       });
       await waitFor(() => expect(screen.getByTestId("setup-step-agent").getAttribute("data-state")).toBe("done"));
       expect(screen.getByTestId("setup-prompt").textContent).toBe("Prompt that installs the worker");
-      expect(screen.getByText(/The approval of this Mac stays yours/)).toBeTruthy();
+      expect(screen.getByText(/You approve this Mac in your browser/)).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }

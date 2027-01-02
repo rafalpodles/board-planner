@@ -423,7 +423,7 @@ test.describe("editing a block an agent is built from", () => {
 
     const dialog = page.getByRole("dialog", { name: "Push (default)" });
     await expect(dialog.getByLabel("Name")).toHaveValue("Push");
-    await expect(dialog.getByText("This one is an action the worker takes.", { exact: false })).toBeVisible();
+    await expect(dialog.getByText("An action the worker takes, with no prompt or model.")).toBeVisible();
     await expect(dialog.getByLabel("What It Should Do")).toHaveCount(0);
 
     await dialog.getByLabel("Description").fill("Pushes the branch to origin.");

@@ -199,7 +199,7 @@ describe("editing a step shows what it runs as", () => {
 
     expect(screen.queryByLabelText("Model")).toBeNull();
     expect(screen.queryByLabelText("What It May Touch")).toBeNull();
-    expect(screen.getByText(/calls no model/)).not.toBeNull();
+    expect(screen.getByText(/with no prompt or model/)).not.toBeNull();
   });
 
   it("shows a step with no model of its own as running the worker's, rather than as Opus", async () => {

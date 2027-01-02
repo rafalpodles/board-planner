@@ -35,7 +35,7 @@ export function mergeWasRefused(run: { outcome: AgentRunOutcome; detail: string;
   return run.outcome === "failed" && (run.stoppedAtMerge ?? MERGE_REFUSED.test(run.detail));
 }
 
-export const COST_PLUS_NOTE = "A plus after a cost: part of it was not reported, so the real cost may be higher.";
+export const COST_PLUS_NOTE = "A plus after a cost: the real one may be higher.";
 
 export function costLabel({ costUsd, costComplete }: { costUsd: number | null; costComplete?: boolean }): string {
   if (costUsd === null) return "Not reported";

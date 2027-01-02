@@ -12,7 +12,8 @@ import {
   type AgentPerformance,
   type AgentPerformanceReport,
 } from "@/lib/agent-performance";
-import { COST_PLUS_NOTE, costLabel, endState } from "@/lib/run-outcome";
+import { AGENT_PERFORMANCE_DOCS_URL } from "@/lib/docs-urls";
+import { costLabel, endState } from "@/lib/run-outcome";
 
 type Answer = { days: number; agents: AgentPerformance[] | null };
 
@@ -39,10 +40,7 @@ export function AgentPerformanceCard({ projectId }: { projectId: string }) {
   const shown = answer?.days === days ? answer : null;
 
   return (
-    <SettingsCard
-      title="How Each Agent Is Doing"
-      description="Every run that finished in the period, by the agent that made it."
-    >
+    <SettingsCard title="How Each Agent Is Doing">
       <Select
         label="Period"
         size="sm"
@@ -73,7 +71,9 @@ export function AgentPerformanceCard({ projectId }: { projectId: string }) {
               <AgentRow key={agent.id} agent={agent} />
             ))}
           </ul>
-          <Notes agents={shown.agents} />
+          <a href={AGENT_PERFORMANCE_DOCS_URL} target="_blank" rel="noreferrer" className="text-sm text-primary underline">
+            What the Numbers Mean
+          </a>
         </>
       )}
     </SettingsCard>
@@ -135,26 +135,5 @@ function Figure({ label, value, notes = [] }: { label: string; value: string; no
         ))}
       </dd>
     </div>
-  );
-}
-
-function Notes({ agents }: { agents: AgentPerformance[] }) {
-  const notes = [
-    agents.some((agent) => agent.merged.changedFirst) &&
-      "Changed first: somebody pushed to the pull request, or updated its branch, between the delivery and the merge.",
-    agents.some((agent) => agent.merged.unknown) &&
-      "Unknown: the run did not record its pull request or the commit it delivered, the board has no merged commit, or another run of the task pushed in between.",
-    agents.some((agent) => agent.unlinked) &&
-      "Not linked: the board holds no link to the pull request, so it cannot say whether it merged.",
-    agents.some((agent) => agent.costUsd !== null && !agent.costComplete) &&
-      COST_PLUS_NOTE,
-  ].filter(Boolean);
-  if (notes.length === 0) return null;
-  return (
-    <ul className="max-w-[66ch] space-y-1 text-xs text-text-muted">
-      {notes.map((note) => (
-        <li key={String(note)}>{note}</li>
-      ))}
-    </ul>
   );
 }

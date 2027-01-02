@@ -113,7 +113,7 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
     const target = setup?.run;
     if (!target || !user) return;
     if (!target.status) {
-      toast("This board has no column for approved work, so nothing would take the task.", "error");
+      toast("This board has no column for approved work. Add one in Project settings → Board.", "error");
       return;
     }
     setRunning(true);
@@ -142,18 +142,17 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
     <>
       <p className="max-w-3xl text-sm text-text-muted">
         {forBoard
-          ? "Open your coding agent in a checkout of this board's repository, and paste this prompt. It installs the Board Planner skill, connects to the board and connects this Mac. You watch it here."
-          : "Open your coding agent in the repository you want on a board, and paste this prompt. It installs the Board Planner skill, creates the board and connects this Mac. You watch it here."}
+          ? "Open your coding agent in this board's repository."
+          : "Open your coding agent in the repository you want on a board."}
       </p>
 
       {!forBoard && user && user.role !== "admin" && (
         <p className="mt-6 rounded-lg border border-border bg-bg-card p-3 text-sm text-text-muted">
-          This screen walks an instance admin through creating a board. If you were added to an existing board, connect
-          this Mac under{" "}
+          Only an instance admin creates a board. For an existing one, connect this Mac in{" "}
           <Link href="/settings/machines" className="text-primary underline">
             Settings → Machines
           </Link>
-          {" "}instead.
+          .
         </p>
       )}
 
@@ -180,7 +179,7 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
             {arrival?.prompt ?? "Loading…"}
           </pre>
           <p className="mt-3 text-xs text-text-muted">
-            {arrival && !arrival.machineConnected && "The approval of this Mac stays yours: the agent prints a link, and you approve it in the browser. "}
+            {arrival && !arrival.machineConnected && "You approve this Mac in your browser. "}
             {forBoard ? (
               boardKey && (
                 <Link href={projectPath(boardKey)} className="text-primary underline" data-testid="setup-skip">
@@ -210,18 +209,17 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
           </ol>
           {setup && complete && setup.needsAgent && setup.projectKey && (
             <p className="mt-4 text-sm text-text-muted" data-testid="setup-needs-agent">
-              {setup.projectKey} has no default agent, so nothing can run its first task yet.{" "}
+              {setup.projectKey}-{setup.needsAgent.taskNumber} has no agent to run it.{" "}
               {setup.needsAgent.maySetDefault && (
                 <>
                   <Link href={`${projectPath(setup.projectKey)}/settings?section=workers`} className="text-primary underline">
                     Set a Default Agent
                   </Link>
-                  , or choose one for the task alone:{" "}
+                  {" or "}
                 </>
               )}
-              {!setup.needsAgent.maySetDefault && "Choose one on the task: "}
               <Link href={taskPath(setup.projectKey, setup.needsAgent.taskNumber)} className="text-primary underline">
-                Open {setup.projectKey}-{setup.needsAgent.taskNumber}
+                Choose One on the Task
               </Link>
             </p>
           )}

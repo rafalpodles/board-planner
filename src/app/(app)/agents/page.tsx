@@ -107,7 +107,7 @@ export default function AgentsPage() {
           <LoadFailed
             testId="agents-catalog-stale"
             variant="row"
-            message="Failed to refresh the catalog, so what follows may be out of date."
+            message="Failed to refresh. This list may be out of date."
             busy={store.refreshing}
             onRetry={store.reload}
           />
@@ -141,7 +141,7 @@ export default function AgentsPage() {
         <TabPanel idBase="catalog" id="gates" selected={tab === "gates"}>
           <Section
             title="Gates"
-            hint="Checks that can stop a change. A gate never edits anything: it only says yes or no."
+            hint="Checks that can stop a change."
           >
             <BlockList
               rows={store.allGates}
@@ -155,7 +155,7 @@ export default function AgentsPage() {
         <TabPanel idBase="catalog" id="steps" selected={tab === "steps"}>
           <Section
             title="Steps"
-            hint="Work an agent does. Each step is its own session, with a fresh head."
+            hint="Work an agent does."
           >
             <BlockList
               rows={store.allSteps}

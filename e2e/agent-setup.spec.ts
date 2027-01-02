@@ -311,10 +311,10 @@ test("a finished setup on a board with no default agent says what the first task
   const { taskNumber } = await created.json();
 
   const lacks = page.getByTestId("setup-needs-agent");
-  await expect(lacks).toContainText(`${PROJECT_KEY} has no default agent, so nothing can run its first task yet.`, { timeout: 10_000 });
+  await expect(lacks).toContainText(`${PROJECT_KEY}-${taskNumber} has no agent to run it.`, { timeout: 10_000 });
   await expect(page.getByTestId("setup-finished")).toHaveCount(0);
   await expect(page.getByTestId("run-first-task")).toHaveCount(0);
-  await expect(lacks.getByRole("link", { name: `Open ${PROJECT_KEY}-${taskNumber}` })).toHaveAttribute(
+  await expect(lacks.getByRole("link", { name: "Choose One on the Task" })).toHaveAttribute(
     "href",
     `/projects/${PROJECT_KEY}/tasks/${taskNumber}`
   );
@@ -384,7 +384,7 @@ test.describe("a connected Mac that cannot do the board's work", () => {
     const row = step(page, "machine");
     await expect(row).toHaveAttribute("data-state", "waiting");
     await expect(row).toContainText(
-      `The agent "${BUILD_GATE_HANDOVER_AGENT_NAME}" has a build or test gate, and your machines take no task with one from this board: no package-lock.json. Fix that, or set this board's own commands in Project settings → Workers.`
+      `Your machine cannot run the build or test gate of "${BUILD_GATE_HANDOVER_AGENT_NAME}": no package-lock.json. Fix that, or set this board's own commands in Project settings → Workers.`
     );
     expect((await setupAnswer(page)).run).toBeNull();
     await expect(page.getByTestId("run-first-task")).toHaveCount(0);
@@ -411,7 +411,7 @@ test.describe("a connected Mac that cannot do the board's work", () => {
     const row = step(page, "machine");
     await expect(row).toHaveAttribute("data-state", "waiting");
     await expect(row).toContainText(
-      `The agent "${CODEX_HANDOVER_AGENT_NAME}" runs on Codex, and none of your machines can run it. Sign in on one of them (codex login) and restart its worker, or choose another agent.`
+      `"${CODEX_HANDOVER_AGENT_NAME}" needs Codex. Sign in on your machine (codex login) and restart its worker.`
     );
     expect((await setupAnswer(page)).run).toBeNull();
 
@@ -467,7 +467,7 @@ test.describe("a connected Mac that cannot do the board's work", () => {
     await openWithFirstTask(page);
 
     await expect(step(page, "machine")).toHaveAttribute("data-state", "waiting");
-    await expect(step(page, "machine")).toContainText("its worker is too old");
+    await expect(step(page, "machine")).toContainText("worker is too old for this board");
     expect((await setupAnswer(page)).run).toBeNull();
     await expect(page.getByTestId("run-first-task")).toHaveCount(0);
   });

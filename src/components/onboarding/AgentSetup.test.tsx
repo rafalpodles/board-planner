@@ -142,14 +142,14 @@ describe("the moment the checklist and the setup guide send (BP-1249)", () => {
 });
 
 describe("the end of the setup when nothing can run the first task (BP-1191)", () => {
-  it("says the board has no default agent, and leads to where one is set and to the task", async () => {
+  it("says the task has no agent, and leads to where one is set and to the task", async () => {
     await shown({ needsAgent: { taskNumber: 1, maySetDefault: true } });
 
     expect(screen.getByTestId("setup-needs-agent").textContent).toBe(
-      "PAY has no default agent, so nothing can run its first task yet. Set a Default Agent, or choose one for the task alone: Open PAY-1"
+      "PAY-1 has no agent to run it. Set a Default Agent or Choose One on the Task"
     );
     expect(screen.getByRole("link", { name: "Set a Default Agent" }).getAttribute("href")).toBe("/projects/PAY/settings?section=workers");
-    expect(screen.getByRole("link", { name: "Open PAY-1" }).getAttribute("href")).toBe("/projects/PAY/tasks/1");
+    expect(screen.getByRole("link", { name: "Choose One on the Task" }).getAttribute("href")).toBe("/projects/PAY/tasks/1");
     expect(screen.queryByTestId("setup-finished")).toBeNull();
   });
 
@@ -157,7 +157,7 @@ describe("the end of the setup when nothing can run the first task (BP-1191)", (
     await shown({ needsAgent: { taskNumber: 1, maySetDefault: false } });
 
     expect(screen.getByTestId("setup-needs-agent").textContent).toBe(
-      "PAY has no default agent, so nothing can run its first task yet. Choose one on the task: Open PAY-1"
+      "PAY-1 has no agent to run it. Choose One on the Task"
     );
     expect(screen.queryByRole("link", { name: "Set a Default Agent" })).toBeNull();
   });

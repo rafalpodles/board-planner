@@ -176,31 +176,31 @@ describe("a live machine that cannot do the work of the agent Run uses (BP-1249)
     [
       "refuses the gates and gives no reason",
       {},
-      "The agent \"Default\" has a build or test gate, and your machines take no task with one from this board. Fix their checkouts, or set this board's own commands in Project settings → Workers.",
+      "Your machine cannot run the build or test gate of \"Default\". Fix its checkout, or set this board's own commands in Project settings → Workers.",
       WORKERS,
     ],
     [
       "has no checkout of some repositories",
       { gap: "machine-missing-repository", missing: ["site", "docs"] },
-      "This board runs a task in all of its repositories at once, and your machine has no checkout of site or docs. Clone them on that machine, next to the others.",
+      "Your machine has no checkout of site or docs. Clone them there, next to the others.",
       undefined,
     ],
     [
       "runs a worker too old for the board",
       { gap: "machine-needs-update" },
-      "Your machine has this board's checkouts, but its worker is too old to run this board's tasks: it lists several repositories or names its own gate commands. Update the worker on that machine.",
+      "Your machine's worker is too old for this board. Update it.",
       undefined,
     ],
     [
       "has one of the two tools the agent needs",
       { gap: "machine-lacks-cli", lacks: ["claude", "codex"], lacksTogether: true },
-      "The agent \"Default\" runs on Claude Code and Codex, and none of your machines runs both. Sign in to the one it lacks on one of them (claude auth login, codex login) and restart its worker, or choose another agent.",
+      "\"Default\" needs Claude Code and Codex on one machine. Sign in on your machine (claude auth login, codex login) and restart its worker.",
       undefined,
     ],
     [
       "lacks a tool where the other refuses the gates",
       { gap: "machines-split", lacks: ["codex"], reason: "no build script" },
-      "The agent \"Default\" runs on Codex and has a build or test gate, and none of your machines can do both. Where Codex can run, this board's checkout refuses those gates: no build script. Fix that, or set this board's own commands in Project settings → Workers, or sign in to Codex on another machine (codex login) and restart its worker.",
+      "\"Default\" needs Codex and its build or test gate on one machine. Where Codex runs, the gate does not: no build script. Fix that, set this board's own commands in Project settings → Workers, or sign in to Codex on another machine (codex login) and restart its worker.",
       WORKERS,
     ],
   ])("stays open and says what to do when it %s", (_name, obstacle, detail, href) => {
