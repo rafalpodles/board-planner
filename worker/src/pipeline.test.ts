@@ -9,6 +9,7 @@ import { CommandResult, Runner } from "./exec.js";
 import { Executor } from "./executor.js";
 import { gitArgs } from "./git-safety.js";
 import { Reporter } from "./reporter.js";
+import { RunCheck } from "./run-record.js";
 import { createTelemetry, isOutcome, isQuota, Progress, TelemetryUpdate } from "./telemetry.js";
 import { MissingIdentityError } from "./commit.js";
 import { BaseUnavailableError, PoisonedCheckoutError, Workspace } from "./workspace.js";
@@ -83,7 +84,9 @@ const board = [
   { id: "shipped", role: "done" },
 ];
 
-const diff: DiffStats = { changedLines: 10, changedFiles: ["a.ts"], patch: "d", truncated: false, headSha: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c" , symlinks: [], faultyLinks: [], unchangedLinks: [], suppressedDiffs: [], gitlinks: []};
+const IMPLEMENT_COMMIT_SHA = "sha-implement001";
+
+const diff: DiffStats = { changedLines: 10, changedFiles: ["a.ts"], patch: "d", truncated: false, headSha: IMPLEMENT_COMMIT_SHA, symlinks: [], faultyLinks: [], unchangedLinks: [], suppressedDiffs: [], gitlinks: []};
 
 const config: WorkerConfig = {
   apiBaseUrl: "http://localhost:3000",
@@ -108,8 +111,6 @@ function shell(stdout = "", overrides: Partial<CommandResult> = {}): CommandResu
 function answering(stdout: string) {
   return vi.fn<Runner["run"]>(async (_command, args) => shell(args.includes("ls-files") ? "" : stdout));
 }
-
-const IMPLEMENT_COMMIT_SHA = "sha-implement001";
 
 // Not the literal "git" — see commit.test.ts's gitPath comment (BP-641 review).
 const GIT_PATH = "/opt/homebrew/bin/git";
@@ -2303,7 +2304,7 @@ describe("runTask", () => {
         if (args.includes("rev-parse")) return shell(made.at(-1) ?? "base1");
         return shell();
       });
-      return { run, writes: () => { dirty = true; } };
+      return { run, writes: () => { dirty = true; }, head: () => made.at(-1) ?? "base1" };
     }
 
     async function recordOf(last: string, secondPush: Error | null) {
@@ -2315,6 +2316,7 @@ describe("runTask", () => {
         createDelivery: () => deliverySpy({ push }),
         executor: { execute: vi.fn<Executor["execute"]>(async () => { runner.writes(); return { kind: "result", result: completed }; }) },
         gateFor: () => rejectingGate("diff-size", "too big"),
+        collectDiff: vi.fn<PipelineDeps["collectDiff"]>(async () => ({ ...diff, headSha: runner.head() })),
       });
       const sequence = [...running("implement", "push", "pull-request").agent!.sequence, polish, ...running(last).agent!.sequence];
       await runTask(h.deps, { ...task, agent: agentOf(sequence) });
@@ -2322,14 +2324,14 @@ describe("runTask", () => {
       return h.recordRun.mock.calls[0][1];
     }
 
-    const at = (commit: string) => [{ url: "https://x/pull/7", commit }];
+    const at = (commit: string, checks: RunCheck[] = []) => [{ url: "https://x/pull/7", commit, checks }];
 
     it("records the commit a push step moved it to", async () => {
       expect((await recordOf("push", null)).pullRequests).toEqual(at("sha-2"));
     });
 
     it("records the commit a rejected change was pushed there for inspection", async () => {
-      expect(await recordOf("diff-size", null)).toMatchObject({ outcome: "refused", pullRequests: at("sha-2") });
+      expect(await recordOf("diff-size", null)).toMatchObject({ outcome: "refused", pullRequests: at("sha-2", [{ name: "diff-size", result: "refused" }]) });
     });
 
     it.each([["push", "failed"], ["diff-size", "refused"]])(
@@ -3097,13 +3099,15 @@ describe("the checks a pull request lists", () => {
     ]);
     expect(checks?.[3]).toEqual({
       name: "build",
+      result: "passed",
+      commit: IMPLEMENT_COMMIT_SHA,
       commands: ["npm ci --ignore-scripts", "npm run build"],
       durationMs: 1_500,
     });
   });
 
-  // Review of BP-780: a gate that ran before a later edit step never saw the code delivered
-  it("lists only the gates that ran after the last commit", async () => {
+  // Every edit step commits, as sha-edit-1, sha-edit-2…, and a gate judges the newest of them
+  function committing(...keys: string[]) {
     let dirty = true;
     const shas: string[] = [];
     const runner = {
@@ -3124,22 +3128,105 @@ describe("the checks a pull request lists", () => {
       return { kind: "result", result: completed };
     });
     const implement = DEFAULT_SEQUENCE[0];
-    const h = harness({ runner, executor: { execute } });
-    const sequence = [
-      implement,
-      { key: "test-run", kind: "gate", name: "Tests pass", gateKind: "test-run" },
-      { ...implement, key: "polish", name: "Polish" },
-      { key: "diff-size", kind: "gate", name: "Size", gateKind: "diff-size" },
-      { key: "push", kind: "step", name: "Push", deterministic: true },
-      { key: "pull-request", kind: "step", name: "Pull request", deterministic: true },
-    ] as SnapshotEntry[];
+    const collectDiff = vi.fn<PipelineDeps["collectDiff"]>(async () => ({ ...diff, headSha: shas.at(-1) ?? "base1" }));
+    const sequence = keys.map((key) => (key === "polish" ? { ...implement, key, name: "Polish" } : running(key).agent.sequence[0]));
+    return { shas, over: { runner, executor: { execute }, collectDiff }, task: { ...task, agent: agentOf(sequence) } };
+  }
+  const recorded = (h: ReturnType<typeof harness>) => h.recordRun.mock.calls.at(-1)![1];
 
-    await runTask(h.deps, { ...task, agent: agentOf(sequence) });
+  // Review of BP-780: a gate that ran before a later edit step never saw the code delivered
+  it("lists only the gates that ran after the last commit, and records the same", async () => {
+    const run = committing("implement", "test-run", "polish", "diff-size", "push", "pull-request");
+    const h = harness(run.over);
 
-    expect(shas).toHaveLength(2);
+    await runTask(h.deps, run.task);
+
+    expect(run.shas).toHaveLength(2);
     expect(vi.mocked(h.delivery.openPr).mock.calls[0][4]?.map((check) => check.name)).toEqual([
       "diff-size",
     ]);
+    expect(recorded(h).pullRequests).toEqual([
+      { url: "https://x/pull/7", commit: "sha-edit-2", checks: [{ name: "diff-size", result: "passed" }] },
+    ]);
+  });
+
+  // BP-1257
+  it("records each gate the delivered commit passed, by name and result alone", async () => {
+    const h = harness();
+
+    await runTask(h.deps, task);
+
+    expect(recorded(h).pullRequests).toEqual([
+      {
+        url: "https://x/pull/7",
+        commit: IMPLEMENT_COMMIT_SHA,
+        checks: ["protected-paths", "diff-size", "test-presence", "build", "test-run", "review"].map((name) => ({ name, result: "passed" })),
+      },
+    ]);
+  });
+
+  it("never lends the pull request a check that judged a commit made after the push", async () => {
+    const run = committing("implement", "build", "push", "pull-request", "polish", "test-run");
+    const h = harness(run.over);
+
+    await runTask(h.deps, run.task);
+
+    expect(run.shas).toHaveLength(2);
+    expect(recorded(h)).toMatchObject({
+      outcome: "delivered",
+      pullRequests: [{ commit: "sha-edit-1", checks: [{ name: "build", result: "passed" }] }],
+    });
+  });
+
+  it("records a gate that refused the commit an open pull request carries", async () => {
+    const run = committing("implement", "build", "push", "pull-request", "review", "test-run");
+    const h = harness({ ...run.over, gateFor: gateForOnly("review", rejectingGate("review", "no")) });
+
+    await runTask(h.deps, run.task);
+
+    expect(recorded(h)).toMatchObject({ outcome: "refused", refusedBy: "review" });
+    expect(recorded(h).pullRequests?.[0].checks).toEqual([
+      { name: "build", result: "passed" },
+      { name: "review", result: "refused" },
+    ]);
+  });
+
+  it("names the refused commit once it is pushed to the open pull request's branch", async () => {
+    const run = committing("implement", "build", "push", "pull-request", "polish", "review");
+    const h = harness({ ...run.over, gateFor: gateForOnly("review", rejectingGate("review", "no")) });
+
+    await runTask(h.deps, run.task);
+
+    expect(vi.mocked(h.delivery.push).mock.calls.map((call) => call[2])).toEqual(["sha-edit-1", "sha-edit-2"]);
+    expect(recorded(h).pullRequests).toEqual([
+      { url: "https://x/pull/7", commit: "sha-edit-2", checks: [{ name: "review", result: "refused" }] },
+    ]);
+  });
+
+  it("keeps the delivered commit's checks when the refused one could not be pushed", async () => {
+    const run = committing("implement", "build", "push", "pull-request", "polish", "review");
+    const push = vi.fn<Delivery["push"]>().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("git push failed (exit 1)"));
+    const delivery = deliverySpy({ push });
+    const h = harness({ ...run.over, createDelivery: () => delivery, gateFor: gateForOnly("review", rejectingGate("review", "no")) });
+
+    await runTask(h.deps, run.task);
+
+    expect(recorded(h).pullRequests).toEqual([
+      { url: "https://x/pull/7", commit: "sha-edit-1", checks: [{ name: "build", result: "passed" }] },
+    ]);
+  });
+
+  it.each([
+    ["the machine could not run", { ok: false, reason: "no sandbox", machineFault: true }],
+    ["the usage limit stopped", { ok: false, reason: "the review could not be completed: usage limit reached" }],
+    ["found a tampered checkout", { ok: false, reason: "", tampered: "another .git" }],
+  ])("gives no result to a gate %s, nor to the ones after it", async (_why, verdict) => {
+    const run = committing("implement", "build", "push", "pull-request", "review", "test-run");
+    const h = harness({ ...run.over, gateFor: gateForOnly("review", { name: "review", run: async () => verdict }) });
+
+    await runTask(h.deps, run.task);
+
+    expect(recorded(h).pullRequests?.[0].checks).toEqual([{ name: "build", result: "passed" }]);
   });
 
   it("lists no gate that refused", async () => {

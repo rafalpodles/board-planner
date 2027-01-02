@@ -77,6 +77,19 @@ describe("the length the server stores a detail at", () => {
   });
 });
 
+// One result the server does not know and it drops the whole list as not reported
+describe("the results the server takes for a check", () => {
+  it("are exactly the ones this worker sends", () => {
+    const types = source("types", "index.ts");
+    const server = types.match(/RUN_CHECK_RESULTS = \[([^\]]*)\]/)?.[1] ?? "";
+    const own = withoutComments(readFileSync(join(import.meta.dirname, "types.ts"), "utf8"));
+    const judged = own.slice(own.indexOf("interface JudgedCheck")).match(/result: ([^;]*);/)?.[1] ?? "";
+
+    expect(keysOf(server, /"(\w+)"/g)).toEqual(["passed", "refused"]);
+    expect(keysOf(judged, /"(\w+)"/g)).toEqual(keysOf(server, /"(\w+)"/g));
+  });
+});
+
 describe("the outcomes the server records", () => {
   it("are exactly the ones the worker maps its own onto", () => {
     const types = source("types", "index.ts");

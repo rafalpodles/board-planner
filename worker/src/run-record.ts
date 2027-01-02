@@ -2,7 +2,7 @@ import { OutcomeKind } from "./telemetry.js";
 import { scrub } from "./scrub.js";
 import { RunState } from "./steps.js";
 import { SentTaskContext } from "./task-context.js";
-import { ClaimedTask } from "./types.js";
+import { ClaimedTask, JudgedCheck } from "./types.js";
 
 // The worker's own vocabulary is about what it did; the board's is about what came of it. Only
 // gateRejected differs, and it differs because "refused" is the word a report groups by.
@@ -56,12 +56,30 @@ export interface RunRecord {
 export interface DeliveredPullRequest {
   url: string;
   commit: string;
+  /** The gates that judged `commit`, and no other. A gate that did not run on it is absent. */
+  checks: RunCheck[];
 }
 
-export function pullRequestsOf(states: Pick<RunState, "prUrl" | "pushedCommit">[]): DeliveredPullRequest[] {
+export type RunCheck = Pick<JudgedCheck, "name" | "result">;
+
+type Pushed = Pick<RunState, "pushedCommit" | "checks">;
+
+function onPushedCommit({ pushedCommit, checks }: Pushed): JudgedCheck[] {
+  return pushedCommit ? checks.filter((check) => check.commit === pushedCommit) : [];
+}
+
+export function passedOnPushedCommit(state: Pushed): JudgedCheck[] {
+  return onPushedCommit(state).filter((check) => check.result === "passed");
+}
+
+export function pullRequestsOf(states: (Pushed & Pick<RunState, "prUrl">)[]): DeliveredPullRequest[] {
   return states
     .filter((state) => state.prUrl)
-    .map((state) => ({ url: scrub(state.prUrl), commit: state.pushedCommit }));
+    .map((state) => ({
+      url: scrub(state.prUrl),
+      commit: state.pushedCommit,
+      checks: onPushedCommit(state).map(({ name, result }) => ({ name, result })),
+    }));
 }
 
 /**

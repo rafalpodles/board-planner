@@ -277,8 +277,8 @@ describe("a run across several repositories", () => {
       outcome: "failed",
       stoppedAtMerge: false,
       pullRequests: [
-        { url: "https://github.com/acme/api/pull/3", commit: pushedTo(run, "api")[0][2] },
-        { url: "https://github.com/acme/web/pull/9", commit: pushedTo(run, "web")[0][2] },
+        { url: "https://github.com/acme/api/pull/3", commit: pushedTo(run, "api")[0][2], checks: [] },
+        { url: "https://github.com/acme/web/pull/9", commit: pushedTo(run, "web")[0][2], checks: [] },
       ],
     });
   });
@@ -294,8 +294,8 @@ describe("a run across several repositories", () => {
     const [api, web] = names.map((name) => pushedTo(run, name).map((call) => call[2]));
     expect([api.length, web.length]).toEqual([2, 2]);
     expect(vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1].pullRequests).toEqual([
-      { url: "https://github.com/acme/api/pull/3", commit: api[1] },
-      { url: "https://github.com/acme/web/pull/9", commit: web[0] },
+      { url: "https://github.com/acme/api/pull/3", commit: api[1], checks: [] },
+      { url: "https://github.com/acme/web/pull/9", commit: web[0], checks: [] },
     ]);
   });
 
@@ -697,10 +697,45 @@ describe("a run across several repositories", () => {
       costReported: false,
       stoppedAtMerge: true,
       pullRequests: [
-        { url: "https://github.com/acme/api/pull/3", commit: pushedTo(run, "api")[0][2] },
-        { url: "https://github.com/acme/web/pull/9", commit: pushedTo(run, "web")[0][2] },
+        { url: "https://github.com/acme/api/pull/3", commit: pushedTo(run, "api")[0][2], checks: [{ name: "Size", result: "passed" }] },
+        { url: "https://github.com/acme/web/pull/9", commit: pushedTo(run, "web")[0][2], checks: [{ name: "Size", result: "passed" }] },
       ],
     });
+  });
+
+  // BP-1257
+  it("records each repository's own checks beside its own commit", async () => {
+    const run = build({
+      write: (w, call) => {
+        write(w.web, "web.txt", `w${call}\n`);
+        if (call === 0) write(w.api, "api.txt", "a\n");
+      },
+      gates: { review: async ({ worktreePath }) => ({ ok: !existsSync(join(worktreePath, "web.txt")), reason: "no" }) },
+    });
+    const review: SnapshotEntry = { key: "review", kind: "gate", name: "Review", gateKind: "review" };
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, TESTS, IMPLEMENT, GATE, PUSH, PR, review));
+
+    const [api, web] = [pushedTo(run, "api")[0][2], pushedTo(run, "web")[0][2]];
+    expect(api).not.toBe(web);
+    expect(vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1]).toMatchObject({
+      outcome: "refused",
+      pullRequests: [
+        {
+          url: "https://github.com/acme/api/pull/3",
+          commit: api,
+          checks: [{ name: "Tests", result: "passed" }, { name: "Size", result: "passed" }, { name: "Review", result: "passed" }],
+        },
+        {
+          url: "https://github.com/acme/web/pull/9",
+          commit: web,
+          checks: [{ name: "Size", result: "passed" }, { name: "Review", result: "refused" }],
+        },
+      ],
+    });
+    const listed = (name: Name) => vi.mocked(run.deliveries[name].openPr).mock.calls[0][4]?.map((check) => check.name);
+    expect(listed("api")).toEqual(["Tests", "Size"]);
+    expect(listed("web")).toEqual(["Size"]);
   });
 
   it("does not say it stopped at the merge when the second pull request could not be opened", async () => {

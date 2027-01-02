@@ -5,8 +5,9 @@ import { Runner } from "./exec.js";
 import { unexpectedHistory } from "./provenance.js";
 import { RecordedDir } from "./sandbox.js";
 import { StreamEvent } from "./stream.js";
+import { passedOnPushedCommit } from "./run-record.js";
 import { SentTaskContext } from "./task-context.js";
-import { ClaimedTask, ExecutionResult, PassedCheck, SnapshotEntry } from "./types.js";
+import { ClaimedTask, ExecutionResult, JudgedCheck, SnapshotEntry } from "./types.js";
 
 export type StepOutcome =
   | { kind: "ok" }
@@ -48,8 +49,8 @@ export interface RunState {
   /** The Merge step armed GitHub's auto-merge: the pull request merges once its required checks pass. */
   mergeQueued: boolean;
   summary: string;
-  /** Every gate this run has passed so far, in order, for the pull request to list (BP-780). */
-  checks: PassedCheck[];
+  /** Every verdict a gate of this run gave, in order, whichever commit it judged: read them by commit. */
+  checks: JudgedCheck[];
   /** A gate's context takes one result and a composed agent produces several; the last is the honest one. */
   lastResult: ExecutionResult;
 }
@@ -131,7 +132,7 @@ async function deliver(
         ctx.branch,
         ctx.task,
         ctx.state.summary,
-        ctx.state.checks,
+        passedOnPushedCommit(ctx.state),
       );
       return { kind: "ok" };
 
@@ -236,11 +237,7 @@ export async function runStep(
       sha = await ctx.commit(
         `${ctx.task.taskKey}: ${entry.name.toLowerCase()}`,
       );
-      if (sha) {
-        ctx.state.commits.push(sha);
-        // A gate passed before this commit judged code that is no longer what gets delivered
-        ctx.state.checks.splice(0);
-      }
+      if (sha) ctx.state.commits.push(sha);
       // Sticky, not overwritten: a later edit step that finds nothing to commit must not erase what
       // an earlier one already did.
       ctx.state.committed = ctx.state.committed || sha !== "";

@@ -37,6 +37,7 @@ import {
   ExecutionResult,
   Gate,
   GateResult,
+  JudgedCheck,
   SnapshotEntry,
 } from "./types.js";
 
@@ -927,14 +928,17 @@ export async function runTask(
           signal: deps.signal,
           onCost: cost.add,
         });
+        const judged = (result: JudgedCheck["result"]): JudgedCheck => ({
+          name: gate.name,
+          result,
+          commit: diff.headSha,
+          commands: verdict.commands ?? [],
+          durationMs: Math.max(0, now() - gateStartedAt),
+        });
         if (await releaseIfAborted(deps, reporter, task)) return;
         if (verdict.ok) {
           ignoredBeforeSteps = await ignoredFiles(runner, deps.gitPath, worktree.path);
-          state.checks.push({
-            name: gate.name,
-            commands: verdict.commands ?? [],
-            durationMs: Math.max(0, now() - gateStartedAt),
-          });
+          state.checks.push(judged("passed"));
         }
 
         if (!verdict.ok) {
@@ -984,6 +988,7 @@ export async function runTask(
             );
             return;
           }
+          state.checks.push(judged("refused"));
 
           // The refusals that must not push: a pushed branch carrying .github/workflows/*.yml
           // runs in Actions with the repository's secrets, whatever this verdict said — and since
@@ -1019,6 +1024,7 @@ export async function runTask(
             }
           }
 
+          const refusedCommit = state.commits[state.commits.length - 1] ?? "";
           // Otherwise the worktree goes next, so the pushed branch is the only copy a human reaches
           const pushed: InspectionPush | null = withholdsPush
             ? null
@@ -1030,9 +1036,9 @@ export async function runTask(
                 delivery,
                 worktree,
                 branch,
-                state.commits[state.commits.length - 1] ?? "",
+                refusedCommit,
               );
-          if (pushed?.kind === "pushed") state.pushedCommit = state.commits[state.commits.length - 1] ?? "";
+          if (pushed?.kind === "pushed") state.pushedCommit = refusedCommit;
           const taken = pushed?.kind === "taken" ? pushed.error : null;
           const pushFailed = pushed?.kind === "failed" ? pushed.reason : taken && !taken.savedTo ? taken.message : null;
           if (withholdsPush || pushFailed) keepWorktree = true;

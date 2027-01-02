@@ -205,6 +205,12 @@ export interface PassedCheck {
   durationMs: number;
 }
 
+/** A gate's verdict on one commit. A gate this machine could not run gave none. */
+export interface JudgedCheck extends PassedCheck {
+  result: "passed" | "refused";
+  commit: string;
+}
+
 export interface Gate {
   name: string;
   run(context: GateContext): Promise<GateResult>;

@@ -30,7 +30,7 @@ import {
 } from "./pipeline.js";
 import { unexpectedHistory } from "./provenance.js";
 import { createRunCost } from "./run-cost.js";
-import { DeliveredPullRequest, pullRequestsOf, recordFor } from "./run-record.js";
+import { DeliveredPullRequest, passedOnPushedCommit, pullRequestsOf, recordFor } from "./run-record.js";
 import { scrub } from "./scrub.js";
 import { failedToMerge, RunState } from "./steps.js";
 import { StreamEvent } from "./stream.js";
@@ -39,7 +39,7 @@ import { OutcomeKind } from "./telemetry.js";
 import { gitArgs, localGitEnv, requireGitPath } from "./git-safety.js";
 import { pinGit } from "./worktree-pin.js";
 import { Workspace, Worktree } from "./workspace.js";
-import { ClaimedTask, SnapshotEntry } from "./types.js";
+import { ClaimedTask, JudgedCheck, SnapshotEntry } from "./types.js";
 import { StepOutcome } from "./steps.js";
 
 /**
@@ -425,7 +425,6 @@ export async function runTaskInRepositories(
           );
           if (sha) {
             leg.state.commits.push(sha);
-            leg.state.checks.splice(0);
             changed.push(leg);
           }
           leg.state.committed = leg.state.committed || sha !== "";
@@ -509,7 +508,7 @@ export async function runTaskInRepositories(
             const mayCarryProse = privacy.get(leg) === true || legs.every((other) => other === leg || privacy.get(other) === false);
             const summary = mayCarryProse ? leg.state.summary : GENERIC_SUMMARY;
             try {
-              leg.state.prUrl = await leg.delivery.openPr(leg.worktree.path, branch, task, summary, leg.state.checks);
+              leg.state.prUrl = await leg.delivery.openPr(leg.worktree.path, branch, task, summary, passedOnPushedCommit(leg.state));
             } catch (error) {
               return { kind: "error", message: `${leg.label}: ${String(error)}` };
             }
@@ -766,14 +765,17 @@ export async function runTaskInRepositories(
         signal: deps.signal,
         onCost: cost.add,
       });
+      const judged = (result: JudgedCheck["result"]): JudgedCheck => ({
+        name: gate.name,
+        result,
+        commit: diff.headSha,
+        commands: verdict.commands ?? [],
+        durationMs: Math.max(0, now() - startedGate),
+      });
       if (await releaseIfAborted(deps, reporter, task)) return { outcome: "released", report: async () => {}, disposition: undefined };
       if (verdict.ok) {
         leg.ignoredBeforeSteps = await ignoredFiles(runner, deps.gitPath, leg.worktree.path);
-        leg.state.checks.push({
-          name: gate.name,
-          commands: verdict.commands ?? [],
-          durationMs: Math.max(0, now() - startedGate),
-        });
+        leg.state.checks.push(judged("passed"));
         continue;
       }
 
@@ -798,6 +800,7 @@ export async function runTaskInRepositories(
         });
       }
 
+      leg.state.checks.push(judged("refused"));
       // Refused: nothing is pushed in any repository. A branch carrying what a gate refused is not
       // offered for a person's decision here yet, since that marker is one worktree; the change is in
       // the worktrees, and the patch is in this comment.
