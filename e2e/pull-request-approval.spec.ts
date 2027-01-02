@@ -98,12 +98,25 @@ test("a commit that came after the page was opened is not approved unseen: the p
   await approve(page).click();
 
   await expect(approval(page).getByRole("alert")).toHaveText("New commits since. Nothing was approved.");
-  await expect(approval(page)).toContainText("Not approved · into main");
+  await expect(approval(page)).toContainText("New commits since · into main");
   expect((await (await page.request.get(TASK_API)).json()).approvals).toEqual([]);
   await approve(page).click();
   await expect(approval(page)).toContainText(/Approved by .+/);
   await expect(approval(page).getByRole("alert")).toHaveCount(0);
   expect((await (await page.request.get(TASK_API)).json()).approvals).toMatchObject([{ commit: SECOND, outOfDate: false }]);
+});
+
+test("a commit that a sync brought to the open page is said before the button approves it", async ({ page, request }) => {
+  await signIn(page);
+  await page.goto(TASK);
+  await expect(approval(page)).toContainText("Not approved · into main");
+  await headIs(request, SECOND);
+  await sync(request);
+  await page.getByRole("button", { name: "Refresh PR Status" }).click();
+  await expect(approval(page)).toContainText("New commits since · into main");
+  await page.reload();
+  await expect(approval(page)).toContainText("Not approved · into main");
+  await expect(approval(page)).not.toContainText("New commits since");
 });
 
 test("a merged one is past approving, unless the done column still asks for it", async ({ page, request }) => {

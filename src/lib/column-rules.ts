@@ -1,10 +1,11 @@
 import { COLUMN_RULE_KINDS } from "@/types";
 import type { ColumnRuleKind, IColumnRule, ILinkedPR, RuleConflict, RuleShortfall } from "@/types";
 import { approvalOf, isCurrent, type GivenApproval } from "@/lib/approval";
-import { ciVerdict } from "@/lib/ci-verdict";
+import { ciVerdict, type CiResult } from "@/lib/ci-verdict";
 import { columnFor, getProjectColumns, roleOf, type AnyColumn } from "@/lib/columns";
 import { echo } from "@/lib/echo";
 import { parseRemote, prUrlNamesProjectRepo, repositoryOfPullRequest } from "@/lib/repo-match";
+import { pullRequestNumber } from "@/lib/review-row";
 import { projectRepositoryUrl, repositoryProvider, repositoryUrlCandidates, type RepositoryFields } from "@/lib/repository";
 import { PROJECT_POLICY_DEFAULTS } from "@/lib/worker-policy";
 
@@ -25,7 +26,8 @@ export type RuleBoard = RepositoryFields & {
 };
 
 type Link = Pick<ILinkedPR, "number" | "state" | "url"> &
-  Partial<Pick<ILinkedPR, "provider" | "ci" | "ciLabel" | "ciNotReported" | "ciPassed" | "ciReadAt" | "ciDoubted" | "baseBranch" | "updatedAt" | "headSha">>;
+  Partial<Pick<ILinkedPR, "provider" | "ci" | "ciLabel" | "ciNotReported" | "ciPassed" | "ciDoubted" | "baseBranch" | "updatedAt" | "headSha">> &
+  Pick<CiResult, "ciReadAt">;
 
 export interface RuledTask {
   category?: string;
@@ -62,14 +64,6 @@ export function rulesOf(board: RuleBoard | null | undefined, column: string): IC
   return rules.length > 0 && roleOf(board, column) === "done" ? rules : [];
 }
 
-/** Whether a task that is not done yet needs an approval to enter a done column */
-export function asksForApproval(board: RuleBoard | null | undefined, { category, status }: { category?: string; status: string }): boolean {
-  if (roleOf(board, status) === "done") return false;
-  return (board?.columnRules ?? []).some(
-    ({ column, rule, categories }) => rule === "approved" && categories.includes(category ?? "") && roleOf(board, column) === "done"
-  );
-}
-
 /** Why a machine may not give a task this category: a done column asks something of the old one and not of the new one */
 export function leavesRules(board: RuleBoard | null | undefined, before: string | undefined, after: string): string | null {
   const left = (board?.columnRules ?? []).filter(({ categories }) => categories.includes(before ?? "") && !categories.includes(after));
@@ -83,7 +77,7 @@ export const isOwnPullRequest = (board: RuleBoard, url: string): boolean =>
   repositoryUrlCandidates(board).length > 0 && prUrlNamesProjectRepo(url, board);
 
 function mergedShortfall(pr: Link, base: string): Omit<RuleShortfall, "rule"> | null {
-  const named = `its pull request #${pr.number}`;
+  const named = `its pull request ${pullRequestNumber(pr)}`;
   if (pr.state === "closed") return { reason: "closed", text: `${named} was closed without being merged` };
   if (!pr.baseBranch) return { reason: "unread", text: `which branch ${named} goes into is not known` };
   if (pr.baseBranch !== base) return { reason: "other_branch", text: `${named} goes into ${echo(pr.baseBranch)}, not ${base} (the base branch in Settings, Workers)`, baseBranch: base };
@@ -93,7 +87,7 @@ function mergedShortfall(pr: Link, base: string): Omit<RuleShortfall, "rule"> | 
 function ciShortfall(pr: Link, base: string): Omit<RuleShortfall, "rule"> | null {
   const where = mergedShortfall(pr, base);
   if (where && where.reason !== "not_merged") return where;
-  const named = `its pull request #${pr.number}`;
+  const named = `its pull request ${pullRequestNumber(pr)}`;
   const check = pr.ciLabel ? ` (${echo(pr.ciLabel)})` : "";
   switch (ciVerdict(pr)) {
     case "passed":
@@ -122,7 +116,7 @@ const WHERE_TO_APPROVE = "a person approves it on the task, under Linked Work";
 function approvedShortfall(pr: Link, base: string, approval: GivenApproval | null): Omit<RuleShortfall, "rule"> | null {
   const where = mergedShortfall(pr, base);
   if (where && where.reason !== "not_merged") return where;
-  const named = `its pull request #${pr.number}`;
+  const named = `its pull request ${pullRequestNumber(pr)}`;
   if (!pr.headSha) return { reason: "unread", text: `the latest commit of ${named} is not known` };
   if (!approval) return { reason: "not_approved", text: `nobody has approved ${named} on this board: ${WHERE_TO_APPROVE}` };
   if (isCurrent(approval, pr)) return null;
@@ -133,11 +127,13 @@ function approvedShortfall(pr: Link, base: string, approval: GivenApproval | nul
   return { reason: "approval_out_of_date", text: `${named} ${since}: ${WHERE_TO_APPROVE}` };
 }
 
+const numberOf = ({ number, provider }: Link) => ({ pullRequest: number, ...(provider === "gitlab" ? { provider } : {}) });
+
 const unconfirmedApproval = (pr: Link): RuleShortfall => ({
   rule: "approved",
   reason: "unread",
-  text: `its pull request #${pr.number} was approved, and whether there are new commits since is not known`,
-  pullRequest: pr.number,
+  text: `its pull request ${pullRequestNumber(pr)} was approved, and whether there are new commits since is not known`,
+  ...numberOf(pr),
 });
 
 interface PullRequestRule {
@@ -160,6 +156,27 @@ export const PULL_REQUEST_RULES = Object.keys(PULL_REQUEST_RULE) as PullRequestR
 /** Nobody having approved it is the board's own knowledge, and asking its host again would not change it */
 const isReadable = ({ rule, reason }: RuleShortfall, rules: readonly ColumnRuleKind[]) => reason !== "not_approved" && rules.includes(rule);
 export const needsPullRequest = (missing: RuleShortfall[]): boolean => missing.some((shortfall) => isReadable(shortfall, PULL_REQUEST_RULES));
+
+/**
+ * For a task on its way to a done column that asks for an approval: the pull requests of which one approved
+ * is enough, since one has to meet every rule. Undefined when no other column than its own asks.
+ */
+export function approvalAsked(
+  board: RuleBoard | null | undefined,
+  { category = "", status, linkedPRs }: { category?: string; status: string; linkedPRs?: readonly Omit<Link, "updatedAt">[] | null }
+): string[] | undefined {
+  const rules = (board?.columnRules ?? []).filter(
+    ({ column, categories }) => column !== status && categories.includes(category) && roleOf(board, column) === "done"
+  );
+  const asking = rules.filter(({ rule }) => rule === "approved").map(({ column }) => column);
+  if (!board || asking.length === 0) return undefined;
+  const wanted = PULL_REQUEST_RULES.filter((kind) => rules.some(({ column, rule }) => rule === kind && asking.includes(column)));
+  const base = baseBranchOf(board);
+  const onceApproved = ({ url, headSha, baseBranch }: Omit<Link, "updatedAt">) => ({ pullRequest: "", url, commit: headSha ?? "", baseBranch, approvedAt: new Date(0) });
+  return (linkedPRs ?? [])
+    .filter((link) => isOwnPullRequest(board, link.url) && wanted.every((kind) => !ruleFor(kind).shortfall(link, base, onceApproved(link))))
+    .map(({ url }) => url);
+}
 
 const newestFirst = (one: Link, other: Link) => new Date(other.updatedAt ?? 0).getTime() - new Date(one.updatedAt ?? 0).getTime();
 
@@ -220,7 +237,7 @@ function judgePullRequests(
     if (best.closed !== next.closed) return best.closed ? next : best;
     return next.missing.length < best.missing.length ? next : best;
   });
-  return nearest.missing.map((shortfall) => ({ ...shortfall, pullRequest: nearest.link.number }));
+  return nearest.missing.map((shortfall) => ({ ...shortfall, ...numberOf(nearest.link) }));
 }
 
 /**

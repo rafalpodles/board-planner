@@ -3,7 +3,7 @@ import sift from "sift";
 import type { IColumnRule, ILinkedPR } from "@/types";
 import type { GivenApproval } from "./approval";
 import {
-  asksForApproval,
+  approvalAsked,
   asUnread,
   describeRuleChanges,
   judgeRules,
@@ -157,14 +157,50 @@ describe("judgeRules", () => {
     it.each([
       ["a task on its way there", {}, {}, true],
       ["one that is in it", {}, { status: "shipped" }, false],
-      ["one in another done column", {}, { status: "dropped" }, false],
+      ["one in another done column", {}, { status: "dropped" }, true],
       ["a category the rule does not name", {}, { category: "Docs" }, false],
       ["no category", {}, { category: undefined }, false],
       ["another rule", { columnRules: [rule("merged")] }, {}, false],
       ["a column that is not done any more", { columnRules: [rule("approved", undefined, "review")] }, {}, false],
       ["a board with no rules", { columnRules: undefined }, {}, false],
     ])("asks for an approval or not: %s", (_what, over, of, asks) => {
-      expect(asksForApproval({ ...board([rule("approved")]), ...over }, { category: "Bug", status: "review", ...of })).toBe(asks);
+      expect(approvalAsked({ ...board([rule("approved")]), ...over }, { category: "Bug", status: "review", ...of }) !== undefined).toBe(asks);
+    });
+
+    it("asks again in one of two columns that both want it", () => {
+      const both = board([rule("approved"), rule("approved", undefined, "dropped")]);
+      expect(approvalAsked(both, { category: "Bug", status: "dropped" })).toEqual([]);
+    });
+
+    it("names the pull requests of which one approved is enough: each would meet every other rule of that column", () => {
+      const url = (number: number) => `${REPO}/pull/${number}`;
+      const change7 = (over: Partial<ILinkedPR> = {}) => pr({ headSha: head, ...over });
+      const linkedPRs = [
+        change7(),
+        change7({ number: 8, url: url(8), state: "open" }),
+        change7({ number: 9, url: url(9), ci: "failure", ciPassed: false }),
+        change7({ number: 10, url: url(10), baseBranch: "playground" }),
+        change7({ number: 11, url: url(11), state: "closed" }),
+        change7({ number: 12, url: url(12), headSha: null }),
+        change7({ number: 13, url: url(13), ciDoubted: true }),
+        change7({ url: "https://github.com/acme/other/pull/7" }),
+      ];
+      const asked = (rules: IColumnRule[]) => approvalAsked(board(rules), { category: "Bug", status: "review", linkedPRs });
+      expect(asked([rule("approved")])).toEqual([url(7), url(8), url(9), url(13)]);
+      expect(asked([rule("approved"), rule("merged"), rule("ci")])).toEqual([url(7)]);
+      expect(asked([rule("approved"), rule("merged", undefined, "dropped")])).toEqual([url(7), url(8), url(9), url(13)]);
+      for (const each of [7, 8, 9, 10, 11, 13]) {
+        const link = linkedPRs.find(({ number, url: at }) => number === each && at === url(each))!;
+        const given = { ...approval({ pullRequest: `github.com/acme/app#${each}`, url: url(each) }), baseBranch: link.baseBranch };
+        const { missing } = judgeRules(board([rule("approved"), rule("merged"), rule("ci")]), "shipped", task({ linkedPRs, approvals: [given] }), { byPerson: true });
+        expect(missing.length === 0, `#${each}`).toBe(each === 7);
+      }
+    });
+
+    it("writes the number of a merge request as GitLab does, and says whose it is", () => {
+      const mr = { ...change(), number: 12, provider: "gitlab" as const, url: "https://gitlab.com/acme/app/-/merge_requests/12" };
+      const { missing } = judgeRules(board([rule("approved")], { repositoryUrl: "https://gitlab.com/acme/app" }), "shipped", task({ linkedPRs: [mr] }));
+      expect(missing).toMatchObject([{ pullRequest: 12, provider: "gitlab", text: expect.stringContaining("nobody has approved its pull request !12 on this board") }]);
     });
 
     it("is met at the latest commit, merged or not", () => {

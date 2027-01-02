@@ -196,6 +196,8 @@ export interface RuleShortfall {
   text: string;
   /** The number of the pull request it is about */
   pullRequest?: number;
+  /** On a GitLab merge request, which writes its number `!12` */
+  provider?: "gitlab";
   /** How many acceptance criteria are open */
   open?: number;
   /** The branch the pull request has to go into */
@@ -2022,8 +2024,8 @@ export interface ApiReviewRow {
   /** On a review: what the board has read and is not closed */
   linkedPRs?: ApiLinkedPR[];
   approvals?: ApiPullRequestApproval[];
-  /** A done column still asks for an approval, so a merged pull request can be approved too */
-  approvalAsked?: true;
+  /** A done column asks for an approval, so a merged pull request can be approved too: those of which one is enough */
+  approvalAsked?: string[];
   /** With the few reports a row shows; the others are counted in `omitted` */
   proof?: Omit<ApiTaskProof, "lastRunWithoutPullRequest">;
   question?: ApiTaskQuestion;

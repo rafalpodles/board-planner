@@ -233,7 +233,7 @@ describe("PullRequestApproval", () => {
 
   it("keeps a refusal through the reading it asked for, and drops it once the commit or the approval changes after that", async () => {
     const props = { projectId: "p1", taskId: "t1", mayApprove: true, onChanged: () => {} };
-    for (const next of [{ pr: pr({ headSha: "fff0000" }) }, { pr: pr(), approval: approval() }, { pr: pr({ state: "merged" }), approvalAsked: true }, { pr: pr({ baseBranch: "release" }) }]) {
+    for (const next of [{ pr: pr({ headSha: "fff0000" }) }, { pr: pr(), approval: approval() }, { pr: pr({ state: "merged" }), needed: true }, { pr: pr({ baseBranch: "release" }) }]) {
       api.post.mockRejectedValue(refused(409, "It has changed."));
       const { rerender } = render(<PullRequestApproval {...props} pr={pr()} />);
       await click(approve());
@@ -250,6 +250,74 @@ describe("PullRequestApproval", () => {
     await reading.done();
     expect(approve()).not.toBeNull();
     expect(screen.getByRole("alert").textContent).toBe("It has changed.");
+  });
+
+  describe("new commits that came while the page was open", () => {
+    const LATER = "abc1234ffff";
+    const at = (headSha: string | null, over: Partial<ApiLinkedPR> = {}) => pr({ headSha, ...over });
+    const page = (first: Partial<Parameters<typeof PullRequestApproval>[0]>) => {
+      const all = { projectId: "p1", taskId: "t1", mayApprove: true, onChanged: () => {}, pr: pr(), ...first };
+      const { rerender } = render(<PullRequestApproval {...all} />);
+      return (next: Partial<typeof all>) => rerender(<PullRequestApproval {...all} {...next} />);
+    };
+
+    it("are said before a press can approve them, and no longer once it has", async () => {
+      const show = page({});
+      show({ pr: at(LATER) });
+      expect(drawn()).toBe("New commits since · into main");
+      expect(spoken()).toBe("New commits since. Not approved, going into main");
+      await look();
+      await click(approve());
+      expect(api.post).toHaveBeenCalledWith(ROUTE, { url: URL, commit: LATER, baseBranch: "main" });
+      show({ pr: at(LATER), approval: approval({ commit: LATER }) });
+      expect(drawn()).toBe("✓ Approved by Maya Lin");
+      show({ pr: at(LATER) });
+      expect(drawn()).toBe("Not approved · into main");
+    });
+
+    it("stay said after a refused press", async () => {
+      api.post.mockRejectedValue(refused(500, "No"));
+      const show = page({});
+      show({ pr: at(LATER) });
+      await look();
+      await click(approve());
+      expect(drawn()).toBe("New commits since · into main");
+    });
+
+    it("are said of an approval that was out of date already, and not where the line says it by itself", () => {
+      const old = approval({ commit: "9990000", outOfDate: true });
+      const show = page({ approval: old });
+      expect(drawn()).toBe("Approval out of date: new commits since");
+      show({ pr: at(LATER), approval: old });
+      expect(drawn()).toBe("New commits since · into main");
+      cleanup();
+      page({ approval: approval() })({ pr: at(LATER), approval: approval({ outOfDate: true }) });
+      expect(drawn()).toBe("Approval out of date: new commits since");
+    });
+
+    it("are not said of the first commit read, of one taken back, of an approved one, or to somebody who may not approve", () => {
+      const read = page({ pr: at(null) });
+      read({ pr: at(HEAD) });
+      expect(drawn()).toBe("Not approved · into main");
+      read({ pr: at(LATER) });
+      expect(drawn()).toBe("New commits since · into main");
+      cleanup();
+      const show = page({});
+      show({ pr: at(LATER) });
+      show({ pr: at(HEAD) });
+      expect(drawn()).toBe("Not approved · into main");
+      show({ pr: at(LATER), approval: approval({ commit: LATER }) });
+      expect(drawn()).toBe("✓ Approved by Maya Lin");
+      show({ pr: at(LATER), mayApprove: false });
+      expect(drawn()).toBe("Not approved · into main");
+    });
+
+    it("are said too when the latest commit was not known in between", () => {
+      const show = page({});
+      show({ pr: at(null) });
+      show({ pr: at(LATER) });
+      expect(drawn()).toBe("New commits since · into main");
+    });
   });
 
   it("drops a refusal when the next press succeeds", async () => {
@@ -385,18 +453,18 @@ describe("PullRequestApproval", () => {
   });
 
   it("offers a merged one while its task needs the approval to be done, and never a closed one", async () => {
-    draw({ pr: pr({ state: "merged" }), approvalAsked: true });
+    draw({ pr: pr({ state: "merged" }), needed: true });
     expect(drawn()).toBe("Not approved · into main");
     await click(approve());
     expect(api.post).toHaveBeenCalledWith(ROUTE, { url: URL, commit: HEAD, baseBranch: "main" });
     cleanup();
-    draw({ pr: pr({ state: "merged" }), approval: approval({ outOfDate: true }), approvalAsked: true });
+    draw({ pr: pr({ state: "merged" }), approval: approval({ outOfDate: true }), needed: true });
     expect(approve()).not.toBeNull();
     cleanup();
-    draw({ pr: pr({ state: "merged", headSha: null }), approvalAsked: true });
+    draw({ pr: pr({ state: "merged", headSha: null }), needed: true });
     expect(screen.getByRole("button", { name: "Read Latest Commit of pull request #12" })).toBeTruthy();
     cleanup();
-    draw({ pr: pr({ state: "closed" }), approvalAsked: true });
+    draw({ pr: pr({ state: "closed" }), needed: true });
     expect(text()).toBe("");
   });
 

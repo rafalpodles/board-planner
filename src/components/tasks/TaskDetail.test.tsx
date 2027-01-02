@@ -216,6 +216,21 @@ describe("TaskDetail", () => {
     expect(screen.queryAllByTestId("pr-approval")).toHaveLength(offered ? 1 : 0);
   });
 
+  it("asks for no other merged pull request once the one the done column needs is approved", async () => {
+    const merged = (number: number) => ({ _id: `l${number}`, provider: "github", number, title: "A change", url: `https://github.com/acme/app/pull/${number}`, state: "merged", headSha: "a".repeat(40), baseBranch: "main" });
+    const given = { url: merged(10).url, commit: "a".repeat(40), baseBranch: "main", outOfDate: false, by: null, at: "2027-01-02T12:15:00.000Z" };
+    const read = api.get.getMockImplementation()!;
+    api.get.mockImplementation(async (url: string) => {
+      if (url.includes("/tasks/")) return { ...task, status: "in_review", category: "feature", linkedPRs: [merged(10), merged(11)], approvals: [given] };
+      const answer = await read(url);
+      return answer?.key ? { ...answer, repositoryUrl: "https://github.com/acme/app", columnRules: [{ column: "done", rule: "approved", categories: ["feature"] }] } : answer;
+    });
+    renderDetail();
+    await loaded();
+    expect(screen.getAllByTestId("pr-approval")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /^Approve #11/ })).toBeNull();
+  });
+
   // typeof null === "object", so a deleted creator used to take the populated branch and throw
   it("renders a task whose creator was deleted", async () => {
     api.get.mockImplementation((url: string) => {

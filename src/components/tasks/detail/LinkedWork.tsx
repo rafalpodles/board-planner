@@ -22,7 +22,7 @@ interface LinkedWorkProps {
   readOnly?: boolean;
   canCreate?: boolean;
   canSync?: boolean;
-  approvalAsked?: boolean;
+  approvalAsked?: readonly string[];
   mayApprove?: boolean;
   mayEditTask?: (other: { createdBy?: unknown; assignee?: unknown; status: string }) => boolean;
   mayMoveTask?: (other: { createdBy?: unknown; assignee?: unknown; status: string }) => boolean;

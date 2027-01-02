@@ -681,7 +681,7 @@ describe.skipIf(!uri)("a person's approval of a pull request, through the real r
       host.calls.length = 0;
       const refused = await move(approved, who);
       expect(missing(refused)).toEqual([409, "approved:unread"]);
-      expect(refused.body.error).toContain("its pull request #7 was approved, and whether there are new commits since is not known. This is what");
+      expect(refused.body.error).toContain(`its pull request ${on === "GitLab" ? "!" : "#"}7 was approved, and whether there are new commits since is not known. This is what`);
       expect(refused.body.error).toContain(`this account or token has asked ${on} too often in the last ten minutes`);
       expect(refused.body.error).toMatch(wait);
       expect(host.calls).toEqual([]);
@@ -1022,10 +1022,10 @@ describe.skipIf(!uri)("a person's approval of a pull request, through the real r
       const id = await task(link({ provider: "gitlab", url: MR, headSha: null, baseBranch: null }));
       const refused = await move(id);
       expect(missing(refused)).toEqual([409, "approved:not_approved"]);
-      expect(refused.body.error).toMatch(/nobody has approved its pull request #7 on this board: a person approves it on the task, under Linked Work\.$/);
+      expect(refused.body.error).toMatch(/nobody has approved its pull request !7 on this board: a person approves it on the task, under Linked Work\.$/);
       await db.Task.updateOne({ _id: id }, { $set: { "linkedPRs.0.headSha": null } });
       host.down = true;
-      expect((await move(id)).body.error).toMatch(/the latest commit of its pull request #7 is not known\. .*: GitLab did not answer\.$/);
+      expect((await move(id)).body.error).toMatch(/the latest commit of its pull request !7 is not known\. .*: GitLab did not answer\.$/);
       await db.Project.updateOne({ _id: projectId }, { $set: { gitlabToken: "" } });
       expect((await move(id)).body.error).toMatch(/: the board has no GitLab token\.$/);
     });

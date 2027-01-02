@@ -2,7 +2,7 @@ import { isValidObjectId, type Types } from "mongoose";
 import type { ApiReviewQueue, ApiReviewRow, ApiTaskProof, ILinkedPR, IProject, ITask, IUser } from "@/types";
 import { approvalsAcrossBoards } from "@/lib/approvals";
 import { enteredColumnAt, verdictSince } from "@/lib/board-activity";
-import { asksForApproval } from "@/lib/column-rules";
+import { approvalAsked, RULE_PATHS } from "@/lib/column-rules";
 import { columnIdsWithRole, getProjectColumns } from "@/lib/columns";
 import type { ScopedDb } from "@/lib/db-scope";
 import { accessibleProjectIds, permissionsInEach, projectIdsManagedBy } from "@/lib/grants";
@@ -21,7 +21,7 @@ const TASK_PATHS =
   "project taskNumber title category status assignee createdBy archivedAt linkedPRs execution.runId execution.lastRunId " +
   "question hold.question decision.state decision.workerId decision.createdAt";
 
-type Board = Pick<IProject, "name" | "key" | "columns" | "columnRules"> & ProofBoard & { _id: Types.ObjectId };
+type Board = Pick<IProject, "name" | "key" | "columns" | "columnRules" | "worker"> & ProofBoard & { _id: Types.ObjectId };
 type Waiting = Pick<
   ITask,
   "_id" | "taskNumber" | "title" | "category" | "status" | "assignee" | "createdBy" | "archivedAt" | "execution" | "hold" | "question" | "decision"
@@ -39,7 +39,7 @@ export async function reviewQueue(db: ScopedDb, user: IUser): Promise<ApiReviewQ
   const boards = new Map(
     (
       await db.Project.find(readable ? { _id: { $in: readable } } : {})
-        .select(`name key columns columnRules ${PROOF_BOARD_PATHS}`)
+        .select(`name key ${RULE_PATHS} ${PROOF_BOARD_PATHS}`)
         .lean<Board[]>()
     ).map((board) => [String(board._id), board])
   );
@@ -81,7 +81,7 @@ export async function reviewQueue(db: ScopedDb, user: IUser): Promise<ApiReviewQ
     const project = String(task.project);
     const mine = task.assignee ? String(task.assignee) === String(user._id) : managed.has(project);
     const reviewable = mine && reviewColumns.get(project)!.includes(task.status) && !task.execution?.runId && !waitsForItsMachine(decision);
-    return reviewable && !isReviewed(task.linkedPRs, approvals.get(String(task._id)), asksForApproval(boards.get(project), task)) ? "review" : null;
+    return reviewable && !isReviewed(task.linkedPRs, approvals.get(String(task._id)), approvalAsked(boards.get(project), task)) ? "review" : null;
   }
 
   const waiting: { task: Waiting; may: ApiReviewRow["may"]; reason: ApiReviewRow["waitsFor"] }[] = [];
@@ -106,6 +106,11 @@ export async function reviewQueue(db: ScopedDb, user: IUser): Promise<ApiReviewQ
   const shown = dated.slice(0, MAX_REVIEW_ROWS);
   const proofs = await proofsAcrossBoards(db, boards, shown.filter(({ reason }) => reason === "review").map(({ task }) => task));
 
+  const askedOf = (task: Waiting) => {
+    const asked = approvalAsked(boards.get(String(task.project)), task);
+    return asked ? { approvalAsked: asked } : {};
+  };
+
   return {
     rows: shown.map(({ task, may, reason, since }) => ({
       _id: String(task._id),
@@ -121,7 +126,7 @@ export async function reviewQueue(db: ScopedDb, user: IUser): Promise<ApiReviewQ
         ? {
             linkedPRs: underReview(task.linkedPRs) as unknown as ApiReviewRow["linkedPRs"],
             approvals: approvals.get(String(task._id)) ?? [],
-            ...(asksForApproval(boards.get(String(task.project)), task) ? { approvalAsked: true as const } : {}),
+            ...askedOf(task),
             proof: shownInARow(proofs.get(String(task._id))),
           }
         : {}),

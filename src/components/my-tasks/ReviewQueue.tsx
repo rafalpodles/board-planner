@@ -79,7 +79,7 @@ export function ReviewQueue({ queue, viewerId }: { queue: ApiReviewQueue; viewer
     const reviewed = [row, ...queue.rows.filter((other) => other !== row)].filter((each) => {
       if (each.waitsFor !== "review" || latest.current.gone.has(each._id)) return false;
       const { links, approvals } = approvalsOf(each);
-      return isReviewed(links, approvals, !!each.approvalAsked);
+      return isReviewed(links, approvals, each.approvalAsked);
     });
     if (reviewed.length > 0) finish(row, reviewed, approvedBy);
     return reviewed[0] === row;

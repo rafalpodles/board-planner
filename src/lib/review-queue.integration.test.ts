@@ -314,15 +314,22 @@ describe.skipIf(!uri)("reviewQueue against a real mongod", () => {
     });
 
     it("do not wait for the approval of a merged one, unless the done column asks for it", async () => {
-      await task("the open one approved", { linkedPRs: [link(1), link(2, { state: "merged" })] }, day(1));
-      await task("merged and never approved", { linkedPRs: [link(3, { state: "merged" })] }, day(2));
+      const merged = (number: number) => link(number, { state: "merged", ciPassed: true });
+      await task("one of two approved", { linkedPRs: [link(1, { state: "merged" }), merged(2)] }, day(1));
+      await task("merged and never approved", { linkedPRs: [merged(3)] }, day(2));
+      await task("closed", { linkedPRs: [link(5, { state: "closed" })] }, day(3));
+      await task("open beside a merged one", { linkedPRs: [merged(1), link(4)] }, day(4));
+      await task("no pull request", {}, day(5));
       await approve(1, HEAD);
-      expect(await only()).toMatchObject({ title: "merged and never approved" });
-      expect(await only()).not.toHaveProperty("approvalAsked");
+      expect(await titles()).toEqual(["open beside a merged one", "no pull request"]);
+      expect((await reviewQueue(db, ann)).rows[0]).not.toHaveProperty("approvalAsked");
 
       await db.Project.updateOne({ _id: mine }, { $set: { columnRules: [{ column: "done", rule: "approved", categories: ["feature"] }] } });
-      const { rows } = await reviewQueue(db, ann);
-      expect(rows.map(({ title, approvalAsked }) => [title, approvalAsked])).toEqual([["the open one approved", true], ["merged and never approved", true]]);
+      const waiting = async () => (await reviewQueue(db, ann)).rows.map(({ title, approvalAsked }) => [title, approvalAsked?.map((url) => url.replace(`${REPO}/pull/`, "#"))]);
+      expect(await waiting()).toEqual([["merged and never approved", ["#3"]], ["open beside a merged one", ["#1", "#4"]], ["no pull request", []]]);
+
+      await db.Project.updateOne({ _id: mine }, { $set: { "worker.policy.baseBranch": "develop" } });
+      expect((await waiting())[0]).toEqual(["one of two approved", []]);
     });
 
     it("carry the few reports a row shows, a refusal before a pass, and count the others", async () => {

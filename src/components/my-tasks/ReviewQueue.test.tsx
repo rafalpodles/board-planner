@@ -171,23 +171,34 @@ describe("approving", () => {
   it("is not offered for a merged one, and does not wait for it once the others are approved", async () => {
     approves(1);
     const merged = link(9, { state: "merged" });
-    show([row(1, { linkedPRs: [link(1), merged] as never }), row(2, { linkedPRs: [merged] as never })]);
-    expect(screen.getAllByTestId("pr-approval")).toHaveLength(1);
-    expect(within(rowOf(2)).queryAllByRole("button")).toEqual([]);
+    show([row(1, { linkedPRs: [link(1), merged] as never }), row(2)]);
+    expect(within(rowOf(1)).getAllByTestId("pr-approval")).toHaveLength(1);
     await press(/^Approve #1 /, 1);
     expect(titles()).toEqual(["Task 2"]);
   });
 
-  it("is offered for a merged one where the done column asks for it, and waits for that", async () => {
+  it("is offered for merged ones where the done column asks for it, until one that is enough is approved", async () => {
+    const merged = [link(1, { state: "merged" }), link(8, { state: "merged" }), link(9, { state: "merged" })];
+    const asked = [link(8).url, link(9).url];
+    api.get.mockResolvedValue({ linkedPRs: merged, approvals: [approval(1)] });
+    show([row(1, { linkedPRs: merged as never, approvalAsked: asked })]);
     approves(1);
-    const merged = link(9, { state: "merged" });
-    api.get.mockResolvedValue({ linkedPRs: [link(1), merged], approvals: [approval(1)] });
-    show([row(1, { linkedPRs: [link(1), merged] as never, approvalAsked: true })]);
     await press(/^Approve #1 /, 1);
     expect(titles()).toEqual(["Task 1"]);
+    expect(within(rowOf(1)).getByRole("button", { name: /^Approve #8 / })).toBeTruthy();
     approves(9);
     await press(/^Approve #9 /, 1);
     expect(screen.getByText("Nothing waits for you.")).toBeTruthy();
+  });
+
+  it("still waits for an open one beside a merged one that was approved for the rule", async () => {
+    const merged = link(9, { state: "merged" });
+    api.get.mockResolvedValue({ linkedPRs: [link(1), merged], approvals: [approval(9)] });
+    show([row(1, { linkedPRs: [link(1), merged] as never, approvalAsked: [link(9).url] })]);
+    approves(9);
+    await press(/^Approve #9 /, 1);
+    expect(titles()).toEqual(["Task 1"]);
+    expect(within(rowOf(1)).getByRole("button", { name: /^Approve #1 / })).toBeTruthy();
   });
 
   it("is not offered to somebody who may not, and nothing offers to send it back yet", () => {
