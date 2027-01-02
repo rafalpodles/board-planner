@@ -1936,7 +1936,7 @@ export interface ApiBoardRelation {
 
 export type ApiBoardLinkedPR = Omit<
   ApiLinkedPR,
-  "_id" | "updatedAt" | "headSha" | "ciUrl" | "ciPassed" | "ciReadAt" | "baseBranch" | "draft" | "headRepository"
+  "_id" | "updatedAt" | "headSha" | "ciUrl" | "baseBranch" | "draft" | "headRepository"
 >;
 
 export type WaitingReason = "verdict" | "handover" | "blocked" | "escalated";

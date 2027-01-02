@@ -35,6 +35,13 @@ describe("toBoardTask", () => {
     expect(toBoardTask(row, new Set()).linkedPRs).toMatchObject([{ ci: "running", ciLabel: "gate", ciNotReported: true }]);
   });
 
+  it("tells a card whether anything passed, which its badge needs to call a skipped build one", () => {
+    const ciReadAt = new Date("2027-01-02T08:00:00Z");
+    const row = { ...bare, linkedPRs: [{ number: 1, title: "PR", url: "https://example.test/1", ci: "success", ciPassed: false, ciReadAt }] };
+
+    expect(toBoardTask(row, new Set()).linkedPRs).toMatchObject([{ ci: "success", ciPassed: false, ciReadAt }]);
+  });
+
   it("leaves the failed check's page to the task itself, since a card links nowhere but to the task", () => {
     const row = { ...bare, linkedPRs: [{ number: 1, title: "PR", url: "https://example.test/1", ciLabel: "e2e", ciUrl: "https://ci.test/7" }] };
     const [link] = toBoardTask(row, new Set()).linkedPRs as object[];

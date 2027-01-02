@@ -1,5 +1,6 @@
 import { COLUMN_RULE_KINDS } from "@/types";
 import type { ColumnRuleKind, IColumnRule, ILinkedPR, IProjectColumn, RuleConflict, RuleShortfall } from "@/types";
+import { ciVerdict } from "@/lib/ci-verdict";
 import { columnFor, getProjectColumns, roleOf } from "@/lib/columns";
 import { echo } from "@/lib/echo";
 import { parseRemote, prUrlNamesProjectRepo, repositoryOfPullRequest } from "@/lib/repo-match";
@@ -22,7 +23,7 @@ export type RuleBoard = RepositoryFields & {
 };
 
 type Link = Pick<ILinkedPR, "number" | "state" | "url"> &
-  Partial<Pick<ILinkedPR, "provider" | "ci" | "ciLabel" | "ciNotReported" | "ciPassed" | "baseBranch" | "updatedAt">>;
+  Partial<Pick<ILinkedPR, "provider" | "ci" | "ciLabel" | "ciNotReported" | "ciPassed" | "ciReadAt" | "baseBranch" | "updatedAt">>;
 
 export interface RuledTask {
   category?: string;
@@ -78,18 +79,24 @@ function ciShortfall(pr: Link, base: string): Omit<RuleShortfall, "rule"> | null
   if (where && where.reason !== "not_merged") return where;
   const named = `its pull request #${pr.number}`;
   const check = pr.ciLabel ? ` (${echo(pr.ciLabel)})` : "";
-  if (pr.ciNotReported) return { reason: "ci_not_reported", text: `a check that ${base} requires has not reported on ${named}${check}`, ...(pr.ciLabel ? { check: echo(pr.ciLabel) } : {}) };
-  if (pr.ciPassed) return null;
-  switch (pr.ci) {
-    case "failure":
+  switch (ciVerdict(pr)) {
+    case "passed":
+      return null;
+    case "notReported":
+      return { reason: "ci_not_reported", text: `a check that ${base} requires has not reported on ${named}${check}`, ...(pr.ciLabel ? { check: echo(pr.ciLabel) } : {}) };
+    case "failed":
       return { reason: "ci_failed", text: `CI failed on ${named}${check}` };
     case "running":
       return { reason: "ci_running", text: `CI is still running on ${named}${check}` };
-    case "success":
-      return { reason: "ci_not_passed", text: `no check has passed on ${named}: what ran was skipped or has not finished` };
-    case "unknown":
+    case "nothingRan":
+      return { reason: "ci_not_passed", text: `nothing ran in CI on ${named}: every check was skipped` };
+    case "incomplete":
+      return { reason: "ci_not_passed", text: `CI gave no full pass on ${named}: a check that counts was skipped or did not finish` };
+    case "passNotRecorded":
+      return { reason: "ci_not_passed", text: `which checks passed on ${named} was not recorded` };
+    case "unread":
       return { reason: "unread", text: `what CI says about ${named} is not known` };
-    default:
+    case "none":
       return { reason: "ci_none", text: `no CI has run on ${named}` };
   }
 }

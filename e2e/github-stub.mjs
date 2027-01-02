@@ -19,6 +19,7 @@ import { readBody, serve } from "./stub-guard.mjs";
  *   rules — `{ [branch]: [...] }`, the active ruleset rules of a base branch, `[]` for one not named (BP-1311)
  *   protection — `{ [branch]: { contexts, checks } }`, the status checks its classic protection requires
  *   rulesRefusedWith — the status both of those answer: 403 for a token that may not read them, 502 for a bad moment
+ *   workflowRuns — keyed by head sha, which workflow each of its suites belongs to
  *   checksForbidden — answer every commit's checks 403, as a token without that permission gets (BP-1289)
  *   deployments — `[{ id, sha, ref, environment, created_at, statuses: [...] }]`, what the
  *                  deployments listing and each deployment's statuses answer (BP-878)
@@ -58,6 +59,7 @@ let checksForbidden = false;
 let rules = {};
 let protection = {};
 let rulesRefusedWith = null;
+let workflowRuns = {};
 let deployments = [];
 let deploymentsLimited = false;
 let deploymentsRefused = false;
@@ -116,6 +118,7 @@ serve({
       rules = body.rules ?? {};
       protection = body.protection ?? {};
       rulesRefusedWith = body.rulesRefusedWith ?? null;
+      workflowRuns = body.workflowRuns ?? {};
       deployments = body.deployments ?? [];
       deploymentsLimited = body.deploymentsLimited === true;
       deploymentsRefused = body.deploymentsRefused === true;
@@ -338,6 +341,12 @@ serve({
             }
           : (rules[name] ?? [])
       );
+      return;
+    }
+
+    if (/^\/repos\/[^/]+\/[^/]+\/actions\/runs$/.test(pathname)) {
+      const runs = workflowRuns[searchParams.get("head_sha")] ?? [];
+      json(res, { total_count: runs.length, workflow_runs: runs });
       return;
     }
 

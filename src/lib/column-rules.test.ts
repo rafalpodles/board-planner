@@ -48,6 +48,8 @@ describe("judgeRules", () => {
     ["no CI", { linkedPRs: [pr({ ci: "none", ciPassed: false })] }, ["ci:ci_none"]],
     ["CI nobody read", { linkedPRs: [pr({ ci: "unknown", ciPassed: false })] }, ["ci:unread"]],
     ["green with nothing that passed", { linkedPRs: [pr({ ci: "success", ciPassed: false })] }, ["ci:ci_not_passed"]],
+    ["CI where everything was skipped", { linkedPRs: [pr({ ci: "success", ciPassed: false, ciReadAt: new Date() })] }, ["ci:ci_not_passed"]],
+    ["CI where the required check was skipped", { linkedPRs: [pr({ ci: "success", ciPassed: false, ciReadAt: new Date(), ciLabel: "unit" })] }, ["ci:ci_not_passed"]],
     ["an open criterion", { checklist: [{ done: true }, { done: false }, {}] }, ["checklist:unticked"]],
   ])("refuses %s", (_name, over, expected) => {
     expect(reasons(ALL, over)).toEqual(expected);
