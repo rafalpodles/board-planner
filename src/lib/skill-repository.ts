@@ -29,6 +29,9 @@ export const LOOK_MS = 30_000;
 const HOUR_MS = 60 * 60 * 1000;
 // GitHub gives the whole server 60 requests an hour, so where organisations share one each has a part of them.
 // Adding goes on for longer than looking: nobody is refused what they have just read.
+// A check of the library ends before both, so that what it found can still be read and taken.
+const CHECKS_STOP_AT = 10;
+const CHECKS_STOP_AT_ALONE = 40;
 export const LOOKS_STOP_AT = 20;
 export const ADDS_STOP_AT = 30;
 const MAX_OVERRUN = 10;
@@ -50,7 +53,8 @@ export const TOO_LARGE = "That is too large to read whole. Paste the address of 
 export class SkillSourceRefused extends Error {
   constructor(
     readonly status: number,
-    message: string
+    message: string,
+    readonly until?: Date
   ) {
     super(message);
   }
@@ -58,8 +62,10 @@ export class SkillSourceRefused extends Error {
 
 export const refuse = (message: string, status = 400) => new SkillSourceRefused(status, message);
 
+export const wholeMinutes = (until: Date, now = Date.now()) => Math.max(1, Math.ceil((until.getTime() - now) / 60_000));
+
 function minutesUntil(until: Date, now: number): string {
-  const minutes = Math.max(1, Math.ceil((until.getTime() - now) / 60_000));
+  const minutes = wholeMinutes(until, now);
   return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
 }
 
@@ -80,17 +86,37 @@ export interface Repository extends Pick<SkillAddress, "owner" | "repo"> {
   count?: () => Promise<void>;
 }
 
-const tooMany = (resetAt: Date) => refuse(`Too many look-ups. Try again in ${minutesUntil(resetAt, Date.now())}.`, 429);
+const tooMany = (resetAt: Date) =>
+  new SkillSourceRefused(429, `Too many look-ups. Try again in ${minutesUntil(resetAt, Date.now())}.`, resetAt);
+
+const counterKey = (organisation: unknown) => `skills-github:${organisation}`;
 
 export async function counterFor(organisation: unknown, stopAt: number): Promise<Repository["count"]> {
   if (organisationDomain() === null) return undefined;
-  const key = `skills-github:${organisation}`;
+  const key = counterKey(organisation);
   const spent = await liveWindow(key);
   if (spent && spent.count >= stopAt) throw tooMany(spent.resetAt);
   return async () => {
     // Several begun at the same moment all found room above
     const { count, resetAt } = await countInWindow(key, HOUR_MS);
     if (count > stopAt + MAX_OVERRUN) throw tooMany(resetAt);
+  };
+}
+
+/** For a check of the library, which stops at its part exactly. An organisation alone on its server has one too. */
+export async function checkCounter(organisation: unknown): Promise<() => Promise<void>> {
+  const stopAt = organisationDomain() === null ? CHECKS_STOP_AT_ALONE : CHECKS_STOP_AT;
+  const key = counterKey(organisation);
+  const spent = await liveWindow(key);
+  let left = stopAt - (spent?.count ?? 0);
+  let resetAt = spent?.resetAt ?? new Date(Date.now() + HOUR_MS);
+  if (left <= 0) throw tooMany(resetAt);
+  return async () => {
+    if (left <= 0) throw tooMany(resetAt);
+    left--;
+    const counted = await countInWindow(key, HOUR_MS);
+    resetAt = counted.resetAt;
+    if (counted.count > stopAt) throw tooMany(resetAt);
   };
 }
 

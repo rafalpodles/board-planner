@@ -34,8 +34,11 @@ function between(before: readonly string[], after: readonly string[]): DiffLine[
   return [...lines, ...before.slice(i).map(as("removed")), ...after.slice(j).map(as("added"))];
 }
 
-/** Every line of both texts, in order, and which of them has it */
-export function lineDiff(before: string, after: string): DiffLine[] {
+const LINE_END = /\r\n?|\n/g;
+
+/** Every line of both texts, in order, and which of them has it. How a line ends is left to `lineEndsChanged`. */
+export function lineDiff(...texts: [before: string, after: string]): DiffLine[] {
+  const [before, after] = texts.map((text) => text.replace(LINE_END, "\n"));
   // The newline that ends a text begins no line of its own, unless only one of the two has it
   const ended = [before, after].every((text) => text === "" || text.endsWith("\n"));
   const linesOf = (text: string) => (text === "" ? [] : (ended ? text.slice(0, -1) : text).split("\n"));
@@ -50,6 +53,16 @@ export function lineDiff(before: string, after: string): DiffLine[] {
     ...between(old.slice(start, old.length - end), now.slice(start, now.length - end)),
     ...old.slice(old.length - end).map(as("same")),
   ];
+}
+
+/** Whether a line both texts have ends in another way, which no line of the difference shows */
+export function lineEndsChanged(before: string, after: string, lines: readonly DiffLine[]): boolean {
+  const [old, now] = [before, after].map((text) => text.match(LINE_END) ?? []);
+  let [i, j] = [0, 0];
+  return lines.some(({ kind }) => {
+    const [from, to] = [kind === "added" ? undefined : old[i++], kind === "removed" ? undefined : now[j++]];
+    return from !== undefined && to !== undefined && from !== to;
+  });
 }
 
 export type DiffPart = DiffLine | { kind: "gap"; lines: number };

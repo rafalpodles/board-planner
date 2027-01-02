@@ -16,6 +16,13 @@ import type { ApiSkillSummary, SkillCheck } from "@/types";
 
 const many = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`;
 
+// An update found before is still one when a later check did not reach its skill
+const withKept = (found: SkillCheck[], before: SkillCheck[] | null) =>
+  found.map((check) => {
+    const known = before?.find(({ skillId, revision }) => skillId === check.skillId && revision === check.revision);
+    return check.reason === "waiting" && known?.commit ? known : check;
+  });
+
 /** The last check, kept while the page is open. What it said of a skill ends with that version of the skill. */
 function useSkillCheck(ask: () => Promise<SkillCheck[]>, skills: ApiSkillSummary[] | null) {
   const [checks, setChecks] = useState<SkillCheck[] | null>(null);
@@ -26,9 +33,9 @@ function useSkillCheck(ask: () => Promise<SkillCheck[]>, skills: ApiSkillSummary
     if (busy) return;
     setBusy(true);
     setFailure("");
-    setChecks(null);
     try {
-      setChecks(await ask());
+      const found = await ask();
+      setChecks((before) => withKept(found, before));
     } catch (error) {
       setFailure((error instanceof Error && error.message) || "Not checked. Try again.");
     } finally {
@@ -36,15 +43,19 @@ function useSkillCheck(ask: () => Promise<SkillCheck[]>, skills: ApiSkillSummary
     }
   }
 
-  const revisions = new Map(skills?.map((skill) => [skill._id, skill.revision]));
-  const current = new Map(
-    (checks ?? []).filter((check) => revisions.get(check.skillId) === check.revision).map((check) => [check.skillId, check])
-  );
+  const record = (check: SkillCheck) => setChecks((before) => [...(before ?? []).filter(({ skillId }) => skillId !== check.skillId), check]);
+
+  const current = new Map<string, SkillCheck>();
+  const followers = (skills ?? []).filter((skill) => skill.source.kind === "github");
+  for (const { _id, revision } of followers) {
+    const check = checks?.find(({ skillId }) => skillId === _id);
+    if (check?.revision === revision) current.set(_id, check);
+  }
   const all = [...current.values()];
   const updates = all.filter((check) => check.commit).length;
-  const unread = all.filter((check) => check.problem).length;
+  const unread = followers.length - all.filter((check) => !check.problem || check.reason === "fixed").length;
   const parts = [updates > 0 ? many(updates, "update") : "", unread > 0 ? `${unread} not checked` : ""].filter(Boolean);
-  return { run, busy, failure, current, summary: checks ? parts.join(", ") || "All up to date." : "" };
+  return { run, record, busy, failure, current, summary: checks && !busy ? parts.join(", ") || "All up to date." : "" };
 }
 
 export function SkillCatalog({
@@ -166,7 +177,10 @@ export function SkillCatalog({
         <UpdateSkillDialog
           skill={updating}
           onRead={store.readUpdate}
-          onTake={store.takeUpdate}
+          onTake={async (id, update) => {
+            const { revision } = await store.takeUpdate(id, update);
+            check.record({ skillId: id, revision, commit: null, problem: null, reason: null });
+          }}
           onClose={() => setUpdating(null)}
           returnFocusTo={checkButton}
         />

@@ -90,6 +90,20 @@ function FileBody({ text }: { text: string }) {
   );
 }
 
+export function LeftOut({ leftOut, leftOutMore }: Pick<FoundSkill, "leftOut" | "leftOutMore">) {
+  if (leftOut.length + leftOutMore === 0) return null;
+  return (
+    <ul className="space-y-2 text-dense text-text-muted">
+      {leftOut.map(({ path, reason }) => (
+        <li key={path} className="wrap-anywhere">
+          {path} <span className="text-meta">Left out: {reason.toLowerCase()}</span>
+        </li>
+      ))}
+      {leftOutMore > 0 && <li>{count(leftOutMore, "more file")} left out</li>}
+    </ul>
+  );
+}
+
 function FoundFiles({ skill, read }: { skill: FoundSkill; read: (path: string, sha: string) => Promise<string> }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
@@ -111,14 +125,7 @@ function FoundFiles({ skill, read }: { skill: FoundSkill; read: (path: string, s
       {skill.filesMore > 0 && <li className="text-text-muted">{count(skill.filesMore, "more file")}</li>}
       {skill.leftOut.length + skill.leftOutMore > 0 && (
         <li>
-          <ul className="space-y-2 text-text-muted">
-            {skill.leftOut.map(({ path, reason }) => (
-              <li key={path} className="wrap-anywhere">
-                {path} <span className="text-meta">Left out: {reason.toLowerCase()}</span>
-              </li>
-            ))}
-            {skill.leftOutMore > 0 && <li>{count(skill.leftOutMore, "more file")} left out</li>}
-          </ul>
+          <LeftOut {...skill} />
         </li>
       )}
     </ul>

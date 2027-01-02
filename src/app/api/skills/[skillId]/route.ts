@@ -14,7 +14,7 @@ const revisionRequired = () =>
 export const GET = withAuth(async (_request, { params, user, db }) => {
   await connectDB();
   const skill = await findSkill(db, (await params).skillId);
-  return skill ? NextResponse.json(await toApiSkill(db, skill, user.role === "admin")) : notFound();
+  return skill ? NextResponse.json(await toApiSkill(db, skill, user.role === "admin" && !user.viaMachineCredential)) : notFound();
 });
 
 export const PUT = withAdmin(async (request, { params, user, db }) => {

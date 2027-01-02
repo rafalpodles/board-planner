@@ -36,7 +36,7 @@ const text = (files: Record<string, string>, over = {}) => ({
   files: Object.entries(files).map(([path, body]) => ({ path, text: body })),
   ...over,
 });
-const check = (skillId: string, over: Partial<SkillCheck> = {}): SkillCheck => ({ skillId, revision: 3, commit: null, problem: null, ...over });
+const check = (skillId: string, over: Partial<SkillCheck> = {}): SkillCheck => ({ skillId, revision: 3, commit: null, problem: null, reason: over.problem ? "failed" : null, ...over });
 
 let rows: ApiSkillSummary[];
 let checks: SkillCheck[];
@@ -54,10 +54,12 @@ beforeEach(() => {
     before: text({ "SKILL.md": "one\ntwo", "old.md": "gone" }),
     after: text({ "SKILL.md": `one\n${HOSTILE}`, "new.md": "fresh" }),
     problem: null,
+    leftOut: [],
+    leftOutMore: 0,
   };
   detail = { ...rows[1], files: [{ path: "SKILL.md", text: "now", bytes: 3 }], previous: text({ "SKILL.md": "then" }, { description: "Before" }) };
   api.get.mockImplementation(async (url: string) => (url === "/api/skills" ? rows : url.endsWith("/update") ? update : detail));
-  api.post.mockImplementation(async (url: string) => (url.endsWith("/updates") ? { checks } : {}));
+  api.post.mockImplementation(async (url: string) => (url.endsWith("/updates") ? { checks } : { revision: 4 }));
 });
 afterEach(cleanup);
 
@@ -124,6 +126,53 @@ describe("checking for updates", () => {
     expect(screen.getByRole("alert").textContent).toBe("Too many look-ups. Try again in 5 minutes.");
   });
 
+  it("reads the list again with each check, so a skill somebody changed meanwhile is held against its own version", async () => {
+    await openTab();
+    rows = [skill("notes"), skill("review", { revision: 9 })];
+    checks = [check("notes"), check("review", { revision: 9, commit: NEW })];
+    fireEvent.click(button("Check for Updates"));
+    expect(await screen.findByText("1 update")).toBeTruthy();
+  });
+
+  it("does not call a skill up to date that has no answer for its version", async () => {
+    checks = [check("notes"), check("review", { revision: 2 })];
+    await run();
+    expect(screen.getByRole("status").textContent).toBe("1 not checked");
+  });
+
+  it("shows no fault in a skill that follows nothing, and does not count it", async () => {
+    checks = [check("notes", { problem: "Added at one commit, so it has no updates.", reason: "fixed" }), check("review")];
+    await run();
+    expect(screen.getByRole("status").textContent).toBe("All up to date.");
+    expect(screen.getByText("Added at one commit, so it has no updates.").className).not.toContain("danger");
+  });
+
+  it("says what was not reached, and keeps an update found before", async () => {
+    await run();
+    const waiting = { problem: "Not checked, try in 40 min.", reason: "waiting" } as const;
+    checks = [check("notes", waiting), check("review", waiting)];
+    fireEvent.click(button("Check for Updates"));
+    expect(await screen.findByText("1 update, 1 not checked")).toBeTruthy();
+    expect(screen.getAllByText("Not checked, try in 40 min.")).toHaveLength(1);
+    expect(button("Update Available for review")).toBeTruthy();
+  });
+
+  it("lets go of an update whose folder is gone by the next check", async () => {
+    await run();
+    checks = [check("notes"), check("review", { problem: "Its folder was moved or deleted." })];
+    fireEvent.click(button("Check for Updates"));
+    expect(await screen.findByText("Its folder was moved or deleted.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Update Available/ })).toBeNull();
+  });
+
+  it("keeps the updates it found when a later check is refused whole", async () => {
+    await run();
+    api.post.mockRejectedValueOnce(new Error("Too many look-ups. Try again in 5 minutes."));
+    fireEvent.click(button("Check for Updates"));
+    await screen.findByText("Too many look-ups. Try again in 5 minutes.");
+    expect(button("Update Available for review")).toBeTruthy();
+  });
+
   it("drops what it said of a skill once that skill has another version", async () => {
     await run();
     rows = [skill("notes"), skill("review", { revision: 4, source: MANUAL })];
@@ -160,6 +209,50 @@ describe("the changes of an update", () => {
     expect(document.activeElement).toBe(button("Check for Updates"));
   });
 
+  it.each([
+    ["Description", { description: "Other" }, ["-About review", "+Other"]],
+    ["Name", { name: "other" }, ["-review", "+other"]],
+  ])("show a %s that changes where SKILL.md only loses a line", async (label, over, shown) => {
+    const line = label.toLowerCase();
+    const first = `${line}: ${line === "name" ? "review" : "About review"}\n`;
+    const second = `${line}: ${Object.values(over)[0]}\n`;
+    update = {
+      ...update,
+      before: text({ "SKILL.md": `---\n${first}${second}---\n` }),
+      after: text({ "SKILL.md": `---\n${second}---\n` }, over),
+    };
+    await openUpdate();
+    expect(lines(label)).toEqual(shown);
+  });
+
+  it("name the files that are left out, when those changed", async () => {
+    await openUpdate();
+    expect(dialog().queryByText(/Left out/)).toBeNull();
+    cleanup();
+    update = { ...update, leftOut: [{ path: "run.sh", reason: "Script" }], leftOutMore: 2 };
+    await openUpdate();
+    expect(dialog().getByText("Left out: script").parentElement?.textContent).toBe("run.sh Left out: script");
+    expect(dialog().getByText("2 more files left out")).toBeTruthy();
+  });
+
+  it("say in words that only the line ends changed", async () => {
+    update = { ...update, before: text({ "SKILL.md": "a\nb\n" }), after: text({ "SKILL.md": "a\r\nb\r\n" }) };
+    await openUpdate();
+    expect(dialog().getByText("Line ends changed")).toBeTruthy();
+    expect(dialog().queryByRole("group")).toBeNull();
+    expect(button("Update", dialog())).toBeTruthy();
+  });
+
+  it("draw 500 lines of a file, and the rest when asked", async () => {
+    update = { ...update, before: text({ "SKILL.md": "" }), after: text({ "SKILL.md": Array.from({ length: 501 }, (_, at) => `${at}\n`).join("") }) };
+    await openUpdate();
+    expect(lines("SKILL.md")).toHaveLength(500);
+    fireEvent.click(button("Show All changes in SKILL.md", dialog()));
+    expect(lines("SKILL.md")).toHaveLength(501);
+    expect(document.activeElement).toBe(dialog().getByRole("group", { name: "Changes in SKILL.md" }));
+    expect(dialog().queryByRole("button", { name: /^Show All/ })).toBeNull();
+  });
+
   it("stay open with the reason when they are refused", async () => {
     await openUpdate();
     api.post.mockRejectedValueOnce(new Error("No room: at most 1 MB"));
@@ -194,6 +287,18 @@ describe("the changes of an update", () => {
   });
 });
 
+it("calls nothing up to date that was brought back after its update", async () => {
+  await openUpdate();
+  rows = [skill("notes"), skill("review", { revision: 4 })];
+  fireEvent.click(button("Update", dialog()));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toBe("All up to date."));
+  fireEvent.click(button("review"));
+  fireEvent.click(await dialog().findByRole("button", { name: "Restore Previous Version" }));
+  rows = [skill("notes"), skill("review", { revision: 5 })];
+  fireEvent.click(button("Restore", dialog()));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toBe("1 not checked"));
+});
+
 describe("a skill from GitHub that is open", () => {
   const open = async () => {
     await openTab();
@@ -219,6 +324,7 @@ describe("a skill from GitHub that is open", () => {
     expect(dialog().queryByRole("button", { name: "Save" })).toBeNull();
     fireEvent.click(button("Cancel", dialog()));
     expect((dialog().getByLabelText("Name") as HTMLInputElement).value).toBe("typed");
+    expect(document.activeElement).toBe(button("Restore Previous Version", dialog()));
     expect(api.post).not.toHaveBeenCalled();
     fireEvent.click(button("Restore Previous Version", dialog()));
     fireEvent.click(button("Restore", dialog()));

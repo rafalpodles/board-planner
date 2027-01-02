@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aroundChanges, lineDiff } from "./line-diff";
+import { aroundChanges, lineDiff, lineEndsChanged } from "./line-diff";
 
 const SIGN = { same: " ", added: "+", removed: "-" };
 const drawn = (before: string, after: string) => lineDiff(before, after).map(({ kind, text }) => SIGN[kind] + text);
@@ -55,5 +55,24 @@ describe("aroundChanges", () => {
     const before = numbered(1, 9);
     const parts = aroundChanges(lineDiff(before.join("\n"), before.with(1, "x").with(7, "y").join("\n")));
     expect(parts.some((part) => part.kind === "gap")).toBe(false);
+  });
+});
+
+describe("line ends", () => {
+  it.each([
+    ["every end", "a\nb\n", "a\r\nb\r\n", true],
+    ["one end beside another change", "a\nb\nc\n", "a\r\nx\nc\n", true],
+    ["a lone carriage return", "a\rb", "a\nb", true],
+    ["none", "a\r\nb\r\n", "a\r\nc\r\n", false],
+    ["none, after a line that is new", "a\r\nb\n", "x\na\r\nb\n", false],
+    ["an end where there was none", "a", "a\n", false],
+  ])("tells %s", (_what, before, after, changed) => {
+    const lines = lineDiff(before, after);
+    expect(lineEndsChanged(before, after, lines)).toBe(changed);
+    expect(lines.some(({ text }) => text.includes("\r"))).toBe(false);
+  });
+
+  it("are no changed lines", () => {
+    expect(lineDiff("a\nb\n", "a\r\nb\r\n").every(({ kind }) => kind === "same")).toBe(true);
   });
 });

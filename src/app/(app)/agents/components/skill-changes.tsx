@@ -7,8 +7,9 @@ import { LoadFailed } from "@/components/ui/LoadFailed";
 import { Modal } from "@/components/ui/Modal";
 import { Loading } from "@/components/ui/Spinner";
 import { Tag } from "@/components/ui/Tag";
-import { aroundChanges, lineDiff } from "@/lib/line-diff";
+import { aroundChanges, lineDiff, lineEndsChanged } from "@/lib/line-diff";
 import { Footer } from "./dialogs";
+import { LeftOut } from "./github-skills";
 import type { ApiSkillSummary, SkillText, SkillUpdate } from "@/types";
 
 interface Change {
@@ -39,33 +40,60 @@ const LOOK = {
   removed: { sign: "-", className: "bg-danger/10", said: "Removed: " },
 };
 
+const MAX_ROWS = 500;
+
 function Difference({ before, after, label }: { before: string; after: string; label: string }) {
-  const parts = useMemo(() => aroundChanges(lineDiff(before, after)), [before, after]);
+  const [parts, otherEnds] = useMemo(() => {
+    const lines = lineDiff(before, after);
+    const isChanged = lines.some(({ kind }) => kind !== "same");
+    return [isChanged ? aroundChanges(lines) : [], lineEndsChanged(before, after, lines)];
+  }, [before, after]);
+  const [all, setAll] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
   return (
-    <div
-      tabIndex={0}
-      role="group"
-      aria-label={`Changes in ${label}`}
-      className="focus-ring mt-2 max-h-80 overflow-auto rounded-lg border border-border bg-bg-input py-2 font-mono text-meta"
-    >
-      {parts.map((part, at) =>
-        part.kind === "gap" ? (
-          <p key={at} className="px-3 py-1 text-text-muted">
-            {part.lines} unchanged {part.lines === 1 ? "line" : "lines"}
-          </p>
-        ) : (
-          <p key={at} className={`flex gap-2 px-3 ${LOOK[part.kind].className}`}>
-            <span aria-hidden className="w-2 shrink-0 select-none">
-              {LOOK[part.kind].sign}
-            </span>
-            <span className="min-w-0 whitespace-pre-wrap wrap-anywhere">
-              <span className="sr-only">{LOOK[part.kind].said}</span>
-              {part.text || " "}
-            </span>
-          </p>
-        )
+    <>
+      {otherEnds && <p className="mt-1 text-dense text-text-muted">Line ends changed</p>}
+      {parts.length > 0 && (
+        <div
+          ref={box}
+          tabIndex={0}
+          role="group"
+          aria-label={`Changes in ${label}`}
+          className="focus-ring mt-2 max-h-80 overflow-auto rounded-lg border border-border bg-bg-input py-2 font-mono text-meta"
+        >
+          {(all ? parts : parts.slice(0, MAX_ROWS)).map((part, at) =>
+            part.kind === "gap" ? (
+              <p key={at} className="px-3 py-1 text-text-muted">
+                {part.lines} unchanged {part.lines === 1 ? "line" : "lines"}
+              </p>
+            ) : (
+              <p key={at} className={`flex gap-2 px-3 ${LOOK[part.kind].className}`}>
+                <span aria-hidden className="w-2 shrink-0 select-none">
+                  {LOOK[part.kind].sign}
+                </span>
+                <span className="min-w-0 whitespace-pre-wrap wrap-anywhere">
+                  <span className="sr-only">{LOOK[part.kind].said}</span>
+                  {part.text || " "}
+                </span>
+              </p>
+            )
+          )}
+        </div>
       )}
-    </div>
+      {!all && parts.length > MAX_ROWS && (
+        <Button
+          variant="link"
+          size="sm"
+          className="mt-3.5 sm:mt-1"
+          onClick={() => {
+            setAll(true);
+            box.current?.focus();
+          }}
+        >
+          Show All<span className="sr-only"> changes in {label}</span>
+        </Button>
+      )}
+    </>
   );
 }
 
@@ -130,20 +158,19 @@ export function UpdateSkillDialog({
     void read();
   }, [read]);
 
-  // Its description is a line of SKILL.md, which is shown
-  const before = update?.after && { ...update.before, description: update.after.description };
-  const isNewer = update?.after && before && changesOf(before, update.after).length > 0;
+  const isNewer = update?.after && changesOf(update.before, update.after).length > 0;
   return (
     <Modal open onClose={onClose} closeDisabled={busy} title={`Update ${skill.name}`} size="lg" returnFocusTo={returnFocusTo}>
       <div className="flex flex-col gap-4">
         {!update && (failure ? <LoadFailed testId="update-error" message={failure} onRetry={read} /> : <Loading label="Loading the changes" className="py-8" />)}
-        {update?.after && before && (
+        {update?.after && (
           <SkillChanges
             heading={`${skill.source.commit.slice(0, 7)} to ${update.commit.slice(0, 7)} on ${skill.source.ref}`}
-            before={before}
+            before={update.before}
             after={update.after}
           />
         )}
+        {isNewer && <LeftOut {...update} />}
         {update?.problem && (
           <p role="alert" className="text-body text-danger wrap-anywhere">
             Cannot be updated. {update.problem}.

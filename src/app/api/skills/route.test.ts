@@ -86,7 +86,7 @@ describe.each(WRITES)("%s", (_what, handler, body) => {
 });
 
 describe("the previous version", () => {
-  it.each([[ADMIN, true], [MEMBER, false]])("is given to an admin alone", async (user, given) => {
+  it.each([[ADMIN, true], [MEMBER, false], [{ ...ADMIN, viaMachineCredential: true }, false]])("is given to an admin in the app alone", async (user, given) => {
     getAuthUser.mockResolvedValue(user);
     await call(one.GET);
     expect(library.toApiSkill.mock.calls[0][2]).toBe(given);

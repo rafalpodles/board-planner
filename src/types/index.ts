@@ -2371,6 +2371,8 @@ export interface SkillCheck {
   revision: number;
   commit: string | null;
   problem: string | null;
+  /** What the problem is: a failure, a skill that follows nothing, or one the hour's requests did not reach */
+  reason: "failed" | "fixed" | "waiting" | null;
 }
 
 export interface SkillText {
@@ -2388,6 +2390,9 @@ export interface SkillUpdate {
   /** Absent when it cannot be taken, and `problem` says why */
   after: SkillText | null;
   problem: string | null;
+  /** The files of its folder that are not kept, when they are others than at the stored version */
+  leftOut: FoundSkill["leftOut"];
+  leftOutMore: number;
 }
 
 export interface ISkillVersion {

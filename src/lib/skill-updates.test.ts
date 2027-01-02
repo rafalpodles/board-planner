@@ -72,7 +72,12 @@ describe("checking installed skills", () => {
 
   it("names the version each skill was checked at", async () => {
     branch({ "skills/a/SKILL.md": md("a") });
-    expect(await checkSkills("o1", [installed("a")])).toMatchObject([{ revision: 3, commit: null, problem: null }]);
+    expect(await checkSkills("o1", [installed("a")])).toMatchObject([{ revision: 3, commit: null, problem: null, reason: null }]);
+  });
+
+  it("tells a skill that follows nothing from one that could not be read", async () => {
+    answers[MAIN] = { status: 500 };
+    expect((await checkSkills("o1", [installed("a", { ref: undefined }), installed("b")])).map(({ reason }) => reason)).toEqual(["fixed", "failed"]);
   });
 
   it("shows nothing for another commit, a script, a picture or another skill that changed", async () => {
@@ -149,8 +154,8 @@ describe("checking installed skills", () => {
     const many = Array.from({ length: 12 }, (_, at) => installed(`s${at}`, { address: `https://github.com/acme/r${at}` }));
     for (let at = 0; at < 12; at++) answers[`https://api.github.com/repos/acme/r${at}/git/trees/refs%2Fheads%2Fmain?recursive=1`] = limited;
     const said = await check(...many);
-    expect(said).toEqual(Array(12).fill(expect.stringMatching(/^GitHub takes no more requests now\. Try again in \d+ minutes\.$/)));
-    expect(asked).toHaveLength(8);
+    expect(said).toEqual(Array(12).fill("Not checked, try in 10 min."));
+    expect(asked).toHaveLength(1);
   });
 
   it("goes on after a failure that is not the limit", async () => {
@@ -165,10 +170,91 @@ describe("checking installed skills", () => {
     branch({ "skills/a/SKILL.md": md("a") });
     await check(installed("a"));
     expect(countInWindow.mock.calls.map(([key]) => key)).toEqual(["skills-github:o1"]);
-    liveWindow.mockResolvedValue({ count: 20, resetAt: new Date(Date.now() + 60_000) });
+    liveWindow.mockResolvedValue({ count: 10, resetAt: new Date(Date.now() + 60_000) });
     expect(await failing(checkSkills("o1", [installed("a")]))).toEqual({ status: 429, error: "Too many look-ups. Try again in 1 minute." });
     expect(asked).toHaveLength(1);
   });
+});
+
+describe("a library of more repositories than the hour has room for", () => {
+  const tree = (repo: string, ref = "main") => `https://api.github.com/repos/acme/${repo}/git/trees/refs%2Fheads%2F${ref}?recursive=1`;
+  let spent: number;
+  const resetAt = new Date(Date.now() + 40 * 60_000 - 1000);
+  const reached = (said: (string | null | undefined)[]) => said.filter((one) => one !== "Not checked, try in 40 min.").length;
+  const library = (size: number) => {
+    const skills = Array.from({ length: size }, (_, at) => installed(`s${at}`, { address: `https://github.com/acme/r${at}` }));
+    skills.forEach(({ name }, at) => {
+      answers[tree(`r${at}`)] = { body: { sha: NEW, tree: [entry(`skills/${name}/SKILL.md`, md(name, "New."))] } };
+      answers[`https://raw.githubusercontent.com/acme/r${at}/${NEW}/skills/${name}/SKILL.md`] = { body: md(name, "New.") };
+    });
+    return skills;
+  };
+  beforeEach(() => {
+    spent = 0;
+    countInWindow.mockImplementation(async () => ({ count: ++spent, resetAt }));
+    liveWindow.mockImplementation(async () => (spent ? { count: spent, resetAt } : null));
+  });
+
+  it.each([
+    ["shared", "board-planner.example", 10],
+    ["its own", "", 40],
+  ])("leaves room on a server that is %s to read and take what a check found", async (_what, domain, part) => {
+    vi.stubEnv("ORGANISATION_DOMAIN", domain);
+    const skills = library(45);
+    expect(reached(await check(...skills))).toBe(part);
+    expect([asked.length, spent]).toEqual([part, part]);
+    const update = await readUpdate("o1", skills[0]);
+    answers[`https://api.github.com/repos/acme/r0/git/trees/${NEW}?recursive=1`] = answers[tree("r0")];
+    expect((await readShown("o1", skills[0].source, update)).source.commit).toBe(NEW);
+  });
+
+  it("gets through it, each check beginning with what the last did not reach", async () => {
+    vi.stubEnv("ORGANISATION_DOMAIN", "board-planner.example");
+    const skills = library(25);
+    const rounds: number[][] = [];
+    for (let round = 0; round < 3; round++) {
+      spent = 0;
+      asked = [];
+      await check(...skills);
+      rounds.push(asked.map((url) => Number(/acme\/r(\d+)/.exec(url)?.[1])).sort((a, b) => a - b));
+    }
+    const from = (start: number, end: number) => Array.from({ length: end - start }, (_, at) => start + at);
+    expect(rounds).toEqual([from(0, 10), from(10, 20), [...from(0, 5), ...from(20, 25)]]);
+  });
+
+  it("leaves that room when two people check at the same moment", async () => {
+    vi.stubEnv("ORGANISATION_DOMAIN", "board-planner.example");
+    const skills = library(25);
+    await Promise.all([check(...skills), check(...skills)]);
+    expect(asked).toHaveLength(10);
+  });
+
+  it("lets the first have the several requests it needs", async () => {
+    vi.stubEnv("ORGANISATION_DOMAIN", "board-planner.example");
+    const gone = installed("gone", { ref: "gone" });
+    expect((await check(gone, ...library(20)))[0]).toBe("gone is no longer there.");
+  });
+
+  it("asks GitHub nothing for a repository it has read, whatever is left", async () => {
+    vi.stubEnv("ORGANISATION_DOMAIN", "board-planner.example");
+    const skills = library(12);
+    expect((await check(...skills, installed("other", { address: "https://github.com/acme/r0" }))).at(-1)).toBe("Its folder was moved or deleted.");
+  });
+});
+
+it("sorts a repository into skills once, however many came from it", async () => {
+  const names = Array.from({ length: 30 }, (_, at) => `s${at}`);
+  branch(Object.fromEntries(names.map((name) => [`skills/${name}/SKILL.md`, md(name)])));
+  let reads = 0;
+  const parsed = answers[MAIN].body as { tree: { path: string }[] };
+  for (const one of parsed.tree) {
+    const { path } = one;
+    Object.defineProperty(one, "path", { enumerable: true, get: () => (reads++, path) });
+  }
+  const parse = vi.spyOn(JSON, "parse").mockReturnValueOnce(parsed);
+  expect(await check(...names.map((name) => installed(name)))).toEqual(Array(30).fill(null));
+  expect(reads).toBeLessThan(30 * 20);
+  parse.mockRestore();
 });
 
 describe("reading an update", () => {
@@ -182,6 +268,8 @@ describe("reading an update", () => {
       before: { name: "a", description: "About a", files: [{ path: "SKILL.md", text: md("a") }] },
       after: { name: "a", description: "About a", files: [{ path: "SKILL.md", text }, { path: "more.md", text: "x" }] },
       problem: null,
+      leftOut: [],
+      leftOutMore: 0,
     });
     expect(api()).toHaveLength(1);
   });
@@ -193,6 +281,26 @@ describe("reading an update", () => {
   ])("has the rules of adding: %s", async (_what, files, problem) => {
     branch(Object.fromEntries(Object.entries(files).map(([path, text]) => [`skills/a/${path}`, text])));
     expect(await readUpdate("o1", installed("a"))).toMatchObject({ after: null, problem });
+  });
+
+  describe("the files that are left out", () => {
+    const before = `${API}/git/trees/${OLD}?recursive=1`;
+    const script = { leftOut: [{ path: "run.sh", reason: "Script" }], leftOutMore: 0 };
+    beforeEach(() => branch({ "skills/a/SKILL.md": md("a", "New."), "skills/a/run.sh": "x" }));
+
+    it.each([
+      ["another", { "skills/a/SKILL.md": md("a") }, script],
+      ["the same", { "skills/a/SKILL.md": md("a"), "skills/a/run.sh": "old" }, { leftOut: [], leftOutMore: 0 }],
+    ])("are named when the version stored here had %s list", async (_what, files, named) => {
+      branch(files, { commit: OLD, url: before });
+      expect(await readUpdate("o1", installed("a"))).toMatchObject(named);
+      expect(api()).toEqual([MAIN, before]);
+    });
+
+    it.each([404, 500, 429])("are named when that version cannot be read: %s", async (status) => {
+      answers[before] = { status };
+      expect(await readUpdate("o1", installed("a"))).toMatchObject({ ...script, problem: null });
+    });
   });
 
   it("calls a file GitHub did not give a failure to try again, and not the skill's problem", async () => {

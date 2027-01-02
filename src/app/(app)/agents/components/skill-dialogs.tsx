@@ -42,9 +42,11 @@ function SkillFields({
   onCancel,
   onSubmit,
   onRestore,
+  restoreButton,
 }: {
   skill?: ApiSkill;
   onRestore?: () => void;
+  restoreButton?: React.RefObject<HTMLButtonElement | null>;
   readOnly?: boolean;
   busy: boolean;
   onBusy: (busy: boolean) => void;
@@ -106,7 +108,7 @@ function SkillFields({
         </p>
       )}
       {onRestore && (
-        <Button variant="secondary" size="sm" className="self-start" disabled={busy} onClick={onRestore}>
+        <Button ref={restoreButton} variant="secondary" size="sm" className="self-start" disabled={busy} onClick={onRestore}>
           Restore Previous Version
         </Button>
       )}
@@ -255,6 +257,7 @@ export function EditSkillDialog({
   const [stored, setStored] = useState<ApiSkill | null>(null);
   const [failure, setFailure] = useState("");
   const [restoring, setRestoring] = useState(false);
+  const restoreButton = useRef<HTMLButtonElement>(null);
   const { _id } = skill;
 
   const read = useCallback(async () => {
@@ -283,6 +286,7 @@ export function EditSkillDialog({
               onBusy={setBusy}
               onCancel={onClose}
               onRestore={!readOnly && stored.previous ? () => setRestoring(true) : undefined}
+              restoreButton={restoreButton}
               onSubmit={async (draft) => {
                 await onSave(_id, draft, stored.revision);
                 onClose();
@@ -293,7 +297,10 @@ export function EditSkillDialog({
             <div className="flex flex-col gap-4">
               <SkillChanges heading="Restore Previous Version" before={stored} after={stored.previous} />
               <Footer
-                onCancel={() => setRestoring(false)}
+                onCancel={() => {
+                  flushSync(() => setRestoring(false));
+                  restoreButton.current?.focus();
+                }}
                 busy={busy}
                 onBusy={setBusy}
                 disabled={false}
