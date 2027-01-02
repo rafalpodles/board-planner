@@ -85,6 +85,11 @@ describe("the e2e jobs", () => {
     expect(secondPass.trim()).toMatch(new RegExp(`^${SECOND_PASS_ENV}=1 npx playwright test `));
   });
 
+  it("start the second pass from the first one's production build", () => {
+    const [before] = e2eJob.split("E2E_SECOND_PASS=1 npx");
+    expect(before.trimEnd().split("\n").at(-1)?.trim()).toBe('export E2E_PREBUILT="$E2E_PROD"');
+  });
+
   it("only run the second pass after a failed first one, and keep the first pass's traces", () => {
     expect(workflow).toContain("cp -R e2e/.artifacts e2e/.artifacts-first-pass");
     expect(workflow).toMatch(/path: \|\n\s+e2e\/\.artifacts\n\s+e2e\/\.artifacts-first-pass/);

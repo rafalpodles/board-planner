@@ -47,8 +47,8 @@ function start() {
   child.on("exit", (code) => process.exit(code ?? 1));
 }
 
-// Without arguments it builds and starts; `--build` stops after the build, `--start` runs one already built
+// `--start` runs what an earlier call built
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (process.argv[2] !== "--start") build();
-  if (process.argv[2] !== "--build") start();
+  start();
 }

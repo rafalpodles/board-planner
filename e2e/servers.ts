@@ -85,6 +85,7 @@ export const DEV_SERVER_SPECS = {
   /** They hold back the first of two reads, and only development's React mounts a screen twice */
   "double mount": [
     "my-tasks.spec.ts",
+    "own-display-name.spec.ts",
     "sprint-planning.spec.ts",
   ],
 } as const satisfies Record<string, readonly string[]>;
@@ -237,12 +238,12 @@ export const PRODUCTION_SPECS: readonly string[] = [
   "organisations-secrets.spec.ts",
   "organisations-sign-in.spec.ts",
   "organisations-sign-up.spec.ts",
-  "own-display-name.spec.ts",
   "owner-manages-workers.spec.ts",
   "page-frame.spec.ts",
   "phone-width-screens.spec.ts",
   "picker-search-announces.spec.ts",
   "picker-stays-open.spec.ts",
+  "pictures-reach-the-agent.spec.ts",
   "pill-tag-source-tag.spec.ts",
   "pm-assignment-is-a-handover.spec.ts",
   "pm-autonomy.spec.ts",
@@ -322,6 +323,7 @@ export const PRODUCTION_SPECS: readonly string[] = [
   "task-header-project-link.spec.ts",
   "task-hold.spec.ts",
   "task-number-not-burnt.spec.ts",
+  "task-proof.spec.ts",
   "task-recurrence.spec.ts",
   "task-references.spec.ts",
   "task-tab-title.spec.ts",
