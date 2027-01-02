@@ -227,6 +227,19 @@ const RECIPES: Record<string, Recipe> = {
     send: (request, path) => request.delete(path, { headers: SAME_ORIGIN }),
     handled: { status: 404, body: /Sprint not found/ },
   },
+  "POST /api/projects/[projectId]/board-rules": {
+    send: withBody("post", {}),
+    handled: { status: 400, body: /Write the rule first/ },
+  },
+  "PUT /api/projects/[projectId]/board-rules/[ruleId]": {
+    send: withBody("put", {}),
+    handled: { status: 400, body: /was must be the rule's text/ },
+  },
+  "DELETE /api/projects/[projectId]/board-rules/[ruleId]": {
+    // A well-formed id no rule has: the handler looks and deletes nothing
+    send: (request, path) => request.delete(path, { headers: SAME_ORIGIN }),
+    handled: { status: 404, body: /Somebody else removed this rule/ },
+  },
   "DELETE /api/projects/[projectId]/templates": {
     send: withBody("delete", {}),
     handled: { status: 400, body: /templateId is required/ },
@@ -261,6 +274,7 @@ function concrete(path: string): string {
     .replace("[projectId]", PROJECT_KEY)
     .replace("[columnId]", "done")
     .replace("[fieldId]", new mongoose.Types.ObjectId().toString())
+    .replace("[ruleId]", new mongoose.Types.ObjectId().toString())
     .replace("[sprintId]", new mongoose.Types.ObjectId().toString())
     .replace("[invitationId]", new mongoose.Types.ObjectId().toString());
 }

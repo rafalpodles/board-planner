@@ -235,6 +235,13 @@
   "src/app/api/projects/[projectId]/audit/route.ts": [
     "project"
   ],
+  "src/app/api/projects/[projectId]/board-rules/[ruleId]/route.ts": [
+    "project"
+  ],
+  "src/app/api/projects/[projectId]/board-rules/route.ts": [
+    "project",
+    "automation"
+  ],
   "src/app/api/projects/[projectId]/categories/route.ts": [
     "project"
   ],

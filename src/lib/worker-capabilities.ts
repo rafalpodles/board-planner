@@ -18,6 +18,9 @@ export const STOP_RUN = "stop-run";
 /** Hands a run the skills its claim came with. One without it is sent none, runs all the same, and its record says so */
 export const SKILLS = "skills";
 
+/** Tells a run and its reviewer the board's rules its claim came with. One without it is treated as one without `skills` */
+export const BOARD_RULES = "board-rules";
+
 const MAX_CAPABILITIES = 16;
 const CAPABILITY = /^[a-z][a-z0-9-]{0,63}$/;
 

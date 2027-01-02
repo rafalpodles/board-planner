@@ -52,11 +52,12 @@ export async function claimedSkills(db: ScopedDb, ids: readonly Types.ObjectId[]
 const WITHHELD_KEPT = 5;
 
 /** What a run was not given, kept at its claim: when its record arrives, the agent may have other skills */
-export async function keepWithheld(db: ScopedDb, taskId: string, runId: string, { skillsUnsupported, skillsLeftOut }: Withheld): Promise<void> {
-  if (!skillsUnsupported && !skillsLeftOut?.length) return;
+export async function keepWithheld(db: ScopedDb, taskId: string, runId: string, withheld: Withheld): Promise<void> {
+  const { skillsUnsupported, skillsLeftOut, rulesUnsupported, rulesLeftOut } = withheld;
+  if (!skillsUnsupported && !skillsLeftOut?.length && !rulesUnsupported && !rulesLeftOut) return;
   await db.Task.updateOne(
     { _id: taskId, "execution.runId": runId },
-    { $push: { "execution.withheld": { $each: [{ runId, skillsUnsupported, skillsLeftOut }], $slice: -WITHHELD_KEPT } } },
+    { $push: { "execution.withheld": { $each: [{ runId, skillsUnsupported, skillsLeftOut, rulesUnsupported, rulesLeftOut }], $slice: -WITHHELD_KEPT } } },
     { timestamps: false }
   );
 }

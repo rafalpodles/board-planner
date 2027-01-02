@@ -61,9 +61,11 @@ it("writes nothing for a run that goes without nothing", async () => {
   const updateOne = vi.fn();
   const db = { Task: { updateOne } } as unknown as ScopedDb;
   await keepWithheld(db, ONE, "run", {});
-  await keepWithheld(db, ONE, "run", { skillsLeftOut: [] });
+  await keepWithheld(db, ONE, "run", { skillsLeftOut: [], rulesUnsupported: false, rulesLeftOut: 0 });
   expect(updateOne).not.toHaveBeenCalled();
   await keepWithheld(db, ONE, "run", { skillsUnsupported: true });
   await keepWithheld(db, ONE, "run", { skillsLeftOut: ["beta"] });
-  expect(updateOne).toHaveBeenCalledTimes(2);
+  await keepWithheld(db, ONE, "run", { rulesUnsupported: true });
+  await keepWithheld(db, ONE, "run", { rulesLeftOut: 1 });
+  expect(updateOne).toHaveBeenCalledTimes(4);
 });

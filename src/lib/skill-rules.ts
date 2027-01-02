@@ -19,7 +19,7 @@ export const SKILL_DESCRIPTION_MAX = 1024;
 export const SKILL_PATH_MAX = 200;
 export const SKILL_ENTRY_FILE = "SKILL.md";
 
-// A board's own list of rules is rendered as a skill under this name (BP-1277)
+// What a board's own rules are called, which are not a skill of the library (BP-1277)
 export const RESERVED_SKILL_NAMES: readonly string[] = ["board-rules"];
 
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;

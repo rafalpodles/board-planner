@@ -66,7 +66,7 @@ async function addTask() {
 const worker = (capabilities: string) => ({
   authorization: `Bearer ${WORKER_CREDENTIAL}`, "x-worker-id": String(WORKER_ID), "x-cp-protocol": "1", "x-cp-capabilities": capabilities,
 });
-const NEW = worker("multi-repository,skills");
+const NEW = worker("multi-repository,skills,board-rules");
 const OLD = worker("multi-repository");
 
 async function ok<T>(response: Awaited<ReturnType<APIRequestContext["get"]>>): Promise<T> {
@@ -74,7 +74,7 @@ async function ok<T>(response: Awaited<ReturnType<APIRequestContext["get"]>>): P
   return response.json();
 }
 
-type Claim = { _id: string; execution: { runId: string }; agent: { skills?: { name: string; revision: number; files: { text: string }[] }[]; skillsLeftOut?: string[] } };
+type Claim = { _id: string; execution: { runId: string }; agent: { skills?: { name: string; revision: number; files: { text: string }[] }[]; skillsLeftOut?: string[] }; boardRules?: string[] };
 const claim = async (request: APIRequestContext, headers: Record<string, string>) => {
   const taskId = await addTask();
   const claimed = await ok<Claim>(await request.post(`/api/projects/${PROJECT_ID}/tasks/claim`, { headers, data: { runId: randomUUID() } }));
@@ -86,7 +86,7 @@ const record = (request: APIRequestContext, headers: Record<string, string>, { _
     headers,
     data: { runId, taskId, taskKey: `E2E-${nextNumber}`, agentId: String(AGENT), agentName: "With skills", outcome: "delivered", ...(skills ? { skills } : {}) },
   });
-type Run = { skills?: unknown; skillsUnsupported?: boolean; skillsLeftOut?: string[] };
+type Run = { skills?: unknown; skillsUnsupported?: boolean; skillsLeftOut?: string[]; rulesUnsupported?: boolean };
 const lastRun = async (request: APIRequestContext) => (await ok<Run[]>(await request.get(`/api/projects/${PROJECT_ID}/runs`, { headers: ADMIN_AUTH })))[0];
 
 test("a claim carries the agent's skills as they are then, and the run's record outlives the skill", async ({ request }) => {
@@ -150,4 +150,20 @@ test("a skill saved before a rule it breaks is left out of the claim by name, an
   expect(await lastRun(request)).toMatchObject({ skills: [], skillsLeftOut: ["beta"] });
   const [listed] = await ok<{ unusable?: string }[]>(await request.get("/api/skills"));
   expect(listed.unusable).toBe("SKILL.md sets up hooks on line 2");
+});
+
+test("a rule of the board comes with the next claim, and an older worker's record says it went without", async ({ request }) => {
+  await signInApi(request, ADMIN_USERNAME, ADMIN_PASSWORD);
+  expect((await claim(request, NEW)).boardRules).toEqual([]);
+  await ok(await request.post(`/api/projects/${PROJECT_ID}/board-rules`, { headers: SAME_ORIGIN, data: { text: "Round a total once." } }));
+
+  const told = await claim(request, NEW);
+  expect(told.boardRules).toEqual(["Round a total once."]);
+  await ok(await record(request, NEW, told));
+  expect(await lastRun(request)).not.toHaveProperty("rulesUnsupported");
+
+  const taken = await claim(request, OLD);
+  expect(taken).not.toHaveProperty("boardRules");
+  await ok(await record(request, OLD, taken));
+  expect(await lastRun(request)).toMatchObject({ rulesUnsupported: true });
 });

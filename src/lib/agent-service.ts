@@ -153,6 +153,8 @@ export function toApiRun(run: IAgentRun, { withDetail = true }: { withDetail?: b
     ...(run.skills ? { skills: run.skills.map(({ name, source, revision }) => ({ name, source, revision })) } : {}),
     ...(run.skillsUnsupported ? { skillsUnsupported: true } : {}),
     ...(run.skillsLeftOut?.length ? { skillsLeftOut: run.skillsLeftOut } : {}),
+    ...(run.rulesUnsupported ? { rulesUnsupported: true } : {}),
+    ...(run.rulesLeftOut ? { rulesLeftOut: run.rulesLeftOut } : {}),
     finishedAt: run.finishedAt.toISOString(),
   };
 }

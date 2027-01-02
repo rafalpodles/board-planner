@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { Types } from "mongoose";
-import { importedRow, personRefs, type MappedPerson, type RowContext } from "./rows";
+import { importedRow, personRefs, rulesIn, type MappedPerson, type RowContext } from "./rows";
 
 const id = () => new Types.ObjectId();
 
@@ -194,6 +194,29 @@ describe("importedRow", () => {
     expect(row.groupRoleMap).toEqual([]);
   });
 
+  it("brings the board's rules across as if they were written here, under who wrote them", () => {
+    const w = world();
+    const at = new Date("2026-05-01");
+    const text = (value: unknown, over = {}) => ({ _id: id(), text: value, author: w.member, createdAt: at, editedBy: null, editedAt: null, ...over });
+    const boardRules = [
+      text("One\n rule."),
+      text("Theirs.", { author: w.leaver, editedBy: w.member, editedAt: at }),
+      text("One rule."),
+      text("Hidden\u202E."),
+      text({ $ne: "" }),
+      text("x".repeat(301)),
+      "not a rule",
+    ];
+    const row = importedRow("Project", { _id: w.sourceProject, key: "OLD", name: "n", createdBy: w.member, boardRules }, w.ctx, w.files)!;
+    expect(row.boardRules).toEqual([
+      { _id: expect.any(Types.ObjectId), text: "One rule.", author: w.memberHere, createdAt: at, editedBy: null, editedAt: null },
+      { _id: expect.any(Types.ObjectId), text: "Theirs.", author: w.placeholder, createdAt: at, editedBy: w.memberHere, editedAt: at },
+    ]);
+    expect((row.boardRules as { _id: unknown }[])[0]._id).not.toEqual(boardRules[0] && (boardRules[0] as { _id: unknown })._id);
+    expect(rulesIn({ boardRules: Array.from({ length: 50 }, (_, n) => ({ text: `rule ${n}` })) })).toHaveLength(40);
+    expect(rulesIn({ boardRules: "x" })).toEqual([]);
+  });
+
   it("moves a file under the new board, and its chunks under the new file", () => {
     const w = world();
     const file = importedRow("uploads.files", { _id: w.file, length: 10, metadata: { project: w.sourceProject.toHexString(), uploadedBy: w.leaver.toHexString(), organisation: id() } }, w.ctx, w.files)!;
@@ -218,6 +241,7 @@ describe("personRefs", () => {
     expect(personRefs("Comment", { author: a, reactions: [{ user: b }] }).sort()).toEqual([a, b].map(String).sort());
     expect(personRefs("uploads.files", { metadata: { uploadedBy: a.toHexString() } })).toEqual([a.toHexString()]);
     expect(personRefs("Project", { createdBy: a, owner: b, savedViews: [{ owner: c }] }).sort()).toEqual([a, b, c].map(String).sort());
+    expect(personRefs("Project", { boardRules: [{ text: "One.", author: a, editedBy: b }, { text: "", author: c }] }).sort()).toEqual([a, b].map(String).sort());
     expect(personRefs("Sprint", { project: a })).toEqual([]);
   });
 });

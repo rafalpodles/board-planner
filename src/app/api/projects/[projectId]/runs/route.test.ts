@@ -602,6 +602,7 @@ describe("the skills a run was given", () => {
     claimedWithout({ runId: "another", skillsLeftOut: ["alpha"] }, { runId: RUN_ID, skillsUnsupported: true });
     const old = await post({ agentId: AGENT_ID, runId: RUN_ID }, { "x-cp-capabilities": "skills" });
     expect(await old.json()).toMatchObject({ skillsUnsupported: true });
+    expect(stored()).toMatchObject({ rulesUnsupported: undefined, rulesLeftOut: undefined });
     expect(stored()).toMatchObject({ skillsUnsupported: true, skillsLeftOut: undefined });
     create.mockClear();
     claimedWithout({ runId: RUN_ID, skillsLeftOut: ["beta"] });
@@ -618,5 +619,14 @@ describe("the skills a run was given", () => {
     arrange();
     await post({ agentId: AGENT_ID, runId: RUN_ID, skillsUnsupported: true, skillsLeftOut: ["beta"] });
     expect([stored().skillsUnsupported, stored().skillsLeftOut]).toEqual([undefined, undefined]);
+  });
+
+  it("carry the board's rules the run went without as well", async () => {
+    claimedWithout({ runId: RUN_ID, rulesUnsupported: true });
+    expect(await (await post({ runId: RUN_ID })).json()).toMatchObject({ rulesUnsupported: true });
+    create.mockClear();
+    claimedWithout({ runId: RUN_ID, rulesLeftOut: 2 });
+    expect(await (await post({ runId: RUN_ID, rulesUnsupported: true })).json()).toMatchObject({ rulesLeftOut: 2 });
+    expect(stored().rulesUnsupported).toBeUndefined();
   });
 });

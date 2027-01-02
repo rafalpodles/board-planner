@@ -27,6 +27,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Modal } from "@/components/ui/Modal";
 import { MoveQuestionDialog } from "@/components/tasks/RefusedMove";
 import { TaskForm } from "@/components/tasks/TaskForm";
+import { projectRunsWorkers } from "@/lib/worker-gate";
 import { TaskActivityPanel } from "@/components/tasks/TaskActivityPanel";
 import { DecisionPanel } from "@/components/tasks/DecisionPanel";
 import { EarlierQuestions } from "@/components/tasks/EarlierQuestions";
@@ -802,6 +803,7 @@ function TaskDetailView({
                 historyRefreshKey={historyWrites + savedCount}
                 people={users}
                 canComment={may.comment}
+                canMakeRules={projectRunsWorkers(project?.worker) && holds(project, "agent.manage")}
                 questions={question ? [question, ...(task.earlierQuestions ?? [])] : task.earlierQuestions}
               />
             </section>

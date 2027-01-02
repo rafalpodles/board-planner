@@ -149,6 +149,7 @@ export const GROUPS = {
     "skills-from-github.spec.ts",
     "skill-updates.spec.ts",
     "agent-skills.spec.ts",
+    "board-rules.spec.ts",
     "agent-editor-permissions.spec.ts",
     "compose-without-a-mouse.spec.ts",
     "agent-picker-scoping.spec.ts",

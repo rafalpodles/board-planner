@@ -145,12 +145,12 @@ describe("list_runs", () => {
   it("says what a run was given, and when its worker was too old for it", async () => {
     spy("getProjectByKey").mockResolvedValue({ _id: "p1", key: "BP", permissions: ["worker.manage"] });
     const ran = { taskKey: "BP-1", outcome: "delivered" };
-    spy("listRuns").mockResolvedValue([{ ...ran, skills: [{ name: "review", source: SOURCE, revision: 7 }] }, { ...ran, skillsUnsupported: true }, { ...ran, skillsLeftOut: ["beta"] }, ran]);
+    spy("listRuns").mockResolvedValue([{ ...ran, skills: [{ name: "review", source: SOURCE, revision: 7 }] }, { ...ran, skillsUnsupported: true, rulesUnsupported: true, rulesLeftOut: 2 }, { ...ran, skillsLeftOut: ["beta"] }, ran]);
     const [given, old, without, silent] = await run("list_runs", { project: "BP" });
     expect(given.skills).toEqual([{ name: "review", source: SOURCE, version: 7 }]);
-    expect(old.skillsUnsupported).toBe(true);
+    expect(old).toMatchObject({ skillsUnsupported: true, rulesUnsupported: true, rulesLeftOut: 2 });
     expect(without.skillsLeftOut).toEqual(["beta"]);
     expect(silent).not.toHaveProperty("skillsUnsupported");
-    expect(silent).not.toHaveProperty("skillsLeftOut");
+    for (const field of ["skillsLeftOut", "rulesUnsupported", "rulesLeftOut"]) expect(silent).not.toHaveProperty(field);
   });
 });

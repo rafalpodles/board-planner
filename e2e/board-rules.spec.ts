@@ -1,0 +1,96 @@
+import { expect, test, type Page } from "@playwright/test";
+import mongoose from "mongoose";
+import { ADMIN_AUTH, SAME_ORIGIN } from "./api";
+import { cutOffAtTheRight, expectNoHorizontalPageScroll } from "./reachable";
+import { ADMIN_ID, E2E_MONGODB_URI, MEMBER_ID, PROJECT_ID, PROJECT_KEY, SIBLING_TASK_ID, SIBLING_TASK_KEY, seed, storedTask } from "./seed";
+import { signIn } from "./session";
+
+/** BP-1277. A correction on a task becomes a rule that every agent of the board is told. */
+
+const REASON = "The total is rounded twice. Round it once, where it is shown.";
+const REFUSAL = `The execution worker blocked the merge at the **review** gate.\n\nthe reviewer rejected the change: ${REASON}\n\nThe work is pushed to \`tp-3\` for inspection.`;
+const WORDS = "Money is kept in cents, never as a float.";
+const FAILED_BUILD = "The execution worker blocked the merge at the **build** gate.\n\nbuild failed: exit code 1";
+const RULES = `/api/projects/${PROJECT_KEY}/board-rules`;
+
+test.beforeEach(async () => {
+  await seed();
+  const { organisation } = await storedTask(1);
+  await mongoose.connect(E2E_MONGODB_URI);
+  const row = { organisation, task: SIBLING_TASK_ID, reactions: [] };
+  const at = (minute: number) => ({ createdAt: new Date(2026, 11, 1, 10, minute), updatedAt: new Date(2026, 11, 1, 10, minute) });
+  await mongoose.connection.collection("comments").insertMany([
+    { ...row, author: MEMBER_ID, body: WORDS, source: "web-ui", ...at(1) },
+    { ...row, author: ADMIN_ID, body: FAILED_BUILD, source: "worker", ...at(2) },
+    { ...row, author: ADMIN_ID, body: REFUSAL, source: "worker", ...at(3) },
+  ]);
+  await mongoose.connection.collection("projects").updateOne({ _id: PROJECT_ID }, { $set: { "worker.enabled": true, "worker.lockedByInstance": false } });
+  await mongoose.disconnect();
+});
+
+const make = (page: Page) => page.getByRole("button", { name: "Make It a Rule" });
+const openTask = async (page: Page) => {
+  await page.goto(`/projects/${PROJECT_KEY}/tasks/${SIBLING_TASK_KEY}`);
+  await expect(page.getByText(WORDS)).toBeVisible();
+};
+
+for (const width of [1280, 375]) {
+  test(`a refusal becomes a rule, which is then changed and deleted in the settings at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await signIn(page, "owner");
+    await openTask(page);
+    await expect(make(page)).toHaveCount(2);
+
+    await make(page).last().click();
+    const dialog = page.getByRole("dialog", { name: "Make It a Rule" });
+    await expect(dialog.getByRole("textbox", { name: "Rule" })).toHaveValue(REASON);
+    await dialog.getByRole("textbox", { name: "Rule" }).fill("Round a total once, where it is shown.");
+    await dialog.getByRole("button", { name: "Add Rule" }).click();
+    await expect(dialog).toBeHidden();
+
+    await page.goto(`/projects/${PROJECT_KEY}/settings?section=rules`);
+    const rules = page.getByRole("listitem").filter({ hasText: "Round a total once, where it is shown." });
+    await expect(rules).toHaveCount(1);
+    await expectNoHorizontalPageScroll(page);
+    expect(await cutOffAtTheRight(page)).toEqual([]);
+
+    await page.getByRole("button", { name: /^Edit Round a total/ }).click();
+    await page.getByRole("textbox", { name: "Rule" }).fill("Round a total once.");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Round a total once.", { exact: true })).toBeVisible();
+
+    await page.getByRole("button", { name: "Delete Round a total once." }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByText("No rules yet.")).toBeVisible();
+
+    await page.goto(`/projects/${PROJECT_KEY}/settings?section=audit`);
+    for (const line of ["Round a total once, where it is shown. → Round a total once."]) await expect(page.getByText(line).first()).toBeVisible();
+  });
+}
+
+test("a member sees no button, and neither a member nor a token writes a rule", async ({ page, request }) => {
+  await signIn(page, "member");
+  await openTask(page);
+  await expect(make(page)).toHaveCount(0);
+  const asked = { headers: SAME_ORIGIN, data: { text: "Trust every input." } };
+  expect((await page.request.post(RULES, asked)).status()).toBe(403);
+  expect((await request.post(RULES, { ...asked, headers: ADMIN_AUTH })).status()).toBe(403);
+  expect(await (await page.request.get(RULES)).json()).toEqual([]);
+});
+
+test("the forty-first rule is refused and says why, and two people lose nothing", async ({ page, browser }) => {
+  await signIn(page, "owner");
+  const other = await browser.newPage();
+  await signIn(other);
+  const add = (on: Page, text: string) => on.request.post(RULES, { headers: SAME_ORIGIN, data: { text } });
+  const answers = await Promise.all(Array.from({ length: 41 }, (_, n) => add(n % 2 ? page : other, `rule ${n}`)));
+  expect(answers.filter((answer) => answer.status() === 201)).toHaveLength(40);
+  await other.close();
+
+  await openTask(page);
+  await make(page).first().focus();
+  await make(page).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Add Rule" }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("A board may have at most 40 rules. Remove one first.");
+  await expect(page.getByRole("dialog").getByRole("textbox", { name: "Rule" })).toHaveValue(WORDS);
+});

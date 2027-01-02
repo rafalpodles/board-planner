@@ -26,7 +26,7 @@ const ALICE_HERE = id();
 const GONE_HERE = id();
 const PM_HERE = id();
 
-function exportFile(extra: Row[] = [], roles: Row[] = []) {
+function exportFile(extra: Row[] = [], roles: Row[] = [], boardRules?: Row[]) {
   const project = id();
   const task = id();
   const alice = id();
@@ -35,7 +35,7 @@ function exportFile(extra: Row[] = [], roles: Row[] = []) {
   const ghost = id();
   const file = id();
   const rows = [
-    { collection: "Project", document: { _id: project, key: "MOON", name: "Moon", createdBy: alice, taskCounter: 3 } },
+    { collection: "Project", document: { _id: project, key: "MOON", name: "Moon", createdBy: alice, taskCounter: 3, ...(boardRules ? { boardRules } : {}) } },
     { collection: "Task", document: { _id: task, project, taskNumber: 3, title: "t", assignee: bob, watchers: [alice, bob], createdBy: ghost } },
     { collection: "Comment", document: { _id: id(), task, author: bob, body: "b" } },
     { collection: "ActivityLog", document: { _id: id(), task, project, user: pm, action: "updated" } },
@@ -225,6 +225,20 @@ describe("an import", () => {
     expect(uploads.restoreChunks).toHaveBeenCalledOnce();
     expect(pmUser).toHaveBeenCalledOnce();
     expect(writes.find((w) => w.model === "ProjectAuditLog" && w.rows[0].action === "project_imported")!.rows[0].lines).toContain("@alice was given Member");
+  });
+
+  it("brings the board's rules, says how many in the audit log, and names the ones it leaves out", async () => {
+    const file = exportFile([], [], [{ text: "One." }, { text: "Hidden\u202E." }, { text: "x".repeat(301) }]);
+    const spooled = await spoolExport(streamOf({ key: "SUN" }, file.gz));
+    try {
+      const fake = fakeDb();
+      const report = await runProjectImport(fake.db, IMPORTER, spooled, parseOptions(spooled.options), { dryRun: false });
+      expect(report.leftOut).toContain("2 board rules that a board here may not have");
+      expect(fake.writes.find((w) => w.model === "Project")!.rows[0].boardRules).toEqual([expect.objectContaining({ text: "One.", author: null })]);
+      expect(fake.writes.find((w) => w.model === "ProjectAuditLog" && w.rows[0].action === "project_imported")!.rows[0].lines).toContain("1 board rule for its agents");
+    } finally {
+      await spooled.dispose();
+    }
   });
 
   it.each([

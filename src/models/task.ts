@@ -262,7 +262,7 @@ const taskSchema = new Schema<ITask>(
         default: undefined,
       },
       withheld: {
-        type: [{ _id: false, runId: { type: String, required: true }, skillsUnsupported: { type: Boolean }, skillsLeftOut: { type: [String], default: undefined } }],
+        type: [{ _id: false, runId: { type: String, required: true }, skillsUnsupported: { type: Boolean }, skillsLeftOut: { type: [String], default: undefined }, rulesUnsupported: { type: Boolean }, rulesLeftOut: { type: Number } }],
         default: undefined,
       },
     },

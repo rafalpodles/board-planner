@@ -46,10 +46,12 @@ export function costLabel({ costUsd, costComplete }: { costUsd: number | null; c
 const SKILL_ORIGINS: Record<RunSkill["source"]["kind"], string> = { manual: "", github: "from GitHub", repository: "from the repository" };
 
 /** The skills a run was given, each with its version and where it came from, and what it went without; empty when there is nothing to say */
-export function skillsLabel({ skills = [], skillsUnsupported, skillsLeftOut = [] }: { skills?: RunSkill[] } & Withheld): string {
+export function skillsLabel({ skills = [], skillsUnsupported, skillsLeftOut = [], rulesUnsupported, rulesLeftOut = 0 }: { skills?: RunSkill[] } & Withheld): string {
   const named = skills.map(({ name, source, revision }) => [name, revision ? `v${revision}` : "", SKILL_ORIGINS[source.kind]].filter(Boolean).join(" "));
-  const missing = skillsUnsupported ? "Without the agent's skills: this machine is too old for them." : "";
-  const leftOut = skillsLeftOut.length > 0 ? `Left out: ${skillsLeftOut.join(", ")}` : "";
+  const lacking = [skillsUnsupported && "the agent's skills", rulesUnsupported && "the board's rules"].filter(Boolean);
+  const missing = lacking.length > 0 ? `Without ${lacking.join(" and ")}: this machine is too old for them.` : "";
+  const unusable = [...skillsLeftOut, ...(rulesLeftOut > 0 ? [`${rulesLeftOut} board ${rulesLeftOut === 1 ? "rule" : "rules"}`] : [])];
+  const leftOut = unusable.length > 0 ? `Left out: ${unusable.join(", ")}` : "";
   return [named.length > 0 ? `Skills: ${named.join(", ")}` : "", leftOut, missing].filter(Boolean).join(". ");
 }
 

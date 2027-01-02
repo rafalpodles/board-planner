@@ -17,6 +17,7 @@ import { BoardSection } from "./sections/BoardSection";
 import { TaskFieldsSection } from "./sections/TaskFieldsSection";
 import { IntegrationsSection } from "./sections/IntegrationsSection";
 import { NotificationsSection } from "./sections/NotificationsSection";
+import { BoardRulesSection } from "./sections/BoardRulesSection";
 import { PmAgentSection } from "./sections/PmAgentSection";
 import { WorkersSection } from "./sections/WorkersSection";
 import { TriageSection } from "./sections/TriageSection";
@@ -39,6 +40,7 @@ import {
   Import,
   Laptop,
   Link2,
+  ListChecks,
   SlidersHorizontal,
   Sparkles,
   Tag,
@@ -126,6 +128,15 @@ const SECTIONS: SectionMeta[] = [
     keywords: "worker agent autonomous merge branch diff model gates checkout repository lock",
     access: "worker.manage",
     icon: sectionIcon(Laptop),
+  },
+  {
+    id: "rules",
+    label: "Board Rules",
+    title: "Board Rules",
+    blurb: "Every agent on this board follows them.",
+    keywords: "rules agent instructions reviewer correction",
+    access: "agent.manage",
+    icon: sectionIcon(ListChecks),
   },
   {
     id: "pm",
@@ -382,6 +393,7 @@ export default function ProjectSettingsPage() {
             {s.id === "notifications" && <NotificationsSection {...sectionProps} />}
             {s.id === "integrations" && <IntegrationsSection {...sectionProps} />}
             {s.id === "workers" && <WorkersSection {...sectionProps} />}
+            {s.id === "rules" && <BoardRulesSection projectId={projectId} active={active === "rules"} />}
             {s.id === "pm" && <PmAgentSection {...sectionProps} />}
             {s.id === "triage" && <TriageSection {...sectionProps} />}
             {s.id === "import" && <ImportSection {...sectionProps} />}

@@ -28,6 +28,7 @@ vi.mock("./sections/TaskFieldsSection", () => ({ TaskFieldsSection: () => <p>Fie
 vi.mock("./sections/IntegrationsSection", () => ({ IntegrationsSection: () => null }));
 vi.mock("./sections/NotificationsSection", () => ({ NotificationsSection: () => <p>Notifications section</p> }));
 vi.mock("./sections/PmAgentSection", () => ({ PmAgentSection: () => null }));
+vi.mock("./sections/BoardRulesSection", () => ({ BoardRulesSection: () => <p>Rules section</p> }));
 vi.mock("./sections/WorkersSection", () => ({ WorkersSection: () => null }));
 vi.mock("./sections/AuditSection", () => ({ AuditSection: () => null }));
 
@@ -126,6 +127,17 @@ describe("the sections a role is shown (BP-1180)", () => {
     expect(screen.queryByText("Fields section")).toBeNull();
     expect(screen.queryByText("Board section")).toBeNull();
     expect(screen.queryByText("Showing Orbit")).toBeNull();
+  });
+
+  it("shows the board's rules to whoever may manage its agents, and to nobody else", async () => {
+    api.get.mockResolvedValue(as(["project.read", "agent.manage"]));
+    const { unmount } = render(<ProjectSettingsPage />);
+    expect(await screen.findByText("Rules section")).toBeTruthy();
+    unmount();
+    api.get.mockResolvedValue(as([...PRESET_ROLES.owner].filter((permission) => permission !== "agent.manage")));
+    render(<ProjectSettingsPage />);
+    await screen.findByText("Board section");
+    expect(screen.queryByText("Rules section")).toBeNull();
   });
 
   it("shows a member the task fields as well", async () => {
