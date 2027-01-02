@@ -137,13 +137,18 @@ describe("which jobs the jobs API shows never had a runner", () => {
 });
 
 const CHOSEN = [
-  { group: "board", shard: 1, specs: "e2e/epics.spec.ts" },
-  { group: "project", shard: 1, specs: "e2e/my-tasks.spec.ts" },
-  { group: "project", shard: 2, specs: "e2e/sidebar-fleet.spec.ts" },
+  { group: "board", server: "production", shard: 1, specs: "e2e/epics.spec.ts" },
+  { group: "project", server: "production", shard: 1, specs: "e2e/my-tasks.spec.ts" },
+  { group: "project", server: "dev", shard: 2, specs: "e2e/sidebar-fleet.spec.ts" },
 ];
 const planned = { result: "success", outputs: { e2e: JSON.stringify(CHOSEN), worker: "true" } };
-const e2eName = ({ group, shard }: { group: string; shard: number }) => `End to end — ${group} (shard ${shard})`;
-const passedJobs = (chosen: { group: string; shard: number }[]) =>
+interface Chosen {
+  group: string;
+  shard: number;
+  server?: string;
+}
+const e2eName = ({ group, shard, server = "dev" }: Chosen) => `End to end — ${group} (shard ${shard}, ${server})`;
+const passedJobs = (chosen: Chosen[]) =>
   chosen.map((job) => ({ name: e2eName(job), conclusion: "success", runner_name: "GitHub Actions 1", steps: [{}] }));
 
 describe("the e2e jobs the gate asks for", () => {
@@ -178,8 +183,11 @@ describe("the e2e jobs the gate asks for", () => {
   it("carry the name ci.yml gives them", () => {
     const workflow = readFileSync(join(import.meta.dirname, "../.github/workflows/ci.yml"), "utf8");
     const template = workflow.match(/^ {2}e2e:\n(?: {4}#.*\n)* {4}name: (.*)$/m)?.[1] ?? "";
-    const rendered = template.replace("${{ matrix.group }}", "project").replace("${{ matrix.shard }}", "2");
-    expect(plannedE2eJobs({ result: "success", outputs: { e2e: '[{"group":"project","shard":2}]' } })).toEqual([rendered]);
+    const rendered = (matrix: Chosen) =>
+      template.replace(/\$\{\{(.*?)\}\}/g, (_, expression) => String(new Function("matrix", `return ${expression}`)(matrix)));
+    for (const job of [{ group: "project", shard: 2, server: "production" }, { group: "project", shard: 2 }]) {
+      expect(plannedE2eJobs({ result: "success", outputs: { e2e: JSON.stringify([job]) } })).toEqual([rendered(job)]);
+    }
   });
 });
 

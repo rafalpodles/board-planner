@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { GROUPS, GROUP_NAMES } from "./groups";
+import { IN_THE_PRODUCTION_JOB, serverOf } from "./servers";
 import { evenCuts, median, planShards, SHARD_SECONDS, type E2eJob } from "./shards";
 import TIMES from "./spec-times.json";
 
 const sizes = (seconds: number[], parts: number) =>
   evenCuts(seconds, parts).map(([start, end]) => seconds.slice(start, end).reduce((a, b) => a + b, 0));
 const filesOf = (jobs: E2eJob[]) => jobs.flatMap((job) => job.specs.split(" "));
-const inOrder = (group: keyof typeof GROUPS) => [...GROUPS[group]].sort().map((spec) => `e2e/${spec}`);
+const sharded = (group: keyof typeof GROUPS) => [...GROUPS[group]].sort().filter((spec) => !IN_THE_PRODUCTION_JOB.includes(spec));
+const inOrder = (group: keyof typeof GROUPS) =>
+  (["production", "dev"] as const).flatMap((server) =>
+    sharded(group).filter((spec) => serverOf(spec) === server).map((spec) => `e2e/${spec}`)
+  );
 
 describe("evenCuts", () => {
   it("cuts by time, not by count", () => {
@@ -58,8 +63,21 @@ describe("planShards", () => {
     expect(planShards(["task-fields"], at(each * 1.01))).toHaveLength(2);
   });
 
-  it("cannot cut a group of one spec, however long it is", () => {
-    expect(planShards(["a11y"], { "a11y-sweep.spec.ts": SHARD_SECONDS * 3 })).toHaveLength(1);
+  it("cannot cut one spec, however long it is", () => {
+    const jobs = planShards(["a11y"], { "a11y-sweep.spec.ts": SHARD_SECONDS * 3 });
+    expect(jobs.filter((job) => job.server === "production")).toHaveLength(1);
+  });
+
+  it("starts one server in a job, the one its specs are declared for", () => {
+    for (const { server, specs } of planShards(GROUP_NAMES, TIMES)) {
+      expect(specs.split(" ").filter((spec) => serverOf(spec.slice("e2e/".length)) !== server)).toEqual([]);
+    }
+  });
+
+  it("leaves out only what the production job runs on every push", () => {
+    const planned = filesOf(planShards(GROUP_NAMES, TIMES)).map((spec) => spec.slice("e2e/".length));
+    const left = Object.values(GROUPS).flat().filter((spec) => !planned.includes(spec));
+    expect(left.sort()).toEqual([...IN_THE_PRODUCTION_JOB].sort());
   });
 
   it("names each file so that Playwright's pattern matches no other", () => {
@@ -76,10 +94,13 @@ describe("e2e/spec-times.json", () => {
     for (const [spec, seconds] of Object.entries(TIMES)) expect(seconds, spec).toBeGreaterThan(0);
   });
 
-  it("cuts every group into shards that differ by less than a third", () => {
+  it("cuts every group into shards that differ by less than a third on one server", () => {
     for (const group of GROUP_NAMES) {
-      const seconds = planShards([group], TIMES).map((job) => job.seconds);
-      expect(Math.min(...seconds), `${group}: ${seconds}`).toBeGreaterThan((Math.max(...seconds) * 2) / 3);
+      for (const server of ["production", "dev"]) {
+        const seconds = planShards([group], TIMES).filter((job) => job.server === server).map((job) => job.seconds);
+        if (seconds.length < 2) continue;
+        expect(Math.min(...seconds), `${group} on ${server}: ${seconds}`).toBeGreaterThan((Math.max(...seconds) * 2) / 3);
+      }
     }
   });
 });
