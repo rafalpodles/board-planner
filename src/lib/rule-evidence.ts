@@ -17,7 +17,7 @@ const READS_PER_WINDOW = 60;
 const READ_WINDOW_MS = 10 * 60_000;
 
 /**
- * `full` also looks for a pull request the board has not linked yet: a worker reports seconds after its
+ * `full` also looks for pull requests the board has not linked yet: a worker reports seconds after its
  * merge, before any sync. `linked` rereads only what is linked, `none` judges on what is stored.
  */
 export type RereadDepth = "full" | "linked" | "none";
@@ -60,6 +60,7 @@ async function linkWhatIsMissing(db: ScopedDb, project: SyncableProject, task: T
   );
   const links = found
     .flat()
+    .filter(({ url }) => !(task.linkedPRs ?? []).some((link) => link.url === url))
     .sort((one, other) => other.updatedAt.getTime() - one.updatedAt.getTime())
     .slice(0, MOST_READ)
     .map(({ matchedTaskNumbers: _numbers, ...pr }) => ({ ...pr, provider: "github" as const, ci: "unknown" as const }) as unknown as ILinkedPR);
@@ -101,11 +102,13 @@ export async function rereadForRules(db: ScopedDb, projectId: string, task: Task
   }
 
   const read = async (): Promise<Unread | null> => {
-    const links = linked.length > 0 ? linked : await linkWhatIsMissing(db, project, task, repositories);
-    const answers = await Promise.allSettled(links.map((link) => rereadPullRequest(db, project, link)));
+    const reread = (links: ILinkedPR[]) => Promise.all(links.map((link) => rereadPullRequest(db, project, link)));
+    // Beside what is linked too: a second pull request may have merged seconds ago, after the first was closed
+    const missing = depth === "full" ? linkWhatIsMissing(db, project, task, repositories).then(reread) : Promise.resolve([]);
+    const answers = await Promise.allSettled([...linked.map(async (link) => reread([link])), missing]);
     const refused = answers.find((answer) => answer.status === "rejected");
     if (refused) return nothingRead(why(refused.reason));
-    const noCi = answers.some((answer) => answer.status === "fulfilled" && answer.value?.ci === "unknown");
+    const noCi = answers.some((answer) => answer.status === "fulfilled" && answer.value.some((pull) => pull?.ci === "unknown"));
     return noCi ? { why: "GitHub did not say what CI has found", rules: ["ci"] } : null;
   };
   return withinDeadline(

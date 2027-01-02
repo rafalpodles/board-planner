@@ -224,6 +224,16 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       expect(await db.ActivityLog.countDocuments({ task: id, action: "rule_refused" })).toBe(0);
     });
 
+    it("finds the second pull request when the one it knows was closed", async () => {
+      const id = await task({ linkedPRs: [link({ state: "closed", ci: "none", ciPassed: false })] });
+      const { key } = (await db.Project.findById(projectId).lean())!;
+      github.pulls.set(7, { number: 7, state: "closed", title: `feat: it (${key}-1)` });
+      github.pulls.set(9, { number: 9, merged: true, title: `feat: it again (${key}-1)` });
+      expect((await move(id, "worker")).status).toBe(200);
+      expect(await stored(id)).toMatchObject({ status: "done", linkedPRs: [{ number: 7 }, { number: 9, state: "merged" }] });
+      expect(github.calls.filter((path) => path.endsWith("/pulls/7"))).toHaveLength(1);
+    });
+
     it("takes no pull request of another repository, nor one merged into another branch", async () => {
       const foreign = await task({ linkedPRs: [link({ url: "https://github.com/me/own/pull/7" })] });
       refusedFor(await move(foreign, "admin"), "merged:other_repository", "ci:other_repository");

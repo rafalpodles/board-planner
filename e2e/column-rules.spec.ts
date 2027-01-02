@@ -102,7 +102,7 @@ test("only a person with the permission moves it anyway, and only with a reason"
   const moved = await page.request.patch(`${PROJECT}/tasks/${taskId}/status`, { headers: SAME_ORIGIN, data: anyway });
   expect(moved.status(), await moved.text()).toBe(200);
   const history = await (await page.request.get(`${PROJECT}/tasks/${taskId}/activity`)).json();
-  expecthistory.toContainEqual(
+  expect(history).toContainEqual(
     expect.objectContaining({ action: "rule_overridden", oldValue: "Checked by hand", newValue: MISSING })
   );
 });
