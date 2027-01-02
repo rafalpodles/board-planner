@@ -6,7 +6,7 @@ import { useApi } from "@/hooks/use-api";
 import { useToast } from "@/components/ui/Toast";
 import { Badge } from "@/components/ui/Badge";
 import { LoadFailed } from "@/components/ui/LoadFailed";
-import { PRIORITY_LABELS, DEFAULT_PROJECT_ICON, ColumnRole, Priority, TaskStatus } from "@/types";
+import { ApiReviewQueue, PRIORITY_LABELS, DEFAULT_PROJECT_ICON, ColumnRole, Priority, TaskStatus } from "@/types";
 import { ROLE_ORDER } from "@/lib/columns";
 import { projectPath, taskPath } from "@/lib/urls";
 import { PageHeader } from "@/components/shell/PageHeader";
@@ -15,6 +15,8 @@ import { ListRow, ListRows } from "@/components/ui/ListRow";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { EmptyState } from "@/components/settings/SettingsCard";
 import { Loading } from "@/components/ui/Spinner";
+import { ReviewQueue } from "@/components/my-tasks/ReviewQueue";
+import { useAuth } from "@/hooks/use-auth";
 
 interface MyTask {
   _id: string;
@@ -46,11 +48,14 @@ const orderOf = (task: MyTask) =>
 
 export default function MyTasksPage() {
   const [tasks, setTasks] = useState<MyTask[]>([]);
+  // Null when it could not be loaded. Every load is a new queue, with nothing of the last one's left on a row
+  const [queue, setQueue] = useState<{ load: number; waiting: ApiReviewQueue | null }>({ load: 0, waiting: null });
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [hideDone, setHideDone] = useState(true);
   const api = useApi();
   const { toast } = useToast();
+  const { user } = useAuth();
   const loadSeq = useRef(0);
 
   const load = useCallback(() => {
@@ -58,10 +63,11 @@ export default function MyTasksPage() {
     // replaced by the failure of the load it replaced, or the other way round
     const seq = ++loadSeq.current;
     setLoading(true);
-    api
-      .get("/api/tasks/mine")
-      .then((mine: IncomingTask[]) => {
+    const review: Promise<ApiReviewQueue | null> = api.get("/api/tasks/review").catch(() => null);
+    Promise.all([api.get("/api/tasks/mine"), review])
+      .then(([mine, waiting]: [IncomingTask[], ApiReviewQueue | null]) => {
         if (seq !== loadSeq.current) return;
+        setQueue({ load: seq, waiting });
         setTasks(mine.filter((task): task is MyTask => !!task.project));
         setFailed(false);
       })
@@ -118,14 +124,20 @@ export default function MyTasksPage() {
             message="Failed to load your tasks."
             onRetry={load}
           />
-        ) : sorted.length === 0 ? (
-          <EmptyState page>
-            {tasks.length === 0
-              ? "No tasks assigned to you. A task appears here once somebody assigns it to you."
-              : "All your tasks are done. Clear Hide Done to see them."}
-          </EmptyState>
         ) : (
           <div className="space-y-6">
+            {queue.waiting ? (
+              <ReviewQueue key={queue.load} queue={queue.waiting} viewerId={user?._id} />
+            ) : (
+              <LoadFailed variant="row" className="mb-0" testId="review-queue-error" message="Failed to load what waits for you." onRetry={load} />
+            )}
+            {sorted.length === 0 && (
+              <EmptyState page>
+                {tasks.length === 0
+                  ? "No tasks assigned to you. A task appears here once somebody assigns it to you."
+                  : "All your tasks are done. Clear Hide Done to see them."}
+              </EmptyState>
+            )}
             {Object.values(grouped).map(({ project, tasks: projectTasks }) => (
               <section key={project._id} aria-label={project.name}>
                 <Link

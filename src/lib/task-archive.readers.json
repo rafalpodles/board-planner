@@ -18,6 +18,7 @@
     "src/ee/connectors/tracker/send.ts",
     "src/lib/epics.ts",
     "src/lib/pm/board-review.ts",
+    "src/lib/review-queue.ts",
     "src/lib/pm/tools.ts",
     "src/lib/task-context.ts",
     "src/lib/task-hold-service.ts",

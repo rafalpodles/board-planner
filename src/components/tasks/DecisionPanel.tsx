@@ -16,6 +16,8 @@ interface DecisionPanelProps {
   canAnswer?: boolean;
   /** Told of an answer that was recorded, or of why it was not, in place of the toast */
   onSettled?: (refusal: unknown) => void;
+  /** Inside a row that already says it is a refused change */
+  inRow?: boolean;
 }
 
 /** What the panel calls a machine the fleet no longer names. */
@@ -174,7 +176,7 @@ function waitsForTheMachine(state: TaskDecisionState, acceptable: boolean): stri
 
 type Asking = "accept" | "abandon" | null;
 
-export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnswer = true, onSettled }: DecisionPanelProps) {
+export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnswer = true, onSettled, inRow = false }: DecisionPanelProps) {
   const api = useApi();
   const { toast } = useToast();
   const [busy, setBusy] = useState<"accept" | "decline" | "abandon" | null>(null);
@@ -306,11 +308,11 @@ export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnsw
 
   return (
     <section className="flex flex-col gap-3" data-testid="decision-panel">
-      <SectionLabel>Refused Change</SectionLabel>
+      {!inRow && <SectionLabel>Refused Change</SectionLabel>}
 
       {/* bg-bg-card, not bg-bg-input: the two chips below use bg-bg-hover, which is the SAME colour
           as bg-bg-input in both themes, and text-danger falls to 3.74:1 on it. */}
-      <div className="flex flex-col gap-3 rounded-lg border border-border bg-bg-card p-4">
+      <div className={`flex flex-col gap-3 ${inRow ? "" : "rounded-lg border border-border bg-bg-card p-4"}`}>
         {/* One live region across every state, so a verdict's outcome is announced rather than
             silently replacing the headline — the shape the autosave status already uses. */}
         <div role="status" aria-live="polite" className="flex flex-col gap-1">

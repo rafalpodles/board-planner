@@ -112,6 +112,7 @@ export const GROUPS = {
     "save-bar-keeps-its-button.spec.ts",
     "project-dashboard.spec.ts",
     "my-tasks.spec.ts",
+    "review-queue.spec.ts",
     "projects-list.spec.ts",
     "onboarding-next-step.spec.ts",
     "project-audit-log.spec.ts",

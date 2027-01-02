@@ -197,10 +197,12 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
           >
             {headlineFor(standing, task)}
           </h2>
-          <p className="text-meta text-text-muted">
-            {question.askedBy.stepName ? `Asked during ${question.askedBy.stepName} · ` : "Asked "}
-            {timeAgo(question.askedAt)}
-          </p>
+          {!inRow && (
+            <p className="text-meta text-text-muted">
+              {question.askedBy.stepName ? `Asked during ${question.askedBy.stepName} · ` : "Asked "}
+              {timeAgo(question.askedAt)}
+            </p>
+          )}
         </div>
 
         <QuestionText question={question} />
