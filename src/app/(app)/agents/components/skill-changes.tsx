@@ -8,6 +8,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Loading } from "@/components/ui/Spinner";
 import { Tag } from "@/components/ui/Tag";
 import { aroundChanges, lineDiff, lineEndsChanged } from "@/lib/line-diff";
+import { isScript, SKILL_ENTRY_FILE } from "@/lib/skill-rules";
 import { Footer } from "./dialogs";
 import { LeftOut } from "./github-skills";
 import type { ApiSkillSummary, SkillText, SkillUpdate } from "@/types";
@@ -17,20 +18,25 @@ interface Change {
   state: "New" | "Removed" | "Changed";
   before: string;
   after: string;
+  isScript?: boolean;
 }
+
+const placeOf = ({ label, isScript }: Change) => (label === SKILL_ENTRY_FILE ? 0 : isScript ? 1 : 2);
 
 function changesOf(before: SkillText, after: SkillText): Change[] {
   const old = new Map(before.files.map(({ path, text }) => [path, text]));
   const now = new Map(after.files.map(({ path, text }) => [path, text]));
   const field = (label: string, from: string, to: string): Change[] => (from === to ? [] : [{ label, state: "Changed", before: from, after: to }]);
+  const files = [...new Set([...now.keys(), ...old.keys()])].flatMap((path): Change[] => {
+    const [from, to] = [old.get(path), now.get(path)];
+    if (from === to) return [];
+    const state = from === undefined ? "New" : to === undefined ? "Removed" : "Changed";
+    return [{ label: path, state, before: from ?? "", after: to ?? "", isScript: [from, to].some((text) => isScript(path, text)) }];
+  });
   return [
     ...field("Name", before.name, after.name),
     ...field("Description", before.description, after.description),
-    ...[...new Set([...now.keys(), ...old.keys()])].flatMap((path): Change[] => {
-      const [from, to] = [old.get(path), now.get(path)];
-      if (from === to) return [];
-      return [{ label: path, state: from === undefined ? "New" : to === undefined ? "Removed" : "Changed", before: from ?? "", after: to ?? "" }];
-    }),
+    ...files.sort((a, b) => placeOf(a) - placeOf(b)),
   ];
 }
 
@@ -113,6 +119,7 @@ function ChangedFile({ change, folded }: { change: Change; folded: boolean }) {
           <span className="min-w-0 wrap-anywhere">{change.label}</span>
         )}
         <Tag>{change.state}</Tag>
+        {change.isScript && <Tag>Script</Tag>}
       </p>
       {open && <Difference {...change} />}
     </li>
@@ -181,7 +188,7 @@ export function UpdateSkillDialog({
         {!update && (failure ? <LoadFailed testId="update-error" message={failure} onRetry={read} /> : <Loading label="Loading the changes" className="py-8" />)}
         {update?.after && (
           <SkillChanges
-            heading={`${skill.source.commit.slice(0, 7)} to ${update.commit.slice(0, 7)} on ${skill.source.ref}`}
+            heading={`${[...new Set([skill.source.commit, update.commit])].map((commit) => commit.slice(0, 7)).join(" to ")} on ${skill.source.ref}`}
             before={update.before}
             after={update.after}
           />

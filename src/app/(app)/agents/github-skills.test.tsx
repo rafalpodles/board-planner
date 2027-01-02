@@ -22,7 +22,7 @@ const skill = (name: string, over: Partial<FoundSkill> = {}): FoundSkill => ({
   path: `skills/${name}`,
   name,
   description: `About ${name}`,
-  files: [{ path: "SKILL.md", bytes: 2 * KB, sha: "a".repeat(40) }],
+  files: [{ path: "SKILL.md", bytes: 2 * KB, sha: "a".repeat(40), isScript: false }],
   filesMore: 0,
   bytes: 2 * KB,
   leftOut: [],
@@ -220,11 +220,11 @@ describe("adding skills from GitHub", () => {
 
   it("reads a file as text, only when it is opened", async () => {
     look = found([
-      skill("review", { description: HOSTILE, leftOut: [{ path: "run.py", reason: "Script" }], leftOutMore: 3, filesMore: 4 }),
+      skill("review", { description: HOSTILE, leftOut: [{ path: "logo.png", reason: "Type not supported" }], leftOutMore: 3, filesMore: 4 }),
     ]);
     await find();
     fireEvent.click(button(/^Files of review:/));
-    expect(dialog().getByText("run.py").textContent).toContain("Left out: script");
+    expect(dialog().getByText("logo.png").textContent).toContain("Left out: type not supported");
     expect(dialog().getByText("3 more files left out")).toBeTruthy();
     expect(dialog().getByText("4 more files")).toBeTruthy();
     expect(button(/^Files of review:/).textContent).toBe("Files of review: 5 files, 2 KB, 4 left out");
@@ -234,6 +234,16 @@ describe("adding skills from GitHub", () => {
     expect(document.querySelector("img")).toBeNull();
     const query = new URLSearchParams(api.get.mock.calls.at(-1)?.[0].split("?")[1]);
     expect(Object.fromEntries(query)).toEqual({ address: ADDRESS, commit: C, path: "skills/review/SKILL.md", sha: "a".repeat(40) });
+  });
+
+  it("counts the scripts before the files are opened, and marks each", async () => {
+    const file = (path: string, isScript: boolean) => ({ path, bytes: KB, sha: "b".repeat(40), isScript });
+    look = found([skill("review", { files: [file("SKILL.md", false), file("run.py", true), file("tool", true), file("part.xsd", false)] })]);
+    await find();
+    fireEvent.click(button(/^Files of review: 4 files, 2 KB, 2 scripts$/));
+    expect(dialog().getAllByText("Script").map((tag) => tag.parentElement?.querySelector("button")?.textContent)).toEqual(["run.py", "tool"]);
+    fireEvent.click(button("run.py"));
+    await waitFor(() => expect(document.querySelector("pre")?.textContent).toBe(HOSTILE));
   });
 
   it("says when a file could not be read, and reads it again", async () => {

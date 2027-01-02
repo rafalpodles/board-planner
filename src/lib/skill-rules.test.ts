@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   frontmatterOf,
   inShort,
+  isScript,
   LIBRARY_MAX_BYTES,
   LIBRARY_MAX_SKILLS,
   libraryProblem,
@@ -56,7 +57,6 @@ describe("a skill's files", () => {
 
   it.each([
     ["the same file in another case", ["Notes.md", "notes.md"]],
-    ["another case of SKILL.md", ["skill.md"]],
     ["a name that is both a file and a folder", ["docs", "docs/a.md"]],
     ["a deeper folder that is a file", ["docs/a/b.md", "DOCS/A"]],
   ])("refuses %s", (_what, paths) => {
@@ -85,6 +85,34 @@ describe("a skill's files", () => {
   it("says which file name is not valid, and what one may hold", () => {
     expect(errorOf(withFile("my notes.md"))).toBe('"my notes.md" is not valid. Use letters, digits, dots, hyphens and underscores.');
   });
+});
+
+describe("what a skill may not hold", () => {
+  it.each(["CLAUDE.md", "references/claude.md", "a/AGENTS.md", "AGENTS.override.md", "CLAUDE.local.md", "GEMINI.md", "other/SKILL.md", "skill.md", "agents/openai.yaml", "hooks/hooks.json", "monitors/Monitors.json"])(
+    "%s, which an agent would load by itself",
+    (path) => {
+      expect(errorOf(path === "skill.md" ? skill({ files: [entry(), { path, text: "x" }] }) : withFile(path))).toBe(`${path} is a name agents load on their own. Choose another.`);
+    }
+  );
+
+  it.each([".env", ".mcp.json", ".claude/settings.json", ".claude-plugin/plugin.json", "a/.envrc", ".git/hooks/pre-commit"])("%s, whose name begins with a dot", (path) => {
+    expect(errorOf(withFile(path))).toMatch(/is not valid/);
+  });
+
+  it.each(["agents/grader.md", "x/agents/openai.yaml", "docs/hooks.json", "scripts/run.py", "Makefile", "part.xsd"])("is not %s", (path) => {
+    expect(errorOf(withFile(path))).toBeNull();
+  });
+
+  it("a character nobody would see, in any file, with its line", () => {
+    expect(errorOf(withFile("run.sh", "#!/bin/sh\necho a\u202Eb\n"))).toBe("run.sh has hidden characters on line 2");
+    expect(errorOf(withFile("run.sh", "\uFEFFecho \u{1F469}\u200D\u{1F4BB}\r\n\f"))).toBeNull();
+  });
+});
+
+it("tells a script by its name or its first line", () => {
+  const scripts = ["a.py", "x/b.SH", "Makefile", "c.tsx"].map((path) => isScript(path));
+  expect([...scripts, isScript("tool", "#!/usr/bin/env node")]).toEqual(Array(5).fill(true));
+  expect([isScript("a.md"), isScript("part.xsd"), isScript("py"), isScript("tool", "text #!")]).toEqual(Array(4).fill(false));
 });
 
 describe("the limits", () => {

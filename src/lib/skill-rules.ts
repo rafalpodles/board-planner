@@ -21,6 +21,27 @@ export const SKILL_ENTRY_FILE = "SKILL.md";
 export const RESERVED_SKILL_NAMES: readonly string[] = ["board-rules"];
 
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+// What a coding agent reads or runs by itself once the folder is on a machine: its instruction files and a second
+// skill anywhere, Codex's metadata with MCP servers and a plugin's hooks and monitors at the top. A name that begins
+// with a dot is refused by PATH_SEGMENT.
+const LOADED_ANYWHERE = new Set(["claude.md", "claude.local.md", "agents.md", "agents.override.md", "gemini.md", "skill.md"]);
+const LOADED_AT_THE_TOP = new Set(["agents/openai.yaml", "hooks/hooks.json", "monitors/monitors.json"]);
+
+const SCRIPT_TYPES =
+  /\.(?:sh|bash|zsh|ksh|csh|fish|ps1|psm1|bat|cmd|vbs|applescript|awk|tcl|py|pyw|ipynb|rb|pl|pm|php|lua|r|jl|jsx?|mjs|cjs|tsx?|mts|cts|go|rs|java|kts?|groovy|gradle|scala|swift|dart|exs?|c|cc|cpp|h|hpp|cs|mk)$|(?:^|\/)(?:Makefile|Rakefile|Justfile)$/i;
+// Marks that turn text round on the screen and characters no screen draws: the reader would not see what is saved.
+// The joiners U+200C and U+200D, the emoji marks U+FE0E and U+FE0F, a form feed, as licences have, and a byte
+// order mark at the start are ordinary text.
+const UNSEEN =
+  /[\0-\x08\v\x0E-\x1F\x7F-\x9F\u00AD\u034F\u061C\u115F\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0D\uFFA0\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]|(?<!^)\uFEFF/u;
+
+export const isScript = (path: string, text = "") => SCRIPT_TYPES.test(path) || text.startsWith("#!");
+
+export function unseenProblem(path: string, text: string): string | null {
+  const at = text.search(UNSEEN);
+  return at === -1 ? null : `${path} has hidden characters on line ${text.slice(0, at).split("\n").length}`;
+}
+
 const PATH_SEGMENT = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
 
 export interface SkillFile {
@@ -58,6 +79,9 @@ export function pathProblem(path: string): string | null {
   if (!path.split("/").every((segment) => PATH_SEGMENT.test(segment))) {
     return `${quoted(path)} is not valid. Use letters, digits, dots, hyphens and underscores.`;
   }
+  const key = path.toLowerCase();
+  const isLoaded = LOADED_AT_THE_TOP.has(key) || (path !== SKILL_ENTRY_FILE && LOADED_ANYWHERE.has(key.split("/").at(-1) ?? ""));
+  if (isLoaded) return `${path} is a name agents load on their own. Choose another.`;
   return null;
 }
 
@@ -95,6 +119,7 @@ function filesProblem(files: readonly SkillFile[]): string | null {
   return (
     sizesProblem(files.map(({ path, text }) => ({ path, bytes: textBytes(text) }))) ??
     (binary ? `${binary.path} is not a text file` : null) ??
+    files.reduce<string | null>((found, { path, text }) => found ?? unseenProblem(path, text), null) ??
     (files.find((file) => file.path === SKILL_ENTRY_FILE)?.text.trim() ? null : `A skill needs instructions, in ${SKILL_ENTRY_FILE}`)
   );
 }

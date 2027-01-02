@@ -165,7 +165,7 @@ export async function checkSkills(organisation: unknown, skills: readonly Instal
 
 type LeftOut = Pick<Folder, "leftOut" | "leftOutMore">;
 
-// Not kept, though what is kept may call them: a person is told when they are others than before
+// Not kept, though what is kept may need them: a person is told when they are others than before
 async function newlyLeftOut(repository: Repository, { commit, path }: SkillSource, { leftOut, leftOutMore }: Folder): Promise<LeftOut> {
   const now: LeftOut = { leftOut, leftOutMore };
   if (leftOut.length + leftOutMore === 0) return now;

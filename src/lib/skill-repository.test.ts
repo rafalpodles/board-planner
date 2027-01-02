@@ -222,7 +222,7 @@ describe("looking for skills", () => {
       ["many", "many", "A skill may hold at most 80 files"],
       ["odd", "Odd Name", "Name not allowed"],
       ["bare", "bare", "No description"],
-      ["turned", "turned", "SKILL.md has hidden characters"],
+      ["turned", "turned", "SKILL.md has hidden characters on line 3"],
       ["binary", "binary", "SKILL.md is not a text file"],
       ["escaped", "escaped", "The description has hidden characters"],
       ["long", "long", "The description may have at most 1024 characters"],
@@ -235,7 +235,7 @@ describe("looking for skills", () => {
 describe("the files of a skill", () => {
   const at = (path: string, mode = "100644", type = "blob") => ({ path, mode, type, sha: C, size: 1 });
 
-  it("leaves out scripts, links, submodules and what is no text, each with its reason", () => {
+  it("keeps every file that may be text, and leaves out the others, each with its reason", () => {
     const [skill] = skillFolders([
       at("a/SKILL.md"),
       at("a/LICENSE"),
@@ -244,17 +244,31 @@ describe("the files of a skill", () => {
       at("a/run", "100755"),
       at("a/logo.png"),
       at("a/schemas/part.xsd"),
+      at("a/Makefile"),
+      at("a/fonts/Mono.TTF"),
+      at("a/CLAUDE.md"),
+      at("a/agents/openai.yaml"),
+      at("a/.env"),
       at("a/link.md", "120000"),
       at("a/lib", "160000", "commit"),
       at("a/my notes.md"),
       at("b.md"),
     ]);
-    expect(skill.files.map((file) => file.path)).toEqual(["SKILL.md", "LICENSE", "notes.txt"]);
+    expect(skill.files.map((file) => [file.path, file.isScript])).toEqual([
+      ["SKILL.md", false],
+      ["LICENSE", false],
+      ["notes.txt", true],
+      ["scripts/run.py", true],
+      ["run", true],
+      ["schemas/part.xsd", false],
+      ["Makefile", true],
+    ]);
     expect(skill.leftOut.map(({ path, reason }) => [path, reason])).toEqual([
-      ["scripts/run.py", "Script"],
-      ["run", "Script"],
       ["logo.png", "Type not supported"],
-      ["schemas/part.xsd", "Type not supported"],
+      ["fonts/Mono.TTF", "Type not supported"],
+      ["CLAUDE.md", "Name not allowed"],
+      ["agents/openai.yaml", "Name not allowed"],
+      [".env", "Name not allowed"],
       ["link.md", "Link"],
       ["lib", "Submodule"],
       ["my notes.md", "Name not allowed"],
@@ -310,7 +324,7 @@ describe("reading one file", () => {
     async (hidden) => {
       const text = `a${hidden}b`;
       answers[`${RAW}/x.md`] = { body: Buffer.from(text) };
-      await expect(readSourceFile(acme, C, "x.md", sha(text))).rejects.toThrow("x.md has hidden characters");
+      await expect(readSourceFile(acme, C, "x.md", sha(text))).rejects.toThrow("x.md has hidden characters on line 1");
     }
   );
 

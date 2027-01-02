@@ -11,12 +11,14 @@ import {
   descriptionProblem,
   frontmatterOf,
   inShort,
+  isScript,
   nameProblem,
   pathProblem,
   SKILL_ENTRY_FILE,
   SKILL_FILE_MAX_BYTES,
   SKILL_MAX_FILES,
   sizesProblem,
+  unseenProblem,
   type SkillDraft,
 } from "./skill-rules";
 import type { FoundSkill, FoundSkills } from "@/types";
@@ -39,13 +41,9 @@ const MAX_OVERRUN = 10;
 const TREE_MAX_BYTES = 16 * 1024 * 1024;
 const HOSTED_API = "https://api.github.com";
 
-const TEXT_TYPES = /\.(?:md|markdown|txt|json|jsonl|ya?ml|toml|csv|tsv|xml)$|(?:^|\/)(?:LICEN[CS]E|NOTICE|COPYING)$/i;
-const SCRIPT_TYPES = /\.(?:sh|bash|zsh|fish|ps1|bat|cmd|py|ipynb|rb|pl|php|lua|r|jsx?|mjs|cjs|tsx?|mts|cts|go|rs|java|kts?|swift|c|cc|cpp|cs)$/i;
-// Marks that turn text round on the screen and characters no screen draws: the reader would not see what is saved.
-// The joiners U+200C and U+200D, the emoji marks U+FE0E and U+FE0F, a form feed, as licences have, and a byte
-// order mark at the start are ordinary text.
-const UNSEEN =
-  /[\0-\x08\v\x0E-\x1F\x7F-\x9F\u00AD\u034F\u061C\u115F\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0D\uFFA0\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]|(?<!^)\uFEFF/u;
+// Told by the name, since a look reads no more than each SKILL.md. Any other file is kept and has to be text when it is read.
+const BINARY_TYPES =
+  /\.(?:png|jpe?g|gif|webp|bmp|ico|icns|tiff?|avif|heic|psd|ai|ttf|otf|ttc|eot|woff2?|pdf|docx?|dotx?|docm|xlsx?|xltx|xlsm|pptx?|potx|pptm|od[tsp]|pages|numbers|key|zip|gz|tgz|bz2|xz|zst|7z|rar|tar|jar|war|whl|egg|gem|nupkg|crx|vsix|skill|deb|rpm|dmg|iso|pkg|apk|mp[34]|m4[av]|wav|ogg|flac|aac|mov|avi|webm|mkv|exe|dll|so|dylib|a|o|obj|lib|bin|dat|class|py[cod]|wasm|node|db|sqlite3?|pickle|pkl|np[yz]|parquet|pth?|onnx|safetensors|h5|mo)$/i;
 export const NO_FOLDER = "There is no such folder there.";
 export const TOO_LARGE = "That is too large to read whole. Paste the address of one folder.";
 
@@ -274,7 +272,7 @@ const within = (folder: string, path: string) => (folder ? path.slice(folder.len
 function leftOutReason({ path, mode, type }: TreeEntry): string | null {
   if (type === "commit") return "Submodule";
   if (mode === "120000") return "Link";
-  if (!TEXT_TYPES.test(path)) return SCRIPT_TYPES.test(path) || mode === "100755" ? "Script" : "Type not supported";
+  if (BINARY_TYPES.test(path)) return "Type not supported";
   return pathProblem(path) ? "Name not allowed" : null;
 }
 
@@ -295,7 +293,7 @@ export function skillFolders(entries: readonly TreeEntry[]): Folder[] {
   }
   return [...owned].map(([path, files]) => {
     const judged = files.map((file) => ({ file, reason: leftOutReason(file) }));
-    const kept = judged.flatMap(({ file, reason }) => (reason ? [] : [{ path: file.path, bytes: file.size, sha: file.sha }]));
+    const kept = judged.flatMap(({ file, reason }) => (reason ? [] : [{ path: file.path, bytes: file.size, sha: file.sha, isScript: file.mode === "100755" || isScript(file.path) }]));
     const leftOut = judged.flatMap(({ file, reason }) => (reason && !hasControlCharacters(file.path) ? [{ path: file.path, reason }] : []));
     return {
       path,
@@ -324,7 +322,7 @@ export async function readSourceFile(repository: Repository, commit: string, pat
     // One file that GitHub will not give is no reason to doubt the others
     throw error instanceof GitHubRefused && error.status < 500 && error.status !== 429 ? refuse(UNREADABLE, 502) : error;
   });
-  const name = path.split("/").at(-1);
+  const name = path.slice(path.lastIndexOf("/") + 1);
   const body = await bytesOf(response, SKILL_FILE_MAX_BYTES);
   if (!body) throw refuse(`${name} is too large`);
   if (blobHash(body, sha.length) !== sha) throw refuse(UNREADABLE, 502);
@@ -334,7 +332,8 @@ export async function readSourceFile(repository: Repository, commit: string, pat
   } catch {
     throw refuse(`${name} is not a text file`);
   }
-  if (UNSEEN.test(text)) throw refuse(`${name} has hidden characters`);
+  const unseen = unseenProblem(name, text);
+  if (unseen) throw refuse(unseen);
   return text;
 }
 
@@ -351,7 +350,7 @@ function problemIn(name: string, description: string, files: Folder["files"]): s
   if (nameProblem(name)) return "Name not allowed";
   if (!description) return "No description";
   // An escape in the front matter is plain text in the file and a hidden character once it is read
-  if (UNSEEN.test(description)) return "The description has hidden characters";
+  if (unseenProblem("", description)) return "The description has hidden characters";
   const problem = descriptionProblem(description) ?? sizesProblem(files);
   return problem && inShort(problem);
 }

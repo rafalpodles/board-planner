@@ -230,9 +230,9 @@ describe("the changes of an update", () => {
     await openUpdate();
     expect(dialog().queryByText(/Left out/)).toBeNull();
     cleanup();
-    update = { ...update, leftOut: [{ path: "run.sh", reason: "Script" }], leftOutMore: 2 };
+    update = { ...update, leftOut: [{ path: "logo.png", reason: "Type not supported" }], leftOutMore: 2 };
     await openUpdate();
-    expect(dialog().getByText("Left out: script").parentElement?.textContent).toBe("run.sh Left out: script");
+    expect(dialog().getByText("Left out: type not supported").parentElement?.textContent).toBe("logo.png Left out: type not supported");
     expect(dialog().getByText("2 more files left out")).toBeTruthy();
   });
 
@@ -252,6 +252,21 @@ describe("the changes of an update", () => {
     expect(lines("SKILL.md")).toHaveLength(1204);
     expect(document.activeElement).toBe(dialog().getByRole("group", { name: "Changes in SKILL.md" }));
     expect(dialog().queryByRole("button", { name: /^Show All/ })).toBeNull();
+  });
+
+  it("say which files are scripts, by their name or their first line, and name them before the others", async () => {
+    update = { ...update, before: text({ "old.sh": "x", before: "#!/bin/sh\n" }), after: text({ "part.xsd": "<a/>", "run.py": "print(1)", "SKILL.md": "x", tool: "#!/bin/sh\n" }) };
+    await openUpdate();
+    expect(dialog().getAllByText("Script").map((tag) => tag.parentElement?.firstChild?.textContent)).toEqual(["run.py", "tool", "old.sh", "before"]);
+    expect(dialog().getAllByRole("listitem").map((row) => row.firstChild?.firstChild?.textContent)).toEqual(["SKILL.md", "run.py", "tool", "old.sh", "before", "part.xsd"]);
+    expect(lines("run.py")).toEqual(["+print(1)"]);
+  });
+
+  it("name one commit when only the files that are kept changed", async () => {
+    update = { ...update, commit: OLD };
+    await run();
+    fireEvent.click(button("Update Available for review"));
+    expect(await dialog().findByText("aaaaaaa on main")).toBeTruthy();
   });
 
   it("name every file when there are many, and draw one when it is opened", async () => {

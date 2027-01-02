@@ -29,8 +29,9 @@ const AFTER: Record<string, string> = {
   "skills/review/SKILL.md": md("review", `Read it once. ${HOSTILE}`),
   "skills/review/new.md": "New notes.",
   "skills/review/collect.sh": "echo",
+  "skills/review/logo.png": "x",
   "skills/notes/SKILL.md": BEFORE["skills/notes/SKILL.md"],
-  "skills/notes/run.py": "print(1)",
+  "skills/notes/logo.png": "x",
 };
 
 test.beforeEach(seed);
@@ -87,7 +88,9 @@ for (const width of [1280, 375]) {
     await expect(dialog.getByRole("group", { name: "Changes in SKILL.md" })).toContainText(`Read it once. ${HOSTILE}`);
     await expect(dialog.getByRole("group", { name: "Changes in new.md" })).toContainText("New notes.");
     await expect(dialog.getByRole("group", { name: "Changes in old.md" })).toContainText("Old notes.");
-    await expect(dialog.getByRole("listitem").filter({ hasText: "collect.sh" })).toHaveText("collect.sh Left out: script");
+    await expect(dialog.getByRole("listitem").filter({ hasText: "logo.png" })).toHaveText("logo.png Left out: type not supported");
+    await expect(dialog.getByRole("listitem").filter({ hasText: "collect.sh" })).toContainText("Script");
+    await expect(dialog.getByRole("group", { name: "Changes in collect.sh" })).toContainText("echo");
     await expect(page.locator('img[src="x"]')).toHaveCount(0);
     expect(await cutOffAtTheRight(page)).toEqual([]);
     expect(await textOf(page, "review")).toEqual({ "skills/review/SKILL.md": BEFORE["skills/review/SKILL.md"], "skills/review/old.md": "Old notes." });
@@ -97,7 +100,7 @@ for (const width of [1280, 375]) {
     await button(dialog, "Update").click();
     await expect(dialog).toBeHidden();
     await expect(status(page)).toHaveText("All up to date.");
-    expect(await textOf(page, "review")).toEqual({ "skills/review/SKILL.md": AFTER["skills/review/SKILL.md"], "skills/review/new.md": "New notes." });
+    expect(await textOf(page, "review")).toEqual({ "skills/review/SKILL.md": AFTER["skills/review/SKILL.md"], "skills/review/new.md": "New notes.", "skills/review/collect.sh": "echo" });
     expect((await library(page)).map(({ name, source }) => [name, source.commit])).toEqual([["notes", OLD], ["review", NEW]]);
 
     await button(page, "review").click();
