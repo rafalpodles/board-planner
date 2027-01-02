@@ -110,8 +110,7 @@ const SECTIONS: SectionMeta[] = [
     id: "integrations",
     label: "Integrations",
     title: "Integrations",
-    blurb:
-      "Connect the board to the places work actually happens: code hosting and the team's shared chat channel.",
+    blurb: "Connect the board to code hosting and the team's chat channel.",
     keywords:
       "github gitlab token webhook slack discord notifications pull request merge sync repo",
     access: "integration.manage",

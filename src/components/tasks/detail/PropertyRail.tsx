@@ -288,37 +288,26 @@ function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }
     case "machine-missing-repository":
       return (
         <>
-          This board runs a task in all of its repositories at once, and your machine has no checkout of{" "}
-          {orList(ctx.missingRepositories)}. Clone {ctx.missingRepositories.length === 1 ? "it" : "them"} on that
-          machine, next to the others, and it takes the task.
+          Your machine has no checkout of {orList(ctx.missingRepositories)}. Clone{" "}
+          {ctx.missingRepositories.length === 1 ? "it" : "them"} there, next to the others.
         </>
       );
     case "machine-needs-update":
+      return <>Your machine&apos;s worker is too old for this board. Update it.</>;
+    case "machine-lacks-cli":
       return (
         <>
-          Your machine has this board&apos;s checkouts, but its worker is too old to run this board&apos;s
-          tasks: it lists several repositories or names its own gate commands. Update the worker on that
-          machine.
-        </>
-      );
-    case "machine-lacks-cli": {
-      const labels = ctx.agentLacks.map(providerLabel);
-      return (
-        <>
-          This task&apos;s agent runs on {labels.join(" and ")}, and{" "}
-          {ctx.agentLacksTogether
-            ? "none of your machines runs both. Sign in to the one it lacks on one of them"
-            : `none of your machines can run ${labels.length === 1 ? "it" : "them"}. Sign in on one of them`}
+          This task&apos;s agent needs {ctx.agentLacks.map(providerLabel).join(" and ")}
+          {ctx.agentLacksTogether && " on one machine"}. Sign in on your machine
           <SignInCommands providers={ctx.agentLacks} /> and restart its worker, or choose another agent.
         </>
       );
-    }
     case "machine-refuses-gates":
       return (
         <>
-          This task&apos;s agent has a build or test gate, and your machines take no task with one from this board
-          {ctx.gatesRefusedReason ? `: ${ctx.gatesRefusedReason}. Fix that` : ". Fix their checkouts"}, or compose an
-          agent without those gates in Agents.
+          Your machine cannot run the build or test gate of this task&apos;s agent
+          {ctx.gatesRefusedReason ? `: ${ctx.gatesRefusedReason}. Fix that` : ". Fix its checkout"}, or choose
+          another agent.
         </>
       );
     case "machines-split": {
@@ -326,9 +315,8 @@ function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }
       const labels = lacks.map(providerLabel).join(" and ");
       return (
         <>
-          This task&apos;s agent runs on {labels} and has a build or test gate, and none of your machines can do
-          both. Where {labels} can run, this board&apos;s checkout refuses those gates{reason ? `: ${reason}` : ""}.
-          Fix that, or sign in to {labels} on another machine
+          This task&apos;s agent needs {labels} and its build or test gate on one machine. Where {labels} runs, the
+          gate does not{reason ? `: ${reason}` : ""}. Fix that, sign in to {labels} on another machine
           <SignInCommands providers={lacks} /> and restart its worker, or choose another agent.
         </>
       );

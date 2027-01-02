@@ -285,7 +285,7 @@ test.describe("what the task page tells the reader about their machine", () => {
     await open(page);
 
     await expect(notice(page)).toHaveAttribute("data-reason", "machine-missing-repository");
-    await expect(notice(page)).toContainText("has no checkout of site");
+    await expect(notice(page)).toContainText("Your machine has no checkout of site. Clone it there, next to the others.");
     await expect(waiting(page)).toHaveCount(0);
   });
 
@@ -294,7 +294,7 @@ test.describe("what the task page tells the reader about their machine", () => {
     await open(page);
 
     await expect(notice(page)).toHaveAttribute("data-reason", "machine-needs-update");
-    await expect(notice(page)).toContainText("its worker is too old");
+    await expect(notice(page)).toContainText("worker is too old for this board. Update it.");
   });
 
   // The control: every checkout and a worker that can run them is a task waiting for its machine

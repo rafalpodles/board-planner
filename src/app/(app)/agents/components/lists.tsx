@@ -41,35 +41,50 @@ export function blockSummary(block: ApiAgentBlock): string {
     .join(" · ");
 }
 
-function DeleteButton({ label, onDelete }: { label: string; onDelete: () => Promise<void> }) {
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+interface Deletable {
+  _id: string;
+  name: string;
+}
 
+function useAskedDelete<T extends Deletable>(onDelete: ((id: string) => Promise<void>) | undefined) {
+  const [deleting, setDeleting] = useState<T | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  return {
+    deleting,
+    ask: (row: T) => {
+      setError("");
+      setDeleting(row);
+    },
+    dialog: {
+      open: deleting !== null,
+      title: `Delete ${deleting?.name ?? ""}?`,
+      loading: busy,
+      error,
+      onClose: () => setDeleting(null),
+      onConfirm: async () => {
+        if (!deleting || !onDelete) return;
+        setBusy(true);
+        setError("");
+        try {
+          await onDelete(deleting._id);
+          setDeleting(null);
+        } catch (err) {
+          setError(err instanceof Error ? err.message : "Could not delete");
+        } finally {
+          setBusy(false);
+        }
+      },
+    },
+  };
+}
+
+function DeleteButton({ label, onClick }: { label: string; onClick: (event: React.MouseEvent) => void }) {
   return (
-    <>
-      <IconButton
-        variant="dangerGhost"
-        size="xs"
-        touchTarget="overlay"
-        disabled={busy}
-        aria-label={`Delete ${label}`}
-        onClick={async (e) => {
-          e.preventDefault();
-          setError("");
-          setBusy(true);
-          try {
-            await onDelete();
-          } catch (err) {
-            setError(err instanceof Error ? err.message : "Could not delete");
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <X aria-hidden className="h-4 w-4" />
-      </IconButton>
-      {error && <p className="mt-1 w-full text-meta text-danger">{error}</p>}
-    </>
+    <IconButton variant="dangerGhost" size="xs" touchTarget="overlay" aria-label={`Delete ${label}`} onClick={onClick}>
+      <X aria-hidden className="h-4 w-4" />
+    </IconButton>
   );
 }
 
@@ -129,23 +144,7 @@ export function BlockList({
   onEdit: (block: ApiAgentBlock) => void;
   returnFocusTo: React.RefObject<HTMLElement | null>;
 }) {
-  const [deleting, setDeleting] = useState<ApiAgentBlock | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  async function confirmDelete() {
-    if (!deleting || !onDelete) return;
-    setBusy(true);
-    setError("");
-    try {
-      await onDelete(deleting._id);
-      setDeleting(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete");
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { deleting, ask, dialog } = useAskedDelete<ApiAgentBlock>(onDelete);
 
   return (
     <>
@@ -158,34 +157,13 @@ export function BlockList({
             summary={blockSummary(row)}
             description={row.description}
             onOpen={() => onEdit(row)}
-            action={
-              onDelete &&
-              !row.builtIn && (
-                <IconButton
-                  variant="dangerGhost"
-                  size="xs"
-                  touchTarget="overlay"
-                  aria-label={`Delete ${row.name}`}
-                  onClick={() => {
-                    setError("");
-                    setDeleting(row);
-                  }}
-                >
-                  <X aria-hidden className="h-4 w-4" />
-                </IconButton>
-              )
-            }
+            action={onDelete && !row.builtIn && <DeleteButton label={row.name} onClick={() => ask(row)} />}
           />
         ))}
       </Rows>
       <ConfirmDialog
-        open={deleting !== null}
-        onClose={() => setDeleting(null)}
-        onConfirm={() => void confirmDelete()}
-        title={`Delete ${deleting?.name ?? ""}?`}
+        {...dialog}
         message={deleting?.kind === "step" ? "Its text cannot be brought back." : "It cannot be brought back."}
-        loading={busy}
-        error={error}
         returnFocusTo={returnFocusTo}
       />
     </>
@@ -230,19 +208,7 @@ export function SkillList({
           description={<span className="line-clamp-2">{row.description}</span>}
           onOpen={() => onEdit(row)}
           note={<CheckNote skill={row} check={checks.get(row._id)} onUpdate={() => onUpdate(row)} />}
-          action={
-            onDelete && (
-              <IconButton
-                variant="dangerGhost"
-                size="xs"
-                touchTarget="overlay"
-                aria-label={`Delete ${row.name}`}
-                onClick={() => onDelete(row)}
-              >
-                <X aria-hidden className="h-4 w-4" />
-              </IconButton>
-            )
-          }
+          action={onDelete && <DeleteButton label={row.name} onClick={() => onDelete(row)} />}
         />
       ))}
     </Rows>
@@ -258,38 +224,57 @@ export function AgentList({
   rows,
   empty,
   onDelete,
+  returnFocusTo,
 }: {
   rows: ApiAgent[];
   empty: string;
   onDelete?: (agentId: string) => Promise<void>;
+  returnFocusTo?: React.RefObject<HTMLElement | null>;
 }) {
-  if (rows.length === 0) return <Empty>{empty}</Empty>;
+  const { ask, dialog } = useAskedDelete<ApiAgent>(onDelete);
 
   return (
-    <Rows>
-      {rows.map((agent) => (
-        <li key={agent._id}>
-          <Link
-            href={`/agents/${agent._id}`}
-            className="focus-ring block px-3.5 py-3 transition-colors hover:bg-bg-hover"
-          >
-            <div className="flex items-baseline gap-2">
-              <span className="text-body font-medium">{agent.name}</span>
-              {agent.projectName && (
-                <span className="text-caption text-text-muted">{agent.projectName}</span>
-              )}
-              <span className="ml-auto shrink-0 text-caption text-text-muted">{countOf(agent)}</span>
-              {onDelete && !agent.builtIn && (
-                <DeleteButton label={agent.name} onDelete={() => onDelete(agent._id)} />
-              )}
-            </div>
-            <p className="mt-0.5 text-dense text-text-muted">
-              {agent.description || "No description yet."}
-            </p>
-          </Link>
-        </li>
-      ))}
-    </Rows>
+    <>
+      {rows.length === 0 ? (
+        <Empty>{empty}</Empty>
+      ) : (
+        <Rows>
+          {rows.map((agent) => (
+            <li key={agent._id}>
+              <Link
+                href={`/agents/${agent._id}`}
+                className="focus-ring block px-3.5 py-3 transition-colors hover:bg-bg-hover"
+              >
+                <div className="flex items-baseline gap-2">
+                  <span className="text-body font-medium">{agent.name}</span>
+                  {agent.projectName && (
+                    <span className="text-caption text-text-muted">{agent.projectName}</span>
+                  )}
+                  <span className="ml-auto shrink-0 text-caption text-text-muted">{countOf(agent)}</span>
+                  {onDelete && !agent.builtIn && (
+                    <DeleteButton
+                      label={agent.name}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        ask(agent);
+                      }}
+                    />
+                  )}
+                </div>
+                <p className="mt-0.5 text-dense text-text-muted">
+                  {agent.description || "No description yet."}
+                </p>
+              </Link>
+            </li>
+          ))}
+        </Rows>
+      )}
+      <ConfirmDialog
+        {...dialog}
+        message="It cannot be brought back; its steps and gates stay."
+        returnFocusTo={returnFocusTo}
+      />
+    </>
   );
 }
 

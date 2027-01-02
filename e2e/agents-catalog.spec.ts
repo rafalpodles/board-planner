@@ -246,6 +246,13 @@ test.describe("the catalog as it ships", () => {
     const remove = page.getByRole("button", { name: "Delete Throwaway" });
     await expect(remove).toBeVisible();
     await remove.click();
+    const question = page.getByRole("dialog", { name: "Delete Throwaway?" });
+    await expect(question).toContainText("It cannot be brought back; its steps and gates stay.");
+    await question.getByRole("button", { name: "Cancel" }).click();
+    await expect(question).toBeHidden();
+    expect(await storedAgent("Throwaway")).not.toBeNull();
+    await remove.click();
+    await question.getByRole("button", { name: "Delete" }).click();
     await expect(page.getByText("You have not created an agent yet.")).toBeVisible();
     expect(await storedAgent("Throwaway")).toBeNull();
   });
@@ -621,6 +628,7 @@ test.describe("deleting one that is still in use", () => {
 
     await page.reload();
     await page.getByRole("button", { name: "Delete Spoken for" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
 
     await expect(
       page.getByText(`Still in use by task ${SIBLING_TASK_KEY}. Point those elsewhere first.`)
@@ -638,6 +646,7 @@ test.describe("deleting one that is still in use", () => {
     await page.getByRole("button", { name: "Create" }).click();
 
     await page.getByRole("button", { name: "Delete Spoken for" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
     await expect(page.getByText(/Still in use/)).toHaveCount(0);
     await expect(page.getByText("You have not created an agent yet.")).toBeVisible();
     expect(await storedAgent("Spoken for")).toBeNull();
@@ -1303,6 +1312,7 @@ test.describe("what else points at what", () => {
 
     await page.reload();
     await page.getByRole("button", { name: "Delete The board's default" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
 
     await expect(page.getByText(new RegExp(`Still in use by ${PROJECT_NAME}`))).toBeVisible();
     expect(await storedAgent("The board's default")).not.toBeNull();

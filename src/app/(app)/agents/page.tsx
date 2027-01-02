@@ -121,6 +121,7 @@ export default function AgentsPage() {
               rows={store.allAgents.filter((a) => a.scope === "user")}
               empty="You have not created an agent yet."
               onDelete={store.removeAgent}
+              returnFocusTo={actionButton}
             />
           </Section>
           <Section
@@ -131,6 +132,7 @@ export default function AgentsPage() {
               rows={store.allAgents.filter((a) => a.scope === "project")}
               empty="No project has its own agent."
               onDelete={store.removeAgent}
+              returnFocusTo={actionButton}
             />
           </Section>
           <Section title="Global" hint="Ship with Board Planner. Available on every project.">

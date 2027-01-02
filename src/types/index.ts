@@ -1,4 +1,4 @@
-import { Types } from "mongoose";
+import type { Types } from "mongoose";
 import type { ProviderId } from "@/lib/agent-kinds";
 import type { Permission } from "@/lib/permissions";
 

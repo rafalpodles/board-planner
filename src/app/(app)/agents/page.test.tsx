@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup, act, fireEvent } from "@testing-library/react";
-import type { ApiAgentBlock } from "@/types";
+import type { ApiAgent, ApiAgentBlock } from "@/types";
 
 const isAdmin = vi.hoisted(() => ({ value: true }));
 vi.mock("@/hooks/use-auth", () => ({
@@ -9,23 +9,25 @@ vi.mock("@/hooks/use-auth", () => ({
 }));
 vi.mock("@/hooks/use-projects", () => ({ useProjects: () => ({ projects: [] }) }));
 const catalog = vi.hoisted(() => ({
+  agents: [] as ApiAgent[],
   steps: [] as ApiAgentBlock[],
   gates: [] as ApiAgentBlock[],
   updateBlock: vi.fn(),
   addBlock: vi.fn(),
   removeBlock: vi.fn(),
+  removeAgent: vi.fn(),
 }));
 vi.mock("./store", () => ({
   useStore: () => ({
     loading: false,
-    allAgents: [],
+    allAgents: catalog.agents,
     allSteps: catalog.steps,
     allGates: catalog.gates,
     addAgent: vi.fn(),
     addBlock: catalog.addBlock,
     updateBlock: catalog.updateBlock,
     removeBlock: catalog.removeBlock,
-    removeAgent: vi.fn(),
+    removeAgent: catalog.removeAgent,
   }),
 }));
 
@@ -36,9 +38,11 @@ afterEach(() => {
   isAdmin.value = true;
   catalog.steps = [];
   catalog.gates = [];
+  catalog.agents = [];
   catalog.updateBlock.mockReset();
   catalog.addBlock.mockReset();
   catalog.removeBlock.mockReset();
+  catalog.removeAgent.mockReset();
 });
 
 async function openTab(label: string) {
@@ -385,6 +389,68 @@ describe("deleting a gate or a step", () => {
     await press("Delete");
 
     expect(screen.getByRole("alert").textContent).toBe("Still used by Uses it. Take it out of those agents first.");
+    await press("Cancel");
+    await press("Delete Mine");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("deleting an agent", () => {
+  const agent = (scope: ApiAgent["scope"], name: string) =>
+    ({
+      _id: `a-${scope}`,
+      name,
+      scope,
+      builtIn: scope === "global",
+      composition: { analysis: [], implementation: [], verification: [], delivery: [] },
+    }) as unknown as ApiAgent;
+  const press = (name: string) => act(async () => fireEvent.click(screen.getByRole("button", { name })));
+
+  beforeEach(() => {
+    catalog.agents = [agent("user", "Mine"), agent("project", "The board's"), agent("global", "Ships")];
+  });
+
+  it.each(["Mine", "The board's"])("asks first about %s, and deletes nothing when cancelled", async (name) => {
+    render(<AgentsPage />);
+    await press(`Delete ${name}`);
+
+    expect(screen.getByRole("dialog", { name: `Delete ${name}?` }).textContent).toContain(
+      "It cannot be brought back; its steps and gates stay."
+    );
+    await press("Cancel");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(catalog.removeAgent).not.toHaveBeenCalled();
+  });
+
+  it("does not open the agent's own page when its cross is pressed", () => {
+    render(<AgentsPage />);
+
+    expect(fireEvent.click(screen.getByRole("button", { name: "Delete Mine" }))).toBe(false);
+  });
+
+  it.each([
+    ["Mine", "a-user"],
+    ["The board's", "a-project"],
+  ])("deletes %s, the last of its list, and gives the focus to the page's button", async (name, id) => {
+    catalog.removeAgent.mockImplementation(async () => {
+      catalog.agents = catalog.agents.filter((each) => each._id !== id);
+    });
+    render(<AgentsPage />);
+    await press(`Delete ${name}`);
+    await press("Delete");
+
+    expect(catalog.removeAgent.mock.calls).toEqual([[id]]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "New Agent" }));
+  });
+
+  it("keeps the question open with what still uses it, and forgets it the next time", async () => {
+    catalog.removeAgent.mockRejectedValue(new Error("Still in use by task BP-5. Point those elsewhere first."));
+    render(<AgentsPage />);
+    await press("Delete Mine");
+    await press("Delete");
+
+    expect(screen.getByRole("alert").textContent).toBe("Still in use by task BP-5. Point those elsewhere first.");
     await press("Cancel");
     await press("Delete Mine");
     expect(screen.queryByRole("alert")).toBeNull();

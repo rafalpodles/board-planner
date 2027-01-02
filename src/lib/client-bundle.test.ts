@@ -114,10 +114,10 @@ describe("what the browser is sent", () => {
     expect(reachedFrom.has(path) ? route(path) : null).toBeNull();
   });
 
-  it("does not hold undici, not even in a chunk loaded later", () => {
+  it.each(["undici", "mongoose", "mongodb"])("does not hold %s, not even in a chunk loaded later", (library) => {
     const offending = [...reachedFrom.keys()].flatMap((path) =>
       loadedEver(parsed.get(path) ?? parse("", ""))
-        .filter((specifier) => specifier === "undici")
+        .filter((specifier) => specifier === library || specifier.startsWith(`${library}/`))
         .map(() => route(path))
     );
     expect(offending).toEqual([]);

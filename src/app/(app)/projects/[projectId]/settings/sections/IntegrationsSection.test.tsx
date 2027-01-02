@@ -71,7 +71,7 @@ describe("IntegrationsSection classifying the repository URL as it is typed", ()
     type("https://git.unknown.example/owner/repo");
 
     expect(screen.getByText("Host not recognised")).toBeTruthy();
-    expect(screen.getByText(/^Not a host this instance recognises/)).toBeTruthy();
+    expect(screen.getByText("No pull requests are linked. For a self-hosted GitLab, save its host below.")).toBeTruthy();
     expect(githubRow()).toBeNull();
   });
 
@@ -217,11 +217,11 @@ describe("IntegrationsSection additional repositories", () => {
 
   it("says what a second repository changes only once there is one", () => {
     renderWith([WEB]);
-    expect(screen.queryByText(/holds a checkout of every one/)).toBeNull();
+    expect(screen.queryByText(/with a checkout of every one/)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Add a Repository" }));
 
-    expect(screen.getByText(/holds a checkout of every one/)).toBeTruthy();
+    expect(screen.getByText(/with a checkout of every one/)).toBeTruthy();
   });
 
   it("saves the list it shows, without the primary, and shows what the server kept", async () => {
