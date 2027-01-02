@@ -114,13 +114,14 @@ function againstIt(link: Link, reports: ApiCheckReport[], records: Records): Pro
   const green = fromGitHub && link.ci === "success" && link.ciPassed !== true;
   const found: Record<ProofObjection, boolean> = {
     checkRefused: current.some(checkRefused),
-    runRefused: current.some(({ checks, refusedBy }) => checks === null && refusedBy !== undefined),
+    runRefused: current.some(({ refusedBy }) => refusedBy !== undefined),
     newerCommit: reports.some(({ standing }) => standing === "newer"),
     laterRunRefused: laterRunRefused(link, records),
     fork: fromGitHub && !!link.headRepository && !sameRepo(link.headRepository, repositoryOf(link.url)),
     headRepositoryGone: fromGitHub && !link.headRepository && !!link.ciReadAt,
     nothingRan: green && !!link.ciReadAt && !link.ciLabel,
-    ciIncomplete: green && !(link.ciReadAt && !link.ciLabel),
+    ciIncomplete: green && !!link.ciReadAt && !!link.ciLabel,
+    passNotRecorded: green && !link.ciReadAt,
     tooManyRuns: records.more,
   };
   return (Object.keys(found) as ProofObjection[]).filter((objection) => found[objection]);

@@ -62,7 +62,7 @@ describe("the first line", () => {
 
   it.each([
     [["checkRefused"], "✕ Not Proven: CI passed on a1b2c3d, but a check refused it"],
-    [["runRefused"], "✕ Not Proven: CI passed on a1b2c3d, but a run on it was refused"],
+    [["runRefused"], "✕ Not Proven: CI passed on a1b2c3d, but the run that reported it was refused"],
     [["newerCommit"], "Not Proven: CI passed on a1b2c3d, but a run reported a newer commit"],
     [["laterRunRefused"], "Not Proven: CI passed on a1b2c3d, but a later run was refused"],
     [["fork"], "Not Proven: CI passed on a1b2c3d, but it comes from a fork"],
@@ -70,6 +70,9 @@ describe("the first line", () => {
     [["tooManyRuns"], "Not Proven: CI passed on a1b2c3d, but the task has too many runs to read them all"],
     [["nothingRan"], "Not Proven: nothing actually ran in CI on a1b2c3d"],
     [["ciIncomplete"], "Not Proven: no full pass from CI on a1b2c3d"],
+    [["passNotRecorded"], "Not Proven: CI passed on a1b2c3d, before the board recorded what ran"],
+    [["checkRefused", "passNotRecorded"], "✕ Not Proven: CI passed on a1b2c3d, before the board recorded what ran, and a check refused it"],
+    [["checkRefused", "ciIncomplete"], "✕ Not Proven: no full pass from CI on a1b2c3d, and a check refused it"],
     [["newerCommit", "fork"], "Not Proven: CI passed on a1b2c3d, but a run reported a newer commit and it comes from a fork"],
     [["fork", "nothingRan"], "Not Proven: nothing actually ran in CI on a1b2c3d, and it comes from a fork"],
   ] as [ApiPullRequestProof["against"], string][])("gives %o as the reason", (against, line) => {
@@ -109,6 +112,8 @@ describe("the link to CI", () => {
     [{ verdict: "waiting", ci: "running" }, "CI is running"],
     [{ verdict: "notProven", against: ["nothingRan"] }, "nothing actually ran in CI"],
     [{ verdict: "notProven", against: ["ciIncomplete"] }, "no full pass from CI"],
+    [{ verdict: "notProven", against: ["passNotRecorded"] }, "CI passed"],
+    [{ verdict: "notProven", against: ["runRefused"] }, "CI passed"],
   ] as [Partial<ApiPullRequestProof>, string][])("for %o is on %s, and says it opens a new tab", (over, words) => {
     show({ ...over, ciUrl: URL });
     expect(links()).toHaveLength(1);
@@ -194,6 +199,14 @@ describe("the checks", () => {
       "On a1b2c3d, reported by a machine removed since, 5m ago",
       "On a1b2c3d, posted by a person, not a worker, 5m ago",
     ]);
+  });
+});
+
+describe("who reported it", () => {
+  it("carries the exact time beside the age", () => {
+    const { at } = report();
+    show({ reports: [report({ at })] });
+    expect(screen.getByText("5m ago").getAttribute("datetime")).toBe(at);
   });
 });
 

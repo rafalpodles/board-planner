@@ -246,7 +246,7 @@ test("a refused run that says too little still keeps a commit from reading prove
 
   await report(request, asMachine(WORKER_ID), 20, { outcome: "refused", refusedBy: "review", pullRequests: [{ url: `${REPO}/pull/12`, commit: HEAD }] });
   await page.reload();
-  await expect(firstLine(page)).toHaveText("✕ Not Proven: CI passed on a1b2c3d, but a run on it was refused");
+  await expect(firstLine(page)).toHaveText("✕ Not Proven: CI passed on a1b2c3d, but the run that reported it was refused");
   await expect(reports(page)).toContainText("Run Refused: review");
 });
 

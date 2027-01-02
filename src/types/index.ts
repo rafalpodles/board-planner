@@ -2587,8 +2587,8 @@ export interface ApiCheckReport {
   /** Null when nobody reported them. A gate that is not in the list has no result, which is not a pass. */
   checks: RunCheck[] | null;
   /**
-   * The run was refused, by nothing listed in `checks`: what refused it, or an empty string. It speaks of this
-   * commit only when `checks` is null; a run can push an earlier commit than the one refused.
+   * The run was refused, by nothing listed in `checks`: what refused it, or an empty string. It holds this commit
+   * back whatever `checks` says, though what was refused can be a later commit the run did not push.
    */
   refusedBy?: string;
   /** False: posted with a person's credential and no machine behind it */
@@ -2601,10 +2601,10 @@ export interface ApiCheckReport {
 
 /**
  * Why a pull request is not proven whatever CI says:
- * `checkRefused`, `runRefused` the current commit was refused; `newerCommit` a run reported a commit the
+ * `checkRefused` a check refused the current commit; `runRefused` the run that reported it was refused; `newerCommit` a run reported a commit the
  * board has not seen; `laterRunRefused` a later run was refused and named no commit; `fork`,
  * `headRepositoryGone` its author may have changed the workflow that made it green; `nothingRan`,
- * `ciIncomplete` green without a pass; `tooManyRuns` not every record was read.
+ * `ciIncomplete` green without a pass; `passNotRecorded` green, stored before BP-1289; `tooManyRuns` not every record was read.
  */
 export type ProofObjection =
   | "checkRefused"
@@ -2615,6 +2615,7 @@ export type ProofObjection =
   | "headRepositoryGone"
   | "nothingRan"
   | "ciIncomplete"
+  | "passNotRecorded"
   | "tooManyRuns";
 
 export interface ApiPullRequestProof {

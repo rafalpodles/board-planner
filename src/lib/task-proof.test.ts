@@ -143,7 +143,8 @@ describe("the verdict", () => {
   it.each([
     ["nothing ran in it", { ciPassed: false, ciLabel: null }, "nothingRan"],
     ["one that ran did not end in a pass", { ciPassed: false, ciLabel: "e2e" }, "ciIncomplete"],
-    ["it was stored before a pass was told apart", { ciPassed: undefined, ciReadAt: undefined, ciLabel: null }, "ciIncomplete"],
+    ["it was stored before a pass was told apart", { ciPassed: undefined, ciReadAt: undefined, ciLabel: null }, "passNotRecorded"],
+    ["the same, with the check it named", { ciPassed: false, ciReadAt: null, ciLabel: "e2e" }, "passNotRecorded"],
   ])("is not proven by a green CI when %s", async (_when, over, objection) => {
     expect(await first([link(1, over)])).toMatchObject({ ci: "success", verdict: "notProven", against: [objection] });
   });
@@ -227,18 +228,18 @@ describe("a refused run", () => {
     expect((await first([link(1)])).reports[0].refusedBy).toBe("");
   });
 
-  it("leaves it to the checks when it lists them, and still says that the run was refused", async () => {
+  it("holds back the commit it names though every check listed there passed, or none is", async () => {
     runs = [refusedRun(5, { pullRequests: [on(1, HEAD, [passed]), on(2, HEAD, [refused])] })];
     const proof = (await proofOf([link(1), link(2)]))!;
     expect(proof.pullRequests.map(({ verdict, against }) => [verdict, against])).toEqual([
-      ["proven", []],
+      ["notProven", ["runRefused"]],
       ["notProven", ["checkRefused"]],
     ]);
     expect(proof.pullRequests[0].reports[0].refusedBy).toBe("review");
     expect(proof.pullRequests[1].reports[0]).not.toHaveProperty("refusedBy");
 
     runs = [refusedRun(5, { pullRequests: [on(1, HEAD, [])] })];
-    expect(await first([link(1)])).toMatchObject({ verdict: "proven", reports: [{ checks: [], refusedBy: "review" }] });
+    expect(await first([link(1)])).toMatchObject({ verdict: "notProven", against: ["runRefused"], reports: [{ checks: [], refusedBy: "review" }] });
   });
 
   it("that names no pull request withholds the proof until the pull request changes", async () => {
@@ -299,11 +300,11 @@ describe("a commit a run pushed without a pull request", () => {
     }
   });
 
-  it("is not refused for the run's sake when it lists its checks, and is when they were not read", async () => {
-    runs = [pushing(41, { commit: HEAD, checks: [passed] })];
-    expect(await first([link(1)])).toMatchObject({ verdict: "proven", reports: [{ checks: [passed], refusedBy: "review" }] });
-    runs = [pushing(41, { commit: HEAD })];
-    expect(await against()).toEqual(["runRefused"]);
+  it("is held back by the refusal of its run, whatever its own checks say", async () => {
+    for (const checks of [[passed], [], undefined]) {
+      runs = [pushing(41, { commit: HEAD, checks })];
+      expect(await first([link(1)])).toMatchObject({ verdict: "notProven", against: ["runRefused"], reports: [{ refusedBy: "review" }] });
+    }
   });
 
   it("is newer when the board has not seen it, and of no interest once the pull request moved on", async () => {

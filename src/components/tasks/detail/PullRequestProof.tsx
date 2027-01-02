@@ -19,7 +19,7 @@ const refusedIn = ({ checks, refusedBy }: ApiCheckReport) =>
 
 const AGAINST: Partial<Record<ProofObjection, string>> = {
   checkRefused: "a check refused it",
-  runRefused: "a run on it was refused",
+  runRefused: "the run that reported it was refused",
   newerCommit: "a run reported a newer commit",
   laterRunRefused: "a later run was refused",
   fork: "it comes from a fork",
@@ -27,10 +27,12 @@ const AGAINST: Partial<Record<ProofObjection, string>> = {
   tooManyRuns: "the task has too many runs to read them all",
 };
 
+const GREEN_ONLY: ProofObjection[] = ["nothingRan", "ciIncomplete", "passNotRecorded"];
+
 function Objections({ proof: { ci, against } }: { proof: ApiPullRequestProof }) {
   const said = against.flatMap((objection) => AGAINST[objection] ?? []);
   if (said.length === 0) return null;
-  const passed = ci === "success" && !against.includes("nothingRan");
+  const passed = ci === "success" && !GREEN_ONLY.some((objection) => against.includes(objection));
   return `, ${passed ? "but" : "and"} ${said.join(" and ")}`;
 }
 
@@ -80,6 +82,7 @@ function WhatCiSaid({ proof, provider }: { proof: ApiPullRequestProof; provider:
   return (
     <>
       <CiLink href={ciUrl}>{{ success: "CI passed", failure: "CI failed", running: "CI is running" }[ci]}</CiLink> on {short(commit)}
+      {against.includes("passNotRecorded") && ", before the board recorded what ran"}
     </>
   );
 }

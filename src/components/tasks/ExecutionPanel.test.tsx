@@ -158,6 +158,12 @@ describe("the last run, when no pull request speaks for it", () => {
     expect(screen.getByTestId("last-run").textContent).toContain("reported by build-mini, ann's machine, 20m ago");
   });
 
+  it("says it in the words a board uses, not those of the fleet", () => {
+    render(<ExecutionPanel lastRun={{ ...lastRun, outcome: "machineFault", refusedBy: "" }} />);
+    expect(screen.getByText("Didn't finish")).toBeTruthy();
+    expect(screen.queryByText("Machine fault")).toBeNull();
+  });
+
   it("gives way to a run that is going on", () => {
     render(<ExecutionPanel execution={payload()} lastRun={lastRun} />);
     expect(screen.queryByTestId("last-run")).toBeNull();
