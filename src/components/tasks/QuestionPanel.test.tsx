@@ -3,13 +3,14 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ALREADY_ANSWERED, MOVED_SINCE } from "@/lib/task-question-record";
 import type { ApiTask, ApiTaskQuestion } from "@/types";
+import type { AnyColumn } from "@/lib/columns";
 
 const post = vi.fn();
 vi.mock("@/hooks/use-api", () => ({ useApi: () => ({ post }) }));
 
 const { QuestionPanel } = await import("./QuestionPanel");
 
-const COLUMNS = [
+const COLUMNS: AnyColumn[] = [
   { id: "todo", label: "To Do", role: "approved" as const, color: "blue", order: 0 },
   { id: "doing", label: "Doing", role: "active" as const, color: "blue", order: 1 },
   { id: "checking", label: "Checking", role: "review" as const, color: "blue", order: 2, triggersPmReview: true },
@@ -25,6 +26,7 @@ const question = (over: Partial<ApiTaskQuestion> = {}): ApiTaskQuestion => ({
   options: ["Postgres", "Mongo"],
   recommended: "Postgres",
   state: "open",
+  askedIn: "checking",
   canAnswer: true,
   askedAt: new Date(Date.now() - 60_000).toISOString(),
   answer: null,
@@ -33,17 +35,18 @@ const question = (over: Partial<ApiTaskQuestion> = {}): ApiTaskQuestion => ({
 
 const answeredBy = (by: { _id: string; username: string; fullName: string } | null, over = {}) =>
   question({ state: "answered", canAnswer: false, answer: { option: "Mongo", text: "the cluster is there", by, at: "2027-01-01T10:00:00Z", ...over } as ApiTaskQuestion["answer"] });
+const ME = { _id: "u1", username: "me", fullName: "Me Myself" };
 const BEN = { _id: "u2", username: "ben", fullName: "Ben Two" };
 
 type Task = ApiTask & { question: ApiTaskQuestion };
 const task = (over: object = {}) => ({ _id: "t1", status: "checking", execution: {}, archivedAt: null, question: question(), ...over }) as unknown as Task;
 
-function open(first: Task = task(), { mayMove = true } = {}) {
+function open(first: Task = task(), { mayMove = true, columns = COLUMNS } = {}) {
   const onAnswered = vi.fn(async () => {});
   const onMove = vi.fn(async () => {});
   let reloaded: Task | null = null;
   const view = (now: Task) => (
-    <QuestionPanel projectId="TP" task={now} columns={COLUMNS} viewerId="u1" mayMove={mayMove} onAnswered={onAnswered} onMove={onMove}
+    <QuestionPanel projectId="TP" task={now} columns={columns} viewerId="u1" mayMove={mayMove} onAnswered={onAnswered} onMove={onMove}
       onReload={async () => { if (reloaded) act(() => rerender(view(reloaded!))); }} />
   );
   const { rerender } = render(view(first));
@@ -144,13 +147,36 @@ describe("an answer that is not taken", () => {
   it("keeps what was written when somebody else answered first, and says how to add it", async () => {
     await sendInto(task({ status: "todo", question: answeredBy(BEN), handover: { willRun: true } }), ALREADY_ANSWERED);
     expect(screen.getByTestId("question-unsent").textContent).toContain("keep them");
-    expect(status()).toMatch(/somebody else answered first\. To add yours, post it as a comment before the next run starts/);
+    expect(status()).toMatch(/somebody else answered first\. To add it, post it as a comment before the next run starts/);
   });
 
-  it("does not promise a comment will be read once a run already works with that answer", async () => {
+  it("says only that somebody else was first when no run will read a comment", async () => {
     await sendInto(task({ status: "doing", execution: { phase: "Edit" } as never, question: answeredBy(BEN) }), ALREADY_ANSWERED);
-    expect(status()).toMatch(/a run is already working with that answer/);
-    expect(status()).not.toMatch(/comment/);
+    expect(status()).toBe("Your answer was not sent, because somebody else answered first.");
+    expect(screen.getByTestId("question-unsent").textContent).toContain("keep them");
+  });
+
+  it("tells somebody who answered in another window so, beside the answer that is saved", async () => {
+    await sendInto(task({ status: "todo", question: answeredBy(ME), handover: { willRun: true } }), ALREADY_ANSWERED);
+    expect(status()).toMatch(/^You already answered this question, so this was not sent\./);
+    expect(status()).not.toMatch(/somebody else/);
+    expect(screen.getByTestId("question-answer").textContent).toContain("the cluster is there");
+    expect(screen.getByTestId("question-unsent").textContent).toContain("keep them");
+  });
+
+  it("calls nothing unsent when the saved answer is this very one", async () => {
+    await sendInto(task({ status: "todo", question: answeredBy(ME, { option: "", text: "keep them" }) }), ALREADY_ANSWERED);
+    expect(status()).toBe("You already answered this question, and that answer is saved.");
+    expect(screen.queryByTestId("question-unsent")).toBeNull();
+  });
+
+  it.each([
+    ["the same words from somebody else", answeredBy(BEN, { option: "", text: "keep them" })],
+    ["the same words with a choice", answeredBy(ME, { text: "keep them" })],
+    ["other words", answeredBy(ME, { option: "", text: "drop them" })],
+  ])("still calls it unsent beside %s", async (_name, saved) => {
+    await sendInto(task({ status: "todo", question: saved }), ALREADY_ANSWERED);
+    expect(screen.getByTestId("question-unsent").textContent).toContain("keep them");
   });
 
   it("offers the way back when the task was moved, and has the text ready once it is there", async () => {
@@ -164,12 +190,22 @@ describe("an answer that is not taken", () => {
     becomes(task());
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("keep them");
     expect(status()).toBe("Your answer is still here, and was not sent yet.");
+    write("");
+    expect(status()).toBe("");
   });
 
-  it("says so when the agent has asked something else since", async () => {
-    await sendInto(task({ question: question({ id: "q2", text: "And which version?", options: [] }) }), "There is no such question");
-    expect(status()).toMatch(/asked something else since/);
+  it("says so when the agent has asked something else since, keeping the words and not the choice", async () => {
+    post.mockRejectedValue(refusal(409, "There is no such question"));
+    const view = open();
+    view.afterReload(task({ question: question({ id: "q2", text: "And which version?" }) }));
+    fireEvent.click(screen.getByRole("radio", { name: /Mongo/ }));
+    write("keep them");
+    fireEvent.click(button());
+    await waitFor(() => expect(status()).toBe("Your answer was not sent, because the agent has asked something else since. Check that what you wrote still fits."));
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("keep them");
+    expect(screen.getAllByRole("radio").some((each) => (each as HTMLInputElement).checked)).toBe(false);
+    write("keep them, for 17");
+    expect(status()).toBe("");
   });
 
   it("keeps everything and offers to send again when the server cannot be reached", async () => {
@@ -178,10 +214,112 @@ describe("an answer that is not taken", () => {
     write("keep them");
     fireEvent.click(screen.getByRole("radio", { name: /Mongo/ }));
     fireEvent.click(button());
-    await waitFor(() => expect(status()).toBe("Your answer was not sent: the server could not be reached. It is still here, so you can send it again."));
+    await waitFor(() => expect(status()).toBe("Your answer was not sent. The server could not be reached. Your answer is still here, so you can send it again."));
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("keep them");
     expect((screen.getByRole("radio", { name: /Mongo/ }) as HTMLInputElement).checked).toBe(true);
     await waitFor(() => expect(document.activeElement).toBe(button()));
+  });
+
+  it("takes the focus back to the button from within the card", async () => {
+    let fail = (_error: Error) => {};
+    post.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)));
+    open();
+    write("keep them");
+    fireEvent.click(button());
+    screen.getByRole("textbox").focus();
+    await act(async () => fail(new TypeError("Failed to fetch")));
+    expect(document.activeElement).toBe(button());
+  });
+
+  async function failedToSend() {
+    post.mockRejectedValueOnce(refusal(500, "could not save"));
+    const view = open();
+    write("keep them");
+    fireEvent.click(button());
+    await waitFor(() => expect(status()).toBe("Your answer was not sent. Could not save. Your answer is still here, so you can send it again."));
+    return view;
+  }
+
+  it.each([
+    ["another question", { question: question({ id: "q2" }) }],
+    ["a card that takes no answer now", { status: "todo", question: question({ canAnswer: false }) }],
+  ])("does not carry the failure over to %s", async (_name, over) => {
+    const { becomes } = await failedToSend();
+    becomes(task(over));
+    expect(status()).not.toContain("Could not save");
+  });
+
+  it("drops the failure and holds the words still while it is sent again", async () => {
+    await failedToSend();
+    let answer = (_reply: Task) => {};
+    post.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    fireEvent.click(button());
+    expect(status()).toBe("Sending your answer…");
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).readOnly).toBe(true);
+    await act(async () => answer(task({ status: "todo", question: answeredBy(ME) })));
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).readOnly).toBe(false);
+  });
+});
+
+describe("a card that changes under somebody who writes", () => {
+  it("drops the choice and keeps the words when the agent asks something else, and says so", () => {
+    const { becomes } = open();
+    fireEvent.click(screen.getByRole("radio", { name: /Mongo/ }));
+    write("keep them");
+    becomes(task({ question: question({ id: "q2" }) }));
+    expect((screen.getByRole("radio", { name: /Mongo/ }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("keep them");
+    expect(status()).toBe("The agent has asked something else since. Check that what you wrote still fits.");
+  });
+
+  it("sends no option the question no longer has", async () => {
+    const { becomes } = open();
+    fireEvent.click(screen.getByRole("radio", { name: /Mongo/ }));
+    becomes(task({ question: question({ options: ["Postgres", "MySQL"] }) }));
+    expect(button().disabled).toBe(true);
+    write("neither");
+    post.mockResolvedValue(task());
+    fireEvent.click(button());
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/projects/TP/tasks/t1/answer", { question: "q1", text: "neither" }));
+  });
+
+  it("leaves the focus where the reader has taken it", async () => {
+    const elsewhere = document.body.appendChild(document.createElement("button"));
+    let answer = (_reply: Task) => {};
+    post.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const { onAnswered } = open();
+    write("keep them");
+    fireEvent.click(button());
+    elsewhere.focus();
+    await act(async () => answer(task({ status: "todo", question: answeredBy(ME) })));
+    expect(onAnswered).toHaveBeenCalled();
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
+});
+
+describe("the column a question was asked in", () => {
+  const SINCE = [...COLUMNS.map((column) => ({ ...column, triggersPmReview: false })), { id: "triage", label: "Triage", role: "review" as const, color: "blue", order: 4, triggersPmReview: true }];
+
+  it("stays the one to answer in when the board sends questions elsewhere by now", () => {
+    open(task(), { columns: SINCE });
+    expect(standing()).toBe("answerable");
+    cleanup();
+    const { onMove } = open(task({ status: "triage", question: question({ canAnswer: false }) }), { columns: SINCE });
+    expect(standing()).toBe("moved");
+    expect(status()).toMatch(/in Triage now, and an answer is taken only in Checking/);
+    fireEvent.click(screen.getByRole("button", { name: "Move Back to Checking" }));
+    expect(onMove).toHaveBeenCalledWith("checking");
+  });
+
+  it.each([
+    ["moved", { status: "todo", question: question({ canAnswer: false }) }],
+    ["archived", { archivedAt: "2027-01-01T00:00:00Z", question: question({ canAnswer: false }) }],
+    ["left in it", {}],
+  ])("closes the card once it is gone, with the task %s", (_name, over) => {
+    open(task(over), { columns: SINCE.filter((column) => column.id !== "checking") });
+    expect(standing()).toBe("closed");
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });
 

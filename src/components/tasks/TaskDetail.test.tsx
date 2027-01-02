@@ -932,7 +932,7 @@ describe("TaskDetail, a question an agent asked (BP-1285)", () => {
     { id: "done", label: "Done", role: "done", order: 2 },
   ];
   const asked = (over: object = {}) => ({
-    id: "q2", kind: "question", askedBy: { kind: "worker", stepName: "Implement" }, text: "Which database?", reason: "", options: [], recommended: "",
+    id: "q2", kind: "question", askedBy: { kind: "worker", stepName: "Implement" }, text: "Which database?", reason: "", options: [], recommended: "", askedIn: "checking",
     state: "open", canAnswer: true, askedAt: "2027-01-01T09:00:00Z", answer: null, ...over,
   });
   const ANSWERED = asked({ state: "answered", canAnswer: false, answer: { option: "", text: "Postgres", by: null, at: "2027-01-01T10:00:00Z" } });

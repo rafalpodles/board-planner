@@ -168,6 +168,12 @@ describe("telling people an agent asks (BP-1285)", () => {
     expect(body).toHaveLength(300);
   });
 
+  it("does not cut a long question through the middle of an emoji", async () => {
+    const { db } = board(running());
+    await askQuestion(db, { taskId: TASK, runId: "r1", workerId: "w1", actorId: MACHINE }, { ...ASKED, text: `${"x".repeat(298)}\u{1F600}${"y".repeat(50)}` });
+    expect(createNotifications.mock.calls[0][1].body).toBe(`${"x".repeat(298)}…`);
+  });
+
   it("says nothing when the run no longer holds the task", async () => {
     const { db } = board(running());
     await ask(db, "another");

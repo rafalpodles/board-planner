@@ -57,6 +57,7 @@ export function toApiQuestion(question: ITaskQuestion, canAnswer = false): ApiTa
     options: [...question.options],
     recommended: question.recommended,
     state: question.state,
+    askedIn: question.askedIn,
     canAnswer,
     askedAt: new Date(question.askedAt).toISOString(),
     answer: question.answer

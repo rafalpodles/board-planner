@@ -7,7 +7,6 @@ import { Textarea } from "@/components/ui/Textarea";
 import { SectionLabel } from "@/components/tasks/detail/atoms";
 import { AnsweredQuestion, OptionList, OptionText, QuestionText } from "@/components/tasks/question-view";
 import { columnFor, type AnyColumn } from "@/lib/columns";
-import { escalationColumnId } from "@/lib/escalation";
 import { ARCHIVED_SINCE, MAX_ANSWER_CHARS, MOVED_SINCE } from "@/lib/task-question-record";
 import { timeAgo } from "@/lib/time";
 import { ApiTask, ApiTaskQuestion } from "@/types";
@@ -29,14 +28,15 @@ type Standing = "answerable" | "answered" | "running" | "archived" | "moved" | "
 
 const isRunning = (task: ApiTask) => !!(task.execution?.phase || task.execution?.workerId);
 
-function standingOf(task: QuestionPanelProps["task"], askedIn: string | undefined, mayMove: boolean): Standing {
+function standingOf(task: QuestionPanelProps["task"], waitsIn: AnyColumn | undefined, mayMove: boolean): Standing {
   const { question } = task;
   if (question.state === "answered") return "answered";
   if (isRunning(task)) return "running";
   if (question.state === "closed") return "closed";
-  if (task.archivedAt) return "archived";
+  if (!waitsIn) return "closed";
   if (question.canAnswer) return "answerable";
-  if (askedIn && task.status !== askedIn) return "moved";
+  if (task.archivedAt) return "archived";
+  if (task.status !== question.askedIn) return "moved";
   return mayMove ? "closed" : "no-right";
 }
 
@@ -53,11 +53,12 @@ const HEADLINE: Record<Standing, string> = {
 export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onAnswered, onReload, onMove }: QuestionPanelProps) {
   const api = useApi();
   const { question } = task;
-  const [option, setOption] = useState("");
-  const [text, setText] = useState("");
+  const [choice, setChoice] = useState({ question: "", option: "" });
+  const [draft, setDraft] = useState({ question: "", text: "" });
   const [busy, setBusy] = useState<"send" | "move" | null>(null);
-  const [failure, setFailure] = useState("");
+  const [failure, setFailure] = useState<{ question: string; message: string } | null>(null);
   const [refused, setRefused] = useState<{ question: string; message: string } | null>(null);
+  const card = useRef<HTMLElement>(null);
   const headline = useRef<HTMLHeadingElement>(null);
   const submit = useRef<HTMLButtonElement>(null);
   const [focus, setFocus] = useState<"headline" | "submit" | null>(null);
@@ -65,46 +66,70 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
 
   useEffect(() => {
     if (!focus) return;
-    (focus === "submit" && submit.current ? submit.current : headline.current)?.focus();
     setFocus(null);
+    // Disabling the button that was pressed leaves the focus on the page's body
+    const held = document.activeElement;
+    if (held && held !== document.body && !card.current?.contains(held)) return;
+    (focus === "submit" && submit.current ? submit.current : headline.current)?.focus();
   }, [focus]);
 
-  const askedIn = escalationColumnId(columns);
-  const standing = standingOf(task, askedIn, mayMove);
+  const waitsIn = columns.find((column) => column.id === question.askedIn);
+  const standing = standingOf(task, waitsIn, mayMove);
   const labelOf = (status: string) => columnFor({ columns }, status)?.label ?? status;
-  const chosen = question.options.includes(option) ? option : "";
-  const given = { option: chosen, text: text.trim() };
-  const written = !!(given.option || given.text);
-  const isTheSavedAnswer =
-    !!viewerId && question.answer?.by?._id === viewerId && question.answer.option === given.option && question.answer.text === given.text;
-  const unsent = !busy && !!(option || given.text) && !isTheSavedAnswer;
-  const askedAgain = refused !== null && refused.question !== question.id;
+  const option = choice.question === question.id && question.options.includes(choice.option) ? choice.option : "";
+  const text = draft.text.trim();
+  const written = !!(option || text);
+  const mine = !!viewerId && question.answer?.by?._id === viewerId;
+  const isTheSavedAnswer = mine && question.answer?.option === option && question.answer.text === text;
+  const unsent = !busy && written && !isTheSavedAnswer;
+
+  function notice(): { text: string; refusal: boolean } | null {
+    if (busy) return null;
+    const stillFits = text && standing === "answerable" ? " Check that what you wrote still fits." : "";
+    if (refused && refused.question !== question.id) {
+      return { text: `Your answer was not sent, because the agent has asked something else since.${stillFits}`, refusal: true };
+    }
+    if (stillFits && draft.question !== question.id) return { text: `The agent has asked something else since.${stillFits}`, refusal: false };
+    if (refused && mine && !unsent) return { text: "You already answered this question, and that answer is saved.", refusal: false };
+    return refused && unsent ? { text: whyUnsent(standing, refused.message, mine, !!task.handover), refusal: true } : null;
+  }
+  const noted = notice();
+
+  function choose(next: string) {
+    setChoice({ question: question.id, option: next });
+    if (refused?.question !== question.id) setRefused(null);
+  }
+
+  function write(next: string) {
+    setDraft({ question: question.id, text: next });
+    if (refused?.question !== question.id) setRefused(null);
+  }
 
   async function send(event: FormEvent) {
     event.preventDefault();
     if (busy || !written) return;
     setBusy("send");
-    setFailure("");
+    setFailure(null);
     setRefused(null);
     try {
       const reply = (await api.post(`/api/projects/${projectId}/tasks/${task._id}/answer`, {
         question: question.id,
-        ...(given.option ? { option: given.option } : {}),
-        ...(given.text ? { text: given.text } : {}),
+        ...(option ? { option } : {}),
+        ...(text ? { text } : {}),
       })) as ApiTask;
       await onAnswered(reply);
-      setOption("");
-      setText("");
+      setChoice({ question: "", option: "" });
+      setDraft({ question: "", text: "" });
       setFocus("headline");
     } catch (error) {
       const status = (error as { status?: number } | null)?.status;
-      const message = status && error instanceof Error && error.message ? error.message : "the server could not be reached";
+      const message = status && error instanceof Error && error.message ? error.message : "The server could not be reached";
       if (status === 409 || status === 403 || status === 404) {
         setRefused({ question: question.id, message });
         await onReload();
         setFocus("headline");
       } else {
-        setFailure(sendAgain(message));
+        setFailure({ question: question.id, message: sendAgain(message) });
         setFocus("submit");
       }
     } finally {
@@ -113,10 +138,10 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
   }
 
   async function moveBack() {
-    if (!askedIn || busy) return;
+    if (!waitsIn || busy) return;
     setBusy("move");
     try {
-      await onMove(askedIn);
+      await onMove(question.askedIn);
     } finally {
       setBusy(null);
       setFocus("headline");
@@ -124,7 +149,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
   }
 
   return (
-    <section className="flex flex-col gap-3" data-testid="question-panel" data-standing={standing} aria-labelledby={`${group}-headline`}>
+    <section ref={card} className="flex flex-col gap-3" data-testid="question-panel" data-standing={standing} aria-labelledby={`${group}-headline`}>
       <SectionLabel>Question from an Agent</SectionLabel>
 
       <div
@@ -156,24 +181,24 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
                 {question.options.map((each) => (
                   <label
                     key={each}
-                    className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-control border px-3 py-2.5 hover:border-primary ${
-                        chosen === each ? "border-primary bg-primary/10" : "border-border"
+                    className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-control border px-3 py-2.5 ${
+                        option === each ? "border-primary bg-primary/10" : "border-border hover:border-text-muted"
                       }`}
                   >
                     <input
                       type="radio"
                       name={group}
                       value={each}
-                      checked={chosen === each}
-                      onChange={() => setOption(each)}
+                      checked={option === each}
+                      onChange={() => choose(each)}
                       className="focus-ring mt-1 shrink-0 rounded-full accent-primary"
                     />
                     <OptionText question={question} option={each} />
                   </label>
                 ))}
-                {chosen && (
+                {option && (
                   <div className="pt-1">
-                    <Button type="button" variant="linkMuted" size="sm" onClick={() => setOption("")}>
+                    <Button type="button" variant="linkMuted" size="sm" onClick={() => choose("")}>
                       Clear the Choice
                     </Button>
                   </div>
@@ -182,11 +207,11 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
             )}
             <Textarea
               label={question.options.length > 0 ? "Your Own Answer, or a Note to the Choice" : "Your Answer"}
-              value={text}
+              value={draft.text}
               maxLength={MAX_ANSWER_CHARS}
               rows={3}
               readOnly={busy !== null}
-              onChange={(event) => setText(event.target.value)}
+              onChange={(event) => write(event.target.value)}
             />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <Button ref={submit} type="submit" disabled={busy !== null || !written}>
@@ -203,25 +228,23 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
 
         <div role="status" className="flex flex-col gap-2 empty:-mt-4" data-testid="question-status">
           {busy === "send" && <span className="sr-only">Sending your answer…</span>}
-          {failure && <p className="text-body text-danger">{failure}</p>}
-          {unsent && refused && (
-            <p className="text-body text-danger">{whyUnsent(standing, isRunning(task), refused.message, askedAgain)}</p>
-          )}
-          <WhatNow task={task} standing={standing} labelOf={labelOf} askedIn={askedIn} mayMove={mayMove} />
+          {standing === "answerable" && failure?.question === question.id && <p className="text-body text-danger">{failure.message}</p>}
+          {noted && <p className={`text-body ${noted.refusal ? "text-danger" : "text-text-muted"}`}>{noted.text}</p>}
+          <WhatNow task={task} standing={standing} labelOf={labelOf} mayMove={mayMove} />
         </div>
 
         {unsent && standing !== "answerable" && (
           <div className="flex flex-col gap-1 rounded-control border border-border bg-bg-input px-3 py-2" data-testid="question-unsent">
             <p className="text-meta text-text-muted">What You Wrote, Not Sent</p>
             {option && <p className="text-body-strong text-text [overflow-wrap:anywhere]">{option}</p>}
-            {text.trim() && <p className="whitespace-pre-wrap text-body text-text [overflow-wrap:anywhere]">{text.trim()}</p>}
+            {text && <p className="whitespace-pre-wrap text-body text-text [overflow-wrap:anywhere]">{text}</p>}
           </div>
         )}
 
-        {standing === "moved" && mayMove && askedIn && (
+        {standing === "moved" && mayMove && (
           <div>
             <Button variant="secondary" size="sm" onClick={moveBack} disabled={busy !== null}>
-              {busy === "move" ? "Moving…" : `Move Back to ${labelOf(askedIn)}`}
+              {busy === "move" ? "Moving…" : `Move Back to ${labelOf(question.askedIn)}`}
             </Button>
           </div>
         )}
@@ -230,24 +253,25 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
   );
 }
 
+const asSentence = (message: string) => `${message.charAt(0).toUpperCase()}${message.slice(1).replace(/\.$/, "")}.`;
 const sendAgain = (message: string) =>
-  `Your answer was not sent: ${message.replace(/\.$/, "")}. It is still here, so you can send it again.`;
+  `Your answer was not sent. ${asSentence(message)} Your answer is still here, so you can send it again.`;
 
-function whyUnsent(standing: Standing, running: boolean, message: string, askedAgain: boolean): string {
+function whyUnsent(standing: Standing, message: string, mine: boolean, aCommentIsRead: boolean): string {
   switch (standing) {
-    case "answered":
-      if (running) return "Your answer was not sent, because somebody else answered first and a run is already working with that answer.";
-      return "Your answer was not sent, because somebody else answered first. To add yours, post it as a comment before the next run starts: the agent reads it too.";
+    case "answered": {
+      const first = mine ? "You already answered this question, so this was not sent." : "Your answer was not sent, because somebody else answered first.";
+      return aCommentIsRead ? `${first} To add it, post it as a comment before the next run starts: the agent reads it too.` : first;
+    }
     case "running":
       return "Your answer was not sent, and the run under way will not see it. Post it as a comment to keep it on the task.";
     case "moved":
     case "archived":
       return "Your answer was not sent. It stays here until you leave this page.";
     case "answerable":
-      if (askedAgain) return "Your answer was not sent, because the agent has asked something else since. Check that what you wrote still fits.";
       return [MOVED_SINCE, ARCHIVED_SINCE].includes(message) ? "Your answer is still here, and was not sent yet." : sendAgain(message);
     default:
-      return `Your answer was not sent: ${message}`;
+      return `Your answer was not sent. ${asSentence(message)}`;
   }
 }
 
@@ -255,13 +279,11 @@ function WhatNow({
   task,
   standing,
   labelOf,
-  askedIn,
   mayMove,
 }: {
   task: QuestionPanelProps["task"];
   standing: Standing;
   labelOf: (status: string) => string;
-  askedIn: string | undefined;
   mayMove: boolean;
 }) {
   const muted = "text-body text-text-muted";
@@ -279,7 +301,7 @@ function WhatNow({
     case "moved":
       return (
         <p className={muted}>
-          The task is in {column} now, and an answer is taken only in {labelOf(askedIn ?? "")}.{" "}
+          The task is in {column} now, and an answer is taken only in {labelOf(task.question.askedIn)}.{" "}
           {mayMove ? "Move it back to answer. A run that starts before that works without an answer." : "Somebody who may move it can send it back."}
         </p>
       );

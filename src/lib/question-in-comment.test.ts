@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { ApiTaskQuestion } from "@/types";
-import { withoutRepeatedQuestion } from "./question-in-comment";
+import { withoutRepeatedQuestion as shown } from "./question-in-comment";
 
 // By names tsc does not follow: the worker is compiled under settings of its own
 const [WORKER, REPORTER, API] = ["question", "reporter", "api"].map((file) => `../../worker/src/${file}`);
 const { questionIn, ABOVE_NOT_KEPT, NOT_KEPT_ON_THE_TASK } = await import(WORKER);
 const { createReporter } = await import(REPORTER);
 const { ApiError } = await import(API);
+
+const withoutRepeatedQuestion = (body: string, questions: ApiTaskQuestion[], source: "worker" | "web-ui" | "legacy" = "worker") => shown({ body, source }, questions);
 
 const LONG = "Which database should hold the invoices once the two are one, and who moves the rows that were written before that?";
 const ASKED = { text: LONG, reason: "It decides ``` the schema", options: ["Postgres", "Mongo"], recommended: "Mongo" };
@@ -27,7 +29,7 @@ async function worker(asks: object, { kept = true, whyItStopped = "" } = {}) {
     { projectId: "p1", taskId: "t1", taskKey: "TP-1", runId: "r1" }, question, "The worktree is kept."
   );
   const { question: text, reason, options, recommended } = sent;
-  const record = (over: Partial<ApiTaskQuestion> = {}) => ({ id: "q1", text, reason, options, recommended, state: "open", ...over }) as ApiTaskQuestion;
+  const record = (over: Partial<ApiTaskQuestion> = {}) => ({ id: "q1", text, reason, options, recommended, state: "open", canAnswer: true, ...over }) as ApiTaskQuestion;
   return { comments, record };
 }
 
@@ -60,9 +62,24 @@ describe("a comment that repeats the question the page shows", () => {
     expect(withoutRepeatedQuestion(comments[0], [record()])).toBe(`${INTRO}\n\n${ANSWER_THERE}\n\nThe worktree is kept.`);
   });
 
-  it("asks for no answer once the question is settled", async () => {
+  it.each([
+    ["the question is settled", { state: "answered" as const, canAnswer: false }],
+    ["the reader may not answer, or the card takes no answer now", { canAnswer: false }],
+  ])("does not send anybody to answer when %s", async (_name, over) => {
     const { comments, record } = await worker(ASKED);
-    expect(withoutRepeatedQuestion(comments[0], [record({ state: "answered" })])).toContain("\n\nThe question is shown above, on this task.\n\n");
+    expect(withoutRepeatedQuestion(comments[0], [record(over)])).toBe(`${INTRO}\n\nThe question is shown above, on this task.\n\nThe worktree is kept.`);
+  });
+
+  it.each(["web-ui", "legacy"] as const)("leaves a comment from %s as it was written", async (source) => {
+    const { comments, record } = await worker(ASKED);
+    expect(withoutRepeatedQuestion(comments[0], [record()], source)).toBe(comments[0]);
+  });
+
+  it("shortens that one block and no other", async () => {
+    const { comments, record } = await worker(ASKED);
+    const code = `\`\`\`\`text\n${comments[0].match(/question\n([\s\S]*?)\n`{3,}/)![1]}\n\`\`\`\``;
+    const body = `${code}\n\n${comments[0]}`;
+    expect(withoutRepeatedQuestion(body, [record()])).toBe(`${code}\n\n${INTRO}\n\n${ANSWER_THERE}\n\nThe worktree is kept.`);
   });
 
   it("finds an earlier question too", async () => {

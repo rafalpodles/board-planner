@@ -1168,6 +1168,8 @@ export interface ApiTaskQuestion {
   options: string[];
   recommended: string;
   state: TaskQuestionState;
+  /** The column the task waits in for an answer */
+  askedIn: string;
   /** Whether this reader could answer it now: a person in the app who may edit and move the task */
   canAnswer: boolean;
   askedAt: string;

@@ -121,7 +121,7 @@ function announceQuestion(
   const taskKey = taskKeyOf(project?.key, task.taskNumber);
   const column = getProjectColumns(project).find((c) => c.id === question.askedIn);
   const line = question.text.replace(/\s+/g, " ");
-  const excerpt = line.length > EXCERPT_CHARS ? `${line.slice(0, EXCERPT_CHARS - 1).trimEnd()}…` : line;
+  const excerpt = line.length > EXCERPT_CHARS ? `${line.slice(0, EXCERPT_CHARS - 1).replace(/[\ud800-\udbff]$/, "").trimEnd()}…` : line;
   createNotifications(db, {
     type: "agent_asks",
     taskId: String(task._id),

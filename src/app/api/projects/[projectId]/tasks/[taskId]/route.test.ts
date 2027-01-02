@@ -830,6 +830,7 @@ describe("GET: an agent's question (BP-1267)", () => {
   it("is served whole to whoever reads the task, without what identifies the run", async () => {
     expect((await served({ question: question() })).question).toEqual({
       id: "q2",
+      askedIn: "review",
       kind: "question",
       askedBy: { kind: "worker", stepName: "Implement" },
       text: "Which database?",

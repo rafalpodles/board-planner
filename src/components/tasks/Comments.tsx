@@ -340,7 +340,7 @@ export function Comments({
               </div>
             ) : (
               <div className="text-sm prose prose-sm max-w-none overflow-x-auto">
-                <MarkdownContent mentions={people} reader={user?.username} scope={scope}>{withoutRepeatedQuestion(comment.body, questions)}</MarkdownContent>
+                <MarkdownContent mentions={people} reader={user?.username} scope={scope}>{withoutRepeatedQuestion(comment, questions)}</MarkdownContent>
               </div>
             )}
 

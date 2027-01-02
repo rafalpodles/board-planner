@@ -51,8 +51,8 @@ describe("Comments", () => {
   });
 
   it("points at a question the page already shows instead of printing it again (BP-1285)", async () => {
-    serve([{ ...comment, body: "The worker stopped.\n\n```question\nWhich database?\n```\n\nThe worktree is kept." }]);
-    const question = { id: "q1", text: "Which database?", reason: "", options: [], recommended: "", state: "open" } as never;
+    serve([{ ...comment, source: "worker", body: "The worker stopped.\n\n```question\nWhich database?\n```\n\nThe worktree is kept." }]);
+    const question = { id: "q1", text: "Which database?", reason: "", options: [], recommended: "", state: "open", canAnswer: true } as never;
     render(<Comments projectId="TP" taskId="t1" questions={[question]} />);
     await waitFor(() => expect(screen.getByText(/The question is shown above/)).toBeTruthy());
     expect(screen.queryByText("Which database?")).toBeNull();
