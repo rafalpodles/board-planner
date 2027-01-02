@@ -34,6 +34,12 @@ export function Footer({
   busyLabel?: string;
 }) {
   const [error, setError] = useState("");
+  const submitRef = useRef<HTMLButtonElement>(null);
+
+  // A browser takes the focus off a button the moment it is disabled, so a refusal gives it back
+  useEffect(() => {
+    if (error && !busy && document.activeElement === document.body) submitRef.current?.focus();
+  }, [error, busy]);
 
   // `busy` is the dialog's rather than this footer's: the write is in flight for the whole dialog,
   // and the dialog is what has to stay on screen until it lands — a footer that owned it could
@@ -50,6 +56,7 @@ export function Footer({
           Cancel
         </Button>
         <Button
+          ref={submitRef}
           disabled={disabled || busy}
           onClick={async () => {
             setError("");
@@ -102,7 +109,6 @@ export function NewAgentDialog({
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Careful with migrations"
-          autoFocus
           required
         />
         <Textarea
@@ -357,7 +363,6 @@ export function NewStepDialog({
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Write the tests"
-          autoFocus
           required
         />
         <Textarea

@@ -112,7 +112,6 @@ export function YourData({ asksPassword }: { asksPassword: boolean }) {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="current-password"
-              autoFocus
             />
           )}
           {deleteError && (
