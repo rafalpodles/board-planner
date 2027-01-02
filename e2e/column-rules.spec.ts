@@ -123,7 +123,8 @@ test("a worker's finished task that falls short waits in review, answered with 2
   });
   expect(reported.status(), await reported.text()).toBe(200);
   const stored = await storedTask(1);
-  expect(stored.status).toBe(TARGET_COLUMN.id);
+  // The seeded board's column for what a person has to look at
+  expect(stored.status).toBe("needs_human_review");
   expect((stored.execution as { runId?: string }).runId ?? "").toBe("");
 });
 
