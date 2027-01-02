@@ -957,7 +957,7 @@ export async function changeStatus(
           { $set: { status, ...CLEAR_WORKER_ASSIGNEE, ...refund, ...holdSet } },
           { $unset: hold.ends ? [...RUN_FIELDS, "hold"] : RUN_FIELDS },
         ]
-      : [{ $set: { status, ...holdSet } }, ...(hold.ends ? [{ $unset: ["hold"] }] : [])],
+      : [{ $set: { status, ...holdSet } }],
     { returnDocument: "after", updatePipeline: true }
   // The board reconciles the row it moved from this answer (BP-558), so anything this leaves as a
   // bare id overwrites the populated value the list had put there — `agent` and `relations[].task`
@@ -1432,8 +1432,6 @@ export async function updateTask(
   const hold = judgeHold(oldTask, write, holdActor, keyAndColumns);
   const undone = leavesColumn || !(handsOver || renamesAgent) ? "moved" : "reassigned";
   if (hold.conflict) return refuseHold(db, hold.conflict, taskKey, holdActor, undone);
-  const startedOnARun = hold.takes ? runHolding(oldTask) : null;
-  if (startedOnARun) return refuseHeldRun(db, startedOnARun, taskKey);
   const assignment = handsOver ? null : await stillAssignable(db, projectId, hold.assignment);
 
   // A pure reorder is not an edit. Without this every card dragged inside a column
@@ -1538,7 +1536,8 @@ export async function updateTask(
 
   // Log field changes (parallel)
   const activities: Promise<void>[] = [];
-  const trackFields = ["title", "description", "priority", "category", "status"];
+  // What this write did not change may still read differently, when somebody changed it meanwhile
+  const trackFields = ["title", "description", "priority", "category", ...(leavesColumn ? ["status"] : [])];
   for (const field of trackFields) {
     const oldVal = refId(oldTask[field as keyof typeof oldTask]);
     const newVal = refId(task[field as keyof typeof task]);
@@ -1550,7 +1549,8 @@ export async function updateTask(
 
   // The agent decides what runs on somebody's machine, so who pointed it where is recorded (BP-345).
   // Through refId: `oldTask` is lean and holds a raw ObjectId while `task` comes back populated.
-  if (refId(oldTask.agent) !== refId(task.agent)) {
+  const agentMoved = "agent" in setFields && refId(oldTask.agent) !== refId(task.agent);
+  if (agentMoved) {
     activities.push(
       storedAgentName(db, oldTask.agent).then((before) =>
         logActivity(db, projectId, taskId, actorId, "updated", "agent", before, populatedAgentName(task.agent))
@@ -1600,7 +1600,7 @@ export async function updateTask(
     )
   );
 
-  if (updates.assignee !== undefined) {
+  if (handsOver) {
     const oldAssignee = oldTask.assignee && typeof oldTask.assignee === "object"
       ? (oldTask.assignee as { username: string }).username
       : "";
@@ -1613,7 +1613,7 @@ export async function updateTask(
   }
 
   // A whole-object PUT resends the stored assignee; that echo assigns nobody (BP-1122)
-  const assigneeMoved = refId(task.assignee) !== storedAssignee;
+  const assigneeMoved = handsOver && refId(task.assignee) !== storedAssignee;
 
   // Auto-watch on assign
   if (updates.assignee && task.assignee && assigneeMoved) {
@@ -1634,7 +1634,7 @@ export async function updateTask(
 
   // The edit form sends status inside the PUT body, so this path sets off the same things a
   // board move does. It used to fire the PM trigger alone, which is the whole of BP-253.
-  if (updates.status !== undefined && oldTask.status !== task.status) {
+  if (leavesColumn && oldTask.status !== task.status) {
     await announceStatusChange(db, {
       projectId,
       taskId,
@@ -1649,6 +1649,7 @@ export async function updateTask(
   // when the agent arrives on work somebody else already handed over
   const assigneeAfterWrite = task.assignee ? refId(task.assignee) : "";
   const agentArrivesOnAHandover =
+    agentMoved &&
     !refId(oldTask.agent) &&
     !!refId(task.agent) &&
     !assigneeMoved &&

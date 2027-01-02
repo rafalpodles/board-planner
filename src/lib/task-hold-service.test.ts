@@ -130,6 +130,8 @@ vi.mock("@/lib/in-app-notifications", async (original) => ({
 const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");
 const { DEFAULT_ORGANISATION_ID } = await import("@/lib/organisation-field");
 const { canBeAssigned, permissionsIn } = await import("@/lib/grants");
+const { dispatchWebhooks } = await import("@/lib/webhooks");
+const { createNotifications } = await import("@/lib/in-app-notifications");
 const { releaseHold, takeTask } = await import("./task-hold-service");
 const { HOLD_LEASE_MS, PERSON, UNATTENDED, renewHolds } = await import("./task-hold");
 const { changeStatus, updateTask } = await import("./task-service");
@@ -401,10 +403,10 @@ describe("giving a task back", () => {
 
   it("does not give back what another session took between the read and the write", async () => {
     await take();
-    store.beforeWrite = () => takenBy(olas);
-    expect(await free()).toMatchObject({ ok: false, status: 409, holdConflict: { client: "Codex" } });
+    store.beforeWrite = () => takenBy(second);
+    expect(await free()).toMatchObject({ ok: false, status: 409, holdConflict: { client: "Claude Code" } });
     expect(task().status).toBe("doing");
-    expect(hold()).toMatchObject({ sessionHash: "session-ola" });
+    expect(hold()).toMatchObject({ sessionHash: "session-2" });
   });
 
   it("does not start the holder's machine when the task came to name an agent", async () => {
@@ -558,7 +560,11 @@ describe("the other writers", () => {
 });
 
 describe("a value sent back unchanged while a session takes the task", () => {
-  beforeEach(() => { store.beforeWrite = () => takenBy(first); });
+  beforeEach(() => {
+    store.beforeWrite = () => takenBy(first);
+    vi.mocked(dispatchWebhooks).mockClear();
+    vi.mocked(createNotifications).mockClear();
+  });
   const untouched = () => {
     expect(task().status).toBe("doing");
     expect(String(task().assignee)).toBe(String(MAYA));
@@ -587,6 +593,19 @@ describe("a value sent back unchanged while a session takes the task", () => {
     expect(await updateTask(db, P, T, { title: "b", status: "todo", assignee: "ola", agent: "" }, "x", false, null, { holdActor })).toMatchObject({ ok: true });
     expect(task().title).toBe("b");
     untouched();
+    expect(store.logs.filter((l) => l.field !== "title")).toEqual([]);
+    expect(dispatchWebhooks).not.toHaveBeenCalledWith(expect.anything(), P, "status_changed", expect.anything());
+    expect(createNotifications).not.toHaveBeenCalled();
+  });
+});
+
+describe("an agent sent back unchanged while somebody names another", () => {
+  it("stays as it was named, and is nobody else's entry in the history", async () => {
+    const named = new Types.ObjectId();
+    store.beforeWrite = () => { task().agent = named; };
+    await updateTask(db, P, T, { title: "b", agent: "" }, String(OLA), false, null, { holdActor: PERSON });
+    expect(task().agent).toBe(named);
+    expect(store.logs.map((l) => l.field)).toEqual(["title"]);
   });
 });
 
