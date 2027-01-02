@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { useBackdropPress } from "@/hooks/use-backdrop-press";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { useProjects } from "@/hooks/use-projects";
 import { closeOpenLayers, openLayerCount } from "@/lib/focus-trap";
@@ -88,6 +89,8 @@ export function SearchLayer({ open, onOpen, onClose }: SearchLayerProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const inherited = useRef<HTMLElement | null>(null);
 
+  const backdrop = useBackdropPress(onClose);
+
   useSearchShortcut(onOpen, onClose, open, inherited);
 
   useFocusTrap({
@@ -151,9 +154,7 @@ export function SearchLayer({ open, onOpen, onClose }: SearchLayerProps) {
   return (
     <div
       className="fixed inset-0 z-[60] flex items-start justify-center bg-scrim sm:pt-[12vh]"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      {...backdrop}
     >
       <div
         ref={dialogRef}

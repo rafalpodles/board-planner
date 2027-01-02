@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useBackdropPress } from "@/hooks/use-backdrop-press";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { topmostLayer } from "@/lib/focus-trap";
 import { X } from "lucide-react";
@@ -48,7 +49,6 @@ export function Modal({
   closeDisabled = false,
   describedBy,
 }: ModalProps) {
-  const overlayRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -82,6 +82,10 @@ export function Modal({
     return true;
   };
 
+  const backdrop = useBackdropPress(() => {
+    if (topmostLayer() === dialogRef.current) requestClose();
+  });
+
   useFocusTrap({
     active: open,
     containerRef: dialogRef,
@@ -102,13 +106,8 @@ export function Modal({
 
   return (
     <div
-      ref={overlayRef}
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-scrim"
-      onClick={(e) => {
-        if (e.target !== overlayRef.current) return;
-        if (topmostLayer() !== dialogRef.current) return;
-        requestClose();
-      }}
+      {...backdrop}
     >
       <div
         ref={dialogRef}

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, act, waitFor } from "@testing-library/react";
+import { render, screen, cleanup, act, fireEvent, waitFor, within } from "@testing-library/react";
 import { matchProjects, toHits, groupOf, sortByGroup } from "./use-search";
 import { SearchLayer } from "./SearchLayer";
 import { ApiProject, ApiTask } from "@/types";
@@ -286,6 +286,18 @@ describe("SearchLayer", () => {
 
     expect(document.activeElement, "the card from the earlier replacement is not the target").not.toBe(card);
     card.remove();
+  });
+
+  it("closes on a click beside it, and not when the press began inside", () => {
+    const { onClose } = renderLayer();
+    const dialog = screen.getByRole("dialog");
+    fireEvent.mouseDown(within(dialog).getByRole("textbox"));
+    fireEvent.click(dialog.parentElement!);
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.mouseDown(dialog.parentElement!);
+    fireEvent.click(dialog.parentElement!);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("opens over a layer that cannot say how it closes", () => {
