@@ -398,6 +398,15 @@ describe("POST .../runs takes what a run pushed without a pull request", () => {
     expect(await res.json()).toMatchObject({ outcome: "refused", pullRequests: [], pushedCommits: [{ commit, checks: [refused] }] });
   });
 
+  it("keeps both beside what the run was told around its task", async () => {
+    const taskContext = { epic: true, links: 1, fields: 2, cut: false, characters: 640 };
+    const pullRequests = [{ url: "https://github.com/acme/api/pull/3", commit: other, checks: [refused] }];
+
+    await post({ taskContext, pullRequests, pushedCommits: [{ commit, checks: [refused] }] });
+
+    expect(stored()).toMatchObject({ taskContext, pullRequests, pushedCommits: [{ commit, checks: [refused] }] });
+  });
+
   it("names a repository by the address the board has for it, never by what was sent", async () => {
     project.mockResolvedValue({ repositories: [WEB, API] });
 

@@ -47,6 +47,8 @@ function taskWith(...sequence: SnapshotEntry[]): ClaimedTask {
  * real diffs. Only what has to be is stood in for: the agent (it writes files), the gates, delivery
  * to GitHub and the board.
  */
+const CONTEXT_SENT = { epic: true, links: 1, fields: 2, cut: false, characters: 640 };
+
 describe("a run across several repositories", () => {
   let dir: string;
   const names = ["api", "web"] as const;
@@ -158,7 +160,8 @@ describe("a run across several repositories", () => {
 
     const seen: { repositories?: { name: string; path: string }[]; cwd?: string; brief?: Parameters<Executor["execute"]>[0]["brief"] }[] = [];
     const executor: Executor = {
-      execute: vi.fn(async ({ repositories: refs, worktreePath, brief }: Parameters<Executor["execute"]>[0]) => {
+      execute: vi.fn(async ({ repositories: refs, worktreePath, brief, onContext }: Parameters<Executor["execute"]>[0]) => {
+        onContext?.(CONTEXT_SENT);
         seen.push({ repositories: refs?.map((r) => ({ name: r.name, path: r.path })), cwd: worktreePath, brief });
         const byName = Object.fromEntries((refs ?? []).map((r) => [r.name, r.path])) as Record<Name, string>;
         over.write?.(byName, seen.length - 1);
@@ -807,7 +810,7 @@ describe("a run across several repositories", () => {
 
     const record = vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1];
     const checks = [{ name: "Tests", result: "passed" }];
-    expect(record).toMatchObject({ outcome: "failed" });
+    expect(record).toMatchObject({ outcome: "failed", taskContext: CONTEXT_SENT });
     expect(record.pullRequests).toEqual([{ url: "https://github.com/acme/api/pull/3", commit: pushedTo(run, "api")[0][2], checks }]);
     expect(record.pushedCommits).toEqual([{ repositoryId: "id-web", commit: pushedTo(run, "web")[0][2], checks }]);
   });

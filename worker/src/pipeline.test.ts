@@ -3134,6 +3134,23 @@ describe("the checks a pull request lists", () => {
   }
   const recorded = (h: ReturnType<typeof harness>) => h.recordRun.mock.calls.at(-1)![1];
 
+  it("are recorded beside what the run was told around its task", async () => {
+    const sent = { epic: true, links: 1, fields: 2, cut: false, characters: 640 };
+    const run = committing("implement", "build", "push", "pull-request");
+    const edit = run.over.executor.execute;
+    const execute = vi.fn<Executor["execute"]>(async (options) => { options.onContext?.(sent); return edit(options); });
+    const h = harness({ ...run.over, executor: { execute } });
+
+    await runTask(h.deps, run.task);
+
+    expect(recorded(h)).toMatchObject({
+      outcome: "delivered",
+      taskContext: sent,
+      pullRequests: [{ url: "https://x/pull/7", commit: "sha-edit-1", checks: [{ name: "build", result: "passed" }] }],
+      pushedCommits: [],
+    });
+  });
+
   // Review of BP-780: a gate that ran before a later edit step never saw the code delivered
   it("lists only the gates that ran after the last commit, and records the same", async () => {
     const run = committing("implement", "test-run", "polish", "diff-size", "push", "pull-request");

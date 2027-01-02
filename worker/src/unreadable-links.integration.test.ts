@@ -121,7 +121,7 @@ describe.each(["one repository", "several repositories"])("links that a partial 
         kind === "one repository"
           ? runTask({ ...shared, workspace, createDelivery, quarantineProject: () => {} }, claimed)
           : runTaskInRepositories(
-              { ...shared, repositories: [{ name: "api", remote: origin, config, workspace, createDelivery }], quarantineCheckout: () => {} },
+              { ...shared, repositories: [{ id: "r-api", name: "api", remote: origin, config, workspace, createDelivery }], quarantineCheckout: () => {} },
               claimed
             ),
       sleep: async () => void (++polls >= POLLS && loop.stop()),
