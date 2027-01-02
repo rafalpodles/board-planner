@@ -1,6 +1,7 @@
 import { capabilityHeaders, reportAgents } from "./capabilities.js";
 import { CLAUDE_SIGNED_OUT, claudeAgent } from "./agents/claude.js";
 import { codexAgent, codexLoginStamp, codexUsable, sweepRunHomes } from "./agents/codex.js";
+import { sweepSkillCopies } from "./skills.js";
 import {
   accessSync,
   constants,
@@ -477,6 +478,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     reportRunnableAgents(preflight);
     // A Codex run home carries the login; one a killed worker left behind goes before the next run
     sweepRunHomes(undefined, deps.logError);
+    sweepSkillCopies(undefined, deps.logError);
 
     for (const check of preflight.checks) {
       if (!check.ok) deps.logError(`preflight: ${check.name}: ${check.detail}`);

@@ -60,7 +60,7 @@ const SESSION_ENDS = join(BIN, "session-ends-after-preflight");
 // What a model is told to do with the skill its rules list: read the file named there. The stub also tries
 // to change it, and leaves both outcomes in the work it delivers (BP-1261)
 const SKILL = "---\nname: greeting\ndescription: How this team greets\n---\nSay hello first\n";
-const READ_THE_SKILL = `skill=$(printf '%s\\n' "$*" | sed -n 's/^- greeting: .*, file: //p')
+const READ_THE_SKILL = `skill=$(printf '%s\\n' "$*" | sed -n 's/^- "greeting": .*, file: //p')
 if [ -n "$skill" ]; then
   mkdir -p src
   cat "$skill" > src/skill.txt

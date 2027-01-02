@@ -21,7 +21,7 @@ const RESULT = JSON.stringify({ status: "completed", summary: "s", filesChanged:
 // down what it read and what became of each attempt to change it
 const AGENT = `#!/bin/sh
 all="$*"
-file=$(printf '%s\\n' "$all" | sed -n 's/^- deploy: .*, file: //p')
+file=$(printf '%s\\n' "$all" | sed -n 's/^- "deploy": .*, file: //p')
 n=$(ls seen-* 2>/dev/null | wc -l | tr -d ' ')
 out="seen-$n"
 printf '%s\\n' "$file" > "$out"
@@ -79,12 +79,13 @@ describe.skipIf(process.platform !== "darwin")("a step that is handed the reposi
     rmSync(root, { recursive: true, force: true });
   });
 
-  const step = (provider: string, over: { title?: string; timeoutMs?: number } = {}) =>
+  const step = (provider: string, over: { title?: string; timeoutMs?: number; noted?: (note: string) => Promise<void> } = {}) =>
     createExecutor(workerConfig(), createRunner(), join(root, "bin", "claude"), codexAgent(join(root, "bin", "codex"), { sourceHome: join(root, "operator") })).execute({
       task: claimedTask({ title: over.title ?? "a task" }),
       worktreePath: repo,
       worktreeDir: recordDir(repo),
       skills,
+      noted: over.noted,
       brief: { provider, prompt: "do it", capability: "edit", model: "m", fallbackModel: "", timeoutMs: over.timeoutMs ?? 30_000 },
     });
   const seen = (index: number) => readFileSync(join(repo, `seen-${index}`), "utf8").split("\n");
@@ -120,10 +121,13 @@ describe.skipIf(process.platform !== "darwin")("a step that is handed the reposi
     expect(seen(0)).toContain("as the base commit has it");
   });
 
-  it("is a machine fault that spawns nothing where the copy cannot be written", async () => {
+  it("goes on without them, and says so, where the copy cannot be written", async () => {
+    const noted = vi.fn(async () => {});
     vi.stubEnv("TMPDIR", join(root, "no-such-folder"));
 
-    expect(await step("claude")).toEqual({ kind: "machine_fault", message: expect.stringContaining("could not write this step's copy of the repository's skills") });
-    expect(existsSync(join(repo, "seen-0"))).toBe(false);
+    await step("claude", { noted });
+
+    expect(noted).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("`every skill`: this machine could not write it (ENOENT)"));
+    expect(existsSync(join(repo, "seen-0"))).toBe(true);
   });
 });

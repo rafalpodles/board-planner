@@ -145,6 +145,50 @@ describe("the skills of a base commit", () => {
     expect(leftOut).toContain(".claude/skills/one: only its first 200 entries were looked at");
   });
 
+  it("are looked for in a bounded number of entries a folder, however few each skill has", async () => {
+    for (let index = 0; index < 190; index += 1) write(`docs/${index}.md`, "x");
+    for (let index = 10; index < 25; index += 1) {
+      write(`.claude/skills/s${index}/SKILL.md`, text(`s${index}`));
+      link(`.claude/skills/s${index}/more`, "../../../docs");
+    }
+    write(".agents/skills/two/SKILL.md", text("two"));
+
+    const { skills, leftOut } = await skillsAtCommit(createRunner(), gitPath, repo, commit());
+
+    // 1 + 2 + 190 entries each, so the eleventh ends at the limit and the twelfth is never opened
+    expect(skills.map(({ name }) => name)).toEqual([...Array.from({ length: 11 }, (_, index) => `s${index + 10}`), "two"]);
+    expect(leftOut).toContainEqual({ what: ".claude/skills", why: "only its first 2000 entries were looked at" });
+  });
+
+  it("are kept apart by checkout where the board calls two repositories the same", async () => {
+    write(".claude/skills/one/SKILL.md", text("one", "the first"));
+    const first = { path: repo, baseSha: commit(), repository: "app" };
+    const other = join(root, "other");
+    execFileSync(gitPath, ["clone", "--quiet", repo, other]);
+    repo = other;
+    write(".claude/skills/one/SKILL.md", text("one", "the second"));
+    const notes: string[] = [];
+
+    const skills = await skillsForRun(createRunner(), gitPath, [first, { path: other, baseSha: commit(), repository: "app" }], async (note) => void notes.push(note));
+
+    expect(skills.map(({ checkout }) => checkout)).toEqual([first.path, other]);
+    expect(notes).toEqual([]);
+  });
+
+  it("do not include one its author kept for people, in either folder, and the run says so once", async () => {
+    const kept = "---\nname: one\n\"disable-model-invocation\" : True # people only\n---\n";
+    write(".claude/skills/one/SKILL.md", kept);
+    write(".agents/skills/one/SKILL.md", kept);
+    write(".claude/skills/two/SKILL.md", "---\nname: two\ndisable-model-invocation: false\n---\n");
+    const notes: string[] = [];
+
+    const skills = await skillsForRun(createRunner(), gitPath, [{ path: repo, baseSha: commit() }], async (note) => void notes.push(note));
+
+    expect(skills.map(({ name }) => name)).toEqual(["two"]);
+    expect(notes).toHaveLength(1);
+    expect(notes[0].match(/keeps it for people/g)).toHaveLength(1);
+  });
+
   it("leave out a binary, a file over the limit, which is never read, and a submodule", async () => {
     write(".claude/skills/one/SKILL.md", text("one"));
     write(".claude/skills/one/logo.png", Buffer.from([0x89, 0x50, 0, 1]));
@@ -186,10 +230,12 @@ describe("the skills of a base commit", () => {
     write(".claude/skills/one/SKILL.md", text("one"));
     write(".claude/skills/one/logo.png", Buffer.from([0]));
     const baseSha = commit();
+    const web = join(root, "web");
+    execFileSync(gitPath, ["clone", "--quiet", repo, web]);
     const notes: string[] = [];
     const noted = async (note: string) => void notes.push(note);
 
-    const skills = await skillsForRun(createRunner(), gitPath, ["api", "web"].map((repository) => ({ path: repo, baseSha, repository })), noted);
+    const skills = await skillsForRun(createRunner(), gitPath, [{ path: repo, baseSha, repository: "api" }, { path: web, baseSha, repository: "web" }], noted);
 
     expect(skills.map(({ name, repository }) => `${repository}/${name}`)).toEqual(["api/one", "web/one"]);
     expect(notes).toHaveLength(1);
@@ -216,9 +262,23 @@ describe("the header of a SKILL.md", () => {
     ["---\nname: a\ndescription: |\n  # kept\n  as is\n---\n", "# kept as is"],
     ["---\nname: a\ndescription: goes on\n  below\n---\n", "goes on below"],
     ["\uFEFF---\r\nname: a\r\ndescription: windows\r\n---\r\n", "windows"],
+    ['---\n"name": a\n\'description\' : quoted keys\n---\n', "quoted keys"],
+    ["---\nname: a\ndescription: # only a comment\n---\n", ""],
     ["---\nname: a\nmetadata:\n  description: nested\ndescription: top\n---\n", "top"],
   ])("gives the name and description of %j", (source, description) => {
     expect(header(source)).toEqual({ name: "a", description });
+  });
+
+  it.each([
+    ["a long gap", `${" ".repeat(30_000)}${"a".repeat(30_000)}\u2028x`],
+    ["many comments", `a${" #".repeat(30_000)}\u2028x`],
+    ["an open quote", `"${"\\a".repeat(30_000)}`],
+  ])("is read in no time with %s in it", (_, value) => {
+    const started = performance.now();
+
+    header(`---\nname: a\ndescription: ${value}\n---\n`);
+
+    expect(performance.now() - started).toBeLessThan(300);
   });
 
   it.each(["", "name: a\n", "---\nname: a\n", "text\n---\nname: a\n---\n"])("is nothing in %j", (source) => {

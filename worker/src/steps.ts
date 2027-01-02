@@ -57,6 +57,7 @@ export interface StepContext {
   worktreeDir: RecordedDir;
   checkoutGitDirs?: string[];
   skills?: readonly Skill[];
+  noted?: (note: string) => Promise<void>;
   branch: string;
   task: ClaimedTask;
   executor: Executor;
@@ -192,6 +193,7 @@ export async function runStep(
     worktreeDir: ctx.worktreeDir,
     checkoutGitDirs: ctx.checkoutGitDirs,
     skills: ctx.skills,
+    noted: ctx.noted,
     signal: ctx.signal,
     onEvent: ctx.onEvent,
     brief: {

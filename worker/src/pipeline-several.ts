@@ -33,7 +33,7 @@ import { unexpectedHistory } from "./provenance.js";
 import { skillsForRun } from "./repository-skills.js";
 import { recordFor } from "./run-record.js";
 import { scrub } from "./scrub.js";
-import { Skill } from "./skills.js";
+import { notedOnce, Skill } from "./skills.js";
 import { RunState } from "./steps.js";
 import { isResultEvent, StreamEvent } from "./stream.js";
 import { OutcomeKind } from "./telemetry.js";
@@ -247,6 +247,7 @@ export async function runTaskInRepositories(
   const budget = createBudget(config.runCeilingMs, now);
   const onOwnCommands = usesOwnCommands(gateCommandsOf(config));
   let skills: Skill[] = [];
+  const noted = notedOnce((note) => reporter.noted(task, note));
 
   try {
     for (const leg of legs) leg.ignoredBeforeSteps = await ignoredFiles(runner, deps.gitPath, leg.worktree.path);
@@ -264,7 +265,7 @@ export async function runTaskInRepositories(
 
     if (asksAModel(task.agent.sequence)) {
       const checkouts = legs.map((leg) => ({ path: leg.worktree.path, baseSha: leg.worktree.baseSha, repository: leg.label }));
-      skills = await skillsForRun(runner, deps.gitPath, checkouts, (note) => reporter.noted(task, note));
+      skills = await skillsForRun(runner, deps.gitPath, checkouts, noted);
     }
 
     for (const [position, entry] of task.agent.sequence.entries()) {
@@ -369,6 +370,7 @@ export async function runTaskInRepositories(
       repositories,
       checkoutGitDirs: legs.map((leg) => dirname(dirname(leg.worktree.pin.gitDir))),
       skills,
+      noted,
       signal: deps.signal,
       onEvent,
       brief: {

@@ -232,6 +232,19 @@ describe("a run across several repositories", () => {
     expect(run.reporter.noted).not.toHaveBeenCalled();
   });
 
+  it("notes once on the task a skill that no step could write", async () => {
+    const run = build();
+    vi.mocked(run.deps.executor.execute).mockImplementation(async ({ noted }) => {
+      await noted?.("could not write it");
+      return { kind: "result", result: COMPLETED };
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, IMPLEMENT));
+
+    expect(run.deps.executor.execute).toHaveBeenCalledTimes(2);
+    expect(run.reporter.noted).toHaveBeenCalledExactlyOnceWith(expect.anything(), "could not write it");
+  });
+
   it("reports the fault before any step on commands that cannot pass, and ends the pass", async () => {
     const run = build({ commands: { buildCommand: "sh b" } });
 

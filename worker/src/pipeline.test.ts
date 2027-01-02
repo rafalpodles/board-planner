@@ -324,6 +324,20 @@ describe("the repository's skills", () => {
     expect(h.reporter.noted.mock.calls[0][1]).toContain("`.claude/skills/gone`: a link to nothing in the repository");
   });
 
+  it("that no step could write are noted on the task once", async () => {
+    const h = harness();
+    h.executor.execute.mockImplementation(async ({ noted }) => {
+      await noted?.("could not write it");
+      return { kind: "result", result: completed };
+    });
+    const again: SnapshotEntry = { ...KNOWN.get("implement")!, key: "polish", name: "Polish" };
+
+    await runTask(h.deps, { ...task, agent: agentOf([KNOWN.get("implement")!, again]) });
+
+    expect(h.executor.execute).toHaveBeenCalledTimes(2);
+    expect(h.reporter.noted).toHaveBeenCalledExactlyOnceWith(expect.anything(), "could not write it");
+  });
+
   it("are not handed to the reviewer", async () => {
     const reviewer = passingGate("review");
     const h = harness({ runner: withASkill(), gateFor: () => reviewer });

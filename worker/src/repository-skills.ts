@@ -5,10 +5,11 @@ import { admitFiles, admitSkills, isSkillName, LeftOut, leftOutNote, OVER_FILE_L
 const SKILL_FOLDERS = [".claude/skills", ".agents/skills"];
 
 const ENTRY = /^(\d{6}) \w+ ([0-9a-f]+)\t(.*)$/s;
-const MAX_LINK_BYTES = 4096;
+const MAX_LINK_BYTES = 1024;
 const MAX_LINKS_FOLLOWED = 40;
 // Counted before anything is read: a few links to each other's folders name files without end
 const MAX_ENTRIES = 200;
+const MAX_ENTRIES_A_FOLDER = 2000;
 // The two folders are often copies of each other, and only what is left of them is held to the limit
 const MAX_READ = SKILL_LIMITS.skills * SKILL_FOLDERS.length;
 
@@ -42,7 +43,7 @@ export async function skillsAtCommit(
 ): Promise<{ skills: Skill[]; leftOut: LeftOut[] }> {
   const git = gitIn(runner, gitPath, worktreePath);
   try {
-    const { found, leftOut } = findSkills(await treeOf(git, sha), repository);
+    const { found, leftOut } = findSkills(await treeOf(git, sha), repository, repository && worktreePath);
     const sizes = await sizesOf(git, found.flatMap(({ files }) => files.map((file) => file.sha)));
     const skills: Skill[] = [];
     for (const each of found) {
@@ -142,7 +143,7 @@ function locate(root: Folder, path: string[]): Located {
 const sorted = (folder: Folder): [string, Entry][] =>
   [...folder.children].sort(([a], [b]) => Number(b === SKILL_ENTRY) - Number(a === SKILL_ENTRY) || (a < b ? -1 : 1));
 
-function findSkills(root: Folder, repository?: string): { found: Found[]; leftOut: LeftOut[] } {
+function findSkills(root: Folder, repository?: string, checkout?: string): { found: Found[]; leftOut: LeftOut[] } {
   const found: Found[] = [];
   const leftOut: LeftOut[] = [];
   const seen = new Set<string>();
@@ -156,7 +157,13 @@ function findSkills(root: Folder, repository?: string): { found: Found[]; leftOu
     }
     if (at.entry.kind !== "folder") continue;
 
+    const budget = { left: MAX_ENTRIES_A_FOLDER };
     for (const [name] of sorted(at.entry)) {
+      if (budget.left <= 0) {
+        leftOut.push({ what: label(folder), why: `only its first ${MAX_ENTRIES_A_FOLDER} entries were looked at` });
+        break;
+      }
+      budget.left -= 1;
       const from = `${folder}/${name}`;
       const skill = locate(root, [...at.path, name]);
       if ("why" in skill || skill.entry.kind === "submodule") {
@@ -171,23 +178,26 @@ function findSkills(root: Folder, repository?: string): { found: Found[]; leftOu
         leftOut.push({ what: label(from), why: `over the limit of ${SKILL_LIMITS.skills} skills in a run` });
         continue;
       }
-      const collected: Found = { skill: { from, repository }, folder: name, files: [], leftOut: [] };
-      collect(root, skill.entry, skill.path, label(from), collected);
+      const collected: Found = { skill: { from, repository, checkout }, folder: name, files: [], leftOut: [] };
+      collect(root, skill.entry, skill.path, label(from), collected, budget);
       found.push(collected);
     }
   }
   return { found, leftOut };
 }
 
-function collect(root: Folder, folder: Folder, path: string[], label: string, into: Found): void {
+function collect(root: Folder, folder: Folder, path: string[], label: string, into: Found, budget: { left: number }): void {
   let looked = 0;
+  let stopped = false;
   const walk = (at: Folder, atPath: string[], shown: string[], above: ReadonlySet<string>): void => {
     for (const [name, entry] of sorted(at)) {
-      looked += 1;
-      if (looked > MAX_ENTRIES) {
-        if (looked === MAX_ENTRIES + 1) into.leftOut.push({ what: label, why: `only its first ${MAX_ENTRIES} entries were looked at` });
+      if (looked >= MAX_ENTRIES || budget.left <= 0) {
+        if (!stopped) into.leftOut.push({ what: label, why: `only its first ${looked} entries were looked at` });
+        stopped = true;
         return;
       }
+      looked += 1;
+      budget.left -= 1;
       const here = [...shown, name];
       const what = `${label}/${here.join("/")}`;
       const target = entry.kind === "link" ? locate(root, [...atPath, name]) : { entry, path: [...atPath, name] };
@@ -229,6 +239,7 @@ async function readSkill(git: Git, found: Found, sizes: ReadonlyMap<string, numb
     ...found.skill,
     name: said.name !== undefined && isSkillName(said.name) ? said.name : found.folder,
     description: said.description ?? "",
+    forPeople: said["disable-model-invocation"]?.toLowerCase() === "true",
     files: read,
   };
   // Held to the limits before the next one is read, so that a hundred skills are not all in memory whole
@@ -247,24 +258,33 @@ function scalar(written: string): string {
     }
   }
   const single = /^'((?:[^']|'')*)'/.exec(written);
-  return single ? single[1].replaceAll("''", "'") : written.replace(/\s#.*$/, "");
+  if (single) return single[1].replaceAll("''", "'");
+  const comment = written.startsWith("#") ? 0 : written.search(/\s#/);
+  return comment === -1 ? written : written.slice(0, comment);
 }
 
-/** `name` and `description` from the top of a SKILL.md. They are two lines of text, not a reason for a YAML parser. */
-export function header(text: string): { name?: string; description?: string } {
+const KEYS = ["name", "description", "disable-model-invocation"] as const;
+type Header = Partial<Record<(typeof KEYS)[number], string>>;
+
+// Neither reads past the start of a line: a header may be 64 KB of one
+const KEY = /^(["']?)(name|description|disable-model-invocation)\1[ \t]*:(?=\s|$)/;
+const BLOCK = /^[|>][+\-\d]*(?:\s|$)/;
+
+/** What the worker needs from the top of a SKILL.md. They are lines of text, not a reason for a YAML parser. */
+export function header(text: string): Header {
   const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
   const end = lines.findIndex((line, index) => index > 0 && line.trimEnd() === "---");
   if (lines[0].trimEnd() !== "---" || end === -1) return {};
-  const said: { name?: string; description?: string } = {};
+  const said: Header = {};
   for (let at = 1; at < end; at += 1) {
-    const key = /^(name|description):(?:\s+(.*))?$/.exec(lines[at]);
+    const key = KEY.exec(lines[at]);
     if (!key) continue;
+    const first = lines[at].slice(key[0].length).trim();
     const further: string[] = [];
     while (at + 1 < end && /^(?:\s|$)/.test(lines[at + 1])) further.push(lines[(at += 1)].trim());
-    const first = (key[2] ?? "").trim();
-    const block = /^[|>][+\-\d]*(?:\s+#.*)?$/.test(first);
+    const block = BLOCK.test(first);
     const joined = [...(block ? [] : [first]), ...further].filter(Boolean).join(" ");
-    said[key[1] as "name" | "description"] = block ? joined : scalar(joined);
+    said[key[2] as keyof Header] = block ? joined : scalar(joined);
   }
   return said;
 }

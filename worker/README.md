@@ -714,10 +714,18 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   `.agents/skills`, the same on Claude Code and on Codex (**BP-1261**): the worker reads them from the commit
   the run started from, writes them to a directory of that step's own, which the sandbox lets it read and not
   write, and lists each one's name, description and path after its own rules. So a skill changed by one step
-  is not what the next one reads, and the directory is gone when the step ends. A skill is a folder directly
+  is not what the next one reads. The directory is removed when the step ends, and one left by a worker that
+  was killed is removed when a worker next starts here. A skill is a folder directly
   in one of the two with a `SKILL.md`. Only text files are taken, up to 64 KB a file, and 20 files and 256 KB
-  a skill; a link is followed inside the repository and nowhere else. Whatever is left out is named in a
-  comment on the task. In a run over several repositories the list says which one each skill is from.
+  a skill; a link is followed inside the repository and nowhere else. A run takes at most 50 skills and 32 KB
+  of names and descriptions, and looks at 200 entries a skill and 2000 a folder. A skill whose header says
+  `disable-model-invocation: true` was kept for people by its author and is not handed over, nor is a copy
+  of it in the other folder. Whatever is left out is named in one comment on the task, and so is a skill this
+  machine could not write: the step goes on without it. In a run over several repositories the list says
+  which one each skill is from.
+  The copies are not executable, so a step runs a skill's script through its interpreter, as in
+  `sh path/to/script.sh`. With `CP_ALLOW_UNCONFINED_AGENT=1` nothing stops a step from writing to its own
+  copy; the next step still gets a new one.
   Neither CLI's own skill system is used: Claude Code has no `Skill` tool here, and Codex is started with its
   list off and with every `$name` in the step's text switched off by name, so loading a skill runs nothing.
   A Codex link that spells out a `SKILL.md`'s absolute path in the worktree would still load that file, as

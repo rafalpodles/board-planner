@@ -8,7 +8,7 @@ import { confineTool, RecordedDir } from "./sandbox.js";
 import { AgentRun, CodingAgent } from "./agents/agent.js";
 import { claudeAgent } from "./agents/claude.js";
 import { codexAgent } from "./agents/codex.js";
-import { handOverSkills, HandedSkills, Skill } from "./skills.js";
+import { handOverSkills, HandedSkills, leftOutNote, Skill } from "./skills.js";
 import { StreamEvent } from "./stream.js";
 import { ClaimedTask, RunOutcome } from "./types.js";
 
@@ -213,6 +213,8 @@ export interface ExecuteOptions {
   repositories?: readonly WorktreeRef[];
   /** Given to the step as files it can read and not write; the reviewer has no such option and gets none. */
   skills?: readonly Skill[];
+  /** Told what of the skills this machine could not write, for the task */
+  noted?: (note: string) => Promise<void>;
   signal?: AbortSignal;
   onEvent?: StreamListener;
 }
@@ -233,7 +235,7 @@ export function createExecutor(
     codex: !codex ? undefined : typeof codex === "string" ? codexAgent(codex) : codex,
   };
   return {
-    async execute({ task, worktreePath, worktreeDir, brief, repositories, skills = [], checkoutGitDirs = [], signal, onEvent }) {
+    async execute({ task, worktreePath, worktreeDir, brief, repositories, skills = [], noted, checkoutGitDirs = [], signal, onEvent }) {
       const provider = brief.provider || "claude";
       const chosen = Object.hasOwn(agents, provider) ? agents[provider] : undefined;
       // Before anything is made: a machine that cannot run this step will be just as unable on the
@@ -252,11 +254,8 @@ export function createExecutor(
       if ("refusal" in run) return { kind: "machine_fault", message: run.refusal };
       let handed: HandedSkills | undefined;
       try {
-        try {
-          handed = handOverSkills(skills);
-        } catch (error) {
-          return { kind: "machine_fault", message: `could not write this step's copy of the repository's skills: ${String(error)}` };
-        }
+        handed = handOverSkills(skills);
+        if (handed.leftOut.length > 0) await noted?.(leftOutNote(handed.leftOut));
         return await runStep(run, handed);
       } finally {
         handed?.cleanup();

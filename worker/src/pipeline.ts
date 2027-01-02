@@ -9,6 +9,7 @@ import { refusedAtPush } from "./gates/protected-paths.js";
 import { gateCommandsOf, gateConfigFault, usesOwnCommands } from "./gates/gate-commands.js";
 import { unexpectedHistory } from "./provenance.js";
 import { skillsForRun } from "./repository-skills.js";
+import { notedOnce } from "./skills.js";
 import { RunState, runStep } from "./steps.js";
 import { recordFor, RunRecord } from "./run-record.js";
 import { isResultEvent, StreamEvent } from "./stream.js";
@@ -713,8 +714,9 @@ export async function runTask(
       return "settings-fault";
     }
 
+    const noted = notedOnce((note) => reporter.noted(task, note));
     const skills = asksAModel(task.agent.sequence)
-      ? await skillsForRun(runner, deps.gitPath, [worktree], (note) => reporter.noted(task, note))
+      ? await skillsForRun(runner, deps.gitPath, [worktree], noted)
       : [];
 
     for (const [position, entry] of task.agent.sequence.entries()) {
@@ -745,6 +747,7 @@ export async function runTask(
           worktreeDir: worktree.dir,
           checkoutGitDirs: [dirname(dirname(worktree.pin.gitDir))],
           skills,
+          noted,
           branch,
           task,
           executor,

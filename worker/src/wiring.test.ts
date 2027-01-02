@@ -1,4 +1,5 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "fs";
 import { agentArgs, answerSandboxProbe, isAgentSpawn, isLoginRenewal, isSandboxProbe } from "./__fixtures__/agent-spawn.js";
 import { SANDBOX_COMMAND } from "./sandbox.js";
 import { tmpdir } from "os";
@@ -1067,6 +1068,22 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       writeFileSync(join(home, "auth.json"), "{}");
       return home;
     };
+
+    it("sweeps at boot what a killed worker left in the temp folder, the login copies and the skills", async () => {
+      const tmp = mkdtempSync(join(tmpdir(), "cp-wiring-sweep-"));
+      codexHomes.push(tmp);
+      const dead = spawnSync(process.execPath, ["-e", ""]).pid!;
+      const live = `cp-skills-${process.pid}-live`;
+      for (const name of [`cp-skills-${dead}-aaaa`, `cp-codex-${dead}-bbbb`, live]) mkdirSync(join(tmp, name));
+      vi.stubEnv("TMPDIR", tmp);
+      try {
+        await runOneTask(undefined, undefined, { tasks: [] });
+      } finally {
+        vi.unstubAllEnvs();
+      }
+
+      expect(readdirSync(tmp).filter((name) => /^cp-(skills|codex)-/.test(name))).toEqual([live]);
+    });
 
     it("claims with claude missing, telling the server it runs Codex and not Claude Code", async () => {
       const { claims, logError, heartbeatDeps } = await runOneTask(undefined, undefined, {
