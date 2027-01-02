@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import type { SkillDraft } from "@/lib/skill-rules";
-import type { ApiSkill, ApiSkillSummary } from "@/types";
+import type { ApiSkill, ApiSkillSummary, FoundSkills, SkillAddResult, SkillCheck, SkillUpdate } from "@/types";
 
 // Apart from the catalog's own store, which the task page and Project Settings read too
 export function useSkills(active: boolean) {
@@ -48,15 +48,44 @@ export function useSkills(active: boolean) {
   );
 
   // A refused write reloads too: what refused it is usually a change somebody else made
-  const write = async (request: Promise<unknown>) => {
+  const write = async <T = unknown>(request: Promise<T>): Promise<T> => {
     try {
-      await request;
+      return await request;
     } finally {
       await load();
     }
   };
 
+  const findSkills = (address: string): Promise<FoundSkills> => api.post("/api/skills/github", { address }, { relayed: true });
+
+  const readFoundFile = useCallback(
+    async ({ address, commit }: FoundSkills, path: string, sha: string): Promise<string> => {
+      const query = new URLSearchParams({ address, commit, path, sha });
+      return ((await api.get(`/api/skills/github/file?${query}`, { relayed: true })) as { text: string }).text;
+    },
+    [api]
+  );
+
+  const addSkills = async ({ address, ref, folder, commit }: FoundSkills, paths: string[]): Promise<SkillAddResult[]> => {
+    const request = api.post("/api/skills/github/add", { address, ref, folder, commit, paths }, { relayed: true });
+    return ((await write(request)) as { results: SkillAddResult[] }).results;
+  };
+
+  // The list is read after it, so that an answer is never held against an older version than it was given for
+  const checkSkills = async (): Promise<SkillCheck[]> =>
+    ((await write(api.post("/api/skills/updates", {}, { relayed: true }))) as { checks: SkillCheck[] }).checks;
+
+  const readUpdate = useCallback((id: string): Promise<SkillUpdate> => api.get(`/api/skills/${id}/update`, { relayed: true }), [api]);
+
   return {
+    checkSkills,
+    readUpdate,
+    takeUpdate: (id: string, { revision, commit, files }: SkillUpdate): Promise<ApiSkill> =>
+      write(api.post(`/api/skills/${id}/update`, { revision, commit, files }, { relayed: true })),
+    restoreSkill: (id: string, revision: number) => write(api.post(`/api/skills/${id}/restore`, { revision })),
+    findSkills,
+    readFoundFile,
+    addSkills,
     skills,
     failed,
     refreshing,

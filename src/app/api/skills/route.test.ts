@@ -85,6 +85,14 @@ describe.each(WRITES)("%s", (_what, handler, body) => {
   });
 });
 
+describe("the previous version", () => {
+  it.each([[ADMIN, true], [MEMBER, false], [{ ...ADMIN, viaMachineCredential: true }, false]])("is given to an admin in the app alone", async (user, given) => {
+    getAuthUser.mockResolvedValue(user);
+    await call(one.GET);
+    expect(library.toApiSkill.mock.calls[0][2]).toBe(given);
+  });
+});
+
 describe("what the audit log is told", () => {
   it.each([
     ["skill_created", list.POST, DRAFT, "one", "1 file, 1 B"],

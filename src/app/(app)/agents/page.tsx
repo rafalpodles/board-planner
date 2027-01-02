@@ -35,7 +35,7 @@ export default function AgentsPage() {
   const store = useStore();
 
   const [tab, setTab] = useState<Tab>("agents");
-  const [dialog, setDialog] = useState<Tab | null>(null);
+  const [dialog, setDialog] = useState<Tab | "github" | null>(null);
   const [editing, setEditing] = useState<ApiAgentBlock | null>(null);
   const actionButton = useRef<HTMLButtonElement>(null);
 
@@ -84,9 +84,16 @@ export default function AgentsPage() {
         subtitle="Ways of getting a task done"
         actions={
           mayAct ? (
-            <Button ref={actionButton} size="sm" onClick={() => setDialog(tab)}>
-              {current.action}
-            </Button>
+            <>
+              {tab === "skills" && (
+                <Button variant="secondary" size="sm" onClick={() => setDialog("github")}>
+                  Add from GitHub
+                </Button>
+              )}
+              <Button ref={actionButton} size="sm" onClick={() => setDialog(tab)}>
+                {current.action}
+              </Button>
+            </>
           ) : (
             <p className="text-dense text-text-muted">
               An admin authors {tab}
@@ -162,6 +169,7 @@ export default function AgentsPage() {
             active={tab === "skills"}
             mayChange={isAdmin}
             creating={dialog === "skills"}
+            finding={dialog === "github"}
             onCreated={() => setDialog(null)}
             returnFocusTo={actionButton}
           />
