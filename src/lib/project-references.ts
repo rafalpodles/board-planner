@@ -33,6 +33,7 @@ export async function dropProjectReferences(db: ScopedDb, projectId: Types.Objec
     { $pull: { "notifications.projects": { project: projectId } } }
   );
   await db.PmTrigger.deleteMany({ project: projectId });
+  await db.PullRequestApproval.deleteMany({ project: projectId });
   await db.TrackerLink.deleteMany({ project: projectId });
   await db.TrackerSync.deleteMany({ project: projectId });
   await db.GithubReread.deleteMany({ project: projectId });

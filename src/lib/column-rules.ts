@@ -1,5 +1,6 @@
 import { COLUMN_RULE_KINDS } from "@/types";
 import type { ColumnRuleKind, IColumnRule, ILinkedPR, IProjectColumn, RuleConflict, RuleShortfall } from "@/types";
+import { approvalOf, isCurrent, type GivenApproval } from "@/lib/approval";
 import { columnFor, getProjectColumns, roleOf } from "@/lib/columns";
 import { echo } from "@/lib/echo";
 import { parseRemote, prUrlNamesProjectRepo, repositoryOfPullRequest } from "@/lib/repo-match";
@@ -12,6 +13,7 @@ export const RULE_PATHS = "columns columnRules repositoryUrl repositories github
 export const COLUMN_RULE_LABELS: Record<ColumnRuleKind, string> = {
   merged: "Pull Request Merged",
   ci: "CI Green",
+  approved: "Approved by a Person",
   checklist: "Acceptance Criteria Ticked",
 };
 
@@ -22,7 +24,7 @@ export type RuleBoard = RepositoryFields & {
 };
 
 type Link = Pick<ILinkedPR, "number" | "state" | "url"> &
-  Partial<Pick<ILinkedPR, "provider" | "ci" | "ciLabel" | "ciNotReported" | "ciPassed" | "baseBranch" | "updatedAt">>;
+  Partial<Pick<ILinkedPR, "provider" | "ci" | "ciLabel" | "ciNotReported" | "ciPassed" | "baseBranch" | "updatedAt" | "headSha">>;
 
 export interface RuledTask {
   category?: string;
@@ -32,6 +34,8 @@ export interface RuledTask {
   confirmed?: readonly string[];
   /** Links already asked about in this move, whether or not there was an answer */
   asked?: readonly string[];
+  /** Approvals of its pull requests, read only for a column that asks for one (`withApprovals`) */
+  approvals?: readonly GivenApproval[];
 }
 
 export interface RuleVerdict {
@@ -42,6 +46,8 @@ export interface RuleVerdict {
   filter: Record<string, unknown>;
   /** The open pull request that lets the task in by what is stored about its latest commit: there may be a newer one */
   toAsk?: string;
+  /** `missing` is only the approval of a commit nobody has confirmed to be the latest: asking again what was asked just now adds nothing */
+  unconfirmed?: true;
 }
 
 export const NO_RULES: RuleVerdict = { ruled: false, missing: [], filter: {} };
@@ -94,8 +100,32 @@ function ciShortfall(pr: Link, base: string): Omit<RuleShortfall, "rule"> | null
   }
 }
 
+const shortCommit = (commit: string) => commit.slice(0, 7);
+const WHERE_TO_APPROVE = "a person approves it on the task, under Linked Work";
+
+function approvedShortfall(pr: Link, base: string, approval: GivenApproval | null): Omit<RuleShortfall, "rule"> | null {
+  const where = mergedShortfall(pr, base);
+  if (where && where.reason !== "not_merged") return where;
+  const named = `its pull request #${pr.number}`;
+  if (!pr.headSha) return { reason: "unread", text: `the latest commit of ${named} is not known` };
+  if (!approval) return { reason: "not_approved", text: `nobody has approved ${named} on this board: ${WHERE_TO_APPROVE}` };
+  if (isCurrent(approval, pr)) return null;
+  const since =
+    approval.commit === pr.headSha
+      ? `was approved for going into ${echo(approval.baseBranch)}, and it goes into ${echo(pr.baseBranch)} now`
+      : `was approved at ${shortCommit(approval.commit)}, and its latest commit is ${shortCommit(pr.headSha)}`;
+  return { reason: "approval_out_of_date", text: `${named} ${since}: ${WHERE_TO_APPROVE}` };
+}
+
+const unconfirmedApproval = (pr: Link): RuleShortfall => ({
+  rule: "approved",
+  reason: "unread",
+  text: `its pull request #${pr.number} was approved at ${shortCommit(pr.headSha ?? "")}, and whether that is still its latest commit is not known`,
+  pullRequest: pr.number,
+});
+
 interface PullRequestRule {
-  shortfall: (pr: Link, base: string) => Omit<RuleShortfall, "rule"> | null;
+  shortfall: (pr: Link, base: string, approval: GivenApproval | null) => Omit<RuleShortfall, "rule"> | null;
   /** Met by one commit, so a push undoes it until the pull request is merged */
   restsOnCommit: boolean;
   /** What the write is pinned to, of the links that meet every rule */
@@ -105,13 +135,15 @@ interface PullRequestRule {
 const PULL_REQUEST_RULE = {
   merged: { shortfall: mergedShortfall, restsOnCommit: false, pins: () => ({ state: "merged" }) },
   ci: { shortfall: ciShortfall, restsOnCommit: true, pins: () => ({ ciPassed: true, ciNotReported: { $ne: true } }) },
+  approved: { shortfall: approvedShortfall, restsOnCommit: true, pins: (met) => ({ headSha: { $in: met.map(({ headSha }) => headSha) } }) },
 } satisfies Partial<Record<ColumnRuleKind, PullRequestRule>>;
 type PullRequestRuleKind = keyof typeof PULL_REQUEST_RULE;
 const ruleFor = (kind: PullRequestRuleKind): PullRequestRule => PULL_REQUEST_RULE[kind];
 
 export const PULL_REQUEST_RULES = Object.keys(PULL_REQUEST_RULE) as PullRequestRuleKind[];
-const isAboutPullRequest = (rule: ColumnRuleKind) => rule in PULL_REQUEST_RULE;
-export const needsPullRequest = (missing: RuleShortfall[]): boolean => missing.some(({ rule }) => isAboutPullRequest(rule));
+/** Nobody having approved it is the board's own knowledge, and asking its host again would not change it */
+const isReadable = ({ rule, reason }: RuleShortfall, rules: readonly ColumnRuleKind[]) => reason !== "not_approved" && rules.includes(rule);
+export const needsPullRequest = (missing: RuleShortfall[]): boolean => missing.some((shortfall) => isReadable(shortfall, PULL_REQUEST_RULES));
 
 const newestFirst = (one: Link, other: Link) => new Date(other.updatedAt ?? 0).getTime() - new Date(one.updatedAt ?? 0).getTime();
 
@@ -137,12 +169,12 @@ function otherRepository(board: RuleBoard, link: Link): string {
   return `its pull request is in ${named(theirs)}, and this board's ${ours.length === 1 ? "repository is" : "repositories are"} ${shown} ${where}: if it was renamed, update it there${link.provider === "gitlab" ? ", then sync the board" : ""}`;
 }
 
-/** One pull request has to meet every rule about one: a merged one beside a green one proves neither */
+/** One pull request has to meet every rule about one: a merged one beside a green or an approved one proves neither */
 function judgePullRequests(
   board: RuleBoard,
-  { linkedPRs, confirmed = [], asked = [] }: RuledTask,
+  { linkedPRs, confirmed = [], asked = [], approvals = [] }: RuledTask,
   rules: PullRequestRuleKind[]
-): RuleVerdict["missing"] | { met: Link[]; toAsk?: string } {
+): RuleVerdict["missing"] | { met: Link[]; toAsk?: Link } {
   const base = baseBranchOf(board);
   const links = linkedPRs ?? [];
   const own = links.filter((link) => confirmed.includes(link.url) || isOwnPullRequest(board, link.url));
@@ -156,7 +188,7 @@ function judgePullRequests(
     link,
     closed: link.state === "closed",
     missing: rules.flatMap((rule): RuleShortfall[] => {
-      const shortfall = ruleFor(rule).shortfall(link, base);
+      const shortfall = ruleFor(rule).shortfall(link, base, approvalOf(board, link, approvals));
       return shortfall ? [{ rule, ...shortfall }] : [];
     }),
   }));
@@ -165,7 +197,7 @@ function judgePullRequests(
     const sure = rules.some((rule) => ruleFor(rule).restsOnCommit)
       ? met.filter(({ state, url }) => state === "merged" || asked.includes(url))
       : met;
-    return sure.length > 0 ? { met: sure } : { met, toAsk: met[0].url };
+    return sure.length > 0 ? { met: sure } : { met, toAsk: met[0] };
   }
   const nearest = judged.reduce((best, next) => {
     if (best.closed !== next.closed) return best.closed ? next : best;
@@ -177,20 +209,26 @@ function judgePullRequests(
 /**
  * Whether a task may enter a column, by what it will be once the write lands. Only a column with the
  * role done has rules, and only entering it is judged: a task already there stays.
+ *
+ * An approval is a person's word about one commit. So unless `byPerson`, one that is only stored is
+ * missing until the task's `confirmed` says that the host named the same commit just now.
  */
-export function judgeRules(board: RuleBoard | null | undefined, column: string, task: RuledTask): RuleVerdict {
+export function judgeRules(board: RuleBoard | null | undefined, column: string, task: RuledTask, { byPerson = false }: { byPerson?: boolean } = {}): RuleVerdict {
   const all = rulesOf(board, column);
   if (!board || all.length === 0) return NO_RULES;
   const wanted = new Set(all.filter(({ categories }) => categories.includes(task.category ?? "")).map(({ rule }) => rule));
   const missing: RuleShortfall[] = [];
   const filter: Record<string, unknown> = { category: task.category ?? null };
 
-  let toAsk: string | undefined;
+  let toAsk: Link | undefined;
+  let unsure: Link | undefined;
   const aboutPullRequests = PULL_REQUEST_RULES.filter((rule) => wanted.has(rule));
   if (aboutPullRequests.length > 0) {
     const verdict = judgePullRequests(board, task, aboutPullRequests);
     if ("met" in verdict) {
       toAsk = verdict.toAsk;
+      const sure = ({ state, url }: Link) => state === "merged" || task.confirmed?.includes(url);
+      if (!byPerson && wanted.has("approved") && !verdict.met.some(sure)) unsure = toAsk ?? verdict.met[0];
       filter.linkedPRs = {
         $elemMatch: {
           url: { $in: verdict.met.map(({ url }) => url) },
@@ -212,7 +250,14 @@ export function judgeRules(board: RuleBoard | null | undefined, column: string, 
     filter.checklist = { $not: { $elemMatch: { done: { $ne: true } } } };
   }
 
-  return { ruled: true, missing, filter, ...(toAsk && missing.length === 0 ? { toAsk } : {}) };
+  if (missing.length > 0) return { ruled: true, missing, filter };
+  return {
+    ruled: true,
+    missing: unsure ? [unconfirmedApproval(unsure)] : [],
+    filter,
+    ...(toAsk ? { toAsk: toAsk.url } : {}),
+    ...(unsure ? { unconfirmed: true } : {}),
+  };
 }
 
 /** What could not be read again just now, and why */
@@ -227,9 +272,9 @@ export interface Unread {
 
 /** `why` only when something missing is among what could not be read */
 export function asUnread(missing: RuleShortfall[], unread: Unread | null): { missing: RuleShortfall[]; why?: string; short?: string; again?: Unread["again"] } {
-  if (!unread || !missing.some(({ rule }) => unread.rules.includes(rule))) return { missing };
+  if (!unread || !missing.some((shortfall) => isReadable(shortfall, unread.rules))) return { missing };
   return {
-    missing: missing.map((shortfall) => (unread.rules.includes(shortfall.rule) ? { ...shortfall, reason: "unread", known: shortfall.reason } : shortfall)),
+    missing: missing.map((shortfall) => (isReadable(shortfall, unread.rules) ? { ...shortfall, reason: "unread", known: shortfall.reason } : shortfall)),
     why: unread.why,
     short: unread.short,
     again: unread.again,
@@ -237,7 +282,8 @@ export function asUnread(missing: RuleShortfall[], unread: Unread | null): { mis
 }
 
 export const missingText = (missing: RuleShortfall[], unread?: string): string => {
-  const said = [...new Set(missing.map(({ text }) => text))];
+  const whereToApproveLast = [...missing].sort((one, other) => Number(one.rule === "approved") - Number(other.rule === "approved"));
+  const said = [...new Set(whereToApproveLast.map(({ text }) => text))];
   const all = said.length > 1 ? `${said.slice(0, -1).join(", ")}, and ${said.at(-1)}` : (said[0] ?? "");
   return unread ? `${all}. This is what the board knew before, and it could not be read again now: ${unread}` : all;
 };

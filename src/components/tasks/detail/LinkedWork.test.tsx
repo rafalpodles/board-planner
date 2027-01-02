@@ -51,6 +51,7 @@ function renderSection(over: Partial<React.ComponentProps<typeof LinkedWork>> = 
       columns={[]}
       categories={[]}
       onChanged={onChanged}
+      onApprovals={() => {}}
       onAddChild={() => {}}
       {...over}
     />
@@ -179,6 +180,29 @@ describe("refreshing", () => {
 
     await act(async () => finish({}));
     await waitFor(() => expect(screen.getByRole("button", { name: /Refresh PR Status/ })).toBeTruthy());
+  });
+
+  it("keeps the pull requests in one order, whatever order they come in, and holds every button for a moment when the list changes", async () => {
+    const [first] = task().linkedPRs!;
+    const at = (repository: string, number: number) => ({ ...first, _id: `${repository}${number}`, number, url: `https://github.com/${repository}/pull/${number}`, headSha: `${number}`.padEnd(40, "a") });
+    const [nine, ten, other] = [at("o/r", 9), at("o/r", 10), at("o/a", 11)];
+    const shown = (...linkedPRs: object[]) => (
+      <LinkedWork projectId="p1" projectKey="BP" task={task({ linkedPRs: linkedPRs as never })} columns={[]} categories={[]} onChanged={() => {}} onApprovals={() => {}} onAddChild={() => {}} mayApprove />
+    );
+    const links = () => screen.getAllByRole("link").map((link) => link.getAttribute("href")!.slice("https://github.com/".length));
+    const buttons = () => screen.getAllByRole("button", { name: /^Approve/ }).map((button) => button.getAttribute("aria-disabled"));
+    const { rerender } = render(shown(ten, nine));
+    expect(links()).toEqual(["o/r/pull/9", "o/r/pull/10"]);
+    rerender(shown(nine, ten));
+    expect(links()).toEqual(["o/r/pull/9", "o/r/pull/10"]);
+    expect(buttons()).toEqual(["false", "false"]);
+
+    rerender(shown(nine, other, ten));
+    expect(links()).toEqual(["o/a/pull/11", "o/r/pull/9", "o/r/pull/10"]);
+    expect(buttons()).toEqual(["true", "true", "true"]);
+    await act(async () => screen.getAllByRole("button", { name: /^Approve/ })[0].click());
+    expect(api.post).not.toHaveBeenCalled();
+    await waitFor(() => expect(buttons()).toEqual(["false", "false", "false"]));
   });
 });
 

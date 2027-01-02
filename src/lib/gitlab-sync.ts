@@ -1,13 +1,14 @@
-import { fetchMergeRequests, matchMRsToTasks, parseGitlabRepo } from "@/lib/gitlab";
+import { fetchMergeRequest, fetchMergeRequests, matchMRsToTasks, mergeRequestOf, parseGitlabRepo } from "@/lib/gitlab";
 import { logActivity } from "@/lib/activity";
 import { decryptSecret } from "@/lib/encryption";
 import { mergedReviewDestination } from "@/lib/columns";
 import { NOT_ARCHIVED } from "@/lib/task-archive";
 import { notHeldAgainst, UNATTENDED } from "@/lib/task-hold";
 import { projectRepositoryUrl, repositoryProvider, storedRepositories } from "@/lib/repository";
-import { repositoriesOfProvider } from "@/lib/repo-match";
+import { parseRemote, repositoriesOfProvider, repositoryOfPullRequest, sameRepo } from "@/lib/repo-match";
 import type { RepositoryFields } from "@/lib/repository";
 import type { ScopedDb } from "@/lib/db-scope";
+import type { ILinkedPR } from "@/types";
 import {
   addedLinks,
   recordLinkChanges,
@@ -142,6 +143,7 @@ async function syncGitlabRepository(db: ScopedDb, project: GitlabSyncProject, re
       updatedAt: mr.updatedAt,
       baseBranch: mr.baseBranch,
       draft: mr.draft,
+      headSha: mr.headSha,
     }));
 
     // In the database rather than in JS, for the reason its GitHub twin carries: two overlapping
@@ -207,4 +209,32 @@ async function syncGitlabRepository(db: ScopedDb, project: GitlabSyncProject, re
     prsUnlinked: unlinked,
     autoTransitioned,
   };
+}
+
+/** The board's GitLab answered for a merge request of its own, which the link is not of */
+export class AnotherGitLab extends Error {}
+
+const hostOf = (url: string) => parseRemote(repositoryOfPullRequest(url)).host;
+
+/**
+ * Asks GitLab about one linked merge request, stores the answer on every task of the project that links it, and
+ * returns it. Null when it is not one of this project's repositories', or there is no token to ask with.
+ */
+export async function rereadMergeRequest(db: ScopedDb, project: GitlabSyncProject, link: ILinkedPR): Promise<ReturnType<typeof mergeRequestOf> | null> {
+  const listed = repositoriesOfProvider(project, "gitlab");
+  const named = (listed.length > 0 ? listed : [projectRepositoryUrl(project)]).find((url) => sameRepo(url, repositoryOfPullRequest(link.url)));
+  const path = named && repositoryProvider({ ...project, repositoryUrl: named }) === "gitlab" ? parseGitlabRepo(named) : null;
+  if (!path || !project.gitlabToken) return null;
+  const mr = mergeRequestOf(
+    await fetchMergeRequest(project.gitlabHost || "https://gitlab.com", path, link.number, decryptSecret(project.gitlabToken, db.organisation))
+  );
+  // The board's GitLab may be another one than the address names, with the same path and number on it
+  if (hostOf(mr.url) !== hostOf(link.url)) throw new AnotherGitLab(`the merge request is on ${hostOf(link.url)}, and the board reads ${hostOf(mr.url)}`);
+  const fresh = { title: mr.title, state: mr.state, mergedAt: mr.mergedAt, updatedAt: mr.updatedAt, baseBranch: mr.baseBranch, draft: mr.draft, headSha: mr.headSha };
+  await db.Task.updateMany(
+    { project: project._id, linkedPRs: { $elemMatch: { url: link.url, provider: "gitlab" } } },
+    { $set: Object.fromEntries(Object.entries(fresh).map(([field, value]) => [`linkedPRs.$[link].${field}`, value])) },
+    { arrayFilters: [{ "link.url": link.url, "link.provider": "gitlab", "link.updatedAt": { $not: { $gt: mr.updatedAt } } }], timestamps: false }
+  );
+  return mr;
 }

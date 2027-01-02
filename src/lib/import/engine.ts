@@ -1,6 +1,8 @@
 import { Types } from "mongoose";
 import type { ScopedDb } from "@/lib/db-scope";
 import type { IChecklistItem, ICustomField, ILinkedPR, IProjectColumn, ITaskHold, Priority, RuleShortfall } from "@/types";
+import type { GivenApproval } from "@/lib/approval";
+import { approvalsFor } from "@/lib/approvals";
 import { judgeRules, missingText, NO_RULES, RULE_PATHS, ruleConflictOf, type RuleBoard, type RuleVerdict } from "@/lib/column-rules";
 import { recordRuleRefusal } from "@/lib/rule-evidence";
 import { defaultStatusFor, getProjectColumns } from "@/lib/columns";
@@ -408,15 +410,19 @@ function noteHeld(report: ImportReport, t: Resolved, stored: Stored) {
 
 /**
  * A column's rules for a task the board already has, by what the file leaves of it. On what is stored:
- * an import of hundreds cannot ask GitHub about each, and refusing more than it must is the safe side.
+ * an import of hundreds cannot ask GitHub about each. So it may refuse more than it must, and in a
+ * person's import an approval counts at the latest commit the board has read, though somebody may have
+ * pushed since. A tracker's round has nobody's word for that.
  */
-function judgeMove(board: Board, t: Resolved, before: Stored, checklist: IChecklistItem[] | null): RuleVerdict {
+function judgeMove(board: Board, t: Resolved, before: Stored, checklist: IChecklistItem[] | null, approvals: GivenApproval[], byPerson: boolean): RuleVerdict {
   if (!t.given.status || before.held || before.session || before.status === t.status) return NO_RULES;
-  return judgeRules(board.rules, t.status, {
+  const ruled = {
     category: t.given.category ? t.category : before.category,
     checklist: checklist ?? before.checklist,
     linkedPRs: before.linkedPRs,
-  });
+    approvals,
+  };
+  return judgeRules(board.rules, t.status, ruled, { byPerson });
 }
 
 function noteRefused(report: ImportReport, t: Resolved, board: Board, missing: RuleShortfall[]) {
@@ -449,7 +455,8 @@ async function writeChunk(
   importer: Types.ObjectId,
   chunk: Resolved[],
   report: ImportReport,
-  board: Board
+  board: Board,
+  byPerson: boolean
 ): Promise<void> {
   const stored = await storedTasks(db, projectId, source, chunk.map((t) => t.ref));
   const known = new Map([...stored].map(([ref, t]) => [ref, t._id]));
@@ -514,6 +521,7 @@ async function writeChunk(
 
   const again = chunk.filter((t) => !fresh.includes(t));
   if (again.length > 0) {
+    const approvals = await approvalsFor(db, projectId, board.rules, [...stored.values()].flatMap((t) => t.linkedPRs));
     // Apart from the rest, so a session that takes the task meanwhile costs the import only these, and
     // each a write of its own, since a bulk write does not say which of them matched
     const guarded: (() => Promise<Parameters<typeof logActivities>[1]>)[] = [];
@@ -522,7 +530,7 @@ async function writeChunk(
         const before = stored.get(t.ref)!;
         noteHeld(report, t, before);
         const checklist = t.checklist.length > 0 ? mergedChecklist(report, t, before.checklist) : null;
-        const rules = judgeMove(board, t, before, checklist);
+        const rules = judgeMove(board, t, before, checklist, approvals, byPerson);
         if (rules.missing.length > 0) {
           noteRefused(report, t, board, rules.missing);
           guarded.push(async () => {
@@ -649,7 +657,7 @@ export async function runImport(
   importer: Types.ObjectId,
   bundle: ImportBundle,
   mapping: ImportMapping,
-  { dryRun, through = { source: "import", detail: bundle.source } }: { dryRun: boolean; through?: Provenance }
+  { dryRun, byPerson = false, through = { source: "import", detail: bundle.source } }: { dryRun: boolean; byPerson?: boolean; through?: Provenance }
 ): Promise<ImportReport> {
   const report = emptyReport(dryRun, bundle);
   const board = await readBoard(db, projectId);
@@ -665,13 +673,14 @@ export async function runImport(
   });
   if (dryRun) {
     const stored = await storedTasks(db, projectId, bundle.source, resolved.map((t) => t.ref));
+    const approvals = await approvalsFor(db, projectId, board.rules, [...stored.values()].flatMap((t) => t.linkedPRs));
     const comments = await storedComments(db, bundle.source, [...stored.values()].map((t) => t._id));
     for (const t of resolved) {
       const before = stored.get(t.ref);
       if (before) {
         noteHeld(report, t, before);
         const checklist = t.checklist.length > 0 ? mergedChecklist(report, t, before.checklist) : null;
-        const { missing } = judgeMove(board, t, before, checklist);
+        const { missing } = judgeMove(board, t, before, checklist, approvals, byPerson);
         if (missing.length > 0) noteRefused(report, t, board, missing);
       }
       for (const c of t.comments) {
@@ -691,7 +700,7 @@ export async function runImport(
   await actingThrough(through, async () => {
     try {
       for (let i = 0; i < resolved.length; i += IMPORT_CHUNK) {
-        await writeChunk(db, projectId, bundle.source, importer, resolved.slice(i, i + IMPORT_CHUNK), report, board);
+        await writeChunk(db, projectId, bundle.source, importer, resolved.slice(i, i + IMPORT_CHUNK), report, board, byPerson);
       }
       report.complete = true;
     } catch (err) {

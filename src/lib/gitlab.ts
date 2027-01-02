@@ -11,6 +11,7 @@ interface GitLabMR {
   merged_at: string | null;
   source_branch: string;
   target_branch?: string;
+  sha?: string | null;
   draft?: boolean;
   updated_at: string;
 }
@@ -87,6 +88,10 @@ export async function fetchMergeRequests(
   return readBoundedJson(res, MAX_RESPONSE_BYTES);
 }
 
+export async function fetchMergeRequest(host: string, projectPath: string, iid: number, token: string): Promise<GitLabMR> {
+  return gitlabGet(`${apiBase(host, projectPath)}/merge_requests/${iid}`, token);
+}
+
 const MERGED_PAGES = 5;
 
 /** Every merge request merged since a day, newest activity first; `complete` is false past five pages */
@@ -112,6 +117,23 @@ export async function fetchMergedRequests(
   return { requests, complete: false };
 }
 
+/** A merge request as the board keeps one */
+export function mergeRequestOf(mr: GitLabMR): Omit<ParsedPR, "matchedTaskNumbers"> {
+  return {
+    number: mr.iid,
+    title: mr.title,
+    state: mr.state === "merged" ? "merged" : mr.state === "opened" ? "open" : "closed",
+    url: mr.web_url,
+    mergedAt: mr.merged_at ? new Date(mr.merged_at) : null,
+    updatedAt: new Date(mr.updated_at),
+    headSha: mr.sha ?? null,
+    baseBranch: mr.target_branch ?? null,
+    draft: mr.draft === true,
+    // GitLab names the source project by a number only
+    headRepository: null,
+  };
+}
+
 // Same matching rules as GitHub PRs: project key + number in branch or title, and the keys the
 // project used to have — renaming a project renames every task at once, while the branches and MR
 // titles already on GitLab keep the prefix they were created with.
@@ -127,21 +149,7 @@ export function matchMRsToTasks(
     const matchedTaskNumbers = taskNumbersIn(keys, mr.source_branch, mr.title);
     if (matchedTaskNumbers.length === 0) continue;
 
-    results.push({
-      number: mr.iid,
-      title: mr.title,
-      state: mr.state === "merged" ? "merged" : mr.state === "opened" ? "open" : "closed",
-      url: mr.web_url,
-      mergedAt: mr.merged_at ? new Date(mr.merged_at) : null,
-      updatedAt: new Date(mr.updated_at),
-      matchedTaskNumbers,
-      // GitLab pipelines are not read here, so no commit to attach checks to
-      headSha: null,
-      baseBranch: mr.target_branch ?? null,
-      draft: mr.draft === true,
-      // GitLab names the source project by a number only
-      headRepository: null,
-    });
+    results.push({ ...mergeRequestOf(mr), matchedTaskNumbers });
   }
 
   return results;
@@ -180,6 +188,12 @@ function apiBase(host: string, projectPath: string): string {
   return `${host.replace(/\/+$/, "")}/api/v4/projects/${encodeURIComponent(projectPath)}`;
 }
 
+export class GitLabRefused extends Error {
+  constructor(readonly status: number) {
+    super(`GitLab answered ${status}`);
+  }
+}
+
 async function gitlabGet<T>(url: string, token: string): Promise<T> {
   const res = await safeFetch(
     url,
@@ -191,7 +205,7 @@ async function gitlabGet<T>(url: string, token: string): Promise<T> {
   );
   if (!res.ok) {
     await logUpstreamFailure("GitLab", res);
-    throw new Error(`GitLab answered ${res.status}`);
+    throw new GitLabRefused(res.status);
   }
   return readBoundedJson(res, MAX_RESPONSE_BYTES);
 }

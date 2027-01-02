@@ -1,6 +1,7 @@
 "use client";
 
 import { isErasedLabel } from "@/lib/erased-label";
+import { readApprovedAs } from "@/lib/approval";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { Button } from "@/components/ui/Button";
@@ -68,6 +69,10 @@ function actionIcon(action: string) {
       return "⊘";
     case "rule_overridden":
       return "!";
+    case "approval_given":
+      return "✓";
+    case "approval_withdrawn":
+      return "×";
     case "criterion_added":
       return "+";
     case "criterion_removed":
@@ -96,6 +101,7 @@ function actionColor(action: string) {
     case "rule_refused":
       return "text-danger";
     case "criterion_checked":
+    case "approval_given":
       return "text-success";
     default:
       return "text-text-muted";
@@ -125,12 +131,26 @@ function agentLabel(name: string): string {
   return name === DELETED_AGENT ? name : `“${formatValue("agent", name)}”`;
 }
 
-// A link's address, shortened from the front. `formatValue` cuts the tail, which on a pull request
+const PULL_REQUEST_ADDRESS = /^https?:\/\/[^/]+\/(.+?)(?:\/pull|(?:\/-)?\/(merge_requests))\/(\d+)\/?$/;
+
+// A long one is shortened from the front. `formatValue` cuts the tail, which on a pull request
 // url is the repository and the number — the only part worth reading.
 function linkLabel(url: string): string {
   if (!url) return "a pull request";
-  const bare = url.replace(/^https?:\/\//, "");
-  return bare.length > 60 ? `…${bare.slice(-59)}` : bare;
+  const [, repository, onGitlab, number] = PULL_REQUEST_ADDRESS.exec(url) ?? [];
+  const label = number ? `${repository}${onGitlab ? "!" : "#"}${number}` : url.replace(/^https?:\/\//, "");
+  return label.length > 60 ? `…${label.slice(-59)}` : label;
+}
+
+function approvedLabel(value: string): string {
+  const { commit, baseBranch } = readApprovedAs(value);
+  return `at ${commit.slice(0, 7)}${baseBranch ? `, going into ${formatValue("baseBranch", baseBranch)}` : ""}`;
+}
+
+/** What `linkLabel` left out, for the row's title */
+function linkedAddress({ action, oldValue, newValue }: ApiActivityLog): string | undefined {
+  if (action === "pr_unlinked") return oldValue;
+  return ["pr_linked", "approval_given", "approval_withdrawn"].includes(action) ? newValue : undefined;
 }
 
 // The only two actions ever written without an actor, which is what lets an absent one be read as
@@ -194,12 +214,16 @@ function describeAction(log: ApiActivityLog, people: ReadonlyMap<string, Mention
       return `${userName} edited a comment`;
     case "comment_deleted":
       return `${userName} deleted a comment`;
-    // The address, not the number: a task can hold links to two repositories, and after a repoint
+    // With its repository, not the number alone: a task can hold links to two repositories, and after a repoint
     // the numbers collide (BP-631)
     case "pr_linked":
       return `${userName} linked ${linkLabel(log.newValue)}`;
     case "pr_unlinked":
       return `${userName} unlinked ${linkLabel(log.oldValue)}`;
+    case "approval_given":
+      return `${userName} approved ${linkLabel(log.newValue)} ${approvedLabel(log.oldValue)}`;
+    case "approval_withdrawn":
+      return `${userName} withdrew the approval of ${linkLabel(log.newValue)} ${approvedLabel(log.oldValue)}`;
     // Written at both ends of one link, so `field` is the relation as THIS task experiences it —
     // the parent's row and the child's row describe the same write from opposite sides (BP-658).
     case "link_added":
@@ -374,7 +398,7 @@ export function ActivityTimeline({
             >
               {actionIcon(log.action)}
             </span>
-            <div className="flex-1 min-w-0 break-words text-text-muted">
+            <div title={linkedAddress(log)} className="flex-1 min-w-0 break-words text-text-muted">
               {describeAction(log, people)}
               {log.action === "updated" && log.field === "description" && !log.customField && log.oldValue && (
                 <details className="mt-1">

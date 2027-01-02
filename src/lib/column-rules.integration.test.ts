@@ -309,8 +309,11 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       expect(before.body.error).toBe(`${key}-2 was not moved to Done: ${saidOf("app", "renamed")}, then sync the board.`);
       await db.Project.updateOne({ _id: projectId }, { $set: { repositoryUrl: gitlab.repositoryUrl } });
       const own = await move(await task({ linkedPRs: [link({ provider: "gitlab", state: "open", url: "https://gitlab.com/acme/app/-/merge_requests/7" })] }), "admin");
-      expect(own.body.ruleConflict?.unread).toBe("GitLab is read only when the board is synced, in its settings");
-      expect(own.body.ruleConflict).toMatchObject({ missing: [{ reason: "unread", known: "not_merged" }], unreadShort: "Sync the board" });
+      expect(own.body.ruleConflict?.unread).toBe("GitLab answered 404: check the repository's address in Settings, Integrations, and that the board's token may read it");
+      expect(own.body.ruleConflict).toMatchObject({ missing: [{ reason: "unread", known: "not_merged" }], unreadShort: "GitLab did not find the repository" });
+      const unlinked = await move(await task(), "admin");
+      expect(unlinked.body.ruleConflict?.unread).toBe("a merge request on GitLab is linked only when the board is synced, in Settings, Integrations");
+      expect(unlinked.body.ruleConflict).toMatchObject({ missing: [{ reason: "unread", known: "no_pull_request" }], unreadShort: "Sync the board" });
 
       await board([MERGED]);
       github.answer = "down";
@@ -379,14 +382,14 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       github.calls.length = 0;
       const refused = await move(id, "adminToken");
       refusedFor(refused, "merged:unread");
-      expect(refused.body.ruleConflict?.unread).toBe("this account or token has had GitHub asked too often in the last ten minutes");
+      expect(refused.body.ruleConflict?.unread).toMatch(/^this account or token has asked GitHub too often in the last ten minutes: try again in ([2-9]|10) minutes$/);
       expect(refused.body.ruleConflict?.unreadShort).toMatch(/^GitHub asked too often, try in ([1-9]|10) min$/);
       expect(github.calls).toEqual([]);
       for (const who of ["admin", "memberToken"] as Who[]) refusedFor(await move(id, who), "merged:not_merged");
 
       await RateLimit.updateOne({ _id: `rule-reread:${projectId}` }, { $set: { count: BOARD_READS } });
       expect((await move(id, "member")).body.ruleConflict).toMatchObject({
-        unread: "this board has asked GitHub too often in the last ten minutes",
+        unread: expect.stringMatching(/^this board has asked GitHub too often in the last ten minutes: try again in ([2-9]|10) minutes$/),
         unreadShort: expect.stringMatching(/^GitHub asked too often, try in ([1-9]|10) min$/),
       });
       github.pulls.set(7, { number: 7, merged: true });
@@ -860,18 +863,20 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
     });
 
     it("says to move it again once the cause is fixed, and nothing of the kind where a move reads nothing", async () => {
-      const parked = async (over: object, provider: "github" | "gitlab" = "github", url = `${REPO}/pull/7`) => {
+      const parked = async (over: object, ...linkedPRs: object[]) => {
         await board([MERGED, CI], over);
-        const held = await task({ status: "doing", execution: run(), linkedPRs: [link({ state: "open", provider, url })] });
+        const held = await task({ status: "doing", execution: run(), linkedPRs });
         expect(await move(held, "worker")).toMatchObject({ status: 200, body: { status: "in_review" } });
         return (await rows(held))[0].newValue;
       };
       const fixed = ". The task waits in review: once that is fixed, move it again to have it checked";
-      expect(await parked({ githubToken: "" })).toMatch(new RegExp(`the board has no GitHub token${fixed}$`));
+      expect(await parked({ githubToken: "" }, link({ state: "open" }))).toMatch(new RegExp(`the board has no GitHub token${fixed}$`));
       github.answer = 401;
-      expect(await parked({})).toMatch(new RegExp(`GitHub refused this board's token${fixed}$`));
-      const gitlab = await parked({ repositoryUrl: "https://gitlab.com/acme/app", githubToken: "" }, "gitlab", "https://gitlab.com/acme/app/-/merge_requests/7");
-      expect(gitlab).toMatch(/GitLab is read only when the board is synced, in its settings$/);
+      expect(await parked({}, link({ state: "open" }))).toMatch(new RegExp(`GitHub refused this board's token${fixed}$`));
+      const gitlab = { repositoryUrl: "https://gitlab.com/acme/app", githubToken: "" };
+      const mergeRequest = link({ state: "open", provider: "gitlab", url: "https://gitlab.com/acme/app/-/merge_requests/7" });
+      expect(await parked(gitlab, mergeRequest)).toMatch(new RegExp(`the board has no GitLab token${fixed}$`));
+      expect(await parked(gitlab)).toMatch(/a merge request on GitLab is linked only when the board is synced, in Settings, Integrations$/);
     });
 
     it("keeps a queued merge in review where it waited, and still answers 200", async () => {
@@ -1129,7 +1134,7 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       );
       expect((await configure("owner", { columnRules: [] })).status).toBe(200);
       expect(await rulesNow()).toEqual([]);
-      expect((await configure("owner", { columnRules: [{ ...MERGED, rule: "approved" }] })).status).toBe(400);
+      expect((await configure("owner", { columnRules: [{ ...MERGED, rule: "signed" }] })).status).toBe(400);
     });
 
     it("stay when a client that does not know them saves the columns or the project", async () => {

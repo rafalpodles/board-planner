@@ -446,9 +446,39 @@ describe("ActivityTimeline — what a sync did to the links", () => {
     render(<ActivityTimeline projectId="TP" taskId="t1" />);
     await waitFor(() =>
       expect(
-        screen.getByText("Owner Name linked github.com/example/board/pull/412")
+        screen.getByText("Owner Name linked example/board#412")
       ).toBeTruthy()
     );
+  });
+
+  it("names who approved which pull request at which commit, and who withdrew it (BP-1290)", async () => {
+    const commit = "abc1234def5678";
+    api.get.mockResolvedValue([
+      { ...log, _id: "given", action: "approval_given", field: "approval", oldValue: `${commit} main`, newValue: PR },
+      { ...log, _id: "withdrawn", action: "approval_withdrawn", field: "approval", oldValue: `${commit} release/2.0`, newValue: PR },
+    ]);
+    render(<ActivityTimeline projectId="TP" taskId="t1" />);
+    await waitFor(() => expect(screen.getByText("Owner Name approved example/board#412 at abc1234, going into main")).toBeTruthy());
+    expect(screen.getByText("Owner Name withdrew the approval of example/board#412 at abc1234, going into release/2.0")).toBeTruthy();
+  });
+
+  it.each([
+    ["https://gitlab.com/group/sub/project/-/merge_requests/41", "group/sub/project!41"],
+    ["https://git.example.com/group/project/merge_requests/41/", "group/project!41"],
+    ["https://github.com/Example/board/pull/41", "Example/board#41"],
+    ["https://github.com/example/board/issues/41", "github.com/example/board/issues/41"],
+  ])("shortens %s to %s, with the whole of it as the row's title", async (address, label) => {
+    api.get.mockResolvedValue([
+      { ...log, _id: "1", action: "pr_linked", field: "linkedPRs", oldValue: "", newValue: address },
+      { ...log, _id: "2", action: "pr_unlinked", field: "linkedPRs", oldValue: address, newValue: "" },
+      { ...log, _id: "3", action: "approval_given", field: "approval", oldValue: "abc1234def", newValue: address },
+      { ...log, _id: "4", action: "comment_added" },
+    ]);
+    render(<ActivityTimeline projectId="TP" taskId="t1" />);
+    await waitFor(() => expect(screen.getByText(`Owner Name linked ${label}`).title).toBe(address));
+    expect(screen.getByText(`Owner Name unlinked ${label}`).title).toBe(address);
+    expect(screen.getByText(`Owner Name approved ${label} at abc1234`).title).toBe(address);
+    expect(screen.getByText("Owner Name added a comment").hasAttribute("title")).toBe(false);
   });
 
   it("names what was taken away", async () => {
@@ -458,7 +488,7 @@ describe("ActivityTimeline — what a sync did to the links", () => {
     render(<ActivityTimeline projectId="TP" taskId="t1" />);
     await waitFor(() =>
       expect(
-        screen.getByText("Owner Name unlinked github.com/example/board/pull/412")
+        screen.getByText("Owner Name unlinked example/board#412")
       ).toBeTruthy()
     );
   });
@@ -484,12 +514,12 @@ describe("ActivityTimeline — what a sync did to the links", () => {
 
   // `formatValue` cuts the tail, which on a pull request url is the repository and the number
   it("shortens a long address from the front, keeping the number", async () => {
-    const long = `https://github.example.com/a-rather-long-organisation-name/and-its-longer-repository/pull/12345`;
+    const long = `https://github.example.com/a-rather-long-organisation-name-of-many-words/and-its-even-longer-repository/pull/12345`;
     api.get.mockResolvedValue([
       { ...log, action: "pr_linked", field: "linkedPRs", oldValue: "", newValue: long },
     ]);
     render(<ActivityTimeline projectId="TP" taskId="t1" />);
-    await waitFor(() => expect(screen.getByText(/….*\/pull\/12345$/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/….*-longer-repository#12345$/)).toBeTruthy());
   });
 });
 

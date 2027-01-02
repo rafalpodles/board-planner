@@ -77,6 +77,7 @@ import {
   type HoldActor,
   type HoldVerdict,
 } from "@/lib/task-hold";
+import { withApprovals } from "@/lib/approvals";
 import { judgeRules, leavesRules, needsPullRequest, RULE_PATHS, type RuleBoard, type Unread } from "@/lib/column-rules";
 import { recordRuleOverride, recordRuleRefusal, rereadForRules, rereadOne, ruleRefusal, type Asking, type RereadDepth, type RuleRefusal } from "@/lib/rule-evidence";
 import { logProjectAudit } from "@/lib/projectAudit";
@@ -914,21 +915,25 @@ async function meetRules(
   key: string
 ): Promise<"again" | RuleRefusal | null> {
   if (answer.override) return null;
-  if (verdict.missing.length === 0) {
-    if (!verdict.toAsk || answer.reread === "none") return null;
+  const { missing, toAsk, unconfirmed } = verdict;
+  // Without rereads what is stored decides, and an approval that is only stored never does
+  if (toAsk && (answer.reread !== "none" || unconfirmed)) {
     answer.askedIn ??= task.status;
-    await rereadOne(db, projectId, task, verdict.toAsk, answer);
+    await rereadOne(db, projectId, task, toAsk, answer);
     return "again";
   }
-  if (!answer.askedAll && needsPullRequest(verdict.missing)) {
+  if (missing.length === 0) return null;
+  if (unconfirmed) {
+    if (answer.tooOften) answer.unread = answer.tooOften;
+  } else if (!answer.askedAll && needsPullRequest(missing)) {
     answer.askedAll = true;
     answer.askedIn ??= task.status;
     await rereadForRules(db, projectId, task, answer);
     return "again";
   }
   const { unread, repeated, waits } = answer;
-  await recordRuleRefusal(db, { projectId, taskId: String(task._id), actorId, missing: verdict.missing, column, unread, repeated, waits });
-  return ruleRefusal(board, column, verdict.missing, `${key} was not moved to`, unread);
+  await recordRuleRefusal(db, { projectId, taskId: String(task._id), actorId, missing, column, unread, repeated, waits });
+  return ruleRefusal(board, column, missing, `${key} was not moved to`, unread);
 }
 
 /** Only a person's move is judged again from wherever somebody has put the task while GitHub was asked */
@@ -1041,7 +1046,8 @@ async function writeStatus(
   // force — is still refused (BP-335).
   const byItsHolder = !!conflict && !!callerWorkerId && conflict.workerId === callerWorkerId;
 
-  const hold = judgeHold({ ...oldTask, confirmed: answer.confirmed, asked: answer.asked }, { status }, holdActor, projectColumns);
+  const ruledTask = await withApprovals(db, projectId, projectColumns, status, oldTask);
+  const hold = judgeHold({ ...ruledTask, confirmed: answer.confirmed, asked: answer.asked }, { status }, holdActor, projectColumns);
   const key = taskKeyOf(projectColumns?.key, oldTask.taskNumber);
 
   if (!force && (leavesColumn || hold.takes) && conflict && !byItsHolder) {
@@ -1692,7 +1698,8 @@ async function writeTask(
     ...(updates.category !== undefined ? { category: String(updates.category) } : {}),
     ...(updates.checklist !== undefined ? { checklist: asStored(updates.checklist as ChecklistInput[]) } : {}),
   };
-  const hold = judgeHold({ ...oldTask, confirmed: answer.confirmed, asked: answer.asked }, write, holdActor, keyAndColumns);
+  const ruledTask = leavesColumn ? await withApprovals(db, projectId, keyAndColumns, String(updates.status), oldTask) : oldTask;
+  const hold = judgeHold({ ...ruledTask, confirmed: answer.confirmed, asked: answer.asked }, write, holdActor, keyAndColumns);
   const undone = leavesColumn || !(handsOver || renamesAgent) ? "moved" : "reassigned";
   if (hold.conflict) return refuseHold(db, hold.conflict, taskKey, holdActor, undone);
   const back = hold.guarded ? takenBackFrom(oldTask, holdActor) : null;

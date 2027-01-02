@@ -743,12 +743,18 @@ function TaskDetailView({
               categories={project.categories || []}
               onChanged={() => {
                 wroteHistory();
-                onReload();
+                return onReload();
               }}
+              onApprovals={(url, now) =>
+                onTaskChange((prev) =>
+                  prev && prev._id === task._id ? { ...prev, approvals: [...(prev.approvals ?? []).filter((one) => one.url !== url), ...now] } : prev
+                )
+              }
               onAddChild={() => setAddingChild(true)}
               readOnly={!may.edit}
               canCreate={may.create && may.edit}
               canSync={holds(project, "repository.sync")}
+              mayApprove={may.move && !archivedAt}
               mayEditTask={(other) => mayOnTask(held, "edit", taskStanding(project, other, currentUser?._id))}
               mayMoveTask={(other) => mayOnTask(held, "move", taskStanding(project, other, currentUser?._id))}
               users={users}

@@ -16,6 +16,8 @@ const MISSING: Record<Exclude<RuleShortfallReason, "unread">, (shortfall: RuleSh
   ci_not_reported: (one) => `Required check ${one.check ? `${one.check} ` : ""}not reported${onPullRequest(one)}`,
   ci_none: (one) => `No CI${onPullRequest(one)}`,
   ci_not_passed: (one) => `No check passed${onPullRequest(one)}`,
+  not_approved: (one) => `${pullRequest(one)} not approved`,
+  approval_out_of_date: (one) => `Approval out of date${onPullRequest(one)}`,
   unticked: ({ open }) => criteria(open),
 };
 
@@ -23,6 +25,8 @@ const MISSING: Record<Exclude<RuleShortfallReason, "unread">, (shortfall: RuleSh
 const READS: Record<ColumnRuleKind, (shortfall: RuleShortfall) => string> = {
   merged: pullRequest,
   ci: (one) => `CI${onPullRequest(one)}`,
+  // Whether somebody approved it the board knows; at which commit it stands now is what its host was asked
+  approved: ({ pullRequest: number }) => (number === undefined ? "Latest commit" : `Latest commit of #${number}`),
   checklist: () => "Acceptance criteria",
 };
 
@@ -30,7 +34,7 @@ const reasonOf = ({ reason, known }: RuleShortfall) => known ?? reason;
 const midSentence = (text: string) => (/^(CI|Git(Hub|Lab))/.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1));
 
 function couldNotBeRead(unread: RuleShortfall[], cause?: string): string {
-  const named = unread.map((one, at) => READS[one.rule]?.(at > 0 ? { ...one, pullRequest: undefined } : one) ?? one.text);
+  const named = unread.map((one, at) => at > 0 ? midSentence(READS[one.rule]?.({ ...one, pullRequest: undefined }) ?? one.text) : (READS[one.rule]?.(one) ?? one.text));
   return `${named.join(" and ")} could not be read${cause ? `: ${midSentence(cause)}` : ""}`;
 }
 

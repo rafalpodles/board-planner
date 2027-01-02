@@ -25,6 +25,7 @@
     "src/lib/setup-machine.ts"
   ],
   "sees": {
+    "src/lib/approval-service.ts": "an approval is about a pull request, and the history of every task that links it says so, archived or not",
     "src/lib/rule-evidence.ts": "by id: linking the pull request of the task being moved",
     "src/lib/task-hold.ts": "renewing what a session holds: archiving ends a hold, so an archived task has none",
     "src/lib/project-import/import.ts": "an import that fails takes away every task it wrote, archived ones included",

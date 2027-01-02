@@ -54,6 +54,15 @@ describe("activityLines", () => {
     ]);
   });
 
+  it("says which pull request was approved at which commit, and which approval was withdrawn", () => {
+    const row = { field: "approval", oldValue: `${"a".repeat(40)} main`, newValue: "https://github.com/acme/app/pull/7" };
+    const approval = `https://github.com/acme/app/pull/7 at commit ${"a".repeat(40)}, going into main`;
+    expect(activityLines([{ ...row, action: "approval_withdrawn" }, { ...row, action: "approval_given" }], 30)).toMatchObject([
+      { action: "approval_withdrawn", field: "approval", from: approval, to: "" },
+      { action: "approval_given", field: "approval", from: "", to: approval },
+    ]);
+  });
+
   it("returns only as many as asked for", () => {
     expect(activityLines(rows, 2)).toHaveLength(2);
   });
