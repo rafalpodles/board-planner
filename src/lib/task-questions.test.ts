@@ -328,15 +328,25 @@ describe("a run that ends with a question", () => {
   });
 });
 
-it("asks and is answered whatever a done column wants of a task, or wanted before its role changed (BP-1253)", async () => {
+describe("a done column with rules (BP-1253)", () => {
   const columnRules = COLUMNS.flatMap(({ id }) => ["merged", "ci", "checklist"].map((rule) => ({ column: id, rule, categories: ["bug"] })));
-  const { db, task } = board({ ...running(), category: "bug", linkedPRs: [], checklist: [{ done: false }] }, { columnRules });
+  const unmet: Doc = { category: "bug", linkedPRs: [], checklist: [{ done: false }] };
+  const nowDone = (id: string) => COLUMNS.map((column) => (column.id === id ? { ...column, role: "done" } : column));
 
-  expect(await ask(db)).toEqual({ ok: true });
-  expect(task().status).toBe("review");
-  const questionId = String((task().question as Doc)._id);
-  expect(await answerQuestion(db, { projectId: PROJECT, taskId: TASK, questionId, actorId: BEN }, { option: "Mongo", text: "" })).toMatchObject({ ok: true });
-  expect(task().status).toBe("next");
+  it("is no column an answer sends a task back to, though the task came from it", async () => {
+    const { db, task } = board({ ...waiting(), ...unmet }, { columns: nowDone("next"), columnRules });
+
+    expect(await answer(db)).toMatchObject({ ok: true });
+    expect(task().status).toBe("todo");
+  });
+
+  it("is no column a question is left in, though it was the only one for review", async () => {
+    const { db, task } = board({ ...running(), ...unmet }, { columns: nowDone("review"), columnRules });
+
+    expect(await ask(db)).toMatchObject({ ok: false, status: 422 });
+    expect(task()).toMatchObject({ status: "doing", execution: { runId: "r1" } });
+    expect(task().question).toBeUndefined();
+  });
 });
 
 describe("an answer", () => {
