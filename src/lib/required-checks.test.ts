@@ -631,6 +631,7 @@ describe("a commit one workflow ran on more than once", () => {
 
   it.each([
     ["the runs agree", () => [job(newest, "gate", "success"), job(old, "gate", "skipped")]],
+    ["the newest failed too", () => [job(newest, "gate", "failure"), job(old, "gate", "cancelled")]],
     ["there is one run", () => [job(old, "gate", "failure"), job(old, "unit", "success")]],
     ["another workflow is still going", () => [job(newest, "nightly", null), job(old, "gate", "success"), job(old, "unit", "success")]],
     ["only a job nobody requires disagrees", () => [job(newest, "gate", "success"), job(newest, "unit", "success"), job(old, "unit", "cancelled")]],
