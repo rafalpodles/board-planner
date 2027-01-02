@@ -420,7 +420,7 @@ describe("what a failure is called", () => {
       return new Promise((_, reject) => init.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
     });
     const error = await look(SITE, 30).catch((thrown: unknown) => thrown);
-    expect(sourceFailure(error)).toEqual({ status: 502, error: "GitHub did not answer in time." });
+    expect(sourceFailure(error)).toEqual({ status: 502, error: "GitHub did not answer in time. Try again." });
   });
 
   it("calls a tree cut off on the way a failure, and not too large", async () => {

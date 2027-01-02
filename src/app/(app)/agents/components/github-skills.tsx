@@ -24,7 +24,7 @@ function roomFor(library: FoundSkills["library"], skills: readonly FoundSkill[])
 
 function sameName(skill: FoundSkill, taken: readonly FoundSkill[]): string | null {
   const other = taken.find(({ name, path }) => name === skill.name && path !== skill.path);
-  return other ? `Same name as ${other.path || "the one at the top"}` : null;
+  return other ? `Same name as ${other.path || "the root folder"}` : null;
 }
 
 function thatFit({ library, skills }: FoundSkills): Set<string> {
@@ -156,7 +156,7 @@ function FoundRow({
         label={<span className="font-medium wrap-anywhere">{skill.name}</span>}
         hint={
           <>
-            {named && <span className="block wrap-anywhere">{skill.path || "At the top"}</span>}
+            {named && <span className="block wrap-anywhere">{skill.path || "Root folder"}</span>}
             <span className="line-clamp-2 wrap-anywhere">{skill.description}</span>
           </>
         }

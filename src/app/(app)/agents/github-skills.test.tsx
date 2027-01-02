@@ -152,6 +152,13 @@ describe("adding skills from GitHub", () => {
     expect(dialog().getByText("Same name as b/review")).toBeTruthy();
   });
 
+  it("calls the repository itself the root folder", async () => {
+    look = found([skill("review", { path: "" }), skill("review", { path: "b/review" })]);
+    await find();
+    expect(dialog().getByText("Root folder")).toBeTruthy();
+    expect(dialog().getByText("Same name as the root folder")).toBeTruthy();
+  });
+
   it("finds the skills on Enter", async () => {
     await openDialog();
     const address = dialog().getByLabelText("Address");

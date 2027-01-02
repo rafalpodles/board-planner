@@ -67,7 +67,7 @@ export function sourceFailure(error: unknown, now = Date.now()): { status: numbe
   if (error instanceof GitHubRateLimited) {
     return { status: 429, error: `GitHub takes no more requests now. Try again in ${minutesUntil(error.until, now)}.` };
   }
-  if (error instanceof Error && error.name === "TimeoutError") return { status: 502, error: "GitHub did not answer in time." };
+  if (error instanceof Error && error.name === "TimeoutError") return { status: 502, error: "GitHub did not answer in time. Try again." };
   return spokeForGitHub(error) ? { status: 502, error: "GitHub could not be read. Try again." } : null;
 }
 
