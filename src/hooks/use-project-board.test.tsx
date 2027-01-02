@@ -40,7 +40,18 @@ vi.mock("@/hooks/use-poll-while-visible", async () => {
     },
   };
 });
-vi.mock("@/lib/board-refresh", () => ({ subscribeBoardRefresh: () => () => {} }));
+const signal = vi.hoisted(() => ({
+  changed: () => {},
+  onLive: undefined as ((live: boolean) => void) | undefined,
+  subscriptions: 0,
+}));
+vi.mock("@/lib/board-refresh", () => ({
+  subscribeBoardRefresh: (_projectId: string, callback: () => void, { onLive }: { onLive?: (live: boolean) => void } = {}) => {
+    Object.assign(signal, { changed: callback, onLive });
+    ++signal.subscriptions;
+    return () => void --signal.subscriptions;
+  },
+}));
 
 const PROJECT = { _id: "p1", key: "BP", name: "Board", columns: [], categories: [] };
 const task = (id: string, order: number, status = "todo") => ({
@@ -1221,6 +1232,114 @@ describe("a poll while a load is still on its way (BP-1229)", () => {
   });
 });
 
+describe("the server says the board changed (BP-1284)", () => {
+  const changed = () => act(async () => signal.changed());
+  const isLive = (live: boolean) => act(async () => signal.onLive!(live));
+  const holdTasks = () => {
+    const read = held<unknown>();
+    api.get.mockImplementation((path: string) => (path.includes("/tasks") ? read.promise : defaultGet(path)));
+    return read;
+  };
+
+  it("reads the board at once", async () => {
+    await mounted();
+    api.get.mockImplementation((path: string) => (path.includes("/tasks") ? Promise.resolve([task("t9", 0)]) : defaultGet(path)));
+    const before = taskReads();
+    await changed();
+    expect(taskReads()).toBe(before + 1);
+    expect(orderOnScreen()).toBe("t9:0");
+  });
+
+  it("lets a load under way finish, then reads once more however often it was told", async () => {
+    const first = holdTasks();
+    render(<Probe />);
+    await settled();
+    await changed();
+    await changed();
+    expect(taskReads()).toBe(1);
+
+    api.get.mockImplementation((path: string) => (path.includes("/tasks") ? Promise.resolve([task("t9", 0)]) : defaultGet(path)));
+    await act(async () => first.release([task("t1", 0)]));
+    expect(taskReads()).toBe(2);
+    expect(orderOnScreen()).toBe("t9:0");
+  });
+
+  it("reads once more after a load that failed, if it was told of a change meanwhile", async () => {
+    const read = Promise.withResolvers<unknown>();
+    api.get.mockImplementation((path: string) => (path.includes("/tasks") ? read.promise : defaultGet(path)));
+    render(<Probe />);
+    await settled();
+    await changed();
+    await act(async () => read.reject(new Error("offline")));
+    expect(taskReads()).toBe(2);
+  });
+
+  it("waits for a write under way, so the board is not drawn from before it", async () => {
+    await mounted();
+    const write = held<unknown>();
+    api.put.mockReturnValue(write.promise);
+    let moving!: Promise<void>;
+    act(() => void (moving = board.handleReorder(["t2", "t1"])));
+    const before = taskReads();
+    await changed();
+    expect(taskReads()).toBe(before);
+    expect(orderOnScreen()).toBe("t1:1,t2:0");
+
+    await act(async () => (write.release({}), await moving));
+    expect(taskReads()).toBe(before + 1);
+  });
+
+  it("asks again for a change whose read a write here overtook", async () => {
+    await mounted();
+    const read = holdTasks();
+    await changed();
+    const before = taskReads();
+    api.get.mockImplementation(defaultGet);
+    await act(async () => board.handleReorder(["t2", "t1"]));
+    expect(taskReads()).toBe(before + 1);
+    await act(async () => read.release([task("t9", 0)]));
+    expect(orderOnScreen()).not.toContain("t9");
+  });
+
+  describe("and the poll", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("slows to once a minute while the signal comes through, and not before or after", async () => {
+      let now = 1_000_000;
+      vi.spyOn(Date, "now").mockImplementation(() => now);
+      await mounted();
+      const readsIn = async (seconds: number) => {
+        const before = taskReads();
+        for (let s = 0; s < seconds; s += 10) {
+          now += 10_000;
+          await act(async () => poll.tick());
+        }
+        return taskReads() - before;
+      };
+
+      expect(await readsIn(60)).toBe(6);
+      await isLive(true);
+      expect(await readsIn(120)).toBe(2);
+      await isLive(false);
+      expect(await readsIn(60)).toBe(6);
+    });
+  });
+
+  it("is not followed for a board that refuses the reader, until it stops refusing", async () => {
+    await mounted();
+    expect(signal.onLive).toBeDefined();
+    api.get.mockRejectedValue(Object.assign(new Error("Forbidden"), { status: 403 }));
+    await changed();
+    expect(board.project).toBeNull();
+    expect(signal.onLive).toBeUndefined();
+
+    api.get.mockImplementation(defaultGet);
+    await act(async () => board.reload());
+    expect(signal.onLive).toBeDefined();
+    expect(signal.subscriptions).toBe(1);
+  });
+});
+
 describe("a board nothing has happened to (BP-1230)", () => {
   type Asked = { ifNoneMatch?: string; onTag?: (tag: string | null) => void };
   const stored = { tag: "v1", tasks: [task("t1", 0), task("t2", 1)] };
@@ -1285,21 +1404,91 @@ describe("a board nothing has happened to (BP-1230)", () => {
     expect(board.loadedScope).toBe("all");
   });
 
-  it("is still drawn again once a minute, because ages and overdue marks move on their own", async () => {
+  it("is still drawn again within a minute, because ages and overdue marks move on their own", async () => {
     const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
     try {
       await mounted();
       const { tasks } = board;
-      now.mockReturnValue(1_000_000 + 59_999);
+      now.mockReturnValue(1_000_000 + 49_999);
       await act(async () => poll.tick());
       expect(board.tasks).toBe(tasks);
-      now.mockReturnValue(1_000_000 + 60_000);
+      now.mockReturnValue(1_000_000 + 50_000);
       await act(async () => poll.tick());
       expect(board.tasks).not.toBe(tasks);
       expect(board.tasks).toEqual(tasks);
     } finally {
       now.mockRestore();
     }
+  });
+
+  describe("with a worker's run on it (BP-1313)", () => {
+    const run = { workerId: "w1", phase: "agent", startedAt: "2027-01-02T10:00:00.000Z", quiet: false };
+    const serve = (readAt: () => string | null, execution: object) =>
+      api.get.mockImplementation((path: string, opts?: Asked & { onReadAt?: (at: string | null) => void }) => {
+        if (!path.includes("/tasks")) return Promise.resolve(path.endsWith("/sprints") ? [] : { ...PROJECT });
+        opts?.onReadAt?.(readAt());
+        if (opts?.ifNoneMatch === "v1") return Promise.resolve(null);
+        opts?.onTag?.("v1");
+        return Promise.resolve([{ ...task("t1", 0), execution }, task("t2", 1)]);
+      });
+
+    it("counts ages from the server's time, which moves on while the list stays the same", async () => {
+      const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+      try {
+        let readAt = "2027-01-02T10:05:00.000Z";
+        serve(() => readAt, run);
+        await mounted();
+        expect(board.tasks.map((t) => t.asOf)).toEqual([readAt, readAt]);
+
+        readAt = "2027-01-02T10:06:00.000Z";
+        now.mockReturnValue(1_000_000 + 60_000);
+        await act(async () => poll.tick());
+        expect(board.tasks.map((t) => t.asOf)).toEqual([readAt, readAt]);
+      } finally {
+        now.mockRestore();
+      }
+    });
+
+    it("goes on counting when the browser's clock is set back three hours", async () => {
+      const now = vi.spyOn(Date, "now").mockReturnValue(20_000_000);
+      try {
+        let readAt = "2027-01-02T10:05:00.000Z";
+        serve(() => readAt, run);
+        await mounted();
+
+        readAt = "2027-01-02T10:06:00.000Z";
+        now.mockReturnValue(20_000_000 - 3 * 60 * 60_000);
+        await act(async () => poll.tick());
+        expect(board.tasks.map((t) => t.asOf)).toEqual([readAt, readAt]);
+      } finally {
+        now.mockRestore();
+      }
+    });
+
+    it("leaves the last server time behind when an older server answers that nothing changed", async () => {
+      const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+      try {
+        let readAt: string | null = "2027-01-02T10:05:00.000Z";
+        serve(() => readAt, run);
+        await mounted();
+        expect(board.tasks[0].asOf).toBe(readAt);
+
+        readAt = null;
+        now.mockReturnValue(1_000_000 + 60_000);
+        await act(async () => poll.tick());
+        for (const shown of board.tasks) expect(shown).not.toHaveProperty("asOf");
+      } finally {
+        now.mockRestore();
+      }
+    });
+
+    it("keeps the time in the rows of a server that puts it there", async () => {
+      const older = { ...run, quiet: undefined, asOf: "2027-01-02T10:05:00.000Z" };
+      serve(() => null, older);
+      await mounted();
+      expect(board.tasks[0].execution).toEqual(older);
+      expect(board.tasks[1]).not.toHaveProperty("asOf");
+    });
   });
 });
 

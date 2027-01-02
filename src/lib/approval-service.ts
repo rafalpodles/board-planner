@@ -1,6 +1,7 @@
 import { logActivities } from "@/lib/activity";
 import { approvalOf, approvalsAbout, approvedAs, isLeftBehind, pullRequestKey, sameNumberKeys } from "@/lib/approval";
 import { aboutAny, approvalsOn, type ReadApproval } from "@/lib/approvals";
+import { raiseBoardVersion } from "@/lib/board-version";
 import { RULE_PATHS, type RuleBoard } from "@/lib/column-rules";
 import type { ScopedDb } from "@/lib/db-scope";
 import { echo } from "@/lib/echo";
@@ -75,16 +76,24 @@ function whyNotKnown(link: ILinkedPR, { limit, unread }: Asking): string {
   return `${host} could not be read. Check Settings, Integrations.`;
 }
 
+type Seen = Asked & { commit: string | null; baseBranch: string | null };
+
 /**
  * `commit` and `baseBranch` are what the person was looking at: approving another commit, or the same one into
  * another branch, is refused, with what it is now. A null `commit` is a screen that had none to show: it is read and answered, and nothing is approved.
  */
-export async function giveApproval(db: ScopedDb, asked: Asked & { commit: string | null; baseBranch: string | null }): Promise<ApprovalResult> {
+export async function giveApproval(db: ScopedDb, asked: Seen): Promise<ApprovalResult> {
+  const asking: Asking = { reread: "linked", asker: `person:${asked.userId}`, asked: [], confirmed: [], doubted: new Map(), unread: null };
+  const result = await approve(db, asked, asking);
+  if (!result.ok && asking.stored) await raiseBoardVersion(db, asked.projectId);
+  return result;
+}
+
+async function approve(db: ScopedDb, asked: Seen, asking: Asking): Promise<ApprovalResult> {
   const { projectId, url, commit, baseBranch } = asked;
   const before = await readTask(db, asked);
   if (!before || !linkIn(before, url)) return NOT_LINKED;
   if (before.archivedAt) return ARCHIVED;
-  const asking: Asking = { reread: "linked", asker: `person:${asked.userId}`, asked: [], confirmed: [], unread: null };
   await rereadOne(db, projectId, before, url, asking);
 
   const link = linkIn(await readTask(db, asked), url);

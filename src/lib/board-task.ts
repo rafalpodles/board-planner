@@ -1,6 +1,7 @@
 import type { ScopedDb } from "@/lib/db-scope";
+import { runStateOf } from "@/lib/run-state";
 import { toApiHold } from "@/lib/task-hold";
-import { DEFAULT_PRIORITY, type ApiBoardHold, type ApiBoardLinkedPR, type ApiBoardTask, type ApiRecurrence, type ITaskHold } from "@/types";
+import { DEFAULT_PRIORITY, type ApiBoardHold, type ApiBoardLinkedPR, type ApiBoardTask, type ApiRecurrence, type ApiTaskExecution, type ITaskHold } from "@/types";
 
 const COPIED = [
   "_id",
@@ -40,6 +41,8 @@ const LINK_COPIED = [
   "ci",
   "ciLabel",
   "ciNotReported",
+  "ciPassed",
+  "ciDoubted",
 ] as const satisfies readonly (keyof ApiBoardLinkedPR)[];
 
 const RECURRENCE_COPIED = ["frequency", "interval", "endDate"] as const satisfies readonly (keyof ApiRecurrence)[];
@@ -57,7 +60,7 @@ const DEFAULTS = {
   order: 0,
   archivedAt: null,
 };
-const LINK_DEFAULTS = { provider: "github", state: "open", mergedAt: null, ci: "none", ciLabel: null, ciNotReported: false };
+const LINK_DEFAULTS = { provider: "github", state: "open", mergedAt: null, ci: "none", ciLabel: null, ciNotReported: false, ciPassed: false, ciDoubted: false };
 const RECURRENCE_DEFAULTS = { endDate: null };
 
 export const BOARD_TASK_SELECT = [
@@ -72,7 +75,8 @@ export const BOARD_TASK_SELECT = [
   "pmAssignedFor",
   "decision.state",
   "decision.createdAt",
-  ...["user", "client", "takenAt", "renewedAt", "sessionHash"].map((field) => `hold.${field}`),
+  ...["_id", "state", "askedBy", "askedIn", "askedAt"].map((field) => `question.${field}`),
+  ...["user", "client", "takenAt", "renewedAt", "question", "sessionHash"].map((field) => `hold.${field}`),
 ].join(" ");
 
 export const boardTaskPopulateFields = [
@@ -127,15 +131,29 @@ function toBoardHold(hold: ITaskHold | null | undefined, holders: Holders): ApiB
   );
 }
 
-export function toBoardTask(task: Row, linked: ReadonlySet<string>, holders: Holders = new Map()): Row {
+/** A run as it stands, which reads the same as long as it does: a live one reports several times a minute */
+function toTimelessRun(execution: ApiTaskExecution | undefined): ApiTaskExecution | undefined {
+  if (!execution) return undefined;
+  const { asOf: _asOf, phaseAt, ...run } = execution;
+  const quiet = runStateOf(execution) === "quiet";
+  return { ...run, quiet, ...(quiet && { phaseAt }) };
+}
+
+export function toBoardTask(
+  task: Row,
+  linked: ReadonlySet<string>,
+  holders: Holders = new Map(),
+  { timeless = false }: { /** Without the time of the read, which the page takes from elsewhere */ timeless?: boolean } = {}
+): Row {
   const checklist = (task.checklist ?? []) as { done?: boolean }[];
   const links = (task.linkedPRs ?? []) as Row[];
   return {
     ...pick(task, COPIED, DEFAULTS),
+    ...(timeless && { execution: toTimelessRun(task.execution as ApiTaskExecution | undefined) }),
     blockedBy: blockersOf(task).filter((id) => linked.has(String(id))).map((id) => ({ _id: id })),
     // Neither subdocument whole: what a card does not read would keep the list from reading as unchanged
     recurrence: task.recurrence ? pick(task.recurrence as Row, RECURRENCE_COPIED, RECURRENCE_DEFAULTS) : null,
-    linkedPRs: links.map((link) => pick(link, LINK_COPIED, LINK_DEFAULTS)),
+    linkedPRs: links.map((link) => ({ ...pick(link, LINK_COPIED, LINK_DEFAULTS), ciRead: !!link.ciReadAt })),
     checklist: checklist.map(({ done }) => ({ done: !!done })),
     hold: toBoardHold(task.hold as ITaskHold | null | undefined, holders),
     relations: relationsOf(task).map(({ type, task: id }) => ({ type, task: linked.has(String(id)) ? { _id: id } : null })),

@@ -1,6 +1,8 @@
 export async function bootNode(): Promise<void> {
   const { tagConsoleWithOrganisation } = await import("@/lib/organisation-log");
   tagConsoleWithOrganisation();
+  const { endStreamsWithTheServer } = await import("@/lib/event-stream");
+  endStreamsWithTheServer();
 
   // Read here so a fumbled value is one startup failure naming the variable, and so an operator
   // can see which answer the instance settled on — the throttle keys on it, and getting it wrong

@@ -96,7 +96,7 @@ test("a second repository is added on Integrations, survives a reload and is rem
   await page.getByRole("button", { name: "Add a Repository" }).click();
   await page.getByLabel("Additional repository 1 name").fill("API");
   await page.getByLabel("Additional repository 1 URL").fill("https://github.com/acme/api");
-  await expect(page.getByText(/holds a checkout of every one/)).toBeVisible();
+  await expect(page.getByText(/with a checkout of every one/)).toBeVisible();
   const added = await saveChanges(page);
   expect(added.status()).toBe(200);
 

@@ -72,7 +72,7 @@ const STEP_COPY: Record<SetupGuideStepId, StepCopy> = {
   },
   mcp: {
     title: "Connect an MCP Client",
-    why: "Let Claude or any MCP client work your board. Add the server, then approve it when it asks.",
+    why: "Let any MCP client work your board.",
     action: "How to Connect",
     href: () => MCP_DOCS_URL,
     external: true,
@@ -115,7 +115,7 @@ const STEP_COPY: Record<SetupGuideStepId, StepCopy> = {
   },
   plan: {
     title: "Choose a Plan",
-    why: "The trial runs 30 days. Pro keeps single sign-on and managed AI.",
+    why: "Pro keeps single sign-on and managed AI after the trial.",
     action: "Plan",
     href: () => "/settings/licence",
   },
@@ -123,7 +123,7 @@ const STEP_COPY: Record<SetupGuideStepId, StepCopy> = {
 
 const MACHINE_FALLS_SHORT: StepCopy = {
   title: "Get Your Machine Ready",
-  why: "Your machine is connected, but it cannot run this board's agent yet.",
+  why: "Your machine cannot run this board's agent yet.",
   action: "See What It Needs",
   href: agentSetupHref,
 };

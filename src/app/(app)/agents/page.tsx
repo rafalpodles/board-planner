@@ -107,7 +107,7 @@ export default function AgentsPage() {
           <LoadFailed
             testId="agents-catalog-stale"
             variant="row"
-            message="Failed to refresh the catalog, so what follows may be out of date."
+            message="Failed to refresh. This list may be out of date."
             busy={store.refreshing}
             onRetry={store.reload}
           />
@@ -121,6 +121,7 @@ export default function AgentsPage() {
               rows={store.allAgents.filter((a) => a.scope === "user")}
               empty="You have not created an agent yet."
               onDelete={store.removeAgent}
+              returnFocusTo={actionButton}
             />
           </Section>
           <Section
@@ -131,6 +132,7 @@ export default function AgentsPage() {
               rows={store.allAgents.filter((a) => a.scope === "project")}
               empty="No project has its own agent."
               onDelete={store.removeAgent}
+              returnFocusTo={actionButton}
             />
           </Section>
           <Section title="Global" hint="Ship with Board Planner. Available on every project.">
@@ -141,12 +143,13 @@ export default function AgentsPage() {
         <TabPanel idBase="catalog" id="gates" selected={tab === "gates"}>
           <Section
             title="Gates"
-            hint="Checks that can stop a change. A gate never edits anything: it only says yes or no."
+            hint="Checks that can stop a change."
           >
             <BlockList
               rows={store.allGates}
               onDelete={isAdmin ? store.removeBlock : undefined}
               onEdit={setEditing}
+              returnFocusTo={actionButton}
             />
           </Section>
         </TabPanel>
@@ -154,12 +157,13 @@ export default function AgentsPage() {
         <TabPanel idBase="catalog" id="steps" selected={tab === "steps"}>
           <Section
             title="Steps"
-            hint="Work an agent does. Each step is its own session, with a fresh head."
+            hint="Work an agent does."
           >
             <BlockList
               rows={store.allSteps}
               onDelete={isAdmin ? store.removeBlock : undefined}
               onEdit={setEditing}
+              returnFocusTo={actionButton}
             />
           </Section>
         </TabPanel>

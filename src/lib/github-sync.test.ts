@@ -34,6 +34,8 @@ vi.mock("@/lib/organisation", () => ({
   getOrganisation: async () => ({ _id: "o1", entitlements: { plan: plan.value, features: [] } }),
 }));
 vi.mock("@/lib/github-deployments", () => ({ syncGithubDeployments }));
+const raiseBoardVersion = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/board-version", () => ({ raiseBoardVersion }));
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/encryption", () => ({ decryptSecret: (v: string) => `plain:${v}` }));
 vi.mock("@/lib/activity", () => ({ logActivity }));
@@ -225,6 +227,16 @@ describe("the background tick", () => {
       "githubConnection.rejectedAt": null,
       organisation: DEFAULT_ORGANISATION_ID,
     });
+  });
+
+  it("raises the version of a board whose links it changed, once, and of no other (BP-1248)", async () => {
+    taskFindOne.mockResolvedValue({ _id: "t1", taskNumber: 5, status: "in_review", linkedPRs: [] });
+    await githubSyncTick();
+    expect(raiseBoardVersion.mock.calls).toEqual([[db, "p1"]]);
+
+    fetchPullRequests.mockResolvedValue([]);
+    await githubSyncTick();
+    expect(raiseBoardVersion).toHaveBeenCalledTimes(1);
   });
 
   // One unreachable repository must not cost every other board its refresh
@@ -1677,6 +1689,18 @@ describe("what CI said, after the merge (BP-1289)", () => {
       expect(again).toMatchObject({ ci: "running", ciLabel: "gate" });
       expect(aboutRules()).toEqual(["/repos/o/r/rules/branches/main", "/repos/o/r/branches/main"]);
       expect(paths.filter((path) => path.endsWith("/check-runs"))).toHaveLength(4);
+    });
+
+    it("keeps what the branch requires under a hash of the token, never under the token", async () => {
+      rules.main = [requires("gate")];
+      answering(open);
+      github[HEAD] = runs("success");
+      const kept = vi.spyOn(Map.prototype, "set");
+      await syncGithubPullRequest(db, board(), "https://github.com/o/r", 1);
+      const keys = kept.mock.calls.map(([key]) => String(key)).filter((key) => key.includes("/repos/o/r "));
+      kept.mockRestore();
+
+      expect(keys).toEqual([expect.stringMatching(/\/repos\/o\/r [0-9a-f]{64} main$/)]);
     });
 
     it("never judges a merged one by a list read before, since no later round puts it right", async () => {

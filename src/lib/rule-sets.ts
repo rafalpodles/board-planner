@@ -28,7 +28,7 @@ export const STOPPED_BY: Record<RuleShortfallReason, string> = {
   ci_running: "CI still running",
   ci_not_reported: "Required check not reported",
   ci_none: "No CI",
-  ci_not_passed: "No check passed",
+  ci_not_passed: "No CI pass recorded",
   not_approved: "Not approved",
   approval_out_of_date: "Approval out of date",
   unread: "Not read yet",

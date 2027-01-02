@@ -16,6 +16,7 @@ import {
   setTaskRow,
 } from "./seed";
 import { signIn } from "./session";
+import { cutBoardSignal } from "./board-poll";
 
 /**
  * What a board costs to load (BP-1230) and what happens when that takes longer than the poll
@@ -23,6 +24,7 @@ import { signIn } from "./session";
  */
 
 test.beforeEach(seed);
+test.beforeEach(({ page }) => cutBoardSignal(page));
 
 const BOARD = `/projects/${PROJECT_KEY}`;
 const isBoardRead = (url: URL) => /\/api\/projects\/[^/]+\/tasks$/.test(url.pathname);
@@ -80,7 +82,7 @@ test("the board reads a compressed list without what no card shows, and nothing 
   await expect(card(page)).toBeVisible();
 });
 
-test("a board with a run on it is read whole at each poll, since the run's age is told by the server's clock", async ({ page }) => {
+test("a board with a run on it is read whole only when the run's state changes, however often it reports", async ({ page }) => {
   await page.clock.install();
   await signIn(page);
   await page.goto(BOARD);
@@ -88,9 +90,19 @@ test("a board with a run on it is read whole at each poll, since the run's age i
   await expect(page.getByTestId("card-run-live")).toHaveCount(1);
 
   await pauseClock(page);
-  const polled = boardRead(page);
-  await page.clock.runFor(BOARD_POLL_MS);
-  expect((await polled).status()).toBe(200);
+  const poll = async () => {
+    const polled = boardRead(page);
+    await page.clock.runFor(BOARD_POLL_MS);
+    return (await polled).status();
+  };
+  await setTaskRow(HELD_TASK_ID, { "execution.phaseAt": new Date() });
+  expect(await poll()).toBe(304);
+  await expect(page.getByTestId("card-run-live")).toHaveCount(1);
+
+  await setTaskRow(HELD_TASK_ID, { "execution.phaseAt": new Date(Date.now() - 6 * 60_000) });
+  expect(await poll()).toBe(200);
+  await expect(page.getByTestId("card-run-quiet")).toHaveCount(1);
+  expect(await poll()).toBe(304);
 });
 
 test("a first load slower than the poll still ends with the board on screen", async ({ page }) => {

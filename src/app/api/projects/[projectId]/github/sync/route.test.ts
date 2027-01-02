@@ -178,7 +178,7 @@ describe("POST .../github/sync", () => {
 
     // The move is a guarded write now, so what proves it is what the database was asked for
     expect(taskUpdateOne).toHaveBeenCalledWith(
-      { _id: doc._id, status: "in_review", "execution.runId": { $in: ["", null] }, archivedAt: null, $nor: [{ "hold.renewedAt": { $gte: expect.any(Date) } }], organisation: DEFAULT_ORGANISATION_ID },
+      { _id: doc._id, status: "in_review", "execution.runId": { $in: ["", null] }, archivedAt: null, $nor: [{ "hold.renewedAt": { $gte: expect.any(Date) } }, { "hold.question": { $ne: null } }], organisation: DEFAULT_ORGANISATION_ID },
       { $set: { status: "ready_to_test" }, $unset: { hold: "" } }
     );
     expect(body.autoTransitioned).toBe(1);

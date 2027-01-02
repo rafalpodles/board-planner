@@ -1,6 +1,7 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import mongoose from "mongoose";
 import { SAME_ORIGIN } from "./api";
+import { dropBoardPoll, openPastTheFirstSignal } from "./board-poll";
 import { dragTo } from "./drag";
 import {
   E2E_MONGODB_URI,
@@ -16,7 +17,7 @@ import {
   storedTask,
   taskFactory,
 } from "./seed";
-import { signIn } from "./session";
+import { signIn, signInContext } from "./session";
 
 /** BP-1255: each place a person moves a task from says what the done column found missing */
 
@@ -196,4 +197,18 @@ test("a task created straight in done says what is missing over its form, on a p
 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(await overrides(page, EPIC.number + 1)).toMatchObject([{ oldValue: REASON }]);
+});
+
+test("an open board shows a move somebody else made past the rules, without its poll (BP-1284)", async ({ page, browser }) => {
+  const watching = await browser.newContext();
+  await signInContext(watching, "member");
+  const board = await watching.newPage();
+  await dropBoardPoll(board);
+  await openPastTheFirstSignal(board, () => openBoard(board));
+
+  const task = `${PROJECT}/tasks/${(await storedTask(UNFINISHED.number))._id}/status`;
+  const moved = await page.request.patch(task, { headers: SAME_ORIGIN, data: { status: "done", overrideReason: REASON } });
+  expect(moved.status(), await moved.text()).toBe(200);
+  await expect(card(column(board, "done"), UNFINISHED.number)).toBeVisible({ timeout: 10_000 });
+  await watching.close();
 });

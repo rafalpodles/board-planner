@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
+import { raiseBoardVersion } from "@/lib/board-version";
 import { connectDB } from "@/lib/db";
 import { withAuth } from "@/lib/middleware";
 import { check } from "@/lib/grants";
@@ -84,6 +85,7 @@ export const POST = withAuth(async (request, { params, user, db }) => {
     !isWorkerLockedByInstance(project.worker) && (await check(db, user, projectId, "worker.manage"));
   if (mayEnable && !project.worker?.enabled) {
     await db.Project.updateOne({ _id: project._id }, { $set: { "worker.enabled": true } });
+    await raiseBoardVersion(db, project._id);
     void logInstanceAudit(db, {
       action: "project_workers_enabled",
       target: key,

@@ -1,3 +1,5 @@
+import { listenToBoard } from "./board-stream-client";
+
 const EVENT = "boardplanner:board-refresh";
 const CHANNEL = "boardplanner:board";
 
@@ -29,29 +31,36 @@ export function emitBoardRefresh(projectId: string): void {
 // board (~210 KB on a 140-task project). Coalescing here rather than in each subscriber:
 // the first event still reloads at once, the rest of the burst collapses into one trailing run.
 const MIN_RELOAD_INTERVAL_MS = 1200;
+// Every viewer of a busy board hears each signal at the same moment, and all their reads come out of
+// one organisation's minute. Random, so they also drift apart
+const signalGap = () => 3_000 + 2_000 * Math.random();
 
-export function subscribeBoardRefresh(projectId: string, callback: () => void): () => void {
+/** With `onLive`, the server's own signal counts too, and `onLive` is told whether it is coming through. */
+export function subscribeBoardRefresh(
+  projectId: string,
+  callback: () => void,
+  { onLive }: { onLive?: (live: boolean) => void } = {}
+): () => void {
   const matches = (id?: string) => !id || id === projectId;
 
   let lastRun = 0;
   let trailing: ReturnType<typeof setTimeout> | null = null;
 
   const run = () => {
+    if (trailing) clearTimeout(trailing);
+    trailing = null;
     lastRun = Date.now();
     callback();
   };
 
-  const schedule = () => {
-    const sinceLast = Date.now() - lastRun;
-    if (sinceLast >= MIN_RELOAD_INTERVAL_MS) {
-      run();
-      return;
-    }
-    if (trailing) return;
-    trailing = setTimeout(() => {
-      trailing = null;
-      run();
-    }, MIN_RELOAD_INTERVAL_MS - sinceLast);
+  const runAt = (due: number) => {
+    if (due <= Date.now()) return run();
+    if (trailing) clearTimeout(trailing);
+    trailing = setTimeout(run, due - Date.now());
+  };
+  const schedule = () => runAt(lastRun + MIN_RELOAD_INTERVAL_MS);
+  const signalled = () => {
+    if (!trailing) runAt(lastRun + signalGap());
   };
 
   const handler = (e: Event) => {
@@ -66,7 +75,10 @@ export function subscribeBoardRefresh(projectId: string, callback: () => void): 
   };
   channel?.addEventListener("message", onMessage);
 
+  const stopListening = onLive && listenToBoard(projectId, { onChanged: signalled, onLive });
+
   return () => {
+    stopListening?.();
     if (trailing) clearTimeout(trailing);
     window.removeEventListener(EVENT, handler);
     channel?.removeEventListener("message", onMessage);

@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import type { ApiTaskHold, ITaskHold, ITaskHoldTakenBack, IUser, RuleConflict, RunConflict } from "@/types";
 import type { ScopedDb } from "@/lib/db-scope";
 import { provenanceOfRequest } from "@/lib/activity-source";
+import { raiseBoardVersion } from "@/lib/board-version";
 import { judgeRules, NO_RULES, type RuleBoard, type RuledTask, type RuleVerdict } from "@/lib/column-rules";
 import { roleOf } from "@/lib/columns";
 import { echo } from "@/lib/echo";
@@ -18,7 +19,7 @@ const TAKEN_BACK_MS = 24 * 60 * 60 * 1000;
 /** What a service reads to judge a hold. Never the projection of a task that is answered with. */
 export const WITH_HOLD = "+hold +hold.sessionHash +hold.credentialHash +holdTakenBack +holdTakenBack.sessionHash +holdTakenBack.credentialHash";
 /** The same for a read that lists its fields */
-export const HOLD_PATHS = "hold.user hold.client hold.takenAt hold.renewedAt hold.from hold.sessionHash hold.credentialHash";
+export const HOLD_PATHS = "hold.user hold.client hold.takenAt hold.renewedAt hold.question hold.from hold.sessionHash hold.credentialHash";
 
 /**
  * Who is writing, as a hold sees them. A writer that does not say is `UNATTENDED`, which every hold
@@ -53,7 +54,7 @@ const cutoff = (now: Date) => new Date(now.getTime() - HOLD_LEASE_MS);
 
 export function liveHold(task: Held, now = new Date()): ITaskHold | null {
   const hold = task.hold;
-  return hold?.renewedAt && hold.renewedAt >= cutoff(now) ? hold : null;
+  return hold?.renewedAt && (hold.question || hold.renewedAt >= cutoff(now)) ? hold : null;
 }
 
 export function isHolder(hold: ITaskHold, actor: HoldActor): actor is Connection {
@@ -74,13 +75,13 @@ export function heldAgainst(task: Held, actor: HoldActor, now = new Date()): ITa
 /** `heldAgainst` as a filter, for the write itself: a read before a write proves nothing about the write */
 export function notHeldAgainst(actor: HoldActor, now = new Date()): Record<string, unknown> {
   if (actor.kind === "person") return {};
-  const live = { "hold.renewedAt": { $gte: cutoff(now) } };
-  if (actor.kind === "unattended") return { $nor: [live] };
+  const live = [{ "hold.renewedAt": { $gte: cutoff(now) } }, { "hold.question": { $ne: null } }];
+  if (actor.kind === "unattended") return { $nor: live };
   return {
-    $nor: [
-      { ...live, "hold.credentialHash": { $ne: actor.credential } },
-      { ...live, "hold.sessionHash": { $ne: actor.session } },
-    ],
+    $nor: live.flatMap((clause) => [
+      { ...clause, "hold.credentialHash": { $ne: actor.credential } },
+      { ...clause, "hold.sessionHash": { $ne: actor.session } },
+    ]),
   };
 }
 
@@ -247,6 +248,7 @@ function rulesEntering(task: HoldableTask, write: { status?: string } & Pick<Rul
     checklist: write.checklist ?? task.checklist,
     linkedPRs: task.linkedPRs,
     confirmed: task.confirmed,
+    doubted: task.doubted,
     asked: task.asked,
     approvals: task.approvals,
   };
@@ -276,7 +278,7 @@ export function toApiHold(
     ...(hold.sessionHash ? { session: sessionLabel(hold.sessionHash) } : {}),
     since: new Date(hold.takenAt).toISOString(),
     renewedAt: new Date(hold.renewedAt).toISOString(),
-    expiresAt: new Date(new Date(hold.renewedAt).getTime() + HOLD_LEASE_MS).toISOString(),
+    expiresAt: hold.question ? null : new Date(new Date(hold.renewedAt).getTime() + HOLD_LEASE_MS).toISOString(),
     quiet: Date.now() - new Date(hold.renewedAt).getTime() > SESSION_QUIET_MS,
     over: !liveHold({ hold }),
   };
@@ -371,6 +373,7 @@ export const OR_ANOTHER = "If you were asked for this one, say so and stop; if y
 /** An agent cannot see its session id, so the time it took the task is all it can tell itself by */
 function whatNext(hold: ITaskHold, actor: HoldActor): string {
   if (actor.kind !== "connection") {
+    if (hold.question) return "It stays held until a person answers or takes it back in the app.";
     return "It is free again when that session gives it back, moves it on, or is silent for 2 hours; a person can move it in the app.";
   }
   if (hold.credentialHash !== actor.credential) {
@@ -397,7 +400,7 @@ export async function refuseHold(
   const person = shown.user ? personNamed(shown.user) : "a deleted user";
   return {
     ok: false,
-    error: `${taskKey} is held by ${person} through ${hold.client} since ${utc(hold.takenAt)}, so it was not ${undone}. ${whatNext(hold, actor)}`,
+    error: `${taskKey} is held by ${person} through ${hold.client} since ${utc(hold.takenAt)}${hold.question ? " and waits for a person's answer" : ""}, so it was not ${undone}. ${whatNext(hold, actor)}`,
     status: 409,
     holdConflict: shown,
   };
@@ -413,10 +416,12 @@ export async function renewHolds(db: ScopedDb, user: IUser): Promise<void> {
   const now = new Date();
   const due = { "hold.sessionHash": user.agentSession, "hold.renewedAt": { $lt: new Date(now.getTime() - RENEW_AFTER_MS) } };
   try {
-    for (const { _id, project } of await db.Task.find(due).select("project").lean()) {
+    for (const { _id, project, hold } of await db.Task.find(due).select("project hold.renewedAt").lean()) {
       // Somebody taken off one board and still at work on another keeps nothing on the first
       if ((await taskVerdict(db, user, String(project), String(_id), "move")).kind !== "allowed") continue;
-      await db.Task.updateOne({ ...due, _id }, { $set: { "hold.renewedAt": now } }, { timestamps: false });
+      const { matchedCount } = await db.Task.updateOne({ ...due, _id }, { $set: { "hold.renewedAt": now } }, { timestamps: false });
+      const wasQuiet = !!hold && now.getTime() - hold.renewedAt.getTime() > SESSION_QUIET_MS;
+      if (matchedCount > 0 && wasQuiet) await raiseBoardVersion(db, project);
     }
   } catch (err) {
     console.warn("Failed to renew an agent session's hold:", err);

@@ -7,6 +7,7 @@ vi.mock("./safe-fetch", async (importOriginal) => ({ ...(await importOriginal<ty
 
 const { lookForSkills, readPlace, readSourceFile, skillFolders, skillsAt, sourceFailure } = await import("./skill-repository");
 const { GitHubRateLimited } = await import("./github");
+const { SKILL_FILE_MAX_BYTES } = await import("./skill-rules");
 
 const look = (address: unknown, limitMs?: number) => lookForSkills("o1", address, limitMs);
 const C = "c".repeat(40);
@@ -168,10 +169,10 @@ describe("looking for skills", () => {
     expect((await refusal(`${SITE}/tree/${name}`))?.error).toBe("There is no such branch or tag there.");
   });
 
-  it("lists the first 20 files of a skill that has more, and counts the others", async () => {
-    repository({ "a/SKILL.md": md("a"), ...Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`a/${i}.md`, "x"])) });
+  it("lists the first 80 files of a skill that has more, and counts the others", async () => {
+    repository({ "a/SKILL.md": md("a"), ...Object.fromEntries(Array.from({ length: 84 }, (_, i) => [`a/${i}.md`, "x"])) });
     const [skill] = (await look(SITE)).skills;
-    expect([skill.files.length, skill.filesMore, skill.bytes]).toEqual([20, 5, md("a").length + 24]);
+    expect([skill.files.length, skill.filesMore, skill.bytes]).toEqual([80, 5, md("a").length + 84]);
   });
 
   it("still shows the others when GitHub will not give one of them", async () => {
@@ -204,28 +205,32 @@ describe("looking for skills", () => {
 
   it("says why one cannot be added, and still shows the others", async () => {
     repository({
-      "big/SKILL.md": "x".repeat(64 * 1024 + 1),
+      "big/SKILL.md": "x".repeat(SKILL_FILE_MAX_BYTES + 1),
       "many/SKILL.md": md("many"),
-      ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`many/${i}.md`, "x"])),
+      ...Object.fromEntries(Array.from({ length: 80 }, (_, i) => [`many/${i}.md`, "x"])),
       "odd/SKILL.md": md("Odd Name"),
       "bare/SKILL.md": "No header.",
       "turned/SKILL.md": md("turned", "a \u202Eb"),
       "binary/SKILL.md": new Uint8Array([0xff, 0xfe]),
       "escaped/SKILL.md": md("escaped", '"a \\uDB40\\uDC41b"'),
+      "runs/SKILL.md": `${md("runs")}!\`date\`\n`,
+      "hooked/SKILL.md": "---\nname: hooked\nhooks: {}\n---\n",
       "long/SKILL.md": md("long", "x".repeat(1025)),
       "heavy/SKILL.md": md("heavy"),
-      ...Object.fromEntries([1, 2, 3, 4, 5].map((i) => [`heavy/${i}.md`, "x".repeat(60 * 1024)])),
+      ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((i) => [`heavy/${i}.md`, "x".repeat(SKILL_FILE_MAX_BYTES)])),
     });
     expect(shown(await look(SITE))).toEqual([
-      ["big", "big", "SKILL.md is too large: at most 64 KB"],
-      ["many", "many", "A skill may hold at most 20 files"],
+      ["big", "big", "SKILL.md is too large: at most 256 KB"],
+      ["many", "many", "A skill may hold at most 80 files"],
       ["odd", "Odd Name", "Name not allowed"],
       ["bare", "bare", "No description"],
-      ["turned", "turned", "SKILL.md has hidden characters"],
+      ["turned", "turned", "SKILL.md has hidden characters on line 3"],
       ["binary", "binary", "SKILL.md is not a text file"],
       ["escaped", "escaped", "The description has hidden characters"],
+      ["runs", "runs", "SKILL.md runs a command as it loads, on line 7"],
+      ["hooked", "hooked", "SKILL.md sets up hooks on line 3"],
       ["long", "long", "The description may have at most 1024 characters"],
-      ["heavy", "heavy", "Too large: at most 256 KB"],
+      ["heavy", "heavy", "Too large: at most 2 MB"],
     ]);
     expect(asked).not.toContain(`${RAW}/big/SKILL.md`);
   });
@@ -234,7 +239,7 @@ describe("looking for skills", () => {
 describe("the files of a skill", () => {
   const at = (path: string, mode = "100644", type = "blob") => ({ path, mode, type, sha: C, size: 1 });
 
-  it("leaves out scripts, links, submodules and what is no text, each with its reason", () => {
+  it("keeps every file that may be text, and leaves out the others, each with its reason, scripts first", () => {
     const [skill] = skillFolders([
       at("a/SKILL.md"),
       at("a/LICENSE"),
@@ -243,17 +248,31 @@ describe("the files of a skill", () => {
       at("a/run", "100755"),
       at("a/logo.png"),
       at("a/schemas/part.xsd"),
+      at("a/Makefile"),
+      at("a/fonts/Mono.TTF"),
+      at("a/CLAUDE.md"),
+      at("a/agents/openai.yaml"),
+      at("a/.env"),
       at("a/link.md", "120000"),
       at("a/lib", "160000", "commit"),
       at("a/my notes.md"),
       at("b.md"),
     ]);
-    expect(skill.files.map((file) => file.path)).toEqual(["SKILL.md", "LICENSE", "notes.txt"]);
+    expect(skill.files.map((file) => [file.path, file.isScript])).toEqual([
+      ["SKILL.md", false],
+      ["notes.txt", true],
+      ["scripts/run.py", true],
+      ["run", true],
+      ["Makefile", true],
+      ["LICENSE", false],
+      ["schemas/part.xsd", false],
+    ]);
     expect(skill.leftOut.map(({ path, reason }) => [path, reason])).toEqual([
-      ["scripts/run.py", "Script"],
-      ["run", "Script"],
       ["logo.png", "Type not supported"],
-      ["schemas/part.xsd", "Type not supported"],
+      ["fonts/Mono.TTF", "Type not supported"],
+      ["CLAUDE.md", "Name not allowed"],
+      ["agents/openai.yaml", "Name not allowed"],
+      [".env", "Name not allowed"],
       ["link.md", "Link"],
       ["lib", "Submodule"],
       ["my notes.md", "Name not allowed"],
@@ -304,17 +323,17 @@ describe("reading one file", () => {
     await expect(readSourceFile(acme, C, "x.md", sha("mine"))).rejects.toMatchObject({ status, message: `GitHub answered ${status}` });
   });
 
-  it.each(["\0", "\x1B", "\x07", "\x85", "\u00AD", "\u034F", "\u061C", "\u115F", "\u180E", "\u200B", "\u200E", "\u202E", "\u2060", "\u2064", "\u2066", "\u3164", "\uFE00", "\uFE0D", "\uFFA0", "\u{E0041}", "\u{E0100}", "\uFEFF"])(
+  it.each(["\0", "\x1B", "\x07", "\x85", "\u00AD", "\u034F", "\u061C", "\u115F", "\u180E", "\u200B", "\u200E", "\u202E", "\u2060", "\u2064", "\u2066", "\u3164", "\uFE00", "\uFE0D", "\uFFA0", "\u{E0041}", "\u{E0100}", "\uFEFF", "\r", "\u2028", "\u200C"])(
     "refuses a character nobody would see: %j",
     async (hidden) => {
       const text = `a${hidden}b`;
       answers[`${RAW}/x.md`] = { body: Buffer.from(text) };
-      await expect(readSourceFile(acme, C, "x.md", sha(text))).rejects.toThrow("x.md has hidden characters");
+      await expect(readSourceFile(acme, C, "x.md", sha(text))).rejects.toThrow("x.md has hidden characters on line 1");
     }
   );
 
-  it("keeps tabs, line ends, form feeds, joiners and emoji", async () => {
-    const text = "a\tb\r\n\f\u{1F469}\u200D\u{1F4BB} \u2764\uFE0F \u2764\uFE0E \u0645\u06CC\u200C\u062E";
+  it("keeps tabs, line ends, form feeds and emoji", async () => {
+    const text = "a\tb\r\n\f\u{1F469}\u200D\u{1F4BB} \u2764\uFE0F \u2764\uFE0E";
     answers[`${RAW}/x.md`] = { body: Buffer.from(text) };
     expect(await readSourceFile(acme, C, "x.md", sha(text))).toBe(text);
   });
@@ -334,7 +353,7 @@ describe("reading one file", () => {
   });
 
   it("refuses one larger than it was said to be", async () => {
-    const text = "x".repeat(64 * 1024 + 1);
+    const text = "x".repeat(SKILL_FILE_MAX_BYTES + 1);
     answers[`${RAW}/x.md`] = { body: text };
     await expect(readSourceFile(acme, C, "x.md", sha(text))).rejects.toThrow("x.md is too large");
   });
@@ -355,6 +374,8 @@ describe("the skills at the commit that was read", () => {
     await expect(read("nope")).rejects.toThrow("There is no such skill there");
     repository({ "b/SKILL.md": "No header." });
     await expect((await skillsAt("o1", from, place))("b")).rejects.toThrow("No description");
+    repository({ "b/SKILL.md": `${md("b")}\`\`\`!\ndate\n\`\`\`\n` });
+    await expect((await skillsAt("o1", from, place))("b")).rejects.toThrow("SKILL.md runs a command as it loads, on line 7");
     expect(asked.some((url) => url.includes("matching-refs") || url.startsWith(`${RAW}/c`))).toBe(false);
   });
 
@@ -434,6 +455,18 @@ describe("what a failure is called", () => {
       return new Promise((_, reject) => init.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
     });
     const error = await look(SITE, 30).catch((thrown: unknown) => thrown);
+    expect(sourceFailure(error)).toEqual({ status: 502, error: "GitHub did not answer in time. Try again." });
+  });
+
+  it("ends the adding of several skills as a whole", async () => {
+    repository({ "a/SKILL.md": md("a"), "b/SKILL.md": md("b") });
+    const { repository: from, place } = readPlace({ address: SITE, ref: "main", folder: "", commit: C });
+    const read = await skillsAt("o1", from, place, 60);
+    await expect(read("a")).resolves.toMatchObject({ name: "a" });
+    safeFetch.mockImplementation(
+      (_url: string, { signal }: RequestInit) => new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason)))
+    );
+    const error = await read("b").catch((thrown: unknown) => thrown);
     expect(sourceFailure(error)).toEqual({ status: 502, error: "GitHub did not answer in time. Try again." });
   });
 

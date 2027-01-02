@@ -425,7 +425,7 @@ describe("GET /api/onboarding/agent-setup", () => {
           key: "machine",
           state: "waiting",
           detail:
-            "The agent \"Default\" has a build or test gate, and your machines take no task with one from this board: no package-lock.json. Fix that, or set this board's own commands in Project settings → Workers.",
+            "Your machine cannot run the build or test gate of \"Default\": no package-lock.json. Fix that, or set this board's own commands in Project settings → Workers.",
           href: "/projects/PAY/settings?section=workers",
           linkText: "Project settings → Workers",
         });
@@ -452,7 +452,7 @@ describe("GET /api/onboarding/agent-setup", () => {
         expect(machine).toMatchObject({
           state: "waiting",
           detail:
-            "The agent \"Default\" runs on Codex, and none of your machines can run it. Sign in on one of them (codex login) and restart its worker, or choose another agent.",
+            "\"Default\" needs Codex. Sign in on your machine (codex login) and restart its worker, or choose another agent.",
         });
         expect(run).toBeNull();
       });
@@ -475,7 +475,7 @@ describe("GET /api/onboarding/agent-setup", () => {
 
         agents({ gated: [OWN] });
         const held = await screen();
-        expect(held.machine.detail).toContain("The agent \"Named on the task\" has a build or test gate");
+        expect(held.machine.detail).toContain("the build or test gate of \"Named on the task\"");
         expect(held.run).toBeNull();
       });
 
@@ -490,7 +490,7 @@ describe("GET /api/onboarding/agent-setup", () => {
 
         agents({ gated: [AGENT] });
         workerLean.mockResolvedValue([mac(REFUSES)]);
-        expect((await screen()).machine).toMatchObject({ state: "waiting", detail: expect.stringContaining('The agent "Default"') });
+        expect((await screen()).machine).toMatchObject({ state: "waiting", detail: expect.stringContaining('gate of "Default"') });
       });
 
       it("leaves the row open for a live worker too old for the board's own commands beside a newer one that is offline", async () => {
@@ -500,7 +500,7 @@ describe("GET /api/onboarding/agent-setup", () => {
         });
         workerLean.mockResolvedValue([mac({ capabilities: ["agent-claude", "agent-codex"] }), mac({ lastSeenAt: new Date(0) })]);
         const { machine, run } = await screen();
-        expect(machine).toMatchObject({ state: "waiting", detail: expect.stringContaining("its worker is too old") });
+        expect(machine).toMatchObject({ state: "waiting", detail: expect.stringContaining("worker is too old for this board") });
         expect(run).toBeNull();
       });
 

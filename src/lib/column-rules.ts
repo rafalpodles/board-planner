@@ -1,6 +1,7 @@
 import { COLUMN_RULE_KINDS } from "@/types";
 import type { ColumnRuleKind, IColumnRule, ILinkedPR, RuleConflict, RuleShortfall } from "@/types";
 import { approvalOf, isCurrent, type GivenApproval } from "@/lib/approval";
+import { ciVerdict } from "@/lib/ci-verdict";
 import { columnFor, getProjectColumns, roleOf, type AnyColumn } from "@/lib/columns";
 import { echo } from "@/lib/echo";
 import { parseRemote, prUrlNamesProjectRepo, repositoryOfPullRequest } from "@/lib/repo-match";
@@ -24,7 +25,7 @@ export type RuleBoard = RepositoryFields & {
 };
 
 type Link = Pick<ILinkedPR, "number" | "state" | "url"> &
-  Partial<Pick<ILinkedPR, "provider" | "ci" | "ciLabel" | "ciNotReported" | "ciPassed" | "baseBranch" | "updatedAt" | "headSha">>;
+  Partial<Pick<ILinkedPR, "provider" | "ci" | "ciLabel" | "ciNotReported" | "ciPassed" | "ciReadAt" | "ciDoubted" | "baseBranch" | "updatedAt" | "headSha">>;
 
 export interface RuledTask {
   category?: string;
@@ -34,6 +35,8 @@ export interface RuledTask {
   confirmed?: readonly string[];
   /** Links already asked about in this move, whether or not there was an answer */
   asked?: readonly string[];
+  /** Links a newer run may speak for, while GitHub has not said so in this move */
+  doubted?: { has(url: string): boolean };
   /** Approvals of its pull requests, read only for a column that asks for one (`withApprovals`) */
   approvals?: readonly GivenApproval[];
 }
@@ -84,18 +87,24 @@ function ciShortfall(pr: Link, base: string): Omit<RuleShortfall, "rule"> | null
   if (where && where.reason !== "not_merged") return where;
   const named = `its pull request #${pr.number}`;
   const check = pr.ciLabel ? ` (${echo(pr.ciLabel)})` : "";
-  if (pr.ciNotReported) return { reason: "ci_not_reported", text: `a check that ${base} requires has not reported on ${named}${check}`, ...(pr.ciLabel ? { check: echo(pr.ciLabel) } : {}) };
-  if (pr.ciPassed) return null;
-  switch (pr.ci) {
-    case "failure":
+  switch (ciVerdict(pr)) {
+    case "passed":
+      return null;
+    case "notReported":
+      return { reason: "ci_not_reported", text: `a check that ${base} requires has not reported on ${named}${check}`, ...(pr.ciLabel ? { check: echo(pr.ciLabel) } : {}) };
+    case "failed":
       return { reason: "ci_failed", text: `CI failed on ${named}${check}` };
     case "running":
       return { reason: "ci_running", text: `CI is still running on ${named}${check}` };
-    case "success":
-      return { reason: "ci_not_passed", text: `no check has passed on ${named}: what ran was skipped or has not finished` };
-    case "unknown":
+    case "nothingRan":
+      return { reason: "ci_not_passed", text: `nothing ran in CI on ${named}: every check was skipped` };
+    case "incomplete":
+      return { reason: "ci_not_passed", text: `CI gave no full pass on ${named}: a check that counts was skipped or did not finish` };
+    case "passNotRecorded":
+      return { reason: "ci_not_passed", text: `which checks passed on ${named} was not recorded` };
+    case "unread":
       return { reason: "unread", text: `what CI says about ${named} is not known` };
-    default:
+    case "none":
       return { reason: "ci_none", text: `no CI has run on ${named}` };
   }
 }
@@ -134,7 +143,7 @@ interface PullRequestRule {
 
 const PULL_REQUEST_RULE = {
   merged: { shortfall: mergedShortfall, restsOnCommit: false, pins: () => ({ state: "merged" }) },
-  ci: { shortfall: ciShortfall, restsOnCommit: true, pins: () => ({ ciPassed: true, ciNotReported: { $ne: true } }) },
+  ci: { shortfall: ciShortfall, restsOnCommit: true, pins: () => ({ ciPassed: true, ciNotReported: { $ne: true }, ciDoubted: { $ne: true } }) },
   approved: { shortfall: approvedShortfall, restsOnCommit: true, pins: (met) => ({ headSha: { $in: met.map(({ headSha }) => headSha) } }) },
 } satisfies Partial<Record<ColumnRuleKind, PullRequestRule>>;
 type PullRequestRuleKind = keyof typeof PULL_REQUEST_RULE;
@@ -172,7 +181,7 @@ function otherRepository(board: RuleBoard, link: Link): string {
 /** One pull request has to meet every rule about one: a merged one beside a green or an approved one proves neither */
 function judgePullRequests(
   board: RuleBoard,
-  { linkedPRs, confirmed = [], asked = [], approvals = [] }: RuledTask,
+  { linkedPRs, confirmed = [], asked = [], doubted, approvals = [] }: RuledTask,
   rules: PullRequestRuleKind[]
 ): RuleVerdict["missing"] | { met: Link[]; toAsk?: Link } {
   const base = baseBranchOf(board);
@@ -188,7 +197,8 @@ function judgePullRequests(
     link,
     closed: link.state === "closed",
     missing: rules.flatMap((rule): RuleShortfall[] => {
-      const shortfall = ruleFor(rule).shortfall(link, base, approvalOf(board, link, approvals));
+      const known = doubted?.has(link.url) ? { ...link, ciDoubted: true } : link;
+      const shortfall = ruleFor(rule).shortfall(known, base, approvalOf(board, link, approvals));
       return shortfall ? [{ rule, ...shortfall }] : [];
     }),
   }));

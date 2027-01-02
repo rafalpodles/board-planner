@@ -15,7 +15,7 @@ const MISSING: Record<Exclude<RuleShortfallReason, "unread">, (shortfall: RuleSh
   ci_running: (one) => `CI still running${onPullRequest(one)}`,
   ci_not_reported: (one) => `Required check ${one.check ? `${one.check} ` : ""}not reported${onPullRequest(one)}`,
   ci_none: (one) => `No CI${onPullRequest(one)}`,
-  ci_not_passed: (one) => `No check passed${onPullRequest(one)}`,
+  ci_not_passed: (one) => `No CI pass recorded${onPullRequest(one)}`,
   not_approved: (one) => `${pullRequest(one)} not approved`,
   approval_out_of_date: (one) => `Approval out of date${onPullRequest(one)}`,
   unticked: ({ open }) => criteria(open),

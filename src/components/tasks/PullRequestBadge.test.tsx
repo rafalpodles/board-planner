@@ -36,6 +36,7 @@ const ALL_LOOKS: Partial<ApiLinkedPR>[] = [
   { state: "open", ci: "success" },
   { state: "open", ci: "failure" },
   { state: "open", ci: "unknown" },
+  { state: "open", ci: "success", ciPassed: false, ciReadAt: "2027-01-02T08:00:00Z" },
   { state: "merged" },
   { state: "closed" },
 ];
@@ -87,6 +88,28 @@ describe("the sentence it carries", () => {
     expect(said("passed smoke")).toBe("passed smoke passed");
     expect(said("CI passed", "failure")).toBe("CI passed failed");
     expect(said("CI passed", "running")).toBe("CI passed running");
+  });
+
+  describe("when CI ended with nothing that counts as a pass", () => {
+    const read = (over: Partial<ApiLinkedPR>) => pr({ ci: "success", ciPassed: false, ciReadAt: "2027-01-02T08:00:00Z", ...over });
+
+    it("says that nothing ran, and neither passed nor failed", () => {
+      expect(pullRequestStatusText(read({ ciLabel: null }))).toBe("nothing ran in CI");
+      expect(pullRequestLook(read({ ciLabel: null }))).toBe("notPassed");
+    });
+
+    it("does not name a check nobody requires as the pass, when the required one was skipped", () => {
+      expect(pullRequestStatusText(read({ ciLabel: "unit" }))).toBe("no full pass from CI");
+      expect(pullRequestLook(read({ ciLabel: "unit" }))).toBe("notPassed");
+    });
+
+    it("leaves a pass as it was, and a link stored before the board told the two apart", () => {
+      expect(pullRequestStatusText(read({ ciPassed: true, ciLabel: "e2e" }))).toBe("e2e passed");
+      for (const old of [{ ciPassed: undefined, ciReadAt: undefined }, { ciReadAt: null }]) {
+        expect(pullRequestStatusText(read({ ...old, ciLabel: null }))).toBe("checks passed");
+        expect(pullRequestLook(read(old))).toBe("success");
+      }
+    });
   });
 
   it("still says what happened when nothing named the check", () => {
@@ -162,7 +185,7 @@ describe("the badge on the board", () => {
    * Shape, not hue: red against green on a badge this size is the pair colour blindness separates
    * worst, and the pulse is dropped under prefers-reduced-motion.
    *
-   * All seven looks, not the four CI ones. The version of this test that ran the four passed while
+   * All the looks, not the four CI ones. The version of this test that ran the four passed while
    * `open` and `closed` were the same picture in the same grey — it iterated exactly the states
    * that did not collide, so it could not have caught it.
    */

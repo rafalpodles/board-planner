@@ -33,6 +33,8 @@ const getOrganisation = vi.hoisted(() => vi.fn(async () => ({ aiLockedAt: null a
 vi.mock("@/lib/organisation", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/organisation")>()), getOrganisation }));
 const recordUsage = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/ai-gateway/usage", () => ({ recordUsage }));
+const raiseBoardVersion = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/board-version", () => ({ raiseBoardVersion }));
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/models/project", () => ({
   Project: { findOne: vi.fn().mockResolvedValue(PROJECT) },
@@ -361,6 +363,7 @@ describe("proposals (BP-1174)", () => {
   });
 
   it("adds each proposed change to the answer's proposal, and records no action as done", async () => {
+    raiseBoardVersion.mockClear();
     permissionsIn.mockResolvedValue(["project.read", "column.manage"]);
     chatCompletion
       .mockResolvedValueOnce(toolCall("propose_column_change", { action: "add", label: "QA", role: "review" }))
@@ -372,6 +375,7 @@ describe("proposals (BP-1174)", () => {
     const answer = createdMessages[createdMessages.length - 1];
     expect(addToProposal.mock.calls.map((call) => call[2])).toEqual([proposed, proposed]);
     expect(answer.actions).toEqual([]);
+    expect(raiseBoardVersion).not.toHaveBeenCalled();
   });
 
   it("shows each proposing tool the changes the answer proposed before it, and not one the person had decided", async () => {
@@ -493,6 +497,21 @@ describe("a tool call naming a parameter the tool does not declare", () => {
 
     expect(changeStatusExecute).not.toHaveBeenCalled();
     expect(toolReplies().join("\n")).toContain("stray");
+  });
+
+  it("raises the board's version for a tool that wrote, and not for one that was refused (BP-1248)", async () => {
+    const calls = async (tool: string, result: unknown) => {
+      raiseBoardVersion.mockClear();
+      changeStatusExecute.mockResolvedValueOnce(result);
+      chatCompletion
+        .mockResolvedValueOnce(toolCall(tool, { taskKey: "BP-1" }))
+        .mockResolvedValueOnce({ type: "text", assistantMessage: { role: "assistant", content: "ok" }, content: "ok" });
+      await turn([]);
+      changeStatusExecute.mockReset();
+      return raiseBoardVersion.mock.calls.map(([, project]) => project);
+    };
+    expect(await calls("change_status", { result: { ok: true } })).toEqual([PROJECT._id]);
+    expect(await calls("change_status", { result: { error: "held" } })).toEqual([]);
   });
 
   // The control: the same path still runs a call whose parameters are all declared

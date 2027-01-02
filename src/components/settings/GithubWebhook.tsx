@@ -8,18 +8,19 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { useToast } from "@/components/ui/Toast";
 import { formatMoment } from "@/lib/connection-health";
+import { GITHUB_WEBHOOK_DOCS_URL } from "@/lib/docs-urls";
 import type { ApiGithubWebhook, GithubDeliveryResult } from "@/types";
 
 const RESULTS: Record<GithubDeliveryResult, string> = {
-  reading: "Received. Board Planner is asking GitHub about it.",
+  reading: "Reading from GitHub…",
   stored: "The pull request on the board is up to date.",
-  ci_unread: "The pull request is up to date, but GitHub did not say what CI found.",
-  no_task: "No task here has that pull request, so nothing changed.",
-  ping: "GitHub reached this board. The webhook works.",
+  ci_unread: "The pull request is up to date, CI is unknown.",
+  no_task: "No task here has that pull request.",
+  ping: "The webhook works.",
   ignored_event: "Board Planner does not use this event.",
   other_repository: "It was about a repository this board does not list.",
-  no_token: "This board has no GitHub token, so nothing could be read.",
-  token_rejected: "GitHub rejected this board's token, so nothing could be read.",
+  no_token: "This board has no GitHub token.",
+  token_rejected: "GitHub rejected this board's token.",
   paused: "GitHub's rate limit is reached.",
   capped: "This board had too many deliveries this hour.",
   failed: "GitHub could not be read.",
@@ -28,9 +29,8 @@ const RESULTS: Record<GithubDeliveryResult, string> = {
 const MISSED = new Set<GithubDeliveryResult>(["paused", "capped", "failed"]);
 
 function resultOf({ result, detail }: NonNullable<ApiGithubWebhook["lastDelivery"]>, syncs: boolean, maySync: boolean): string {
-  const byHand = maySync ? "Press Sync Pull Requests Now to catch up." : "The board catches up when somebody syncs its pull requests.";
-  const catchUp = syncs ? "The regular sync will catch up." : byHand;
-  return [RESULTS[result], detail && `${detail}.`, MISSED.has(result) && catchUp].filter(Boolean).join(" ");
+  const catchUp = maySync ? "Press Sync Pull Requests Now." : "Ask an owner to sync pull requests.";
+  return [RESULTS[result], detail && `${detail}.`, MISSED.has(result) && !syncs && catchUp].filter(Boolean).join(" ");
 }
 
 export function GithubWebhook({ projectId, hasToken, maySync }: { projectId: string; hasToken: boolean; maySync: boolean }) {
@@ -84,23 +84,23 @@ export function GithubWebhook({ projectId, hasToken, maySync }: { projectId: str
       <div>
         <h4 className="text-sm font-medium">Webhook</h4>
         <p className="text-sm text-text-muted">
-          Optional. GitHub tells this board about pull requests and CI within seconds.{" "}
-          {webhook.syncs
-            ? "Without it, or when a delivery is lost, the board still updates on its regular sync."
-            : "The background sync is off on this instance, so without it the board updates only when somebody syncs."}
+          Updates pull requests and CI within seconds.{" "}
+          <a href={GITHUB_WEBHOOK_DOCS_URL} target="_blank" rel="noreferrer" className="text-primary underline">
+            How to Set It Up
+          </a>
         </p>
       </div>
 
       {!webhook.address && (
         <p role="status" className="text-sm text-warning">
-          This instance does not know its own address. Its operator sets PUBLIC_ORIGIN first.
+          This instance&apos;s operator must set PUBLIC_ORIGIN first.
         </p>
       )}
 
       {webhook.unreadable && (
         <p role="alert" className="text-sm text-danger">
-          The stored secret can no longer be read, so every delivery is refused.
-          {webhook.address && " Replace it and paste the new one into GitHub."}
+          Every delivery is refused: the stored secret cannot be read.
+          {webhook.address && " Replace it."}
         </p>
       )}
 
@@ -108,19 +108,9 @@ export function GithubWebhook({ projectId, hasToken, maySync }: { projectId: str
         <>
           <Copyable label="Payload URL" value={webhook.address} />
           {secret && <Copyable label="Secret" value={secret} note="Shown once. Copy it to GitHub now." />}
-          {secret && (
-            <p className="text-sm text-text-muted">
-              On GitHub, open the repository&apos;s Settings, then Webhooks, then Add webhook. Paste both values, choose
-              application/json, then Let me select individual events: tick Pull requests, Check runs, Check suites and
-              Statuses, and untick Pushes. Repeat it for every repository on this board.
-            </p>
-          )}
           <p role="status" className="text-sm">
             <span className="font-medium">Last delivery: </span>
             {last ? `${formatMoment(new Date(last.at))} (${last.event}). ${resultOf(last, webhook.syncs, maySync)}` : "never"}
-          </p>
-          <p className="text-xs text-text-muted">
-            A delivery with the wrong secret is refused and not shown here. GitHub lists it under Recent Deliveries.
           </p>
         </>
       )}
@@ -161,7 +151,7 @@ export function GithubWebhook({ projectId, hasToken, maySync }: { projectId: str
         onClose={() => setConfirming(null)}
         onConfirm={() => change(() => api.del(url), "Webhook removed")}
         title="Remove Webhook"
-        message="This board stops taking deliveries from GitHub. Delete the webhook on GitHub too."
+        message="GitHub's deliveries will be refused. Delete the webhook there too."
         confirmLabel="Remove"
         loadingLabel="Removing…"
         loading={busy}

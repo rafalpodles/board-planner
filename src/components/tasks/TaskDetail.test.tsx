@@ -1009,6 +1009,21 @@ describe("TaskDetail, a question an agent asked (BP-1285)", () => {
     });
   });
 
+  it.each([
+    ["ended with the open question", asked(), "blocked", false],
+    ["ended with a question answered since", ANSWERED, "blocked", false],
+    ["was refused", ANSWERED, "refused", true],
+    ["stopped again after the answer", { ...ANSWERED, answer: { option: "", text: "Postgres", by: null, at: "2027-01-01T09:10:00Z" } }, "blocked", true],
+    ["left the question behind it", asked({ state: "closed", canAnswer: false }), "blocked", true],
+    ["is not the one that asked", asked({ askedBy: { kind: "session", stepName: "" } }), "blocked", true],
+  ])("shows how the last run ended unless the question says it: a run that %s", async (_which, question, outcome, shown) => {
+    const lastRunWithoutPullRequest = { outcome, refusedBy: "", mergeRefused: false, fromWorker: true, machine: "build-mini", owner: "ann", at: "2027-01-01T09:30:00Z" };
+    now = { status: "checking", question, proof: { pullRequests: [], expectsReports: true, lastRunWithoutPullRequest } };
+    renderDetail();
+    await loaded();
+    expect(screen.queryAllByTestId("last-run")).toHaveLength(shown ? 1 : 0);
+  });
+
   async function opened(over: object) {
     now = over;
     renderDetail();

@@ -39,7 +39,11 @@ test.describe("an answer that is still being written", () => {
   const ANSWER = "The plan has three steps: scope it, build it, and then ship it to everyone.";
 
   test("is on the page before the turn is over, and the finished message replaces it", async ({ page }) => {
+    const answering = page.waitForResponse((res) => res.url().endsWith("/pm/chat"));
     await say(page, "Plan it.", { say: ANSWER, chunkDelayMs: 400 });
+    const headers = (await answering).headers();
+    expect(headers["cache-control"]).toBe("private, no-store, no-transform");
+    expect(headers["content-encoding"]).toBeUndefined();
 
     await expect(liveText(page)).toBeVisible();
     const early = (await liveText(page).textContent()) ?? "";

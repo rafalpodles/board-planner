@@ -48,7 +48,7 @@ import { timeAgo } from "@/lib/time";
 import { daysUntil, dueDateClass, formatDateOnly } from "@/lib/date-only";
 import { RunDot } from "@/components/kanban/RunDot";
 import { ActivityLine } from "@/components/kanban/ActivityLine";
-import { activityReader } from "@/lib/task-activity";
+import { activityReader, readTimeOf } from "@/lib/task-activity";
 import { HoldLabel } from "@/components/tasks/HoldLabel";
 import { PullRequestBadge } from "@/components/tasks/PullRequestBadge";
 import { TaskGroup } from "@/lib/task-grouping";
@@ -277,11 +277,12 @@ export function ListView({
     [listColumns],
   );
 
+  // Followed by task, not by place: another person's change that shifts the rows must not scroll them
+  const focusedId = tasks[focusedIndex]?._id;
   useEffect(() => {
-    if (focusedIndex >= 0 && rowRefs.current[focusedIndex]) {
-      rowRefs.current[focusedIndex]?.scrollIntoView({ block: "nearest" });
-    }
-  }, [focusedIndex]);
+    if (focusedId) rowRefs.current[focusedIndex]?.scrollIntoView({ block: "nearest" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusedId]);
 
   function handleSort(field: SortKey) {
     if (!onSortChange) return;
@@ -655,7 +656,7 @@ export function ListView({
                       <span data-testid="row-title" className={`truncate ${task.archivedAt ? "text-text-muted" : ""}`}>{task.title}</span>
                     </div>
                     {activity && <ActivityLine task={task} activity={activity} columns={columns} />}
-                    {task.hold && !task.execution && !holderTold && <HoldLabel hold={task.hold} where="row" />}
+                    {task.hold && !task.execution && !holderTold && <HoldLabel hold={task.hold} where="row" asks={!activity && task.waitingFor?.reason === "question"} />}
                   </td>
                   {show("status") && (
                     <td className="px-2 py-2">
@@ -848,7 +849,7 @@ export function ListView({
                   )}
                   {show("updatedAt") && (
                     <td className="px-2 py-2 text-text-muted text-xs whitespace-nowrap">
-                      {timeAgo(task.updatedAt)}
+                      {timeAgo(task.updatedAt, readTimeOf(task))}
                     </td>
                   )}
                   {fieldColumns.map((column) => {

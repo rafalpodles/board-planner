@@ -200,33 +200,28 @@ function obstacleDetail(obstacle: NonNullable<AgentSetupFacts["obstacle"]>, fact
   switch (obstacle.gap) {
     case "machine-missing-repository":
       return {
-        detail: `This board runs a task in all of its repositories at once, and your machine has no checkout of ${orList(missing)}. Clone ${missing.length === 1 ? "it" : "them"} on that machine, next to the others.`,
+        detail: `Your machine has no checkout of ${orList(missing)}. Clone ${missing.length === 1 ? "it" : "them"} there, next to the others.`,
       };
     case "machine-needs-update":
       return {
-        detail:
-          "Your machine has this board's checkouts, but its worker is too old to run this board's tasks: it lists several repositories or names its own gate commands. Update the worker on that machine.",
+        detail: "Your machine's worker is too old for this board. Update it.",
       };
     case "machine-lacks-cli":
       return {
-        detail: `The agent "${agentName}" runs on ${runsOn}, and ${
-          lacksTogether
-            ? "none of your machines runs both. Sign in to the one it lacks on one of them"
-            : `none of your machines can run ${lacks.length === 1 ? "it" : "them"}. Sign in on one of them`
-        } ${signIn}, or choose another agent.`,
+        detail: `"${agentName}" needs ${runsOn}${lacksTogether ? " on one machine" : ""}. Sign in on your machine ${signIn}, or choose another agent.`,
       };
     case "machine-refuses-gates":
       return {
-        detail: `The agent "${agentName}" has a build or test gate, and your machines take no task with one from this board${
-          reason ? `: ${reason}. Fix that` : ". Fix their checkouts"
+        detail: `Your machine cannot run the build or test gate of "${agentName}"${
+          reason ? `: ${reason}. Fix that` : ". Fix its checkout"
         }, or ${ownCommands}.`,
         ...href,
       };
     case "machines-split":
       return {
-        detail: `The agent "${agentName}" runs on ${runsOn} and has a build or test gate, and none of your machines can do both. Where ${runsOn} can run, this board's checkout refuses those gates${
+        detail: `"${agentName}" needs ${runsOn} and its build or test gate on one machine. Where ${runsOn} runs, the gate does not${
           reason ? `: ${reason}` : ""
-        }. Fix that, or ${ownCommands}, or sign in to ${runsOn} on another machine ${signIn}.`,
+        }. Fix that, ${ownCommands}, or sign in to ${runsOn} on another machine ${signIn}.`,
         ...href,
       };
   }

@@ -446,7 +446,7 @@ test("the collapse preference decides what the board does with its empty columns
   });
 
   await test.step("it belongs to the account, not the page, so it survives a reload", async () => {
-    await reloadSettled(page);
+    await page.reload();
     await expect(page.getByRole("button", { name: `Expand ${EMPTY_COLUMN}` })).toBeVisible();
 
     await openSettled(page, "/settings/preferences");

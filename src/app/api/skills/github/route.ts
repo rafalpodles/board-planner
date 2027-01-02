@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { machineRefusal } from "@/lib/machine-refusal";
 import { withAdmin } from "@/lib/middleware";
-import { readAuthenticatedJsonBody } from "@/lib/request-body";
+import { readJsonBody } from "@/lib/request-body";
 import { lookForSkills, sourceFailure, type Look } from "@/lib/skill-repository";
 import { ALREADY_THERE, libraryUse } from "@/lib/skills";
 import type { FoundSkills } from "@/types";
@@ -11,7 +11,7 @@ import type { FoundSkills } from "@/types";
 export const POST = withAdmin(async (request, { user, db }) => {
   const refused = machineRefusal(user);
   if (refused) return refused;
-  const read = await readAuthenticatedJsonBody<{ address?: unknown } | null>(request);
+  const read = await readJsonBody<{ address?: unknown } | null>(request);
   if (!read.ok) return read.response;
 
   let look: Look;

@@ -157,9 +157,6 @@ export function Connections({
     <section className="mb-4 rounded-xl border border-border bg-bg-card">
       <header className="border-b border-border px-4 py-3">
         <h3 className="text-title-sm">Connections</h3>
-        <p className="mt-0.5 text-sm text-text-muted">
-          Where this board sends events, and what it reads back.
-        </p>
       </header>
 
       <div className="divide-y divide-border">
@@ -231,8 +228,7 @@ export function Connections({
 
         {visible.length === 0 && (
           <p className="px-4 py-6 text-center text-sm text-text-muted">
-            Nothing connected yet. Paste a repository URL above, or add one of
-            these:
+            Nothing connected yet.
           </p>
         )}
       </div>

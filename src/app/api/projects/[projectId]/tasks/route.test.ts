@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
+import { afterEach, describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
 
 const getAuthUser = vi.fn();
@@ -43,7 +43,7 @@ vi.mock("@/lib/epics", async (importOriginal) => ({
 }));
 
 const { GET, POST } = await import("./route");
-const { createTask } = await import("@/lib/task-service");
+const { createTask, toApiExecution } = await import("@/lib/task-service");
 const { BOARD_TASK_SELECT } = await import("@/lib/board-task");
 
 // A real ObjectId shape resolves without hitting Project.findOne, so the project gate
@@ -1003,7 +1003,7 @@ describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () =
     ]);
     expect(card.blockedBy).toEqual([{ _id: "t3" }]);
     expect(card.linkedPRs).toEqual([
-      { provider: "github", number: 4, title: "PR", state: "open", url: "https://example.test/4", mergedAt: null, ci: "none", ciLabel: null, ciNotReported: false },
+      { provider: "github", number: 4, title: "PR", state: "open", url: "https://example.test/4", mergedAt: null, ci: "none", ciLabel: null, ciNotReported: false, ciPassed: false, ciDoubted: false, ciRead: false },
     ]);
     expect(card.customFieldValues).toEqual({ f1: "x" });
   });
@@ -1030,6 +1030,15 @@ describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () =
     expect((await GET(request("?view=board"), ctx())).headers.get("etag")).toBe(tag);
   });
 
+  it("is the same list when CI was read again and said the same", async () => {
+    const readAt = (minute: number) => [{ ...stored, linkedPRs: [{ ...stored.linkedPRs[0], ci: "success", ciReadAt: new Date(Date.UTC(2027, 0, 2, 8, minute)) }] }];
+    listed = readAt(1);
+    const tag = (await GET(request("?view=board"), ctx())).headers.get("etag");
+    listed = readAt(6);
+
+    expect((await GET(request("?view=board"), ctx())).headers.get("etag")).toBe(tag);
+  });
+
   it("is the same list while an agent session works, and another once it has gone quiet", async () => {
     const held = (silentMinutes: number) => ({
       ...stored,
@@ -1049,6 +1058,69 @@ describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () =
     expect(await tagAfter(1)).toBe(working);
     expect(await tagAfter(20)).toBe(working);
     expect(await tagAfter(40)).not.toBe(working);
+  });
+
+  describe("with a worker's run on it (BP-1313)", () => {
+    const url = "http://localhost/api/projects/CP/tasks?view=board";
+    beforeEach(async () => {
+      workerFind.mockReturnValue({ select: () => ({ lean: async () => [] }) });
+      const real = await vi.importActual<typeof import("@/lib/task-service")>("@/lib/task-service");
+      vi.mocked(toApiExecution).mockImplementation(real.toApiExecution);
+    });
+    afterEach(() => void vi.mocked(toApiExecution).mockImplementation(() => undefined));
+
+    const run = (silentMinutes: number, over = {}) => ({
+      ...stored,
+      execution: {
+        workerId: "w1",
+        runId: "r1",
+        phase: "agent",
+        startedAt: new Date("2027-01-02T10:00:00Z"),
+        phaseAt: new Date(Date.now() - silentMinutes * 60_000),
+        ...over,
+      },
+    });
+    const read = (headers: Record<string, string> = { "x-read-at": "1" }) => GET(new Request(url, { headers }), ctx());
+    const tagOf = async (row: unknown) => {
+      listed = [row as never];
+      return (await read()).headers.get("etag");
+    };
+
+    it("is the same list however often the run reports, and another once it goes quiet or does something else", async () => {
+      const working = await tagOf(run(0));
+      expect(await tagOf(run(1))).toBe(working);
+      expect(await tagOf(run(4))).toBe(working);
+      expect(await tagOf(run(6))).not.toBe(working);
+      expect(await tagOf(run(0, { phase: "build" }))).not.toBe(working);
+      expect(await tagOf(run(0, { runId: null }))).not.toBe(working);
+    });
+
+    it("tells the time of the read beside the list, with a 304 too", async () => {
+      listed = [run(1)];
+      const before = Date.now();
+      const first = await read();
+      const again = await read({ "x-read-at": "1", "if-none-match": first.headers.get("etag")! });
+
+      expect([first.status, again.status]).toEqual([200, 304]);
+      for (const answer of [first, again]) expect(Date.parse(answer.headers.get("x-read-at")!)).toBeGreaterThanOrEqual(before);
+      expect((await first.json())[0].execution).toEqual({ workerId: "w1", phase: "agent", startedAt: "2027-01-02T10:00:00.000Z", quiet: false });
+    });
+
+    it("says when a quiet run was last heard", async () => {
+      const row = run(6);
+      listed = [row];
+      expect((await (await read()).json())[0].execution).toMatchObject({ quiet: true, phaseAt: row.execution.phaseAt.toISOString() });
+    });
+
+    it("gives a page from before this the rows it had, the time of the read in them", async () => {
+      const row = run(1);
+      listed = [row];
+      const answer = await read({});
+      const [{ execution }] = await answer.json();
+
+      expect(answer.headers.get("x-read-at")).toBeNull();
+      expect(execution).toEqual({ workerId: "w1", phase: "agent", startedAt: "2027-01-02T10:00:00.000Z", phaseAt: row.execution.phaseAt.toISOString(), asOf: expect.any(String) });
+    });
   });
 
   it("says what a task waits for and since when, without the clock in it and without the refused change (BP-1247)", async () => {

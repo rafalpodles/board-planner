@@ -44,8 +44,8 @@ export function AgentSetupBanner({ project, looksEmpty }: { project: ApiProject;
     >
       <span>
         {shown === "connected"
-          ? "Your machine does not run this board yet. See what it still needs, and let your coding agent add a first task."
-          : "No machine runs this board yet. Your coding agent can connect this Mac and add a first task."}
+          ? "Your machine does not run this board yet."
+          : "No machine runs this board yet."}
       </span>
       <Link href={agentSetupHref(project.key)} className="focus-ring shrink-0 rounded font-medium text-primary underline">
         Set Up with Your Coding Agent

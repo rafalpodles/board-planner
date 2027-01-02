@@ -1,4 +1,4 @@
-import { Types } from "mongoose";
+import type { Types } from "mongoose";
 import type { ProviderId } from "@/lib/agent-kinds";
 import type { Permission } from "@/lib/permissions";
 
@@ -1039,6 +1039,8 @@ export interface ITaskHold {
   credentialHash: string;
   takenAt: Date;
   renewedAt: Date;
+  // The open question its session waits on (BP-1270). Only this says it is open, so whatever ends the hold closes it
+  question?: Types.ObjectId | null;
   // What the task was before, which giving it back restores
   from: {
     status: string;
@@ -1073,7 +1075,8 @@ export interface ApiTaskHold {
   session?: string;
   since: string;
   renewedAt: string;
-  expiresAt: string;
+  /** Null while its session waits for an answer: until then it does not run out */
+  expiresAt: string | null;
   /** Nothing heard from the session for `SESSION_QUIET_MS` */
   quiet: boolean;
   /** Silent past its lease when this was answered, so another session may take the task */
@@ -1160,7 +1163,7 @@ export interface ITaskDecision {
 export const TASK_QUESTION_KINDS = ["question", "plan"] as const;
 export type TaskQuestionKind = (typeof TASK_QUESTION_KINDS)[number];
 
-/** `open` waits on a person. `closed` was never answered here: a run took the task up again first. */
+/** `open` waits on a person. `closed` was never answered here: a run took the task up again first, or the session that asked no longer holds it. */
 export const TASK_QUESTION_STATES = ["open", "answered", "closed"] as const;
 export type TaskQuestionState = (typeof TASK_QUESTION_STATES)[number];
 
@@ -1371,6 +1374,8 @@ export interface IProject {
   jiraStatuses: Record<string, string>;
   jiraToken: string;
   taskCounter: number;
+  /** Moves with every change to the board; read only by board-watch.ts */
+  boardVersion?: number;
   sortOrder: number;
   pm?: IPmConfig;
   createdBy: Types.ObjectId | IUser | null;
@@ -1471,6 +1476,8 @@ export interface ILinkedPR {
   ciPassed?: boolean;
   /** `ciLabel` is a required check that has not reported. Only ever with `ci: "running"`. */
   ciNotReported?: boolean;
+  /** `ci` is from an earlier read: a newer run may have replaced it, and GitHub did not say */
+  ciDoubted?: boolean;
   /** When `ci` was first read; reading the same again does not move it. On a merged pull request a value
    *  means a sync will not ask about it again. */
   ciReadAt?: Date | null;
@@ -1527,6 +1534,8 @@ export interface ApiLinkedPR {
   ciPassed?: boolean;
   /** `ciLabel` is a required check that has not reported. Only ever with `ci: "running"`. */
   ciNotReported?: boolean;
+  /** `ci` is from an earlier read: a newer run may have replaced it, and GitHub did not say */
+  ciDoubted?: boolean;
   /** When `ci` was first read; reading the same again does not move it. On a merged pull request a value
    *  means a sync will not ask about it again. */
   ciReadAt?: string | null;
@@ -1983,16 +1992,54 @@ export interface ApiBoardRelation {
 
 export type ApiBoardLinkedPR = Omit<
   ApiLinkedPR,
-  "_id" | "updatedAt" | "headSha" | "ciUrl" | "ciPassed" | "ciReadAt" | "baseBranch" | "draft" | "headRepository"
->;
+  "_id" | "updatedAt" | "headSha" | "ciUrl" | "ciReadAt" | "baseBranch" | "draft" | "headRepository"
+> & {
+  /** Whether CI was read, not when: the time would make every read a changed list */
+  ciRead?: boolean;
+};
 
-export type WaitingReason = "verdict" | "handover" | "blocked" | "escalated";
+export type WaitingReason = "question" | "verdict" | "handover" | "blocked" | "escalated";
 
 /** What a task waits for a person for. Worked out when the board is read, never stored */
 export interface ApiWaitingFor {
   reason: WaitingReason;
-  /** When a refused change was offered, else when the task entered its column; absent when that is not known */
+  /** When the question was asked or the refused change offered, else when the task entered its column; absent when that is not known */
   since?: string;
+}
+
+/** One task that waits for the reader, from `GET /api/tasks/review` */
+export interface ApiReviewRow {
+  _id: string;
+  /** The key of `boards` in the same answer */
+  project: string;
+  taskNumber: number;
+  title: string;
+  status: string;
+  waitsFor: "review" | "question" | "verdict";
+  /** Since when; absent when the history does not show it */
+  since?: string;
+  may: { edit: boolean; move: boolean; approve: boolean };
+  /** On a review: what the board has read and is not closed */
+  linkedPRs?: ApiLinkedPR[];
+  approvals?: ApiPullRequestApproval[];
+  /** With the few reports a row shows; the others are counted in `omitted` */
+  proof?: Omit<ApiTaskProof, "lastRunWithoutPullRequest">;
+  question?: ApiTaskQuestion;
+}
+
+export interface ApiReviewBoard {
+  _id: string;
+  name: string;
+  key: string;
+  columns: Omit<ApiProjectColumn, "_id">[];
+}
+
+export interface ApiReviewQueue {
+  /** Oldest first */
+  rows: ApiReviewRow[];
+  /** How many newer ones were left out */
+  omitted: number;
+  boards: Record<string, ApiReviewBoard>;
 }
 
 /** What `GET /tasks?view=board` answers: a task without what no card, row or filter reads */
@@ -2028,6 +2075,8 @@ export interface ApiBoardTask
   waitingFor?: ApiWaitingFor;
   /** When a task a person works on entered its active column; absent when the history does not show it */
   activeSince?: string;
+  /** The server's clock when the list was read, put here by the page; absent from a server that does not tell it */
+  asOf?: string;
   /** Derived in the browser from the other tasks on the board */
   relatedFrom?: ApiBoardRelation[];
 }
@@ -2053,6 +2102,8 @@ export interface ApiTaskExecution {
   // the server's clock when this was serialised, so ages can be measured against it rather than
   // against the reader's, which may be minutes off in either direction
   asOf?: string;
+  // Worked out by the server, in a board's list only, where phaseAt then comes with a quiet run alone
+  quiet?: boolean;
   stopAskedAt?: string;
   // Only on the task's own page
   stop?: ApiRunStop;
@@ -2363,6 +2414,12 @@ export const INSTANCE_AUDIT_ACTIONS = [
   "skill_created",
   "skill_updated",
   "skill_deleted",
+  "gate_created",
+  "gate_updated",
+  "gate_deleted",
+  "step_created",
+  "step_updated",
+  "step_deleted",
 ] as const;
 
 export type InstanceAuditAction = (typeof INSTANCE_AUDIT_ACTIONS)[number];
@@ -2410,7 +2467,7 @@ export interface FoundSkill {
   path: string;
   name: string;
   description: string;
-  files: { path: string; bytes: number; sha: string }[];
+  files: { path: string; bytes: number; sha: string; isScript: boolean }[];
   /** More than a skill may hold, so counted and not listed; `bytes` has them too */
   filesMore: number;
   bytes: number;
@@ -2443,8 +2500,8 @@ export interface SkillCheck {
   revision: number;
   commit: string | null;
   problem: string | null;
-  /** What the problem is: a failure, a skill that follows nothing, or one the hour's requests did not reach */
-  reason: "failed" | "fixed" | "waiting" | null;
+  /** What the problem is: a failure, a newer version that breaks a rule, a skill that follows nothing, or one the hour's requests did not reach */
+  reason: "failed" | "refused" | "fixed" | "waiting" | null;
 }
 
 export interface SkillText {
@@ -2925,6 +2982,8 @@ export interface ApiPullRequestProof {
   reports: ApiCheckReport[];
   /** Reports left out of the list, when there are too many */
   omitted?: number;
+  /** How many of those are refusals; absent when none is */
+  omittedRefused?: number;
 }
 
 export interface ApiTaskProof {

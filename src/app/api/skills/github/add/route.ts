@@ -3,7 +3,7 @@ import { connectDB } from "@/lib/db";
 import { logInstanceAudit } from "@/lib/instanceAudit";
 import { machineRefusal } from "@/lib/machine-refusal";
 import { withAdmin } from "@/lib/middleware";
-import { readAuthenticatedJsonBody } from "@/lib/request-body";
+import { readJsonBody } from "@/lib/request-body";
 import { readPlace, skillsAt, SkillSourceRefused, sourceFailure } from "@/lib/skill-repository";
 import { inShort, LIBRARY_MAX_SKILLS, parseSkillDraft } from "@/lib/skill-rules";
 import { ALREADY_THERE, createSkill } from "@/lib/skills";
@@ -13,7 +13,7 @@ import type { SkillAddResult } from "@/types";
 export const POST = withAdmin(async (request, { user, db }) => {
   const refused = machineRefusal(user);
   if (refused) return refused;
-  const read = await readAuthenticatedJsonBody<{ paths?: unknown } | null>(request);
+  const read = await readJsonBody<{ paths?: unknown } | null>(request);
   if (!read.ok) return read.response;
   const paths = read.value?.paths;
   if (!Array.isArray(paths) || paths.length === 0 || paths.length > LIBRARY_MAX_SKILLS || !paths.every((path) => typeof path === "string")) {

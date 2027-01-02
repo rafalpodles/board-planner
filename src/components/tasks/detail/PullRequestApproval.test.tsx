@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import type { ApiLinkedPR, ApiPullRequestApproval } from "@/types";
-import { PullRequestApproval as Panel, SEEN_AFTER_MS, shownOf, useSeen } from "./PullRequestApproval";
+import { SEEN_AFTER_MS, useSeen } from "@/hooks/use-seen";
+import { PullRequestApproval as Panel, shownOf } from "./PullRequestApproval";
 
 const { api } = vi.hoisted(() => ({ api: { post: vi.fn(), del: vi.fn() } }));
 vi.mock("@/hooks/use-api", () => ({ useApi: () => api }));

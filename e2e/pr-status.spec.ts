@@ -63,6 +63,7 @@ async function github(
     checks?: Record<string, unknown>;
     rules?: Record<string, unknown[]>;
     rulesRefusedWith?: number;
+    workflowRuns?: Record<string, unknown[]>;
   }
 ) {
   const response = await request.post(`${GITHUB_STUB_URL}/control`, {
@@ -392,6 +393,26 @@ test.describe("what CI said stays known after the merge", () => {
   });
 });
 
+/** BP-1319. The badge said "checks passed" above a line that said nothing ran. */
+test("a build where every check was skipped reads as nothing ran on the card, in the list and on the task", async ({ page, request }) => {
+  const skipped = { check_runs: ["skipped", "neutral"].map((conclusion) => ({ name: conclusion, status: "completed", conclusion })) };
+  await github(request, { pulls: [pull()], checks: { [HEAD]: skipped } });
+  await syncNow(request);
+
+  await signIn(page);
+  await page.goto(`/projects/${PROJECT_KEY}`);
+  await expect(state(page)).toHaveAttribute("data-look", "notPassed");
+  await expect(state(page).getByText(/· nothing ran in CI$/)).toBeAttached();
+
+  await openTheList(page);
+  await expect(badge(page)).toHaveAttribute("data-look", "notPassed");
+  await expect(badge(page)).toHaveAccessibleName(/nothing ran in CI/);
+
+  await page.goto(`/projects/${PROJECT_KEY}/tasks/${SIBLING_TASK_NUMBER}`);
+  await expect(state(page)).toHaveAttribute("data-look", "notPassed");
+  await expect(state(page)).toContainText("nothing ran in CI");
+});
+
 /** BP-1311. A job nobody requires was cancelled, every required check passed, and the badge was red. */
 test.describe("a base branch that requires checks", () => {
   const onMain = pull({ base: { ref: "main" } });
@@ -428,6 +449,36 @@ test.describe("a base branch that requires checks", () => {
       "/repos/example/board/rules/branches/main",
       "/repos/example/board/branches/main",
     ]);
+  });
+
+  test("is green when it was cancelled and a newer run of the same workflow passed, and asks which workflow only once", async ({ page, request }) => {
+    const suite = Date.now();
+    const ran = (id: number, conclusion: string | null) => ({
+      name: "CI passed",
+      status: conclusion ? "completed" : "in_progress",
+      conclusion,
+      check_suite: { id },
+    });
+    const workflowRuns = { [HEAD]: [suite + 1, suite].map((id) => ({ check_suite_id: id, workflow_id: 7, event: "pull_request" })) };
+    const scenario = { pulls: [onMain], rules: requires("CI passed"), workflowRuns };
+    const look = async (newest: string | null, first = suite) => {
+      await github(request, { ...scenario, checks: { [HEAD]: { check_runs: [ran(first + 1, newest), ran(first, "cancelled")] } } });
+      await syncNow(request);
+      await page.goto(`/projects/${PROJECT_KEY}`);
+      return (await askedFor(request)).filter((path) => path.endsWith("/actions/runs")).length;
+    };
+
+    await signIn(page);
+    expect(await look(null)).toBe(1);
+    await expect(state(page)).toHaveAttribute("data-look", "running");
+    expect(await look("success")).toBe(0);
+    await expect(state(page)).toHaveAttribute("data-look", "success");
+    expect(await storedLink(request)).toMatchObject({ ci: "success", ciPassed: true });
+
+    // GitHub does not list these two yet, so which one counts is not known, whatever was stored
+    expect(await look("success", suite + 2)).toBe(1);
+    await expect(state(page)).toHaveAttribute("data-look", "unknown");
+    await expect(state(page).getByText(/checks not read/)).toBeAttached();
   });
 
   test("waits for the required check by name while it has not reported", async ({ page, request }) => {

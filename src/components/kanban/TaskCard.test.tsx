@@ -290,6 +290,14 @@ describe("TaskCard execution state", () => {
     );
   });
 
+  it.each([
+    [true, "card-run-quiet"],
+    [false, "card-run-live"],
+  ])("takes the server's word for it when the row says quiet: %s", (quiet, shown) => {
+    renderCard({ task: withRun({ workerId: "w1", phase: "agent", startedAt: secondsAgo(3600), quiet }) });
+    expect(screen.getByTestId(shown)).toBeTruthy();
+  });
+
   // A worker that has claimed but not yet reported still holds the task
   it("shows a claimed run that has not reported a phase yet", () => {
     renderCard({ task: withRun({ workerId: "w1" }) });

@@ -10,6 +10,7 @@ import {
   seed,
 } from "./seed";
 import { signIn } from "./session";
+import { cutBoardSignal } from "./board-poll";
 
 /**
  * BP-391, the half of the PM agent nobody types into: the settings that let it act unattended,
@@ -484,6 +485,8 @@ test.describe("the chat that follows you around", () => {
 
   test("is not offered at all when the agent is switched off", async ({ page }) => {
     await pmSettings({ enabled: false });
+    // A board that follows its changes never leaves the network idle
+    await cutBoardSignal(page);
     await signIn(page);
     await page.goto(BOARD);
     await expect(page.getByRole("heading", { name: /E2E Run Conflict Board/ })).toBeVisible();

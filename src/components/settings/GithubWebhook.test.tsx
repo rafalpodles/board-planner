@@ -36,7 +36,7 @@ describe("Settings → GitHub → Webhook (BP-1256)", () => {
     expect((await screen.findByRole("group", { name: "Secret" })).textContent).toContain(SECRET);
     expect(shown("Payload URL")).toBe(ADDRESS);
     expect(await lastDelivery()).toBe("Last delivery: never");
-    expect(screen.getByText(/Pull requests, Check runs, Check suites and\s+Statuses/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "How to Set It Up" }).getAttribute("href")).toMatch(/\/integrations\/#a-webhook-from-github$/);
     expect(api.post).toHaveBeenCalledExactlyOnceWith(ROUTE, {});
 
     view.unmount();
@@ -51,11 +51,11 @@ describe("Settings → GitHub → Webhook (BP-1256)", () => {
 
     api.get.mockResolvedValue(delivered("ping", { event: "ping" }));
     fireEvent.focus(window);
-    await waitFor(async () => expect(await lastDelivery()).toMatch(/2 Jan.*\(ping\)\. GitHub reached this board\. The webhook works\./));
+    await waitFor(async () => expect(await lastDelivery()).toMatch(/2 Jan.*\(ping\)\. The webhook works\.$/));
 
     api.get.mockResolvedValue(delivered("failed", { detail: "GitHub answered 404" }));
     fireEvent.focus(window);
-    await waitFor(async () => expect(await lastDelivery()).toContain("GitHub could not be read. GitHub answered 404. The regular sync will catch up."));
+    await waitFor(async () => expect(await lastDelivery()).toMatch(/GitHub could not be read\. GitHub answered 404\.$/));
   });
 
   it("keeps the secret on screen while the delivery is read again", async () => {
@@ -109,21 +109,23 @@ describe("Settings → GitHub → Webhook (BP-1256)", () => {
     expect(screen.queryByRole("button", { name: "Replace Secret" })).toBeNull();
   });
 
-  it("promises no regular sync where the background one is off", async () => {
+  it("says how to catch up by hand only where the background sync is off", async () => {
     show({ ...delivered("paused"), syncs: false });
-    expect(await lastDelivery()).toMatch(/GitHub's rate limit is reached\. Press Sync Pull Requests Now to catch up\.$/);
-    expect(screen.getByText(/The background sync is off on this instance/)).toBeTruthy();
-    expect(screen.queryByText(/regular sync/)).toBeNull();
+    expect(await lastDelivery()).toMatch(/GitHub's rate limit is reached\. Press Sync Pull Requests Now\.$/);
+
+    cleanup();
+    show(delivered("paused"));
+    expect(await lastDelivery()).toMatch(/GitHub's rate limit is reached\.$/);
   });
 
   it("names no button to somebody who may not sync", async () => {
     show({ ...delivered("paused"), syncs: false }, true, false);
-    expect(await lastDelivery()).toMatch(/rate limit is reached\. The board catches up when somebody syncs its pull requests\.$/);
+    expect(await lastDelivery()).toMatch(/rate limit is reached\. Ask an owner to sync pull requests\.$/);
   });
 
   it("says that a stored secret can no longer be read", async () => {
     show({ ...SET, unreadable: true });
-    expect((await screen.findByRole("alert")).textContent).toContain("every delivery is refused. Replace it");
+    expect((await screen.findByRole("alert")).textContent).toBe("Every delivery is refused: the stored secret cannot be read. Replace it.");
   });
 
   it("does not say to replace an unreadable one where that cannot be done", async () => {

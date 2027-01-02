@@ -2425,6 +2425,70 @@ export async function seedMyTasks() {
 }
 
 /**
+ * BP-1258. What waits for the admin on two boards, the oldest first: a review, an agent's question, a
+ * refused change, a review with red CI and an approval of an earlier commit, and one on the second board.
+ * One more waits for the member. Requires seedSecondProject().
+ */
+export const REVIEW_QUEUE = {
+  header: { number: 610, title: "Keep the header visible" },
+  question: { number: 611, title: "Keep the invoices" },
+  refused: { number: 612, title: "Build with the new bundler" },
+  red: { number: 613, title: "Sort the sprint list" },
+  export: { number: 614, title: "Export the board" },
+  theirs: { number: 615, title: "Waiting for the member" },
+} as const;
+
+export async function seedReviewQueue() {
+  const db = (await connect()).db!;
+  const now = new Date();
+  const hoursAgo = (hours: number) => new Date(now.getTime() - hours * 3_600_000);
+  const commit = (letter: string) => letter.repeat(40);
+  const pull = (number: number) => `https://github.com/e2e-owner/queue/pull/${number}`;
+  const pr = (number: number, title: string, over: Record<string, unknown> = {}) => ({
+    _id: new mongoose.Types.ObjectId(), provider: "github", number, title, url: pull(number), state: "open", mergedAt: null, baseBranch: "main",
+    headSha: commit("a"), headRepository: "e2e-owner/queue", draft: false, ci: "success", ciPassed: true, ciReadAt: now, updatedAt: now, ...over,
+  });
+  const machine = { kind: "worker", workerId: String(WORKER_ID), runId: "e2e-run-queue", step: "implement", stepName: "Make the Change", stepIndex: 0 };
+  const question = {
+    _id: new mongoose.Types.ObjectId(), kind: "question", askedBy: machine, text: "Who may read the invoices?", reason: "", options: ["Only the owners", "Nobody"],
+    recommended: "Only the owners", state: "open", askedIn: "needs_human_review", returnTo: "todo", askedAt: hoursAgo(40),
+  };
+  const decision = {
+    gate: "protected-paths", files: ["package.json"], fileCount: 1, protectedFiles: ["package.json"], protectedFileCount: 1, patch: '+    "build": "next build"\n',
+    patchTruncated: false, patchSha256: "b".repeat(64), commit: commit("d"), taskKey: `${PROJECT_KEY}-${REVIEW_QUEUE.refused.number}`, title: REVIEW_QUEUE.refused.title,
+    acceptable: true, unacceptableReason: "", workerId: String(WORKER_ID), state: "pending", decidedBy: null, decidedAt: null, prUrl: "", error: "", attempts: 0,
+    createdAt: hoursAgo(30),
+  };
+  const make = taskFactory(now);
+  const waiting = ({ number, title }: { number: number; title: string }, { status = "in_review", ...over }: Record<string, unknown>) => ({
+    ...make({ taskNumber: number, title, assignee: ADMIN_ID, ...over }),
+    _id: new mongoose.Types.ObjectId(),
+    status,
+  });
+  const rows = [
+    waiting(REVIEW_QUEUE.header, { linkedPRs: [pr(41, "Header")] }),
+    waiting(REVIEW_QUEUE.question, { status: "needs_human_review", question, execution: { lastRunId: machine.runId, attempts: 1 } }),
+    waiting(REVIEW_QUEUE.refused, { status: "needs_human_review", decision }),
+    waiting(REVIEW_QUEUE.red, { linkedPRs: [pr(42, "Sprint list", { ci: "failure", ciPassed: false, ciLabel: "unit" })] }),
+    waiting(REVIEW_QUEUE.export, { project: SECOND_PROJECT_ID, linkedPRs: [pr(43, "Export")] }),
+    waiting(REVIEW_QUEUE.theirs, { assignee: MEMBER_ID, linkedPRs: [pr(44, "Theirs")] }),
+  ];
+  await db.collection("tasks").insertMany(rows);
+  await db.collection("activitylogs").insertMany(
+    rows.map((task, at) => ({
+      task: task._id, project: task.project, user: ADMIN_ID, action: "status_changed", oldValue: "in_progress", newValue: task.status, createdAt: hoursAgo(50 - at * 10),
+    }))
+  );
+  await db.collection("pullrequestapprovals").insertOne({
+    project: PROJECT_ID, pullRequest: "github.com/e2e-owner/queue#42", url: pull(42), commit: commit("b"), baseBranch: "main", user: MEMBER_ID, approvedAt: hoursAgo(25),
+  });
+  await db.collection("workers").updateOne({ _id: WORKER_ID }, { $set: { owner: ADMIN_ID, lastSeenAt: now } });
+  await db.collection("projects").updateOne({ _id: PROJECT_ID }, { $max: { taskCounter: REVIEW_QUEUE.theirs.number } });
+  await db.collection("projects").updateOne({ _id: SECOND_PROJECT_ID }, { $max: { taskCounter: REVIEW_QUEUE.export.number } });
+  await stampOrganisationAndDisconnect();
+}
+
+/**
  * Everything this reader has, finished. The page has two empty states and they say different
  * things — a fixture with no tasks at all can only reach the first. The board's own `Shipped`
  * column comes with it, for the same reason seedMyTasks adds it.

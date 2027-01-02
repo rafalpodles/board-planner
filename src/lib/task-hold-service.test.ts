@@ -51,6 +51,7 @@ function applied(doc: Doc, update: unknown): void {
     const set = Object.entries((stage.$set ?? {}) as Doc).map(([k, v]) => [k, Array.isArray(update) ? evaluate(v, doc) : v] as const);
     for (const [k, v] of set) put(doc, k, v);
     for (const k of Array.isArray(stage.$unset) ? (stage.$unset as string[]) : Object.keys((stage.$unset ?? {}) as Doc)) put(doc, k, undefined);
+    for (const [k, { $each, $slice }] of Object.entries((stage.$push ?? {}) as Record<string, { $each: unknown[]; $slice: number }>)) put(doc, k, [...((doc[k] as unknown[]) ?? []), ...$each].slice($slice));
   }
 }
 
@@ -82,6 +83,7 @@ const plain = (value: unknown): unknown => {
 const find = (filter: Doc) => store.tasks.find((t) => sift(plain(filter) as never)(plain(t) as never));
 
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
+vi.mock("@/lib/board-version", () => ({ raiseBoardVersion: vi.fn() }));
 vi.mock("@/models/task", async () => ({
   Task: {
     schema: (await vi.importActual<typeof import("@/models/task")>("@/models/task")).Task.schema,
@@ -99,7 +101,7 @@ vi.mock("@/models/task", async () => ({
     updateOne: vi.fn(async (filter: Doc, update: unknown, _options?: unknown) => {
       const t = find(filter);
       if (t) applied(t, update);
-      return { modifiedCount: t ? 1 : 0 };
+      return { matchedCount: t ? 1 : 0, modifiedCount: t ? 1 : 0 };
     }),
     updateMany: vi.fn(async (filter: Doc, update: unknown) => {
       for (const t of store.tasks.filter((t) => sift(plain(filter) as never)(plain(t) as never))) applied(t, update);
@@ -145,9 +147,13 @@ const { dispatchWebhooks } = await import("@/lib/webhooks");
 const { createNotifications } = await import("@/lib/in-app-notifications");
 const { logActivities } = await import("@/lib/activity");
 const { holdOnPage, releaseHold, takeTask } = await import("./task-hold-service");
+const { raiseBoardVersion } = await import("./board-version");
 const { HOLD_LEASE_MS, OR_ANOTHER, PERSON, UNATTENDED, renewHolds } = await import("./task-hold");
 const { changeStatus, updateTask } = await import("./task-service");
 const { archiveTask } = await import("./task-archive-service");
+const { askPerson, questionOf } = await import("./session-questions");
+const { answerQuestion } = await import("./task-questions");
+const { ALREADY_ANSWERED, SESSION_GONE } = await import("./task-question-record");
 
 const { PATCH } = await import("@/app/api/projects/[projectId]/tasks/[taskId]/status/route");
 
@@ -402,6 +408,19 @@ describe("the two hours", () => {
     expect(await asked("session-1")).toBe(true);
     const { Task } = await import("@/models/task");
     expect(vi.mocked(Task.updateOne).mock.lastCall![2]).toEqual({ timestamps: false });
+  });
+
+  it("tells an open board when a session gone quiet is heard again, and not at every renewal (BP-1248)", async () => {
+    await take();
+    vi.mocked(raiseBoardVersion).mockClear();
+    const heard = () => renewHolds(db, { agentSession: "session-1" } as never);
+    age(29 * 60 * 1000);
+    await heard();
+    expect(raiseBoardVersion).not.toHaveBeenCalled();
+    age(31 * 60 * 1000);
+    await Promise.all([heard(), heard()]);
+    await heard();
+    expect(vi.mocked(raiseBoardVersion).mock.calls).toEqual([[db, P]]);
   });
 });
 
@@ -1182,5 +1201,190 @@ describe("a skill that still starts a task by moving it", () => {
     Object.assign(task(), { status: "doing", execution: { runId: "r1", workerId: "w1" } });
     expect(await moveBy(first, "changeStatus")).toMatchObject({ ok: false, status: 409, runConflict: { workerName: "mac" } });
     expect(await moveBy(first, "updateTask")).toMatchObject({ ok: false, status: 409, runConflict: { workerName: "mac" } });
+  });
+});
+
+describe("a session that asks a person about the task it holds (BP-1270)", () => {
+  const ASKED = { text: "Delete the old invoices?", reason: "It cannot be undone", options: ["Delete", "Keep"], recommended: "Keep" };
+  const ask = (who = first, text = ASKED.text) => askPerson(db, { projectId: P, taskId: T }, who, { ...ASKED, text });
+  const asked = async () => {
+    await take();
+    const result = await ask();
+    if (!result.ok) throw new Error(result.error);
+    store.logs = [];
+    vi.mocked(createNotifications).mockClear();
+    return String(result.question._id);
+  };
+  const reply = (question: string, given = { option: "Keep", text: "" }) =>
+    answerQuestion(db, { projectId: P, taskId: T, questionId: question, actorId: String(OLA) }, given, { holdActor: PERSON });
+  const read = (questionId?: string, who: Parameters<typeof questionOf>[2] = first) => questionOf(db, { projectId: P, taskId: T, questionId }, who);
+  const DAYS = 3 * 24 * 60 * 60 * 1000;
+
+  it("leaves the record and keeps the task where it is, held", async () => {
+    await take();
+    expect(await ask()).toMatchObject({ ok: true, question: { text: ASKED.text, state: "open", askedBy: { kind: "session" } } });
+    expect(task()).toMatchObject({ status: "doing", question: { ...ASKED, state: "open", askedIn: "doing" } });
+    expect(String(hold()!.question)).toBe(String((task().question as Doc)._id));
+    expect((await read())?.question).toMatchObject({ state: "open" });
+  });
+
+  it("is told of like a worker's question, its own person included, whose account the agent acts under", async () => {
+    await take();
+    vi.mocked(createNotifications).mockClear();
+    await ask();
+    expect(createNotifications).toHaveBeenCalledTimes(1);
+    const sent = vi.mocked(createNotifications).mock.calls[0][1];
+    expect(sent).toMatchObject({ type: "agent_asks", title: "An agent needs an answer on BP-7", body: ASKED.text });
+    expect(sent.actorId).toBeUndefined();
+  });
+
+  it("has one question open at a time, and is told which", async () => {
+    const question = await asked();
+    const again = await ask(first, "And the receipts?");
+    expect(again).toMatchObject({ ok: false, status: 409, error: expect.stringContaining(`BP-7 has an open question already, ${question},`) });
+    expect(task().question).toMatchObject({ text: ASKED.text });
+    expect(createNotifications).not.toHaveBeenCalled();
+  });
+
+  it("asks once when it asks twice at once", async () => {
+    await take();
+    const both = await Promise.all([ask(first, "One?"), ask(first, "Two?")]);
+    expect(both.map((r) => r.ok).sort()).toEqual([false, true]);
+  });
+
+  it.each([
+    ["a task nobody holds", async () => {}, first, /^This session does not hold BP-7, so nothing was asked\. .*take_task/],
+    ["a task another session holds", () => take(), second, /^BP-7 is held by Maya Stone .* so it was not asked about\./],
+    ["a task whose hold ran out", async () => { await take(); age(HOLD_LEASE_MS + 1000); }, first, /^This session does not hold BP-7/],
+    ["a task a person took back", async () => { await take(); await free(PERSON, String(OLA)); }, first, /^Ola Reed \(@ola\) took BP-7 back from this session/],
+  ])("asks nothing about %s", async (_name, before, who, error) => {
+    await before();
+    expect(await ask(who)).toMatchObject({ ok: false, status: 409, error: expect.stringMatching(error) });
+    expect(task().question).toBeUndefined();
+  });
+
+  it("keeps the task through days of silence, from every other writer", async () => {
+    await asked();
+    age(DAYS);
+    for (const who of [second, olas]) {
+      expect(await take(who)).toMatchObject({ ok: false, status: 409, error: expect.stringContaining("and waits for a person's answer, so it was not taken") });
+      expect(await changeStatus(db, P, T, "review", "x", { holdActor: who })).toMatchObject({ ok: false, status: 409 });
+    }
+    const unattended = await changeStatus(db, P, T, "review", "x", { holdActor: UNATTENDED });
+    expect(unattended).toMatchObject({ ok: false, error: expect.stringMatching(/It stays held until a person answers or takes it back in the app\.$/) });
+    expect(await archiveTask(db, P, T, "x", false, UNATTENDED)).toMatchObject({ ok: false, status: 409 });
+    expect(hold()).toBeDefined();
+    expect(await holdOnPage(db, P, task() as never)).toMatchObject({ over: false, quiet: true, expiresAt: null, back: { column: "To Do" } });
+  });
+
+  it("is kept by the write itself when the question came between another session's read and write", async () => {
+    await take();
+    age(HOLD_LEASE_MS + 1000);
+    store.beforeWrite = () => { hold()!.question = new Types.ObjectId(); };
+    expect(await take(olas)).toMatchObject({ ok: false, status: 409 });
+    expect(hold()).toMatchObject({ sessionHash: "session-1" });
+  });
+
+  it("has two full hours again from the answer, and no longer", async () => {
+    const question = await asked();
+    age(DAYS);
+    expect(await reply(question)).toMatchObject({ ok: true, question: { state: "answered" } });
+    expect(hold()!.question).toBeUndefined();
+    expect(Date.now() - (hold()!.renewedAt as Date).getTime()).toBeLessThan(5000);
+    expect(task()).toMatchObject({ status: "doing", question: { state: "answered", answer: { option: "Keep" } } });
+    expect(vi.mocked(logActivities).mock.lastCall![1]).toEqual([expect.objectContaining({ action: "question_answered", userId: String(OLA) })]);
+    age(HOLD_LEASE_MS - 60_000);
+    expect(await take(olas)).toMatchObject({ ok: false, status: 409 });
+    age(HOLD_LEASE_MS + 1000);
+    expect(await take(olas)).toMatchObject({ ok: true });
+  });
+
+  it("tells its session whether it still holds the task, next to an answer that stays", async () => {
+    const question = await asked();
+    expect(await read(question)).toMatchObject({ holding: true });
+    expect(await read(question, second)).toMatchObject({ holding: false });
+    expect(await read(question, PERSON)).toMatchObject({ holding: false });
+    await reply(question);
+    expect(await read(question)).toMatchObject({ question: { state: "answered" }, holding: true });
+
+    age(HOLD_LEASE_MS + 1000);
+    expect(await read(question)).toMatchObject({ question: { state: "answered" }, holding: false });
+    await take(olas);
+    expect(await read(question)).toMatchObject({ question: { state: "answered" }, holding: false });
+    expect(await read(question, olas)).toMatchObject({ holding: true });
+  });
+
+  it("does not hold a task a person took back after the answer", async () => {
+    const question = await asked();
+    await reply(question);
+    await free(PERSON, String(OLA));
+    expect(await read(question)).toMatchObject({ question: { state: "answered" }, holding: false });
+  });
+
+  it("is answered once", async () => {
+    const question = await asked();
+    await reply(question);
+    expect(await reply(question, { option: "Delete", text: "" })).toMatchObject({ ok: false, status: 409, error: ALREADY_ANSWERED });
+  });
+
+  it("reads the answer and who gave it, and asks again with the first one kept", async () => {
+    const question = await asked();
+    await reply(question);
+    expect((await read(question))?.question).toMatchObject({ state: "answered", answer: { option: "Keep", by: String(OLA) } });
+    expect(await ask(first, "And the receipts?")).toMatchObject({ ok: true });
+    expect(task().earlierQuestions).toMatchObject([{ text: ASKED.text, state: "answered" }]);
+    expect((await read(question))?.question).toMatchObject({ text: ASKED.text });
+    expect((await read())?.question).toMatchObject({ text: "And the receipts?", state: "open" });
+    expect(await read(String(new Types.ObjectId()))).toBeNull();
+  });
+
+  it.each([
+    ["a person takes the task back", () => free(PERSON, String(OLA))],
+    ["a person moves it on", () => changeStatus(db, P, T, "review", String(OLA), { holdActor: PERSON })],
+    ["a person closes it", () => changeStatus(db, P, T, "done", String(OLA), { holdActor: PERSON })],
+    ["a person gives it to somebody else", () => updateTask(db, P, T, { assignee: "ola" }, String(OLA), false, null, { holdActor: PERSON })],
+    ["a person archives it", () => archiveTask(db, P, T, String(OLA), false, PERSON)],
+    ["its session gives it back", () => free()],
+    ["its session moves it to review", () => changeStatus(db, P, T, "review", String(MAYA), { holdActor: first })],
+  ])("no longer waits once %s: the question reads closed and takes no answer", async (_name, end) => {
+    const question = await asked();
+    expect(await end()).toMatchObject({ ok: true });
+    expect(hold()).toBeUndefined();
+    expect((await read(question))?.question).toMatchObject({ state: "closed" });
+    expect(await reply(question)).toMatchObject({ ok: false, status: 409, error: SESSION_GONE });
+    expect(task().question).toMatchObject({ state: "open" });
+  });
+
+  it("stays open when a person moves the task between active columns, and the answer leaves it there", async () => {
+    const question = await asked();
+    await changeStatus(db, P, T, "pairing", String(OLA), { holdActor: PERSON });
+    expect(await reply(question)).toMatchObject({ ok: true });
+    expect(task().status).toBe("pairing");
+  });
+
+  it("loses the answer's race to a take-back, and the person is told", async () => {
+    const question = await asked();
+    store.beforeWrite = () => put(task(), "hold", undefined);
+    expect(await reply(question)).toMatchObject({ ok: false, status: 409, error: SESSION_GONE });
+  });
+
+  it("waits on under a new session id after a reconnect", async () => {
+    const question = await asked();
+    age(DAYS);
+    expect(await take(second, { resume: true })).toMatchObject({ ok: true });
+    age(DAYS);
+    expect(await take(olas)).toMatchObject({ ok: false, status: 409 });
+    expect(await reply(question)).toMatchObject({ ok: true });
+  });
+
+  it("does not wait for ever on a question answered while it reconnected", async () => {
+    await asked();
+    store.beforeWrite = () => {
+      put(task(), "question.state", "answered");
+      put(task(), "hold.question", undefined);
+    };
+    expect(await take(second, { resume: true })).toMatchObject({ ok: true });
+    expect(hold()).toMatchObject({ sessionHash: "session-2" });
+    expect(hold()!.question).toBeUndefined();
   });
 });

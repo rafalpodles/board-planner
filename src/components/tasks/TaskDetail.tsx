@@ -355,6 +355,12 @@ function TaskDetailView({
 
   const columns = effectiveColumns(project.columns);
   const question = task.question;
+  const lastRun = task.proof?.lastRunWithoutPullRequest;
+  const askedByLastRun =
+    lastRun?.outcome === "blocked" &&
+    question?.askedBy.kind === "worker" &&
+    question.state !== "closed" &&
+    (!question.answer || question.answer.at > lastRun.at);
   const waitsOnTheQuestion =
     (question?.state === "open" && columnFor({ columns }, task.status)?.role !== "done") || !!task.handover;
   // Once shown it stays for the visit: what somebody is typing must outlive whatever settles the question
@@ -705,7 +711,7 @@ function TaskDetailView({
               projectId={projectId}
               taskId={task._id}
               execution={task.execution}
-              lastRun={task.proof?.lastRunWithoutPullRequest}
+              lastRun={askedByLastRun ? null : lastRun}
               onReload={rereadAfterRun}
             />
 

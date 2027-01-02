@@ -44,7 +44,7 @@ const ATTEMPTS = 3;
 type Refusal = Extract<TaskServiceResult, { ok: false }>;
 export type HoldResult = { ok: true; data: ITask; hold: ApiTaskHold | null; alreadyHeld?: true } | Refusal;
 
-const samePin = (hold: ITaskHold) => ({ "hold.sessionHash": hold.sessionHash ?? null, "hold.credentialHash": hold.credentialHash, "hold.takenAt": hold.takenAt });
+export const samePin = (hold: ITaskHold) => ({ "hold.sessionHash": hold.sessionHash ?? null, "hold.credentialHash": hold.credentialHash, "hold.takenAt": hold.takenAt, "hold.question": hold.question ?? null });
 
 const takenBackNow = (hold: ITaskHold, by: string): ITaskHoldTakenBack => ({
   by: new Types.ObjectId(by),
@@ -128,7 +128,7 @@ export async function takeTask(
         : getProjectColumns(project).find((c) => c.role === "active")?.id;
     if (!column) return refuse(key, by, `This board has no active column to move ${key} to, so it was not taken.`);
 
-    const hold = newHold(task, actor, now);
+    const hold = { ...newHold(task, actor, now), ...(resumes && live.question ? { question: live.question } : {}) };
     const moves = column !== task.status;
     // `back` is cleared only by the session that knows by now: taken by anybody else, it would never be told
     const taken = await db.Task.findOneAndUpdate(

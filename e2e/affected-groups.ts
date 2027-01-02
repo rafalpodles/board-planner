@@ -37,7 +37,10 @@ const OWNED: readonly { prefix: string; groups: readonly GroupName[] }[] = [
   // cards using these) — verified via grep, not assumed from the directory name alone.
   { prefix: "src/components/tasks/", groups: ["tasks", "task-fields", "board"] },
   // Its record is driven in refused-change-decision.spec.ts, and the line about who answered after a deletion in account-deletion-residue.spec.ts
-  { prefix: "src/components/tasks/DecisionPanel", groups: ["tasks", "task-fields", "board", "automation", "people"] },
+  { prefix: "src/components/tasks/DecisionPanel", groups: ["tasks", "task-fields", "board", "automation", "people", "project"] },
+  // The rows of My Tasks hold these two as well, in review-queue.spec.ts
+  { prefix: "src/components/tasks/QuestionPanel", groups: ["tasks", "task-fields", "board", "automation", "project"] },
+  { prefix: "src/components/tasks/detail/LinkedPullRequests", groups: ["tasks", "task-fields", "board", "project"] },
   { prefix: "src/components/tasks/GitlabActivity", groups: ["tasks", "task-fields", "board", "project"] },
   // Their failed reads and the tab counts are pinned in failed-read-states.spec.ts, which is in the project group
   { prefix: "src/components/tasks/Comments", groups: ["tasks", "task-fields", "board", "project"] },
@@ -62,6 +65,7 @@ const OWNED: readonly { prefix: string; groups: readonly GroupName[] }[] = [
   { prefix: "src/app/(app)/projects/", groups: ["project"] },
   { prefix: "src/app/(app)/agents/", groups: ["project"] },
   { prefix: "src/app/(app)/my-tasks/", groups: ["project"] },
+  { prefix: "src/components/my-tasks/", groups: ["project"] },
   { prefix: "src/app/(app)/notifications/", groups: ["automation", "people"] },
   { prefix: "src/app/(app)/search/", groups: ["task-fields", "people"] },
   // The bare settings/ catch-all is listed before its own more specific children on purpose — it

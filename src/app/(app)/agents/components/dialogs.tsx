@@ -510,8 +510,7 @@ export function EditBlockDialog({
       <div className="flex flex-col gap-4">
         {readOnly && (
           <p className="text-dense text-text-muted">
-            An admin changes {block.kind === "step" ? "steps" : "gates"}. You can read this
-            one here.
+            Only an admin can change this {block.kind}.
           </p>
         )}
         <Input
@@ -565,7 +564,7 @@ export function EditBlockDialog({
 
         {block.kind === "step" && block.deterministic && (
           <p className="text-meta text-text-muted">
-            This one is an action the worker takes. It has no prompt and calls no model.
+            An action the worker takes, with no prompt or model.
           </p>
         )}
 

@@ -1154,7 +1154,7 @@ describe("the hand-over notice, with the board judged too", () => {
 
     expect(notice().dataset.reason).toBe(reason);
     expect(notice().textContent).toBe(
-      `Nothing will run this yet. Your machine is connected but not taking work: an admin ${state} it. Resume it from the menubar app on that machine, or ask an admin to.`
+      `Nothing will run this yet. An admin ${state} your machine. Resume it from its menubar app, or ask an admin to.`
     );
     expect(screen.queryByRole("link", { name: "Settings → Workers" })).toBeNull();
     expect(screen.queryByTestId("handover-waiting")).toBeNull();
@@ -1166,7 +1166,7 @@ describe("the hand-over notice, with the board judged too", () => {
       withBoard({ machine: state }, {}, { viewerIsInstanceAdmin: true });
 
       expect(notice().textContent).toBe(
-        `Nothing will run this yet. Your machine is connected but not taking work: it is ${state}. Resume it in Settings → Workers, or from the menubar app on that machine.`
+        `Nothing will run this yet. Your machine is ${state}. Resume it in Settings → Workers or from its menubar app.`
       );
       expect(screen.getByRole("link", { name: "Settings → Workers" }).getAttribute("href")).toBe(
         "/settings/workers"
@@ -1184,7 +1184,7 @@ describe("the hand-over notice, with the board judged too", () => {
 
       expect(notice().dataset.reason).toBe(reason);
       expect(notice().textContent).toBe(
-        `Nothing will run this yet. Your machine is connected but not taking work: it was ${state} on the machine itself. Resume it from the menubar app there.`
+        `Nothing will run this yet. Your machine was ${state} on the machine itself. Resume it from its menubar app.`
       );
       expect(screen.queryByRole("link", { name: "Settings → Workers" })).toBeNull();
     }
@@ -1197,7 +1197,7 @@ describe("the hand-over notice, with the board judged too", () => {
 
     expect(notice().dataset.reason).toBe("machine-disabled");
     expect(notice().textContent).toBe(
-      "Nothing will run this yet. An admin switched your machine off, so it takes no work, and only an admin can switch it back on."
+      "Nothing will run this yet. An admin switched your machine off. Ask an admin to switch it back on."
     );
     expect(screen.queryByRole("link", { name: "Check it is running" })).toBeNull();
   });
@@ -1206,7 +1206,7 @@ describe("the hand-over notice, with the board judged too", () => {
     withBoard({ machine: "disabled" }, {}, { viewerIsInstanceAdmin: true });
 
     expect(notice().textContent).toBe(
-      "Nothing will run this yet. Your machine is switched off in Settings → Workers, so it takes no work; switch it back on there."
+      "Nothing will run this yet. Your machine is switched off. Switch it back on in Settings → Workers."
     );
     expect(screen.getByRole("link", { name: "Settings → Workers" }).getAttribute("href")).toBe(
       "/settings/workers"
@@ -1234,7 +1234,7 @@ describe("the hand-over notice, with the board judged too", () => {
 
     expect(notice().dataset.reason).toBe("machine-held");
     expect(notice().textContent).toBe(
-      "Nothing will run this yet. Your machine is connected but not taking work: the Free plan runs one machine per organisation, and another one was connected first. An admin can upgrade to Pro to use it too."
+      "Nothing will run this yet. The Free plan runs one machine per organisation, and another one was connected first. An admin can upgrade to Pro."
     );
     expect(screen.queryByRole("link", { name: "Upgrade to Pro" })).toBeNull();
   });
@@ -1242,6 +1242,9 @@ describe("the hand-over notice, with the board judged too", () => {
   it("gives an admin whose machine waits on the Free plan the way to upgrade", () => {
     withBoard({ machine: "held" }, {}, { viewerIsInstanceAdmin: true });
 
+    expect(notice().textContent).toBe(
+      "Nothing will run this yet. The Free plan runs one machine per organisation, and another one was connected first. Upgrade to Pro."
+    );
     expect(screen.getByRole("link", { name: "Upgrade to Pro" }).getAttribute("href")).toBe("/settings/organisation");
   });
 
@@ -1678,19 +1681,23 @@ describe("a board that lists several repositories", () => {
   it("names the repositories the reader's machine has no checkout of", () => {
     rail({ machineMissing: ["site", "docs"] });
 
-    expect(screen.getByText(/has no checkout of site or docs\. Clone them on that machine/)).toBeTruthy();
+    expect(screen.getByTestId("handover-notice").textContent).toBe(
+      "Nothing will run this yet. Your machine has no checkout of site or docs. Clone them there, next to the others."
+    );
   });
 
   it("says it of one repository in the singular", () => {
     rail({ machineMissing: ["site"] });
 
-    expect(screen.getByText(/has no checkout of site\. Clone it on that machine/)).toBeTruthy();
+    expect(screen.getByText(/has no checkout of site\. Clone it there, next to the others\.$/)).toBeTruthy();
   });
 
   it("says the worker is too old when the machine has them all", () => {
     rail({ machineNeedsUpdate: true });
 
-    expect(screen.getByText(/its worker is too old to run this board/)).toBeTruthy();
+    expect(screen.getByTestId("handover-notice").textContent).toBe(
+      "Nothing will run this yet. Your machine's worker is too old for this board. Update it."
+    );
   });
 
   it("says nothing of it for a board that lists one repository, and waits for the machine as it did", () => {
@@ -1742,14 +1749,14 @@ describe("an agent none of the reader's machines can run", () => {
     const notice = screen.getByTestId("handover-notice");
     expect(notice.dataset.reason).toBe("machine-lacks-cli");
     expect(notice.textContent).toBe(
-      "Nothing will run this yet. This task's agent runs on Codex, and none of your machines can run it. Sign in on one of them (codex login) and restart its worker, or choose another agent."
+      "Nothing will run this yet. This task's agent needs Codex. Sign in on your machine (codex login) and restart its worker, or choose another agent."
     );
   });
 
   it("names Claude Code for a machine signed in only to Codex", () => {
     rail({ agentsOutOfReach: [{ agent: "a1", lacks: ["claude"] }] });
 
-    expect(screen.getByTestId("handover-notice").textContent).toContain("runs on Claude Code");
+    expect(screen.getByTestId("handover-notice").textContent).toContain("needs Claude Code. Sign in");
     expect(screen.getByTestId("handover-notice").textContent).toContain("(claude auth login)");
   });
 
@@ -1757,7 +1764,7 @@ describe("an agent none of the reader's machines can run", () => {
     rail({ agentsOutOfReach: [{ agent: "a1", lacks: ["claude", "codex"], together: true }] });
 
     expect(screen.getByTestId("handover-notice").textContent).toBe(
-      "Nothing will run this yet. This task's agent runs on Claude Code and Codex, and none of your machines runs both. Sign in to the one it lacks on one of them (claude auth login, codex login) and restart its worker, or choose another agent."
+      "Nothing will run this yet. This task's agent needs Claude Code and Codex on one machine. Sign in on your machine (claude auth login, codex login) and restart its worker, or choose another agent."
     );
   });
 
@@ -1771,7 +1778,7 @@ describe("an agent none of the reader's machines can run", () => {
   it("does not say it to somebody who is not the task's assignee", () => {
     rail({ agentsOutOfReach: [{ agent: "a1", lacks: ["codex"] }] }, "claude");
 
-    expect(screen.queryByText(/none of your machines/)).toBeNull();
+    expect(screen.queryByText(/agent needs Codex/)).toBeNull();
   });
 
   // BP-1192. Each machine has a reason of its own, and neither alone explains why nothing takes it
@@ -1784,14 +1791,14 @@ describe("an agent none of the reader's machines can run", () => {
       const notice = screen.getByTestId("handover-notice");
       expect(notice.dataset.reason).toBe("machines-split");
       expect(notice.textContent).toBe(
-        "Nothing will run this yet. This task's agent runs on Codex and has a build or test gate, and none of your machines can do both. Where Codex can run, this board's checkout refuses those gates: no build script. Fix that, or sign in to Codex on another machine (codex login) and restart its worker, or choose another agent."
+        "Nothing will run this yet. This task's agent needs Codex and its build or test gate on one machine. Where Codex runs, the gate does not: no build script. Fix that, sign in to Codex on another machine (codex login) and restart its worker, or choose another agent."
       );
     });
 
     it("reads whole when the machine gave no reason", () => {
       rail(split("a1", ""));
 
-      expect(screen.getByTestId("handover-notice").textContent).toContain("checkout refuses those gates. Fix that, or");
+      expect(screen.getByTestId("handover-notice").textContent).toContain("the gate does not. Fix that, sign in");
     });
 
     it("says nothing for another agent, nor to somebody who is not the assignee", () => {
@@ -1799,7 +1806,7 @@ describe("an agent none of the reader's machines can run", () => {
       expect(screen.getByTestId("handover-waiting")).toBeTruthy();
       cleanup();
       rail(split("a1"), "claude");
-      expect(screen.queryByText(/none of your machines/)).toBeNull();
+      expect(screen.queryByText(/agent needs Codex/)).toBeNull();
     });
   });
 
@@ -1809,13 +1816,13 @@ describe("an agent none of the reader's machines can run", () => {
       gatesOutOfReach: { agents, reason },
     });
 
-    it("says the machines take no such task, in the checkout's own words", () => {
+    it("says the machine cannot run them, in the checkout's own words", () => {
       rail(refused(["a1"]));
 
       const notice = screen.getByTestId("handover-notice");
       expect(notice.dataset.reason).toBe("machine-refuses-gates");
       expect(notice.textContent).toBe(
-        "Nothing will run this yet. This task's agent has a build or test gate, and your machines take no task with one from this board: no package-lock.json or build script. Fix that, or compose an agent without those gates in Agents."
+        "Nothing will run this yet. Your machine cannot run the build or test gate of this task's agent: no package-lock.json or build script. Fix that, or choose another agent."
       );
     });
 
@@ -1823,7 +1830,7 @@ describe("an agent none of the reader's machines can run", () => {
       rail(refused(["a1"], ""));
 
       expect(screen.getByTestId("handover-notice").textContent).toContain(
-        "take no task with one from this board. Fix their checkouts, or compose"
+        "the build or test gate of this task's agent. Fix its checkout, or choose another agent."
       );
     });
 
@@ -1837,7 +1844,7 @@ describe("an agent none of the reader's machines can run", () => {
     it("does not say it to somebody who is not the task's assignee", () => {
       rail(refused(["a1"]), "claude");
 
-      expect(screen.queryByText(/take no task with one/)).toBeNull();
+      expect(screen.queryByText(/cannot run the build or test gate/)).toBeNull();
     });
   });
 });

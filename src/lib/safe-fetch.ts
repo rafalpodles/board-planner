@@ -146,7 +146,6 @@ function pinnedLookup(loopbackIsFine: boolean) {
 
 const dispatchers = new Map<boolean, Agent>();
 
-// Imported here, like node:dns above: a client bundle reaches this module through shared helpers
 async function dispatcherFor(options: DestinationOptions): Promise<Agent> {
   const loopbackIsFine = options.allowLoopback === true;
   let agent = dispatchers.get(loopbackIsFine);

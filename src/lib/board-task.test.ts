@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import { describe, expect, it, vi } from "vitest";
 import { Task } from "@/models/task";
 import type { ScopedDb } from "@/lib/db-scope";
+import { ciVerdict, type CiResult } from "./ci-verdict";
 import { BOARD_TASK_SELECT, holdersOf, linkedTaskIds, toBoardTask } from "./board-task";
 
 const id = () => new Types.ObjectId();
@@ -33,6 +34,14 @@ describe("toBoardTask", () => {
     const row = { ...bare, linkedPRs: [{ number: 1, title: "PR", url: "https://example.test/1", ci: "running", ciLabel: "gate", ciNotReported: true }] };
 
     expect(toBoardTask(row, new Set()).linkedPRs).toMatchObject([{ ci: "running", ciLabel: "gate", ciNotReported: true }]);
+  });
+
+  it("tells a card whether anything passed, which its badge needs to call a skipped build one", () => {
+    const ciReadAt = new Date("2027-01-02T08:00:00Z");
+    const row = { ...bare, linkedPRs: [{ number: 1, title: "PR", url: "https://example.test/1", ci: "success", ciPassed: false, ciReadAt }] };
+
+    expect(toBoardTask(row, new Set()).linkedPRs).toMatchObject([{ ci: "success", ciPassed: false, ciRead: true }]);
+    expect(ciVerdict((toBoardTask(row, new Set()).linkedPRs as CiResult[])[0])).toBe("nothingRan");
   });
 
   it("leaves the failed check's page to the task itself, since a card links nowhere but to the task", () => {
@@ -81,7 +90,12 @@ describe("who holds a task, in a row", () => {
 
   it("asks the database for all it needs to say so, and not for what it must not", () => {
     const asked = BOARD_TASK_SELECT.split(" ").filter((path) => path.startsWith("hold"));
-    expect(asked).toEqual(["hold.user", "hold.client", "hold.takenAt", "hold.renewedAt", "hold.sessionHash"]);
+    expect(asked).toEqual(["hold.user", "hold.client", "hold.takenAt", "hold.renewedAt", "hold.question", "hold.sessionHash"]);
+  });
+
+  it("asks for what tells an open question from one nobody waits on, and not for its words", () => {
+    const asked = BOARD_TASK_SELECT.split(" ").filter((path) => path.startsWith("question"));
+    expect(asked).toEqual(["question._id", "question.state", "question.askedBy", "question.askedIn", "question.askedAt"]);
   });
 
   it("calls a session quiet after half an hour, not after a run's five minutes", () => {
@@ -94,8 +108,8 @@ describe("who holds a task, in a row", () => {
   });
 
   it("answers none of the fields it reads only to work out what the task waits for", () => {
-    const answered = toBoardTask({ _id: id(), agent: id(), assignedBy: id(), pmAssignedFor: id(), decision: { state: "pending" } }, new Set());
-    for (const field of ["agent", "assignedBy", "pmAssignedFor", "decision"]) expect(answered).not.toHaveProperty(field);
+    const answered = toBoardTask({ _id: id(), agent: id(), assignedBy: id(), pmAssignedFor: id(), decision: { state: "pending" }, question: { state: "open" } }, new Set());
+    for (const field of ["agent", "assignedBy", "pmAssignedFor", "decision", "question"]) expect(answered).not.toHaveProperty(field);
   });
 
   it("reads the same while the session goes on working, or every call it makes would resend the board", () => {

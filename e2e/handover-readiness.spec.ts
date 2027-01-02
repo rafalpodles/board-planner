@@ -201,19 +201,19 @@ test.describe("a member's own task, as the board changes under it", () => {
     expect(reads).toEqual([`/api/projects/${PROJECT_KEY}/handover`]);
   });
 
-  test("a paused machine is named as connected but not taking work", async ({ page }) => {
+  test("a paused machine is named as paused, with how to resume it", async ({ page }) => {
     await setBoardReadiness({ repositoryUrl: HANDOVER_REPOSITORY, workerEnabled: true });
     await seedMachine("git@github.com:e2e/handover-board.git", { command: "pause" });
     await openAs(page, "member");
 
     await expect(notice(page)).toHaveAttribute("data-reason", "machine-paused");
     await expect(notice(page)).toHaveText(
-      "Nothing will run this yet. Your machine is connected but not taking work: an admin paused it. Resume it from the menubar app on that machine, or ask an admin to."
+      "Nothing will run this yet. An admin paused your machine. Resume it from its menubar app, or ask an admin to."
     );
     await expect(waiting(page)).toHaveCount(0);
   });
 
-  test("a stopped machine is named as connected but not taking work", async ({ page }) => {
+  test("a stopped machine is named as stopped", async ({ page }) => {
     await setBoardReadiness({ repositoryUrl: HANDOVER_REPOSITORY, workerEnabled: true });
     await seedMachine("git@github.com:e2e/handover-board.git", { command: "stop" });
     await openAs(page, "member");
@@ -361,7 +361,7 @@ test.describe("a member's own task, as the board changes under it", () => {
 
     await expect(notice(page)).toHaveAttribute("data-reason", "machine-paused");
     await expect(notice(page)).toHaveText(
-      "Nothing will run this yet. Your machine is connected but not taking work: it was paused on the machine itself. Resume it from the menubar app there."
+      "Nothing will run this yet. Your machine was paused on the machine itself. Resume it from its menubar app."
     );
 
     await machineSays(request, { halt: { paused: false, by: null, command: null } });
@@ -399,7 +399,7 @@ test.describe("a member's own task, as the board changes under it", () => {
 
     await expect(notice(page)).toHaveAttribute("data-reason", "machine-disabled");
     await expect(notice(page)).toHaveText(
-      "Nothing will run this yet. An admin switched your machine off, so it takes no work, and only an admin can switch it back on."
+      "Nothing will run this yet. An admin switched your machine off. Ask an admin to switch it back on."
     );
     await expect(notice(page).getByRole("link", { name: "Check it is running" })).toHaveCount(0);
   });
@@ -524,7 +524,7 @@ test.describe("an agent whose review runs on Codex", () => {
     await expect(page.getByRole("complementary").getByText(CODEX_HANDOVER_AGENT_NAME).first()).toBeVisible();
     await expect(notice(page)).toHaveAttribute("data-reason", "machine-lacks-cli");
     await expect(notice(page)).toHaveText(
-      "Nothing will run this yet. This task's agent runs on Codex, and none of your machines can run it. Sign in on one of them (codex login) and restart its worker, or choose another agent."
+      "Nothing will run this yet. This task's agent needs Codex. Sign in on your machine (codex login) and restart its worker, or choose another agent."
     );
     await expect(waiting(page)).toHaveCount(0);
 
@@ -540,7 +540,7 @@ test.describe("an agent whose review runs on Codex", () => {
     await openAs(page, "admin");
 
     await expect(page.getByRole("complementary").getByText(CODEX_HANDOVER_AGENT_NAME).first()).toBeVisible();
-    await expect(page.getByText(/none of your machines/)).toHaveCount(0);
+    await expect(page.getByText(/agent needs Codex/)).toHaveCount(0);
   });
 });
 
@@ -551,7 +551,7 @@ test.describe("an agent with a build gate", () => {
   const CAPABILITIES = "gate-commands,multi-repository,agent-claude";
   const REFUSED = "no package-lock.json or build script";
   const SAYS =
-    "Nothing will run this yet. This task's agent has a build or test gate, and your machines take no task with one from this board: no package-lock.json or build script. Fix that, or compose an agent without those gates in Agents.";
+    "Nothing will run this yet. Your machine cannot run the build or test gate of this task's agent: no package-lock.json or build script. Fix that, or choose another agent.";
 
   test.beforeEach(async () => {
     await seedBuildGateHandover();
@@ -597,7 +597,7 @@ test.describe("an agent with a build gate", () => {
     expect(readiness.gatesOutOfReach).toEqual({ agents: [String(BUILD_GATE_HANDOVER_AGENT_ID)], reason: REFUSED });
 
     await expect(page.getByRole("complementary").getByText(BUILD_GATE_HANDOVER_AGENT_NAME).first()).toBeVisible();
-    await expect(page.getByText(/take no task with one/)).toHaveCount(0);
+    await expect(page.getByText(/cannot run the build or test gate/)).toHaveCount(0);
   });
 });
 
@@ -622,7 +622,7 @@ test("an agent each of the member's two machines refuses for a reason of its own
   expect(readiness.splitOutOfReach).toEqual([{ agent: String(BUILD_GATE_HANDOVER_AGENT_ID), lacks: ["codex"], reason: REFUSED }]);
   await expect(notice(page)).toHaveAttribute("data-reason", "machines-split");
   await expect(notice(page)).toHaveText(
-    `Nothing will run this yet. This task's agent runs on Codex and has a build or test gate, and none of your machines can do both. Where Codex can run, this board's checkout refuses those gates: ${REFUSED}. Fix that, or sign in to Codex on another machine (codex login) and restart its worker, or choose another agent.`
+    `Nothing will run this yet. This task's agent needs Codex and its build or test gate on one machine. Where Codex runs, the gate does not: ${REFUSED}. Fix that, sign in to Codex on another machine (codex login) and restart its worker, or choose another agent.`
   );
   await expect(waiting(page)).toHaveCount(0);
 

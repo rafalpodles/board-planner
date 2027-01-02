@@ -12,6 +12,7 @@ const holdSchema = new Schema<ITaskHold>(
     credentialHash: { type: String, required: true, select: false },
     takenAt: { type: Date, required: true },
     renewedAt: { type: Date, required: true },
+    question: { type: Schema.Types.ObjectId },
     from: {
       status: { type: String, required: true },
       assignee: { type: Schema.Types.ObjectId, ref: "User", default: null },
@@ -161,6 +162,7 @@ const taskSchema = new Schema<ITask>(
         ciPassed: { type: Boolean, default: false },
         ciNotReported: { type: Boolean, default: false },
         ciReadAt: { type: Date, default: null },
+        ciDoubted: { type: Boolean, default: false },
         baseBranch: { type: String, default: null },
         draft: { type: Boolean, default: false },
         // Null is "unknown or deleted", never "the same repository"
@@ -392,6 +394,7 @@ taskSchema.index(
 // The worker asks "what is waiting on me" on every refresh, and the answer is nearly always
 // nothing — unindexed, that question is a scan of every task in every project on each poll
 taskSchema.index({ "decision.workerId": 1 });
+taskSchema.index({ organisation: 1, "question.state": 1 }, { partialFilterExpression: { "question.state": { $exists: true } } });
 // Every call of an agent session renews what it holds, and nearly every one holds nothing
 taskSchema.index({ "hold.sessionHash": 1 }, { sparse: true });
 taskSchema.index({ organisation: 1, "triage.state": 1, "triage.queuedAt": 1 }, { partialFilterExpression: { "triage.state": { $exists: true } } });

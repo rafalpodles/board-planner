@@ -15,7 +15,7 @@ import {
   type ConnectorPanelProps,
   type ConnectorSettings,
 } from "../ConnectorSettings";
-import { CODA_COLUMNS, CODA_KEY_COLUMN } from "./client";
+import { CODA_COLUMNS, CODA_KEY_COLUMN } from "./columns";
 import { CODA_DEFAULT_HOST, coda as connector } from "./definition";
 
 export function useCodaSettings(host: ConnectorHost): ConnectorSettings {

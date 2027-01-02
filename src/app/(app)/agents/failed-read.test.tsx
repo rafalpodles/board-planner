@@ -111,6 +111,9 @@ describe("the agents catalog when the read fails", () => {
     await act(async () => {
       fireEvent.click(screen.getByLabelText("Delete Implement"));
     });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    });
 
     await waitFor(() => expect(screen.getByTestId("agents-catalog-stale")).toBeTruthy());
     expect(screen.getAllByText("Implement").length).toBeGreaterThan(0);
@@ -137,6 +140,9 @@ describe("the agents catalog when the read fails", () => {
     await act(async () => {
       fireEvent.click(screen.getByLabelText("Delete Implement it"));
     });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    });
 
     await waitFor(() => expect(screen.getByTestId("agents-catalog-stale")).toBeTruthy());
     expect(screen.getAllByText("Implement it").length).toBeGreaterThan(0);
@@ -154,6 +160,9 @@ describe("the agents catalog when the read fails", () => {
     api.get.mockImplementation(() => Promise.reject(new Error("network")));
     await act(async () => {
       fireEvent.click(screen.getByLabelText("Delete Implement"));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     });
     await waitFor(() => expect(screen.getByTestId("agents-catalog-stale")).toBeTruthy());
 

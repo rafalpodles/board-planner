@@ -1,6 +1,7 @@
 "use client";
 
 import type { CSSProperties } from "react";
+import { ciVerdict, type CiResult, type CiVerdict } from "@/lib/ci-verdict";
 import type { ApiBoardLinkedPR, ApiLinkedPR } from "@/types";
 
 /**
@@ -16,6 +17,7 @@ export type PullRequestLook =
   | "open"
   | "running"
   | "success"
+  | "notPassed"
   | "failure"
   | "unknown"
   | "merged"
@@ -29,37 +31,53 @@ export type PullRequestLook =
  *
  * A merged link does carry a CI state since BP-1289, for a column's rule to read. It is not shown.
  */
-export function pullRequestLook(pr: Pick<ApiLinkedPR, "state" | "ci">): PullRequestLook {
+export function pullRequestLook(pr: Pick<ApiLinkedPR, "state"> & CiResult): PullRequestLook {
   if (pr.state === "merged") return "merged";
   if (pr.state === "closed") return "closed";
-  // Absent on every link written before BP-443, and on every GitLab link: nothing has been read,
-  // which is what `open` already means
-  return pr.ci && pr.ci !== "none" ? pr.ci : "open";
+  return LOOK[ciVerdict(pr)];
 }
+
+const LOOK: Record<CiVerdict, PullRequestLook> = {
+  passed: "success",
+  passNotRecorded: "success",
+  nothingRan: "notPassed",
+  incomplete: "notPassed",
+  failed: "failure",
+  running: "running",
+  notReported: "running",
+  unread: "unknown",
+  // Also every link written before BP-443 and every GitLab link: nothing has been read, which is what `open` means
+  none: "open",
+};
 
 /** Where the pull request has got to, in words: "open", "merged", "e2e failed". */
 export function pullRequestStatusText(
-  pr: Pick<ApiLinkedPR, "state" | "ci" | "ciLabel" | "ciNotReported">
+  pr: Pick<ApiLinkedPR, "state"> & CiResult
 ): string {
+  if (pr.state === "merged") return "merged";
+  if (pr.state === "closed") return "closed without merging";
   const what = pr.ciLabel ?? "checks";
-  const said: Record<PullRequestLook, string> = {
-    merged: "merged",
-    closed: "closed without merging",
-    open: "open",
-    running: pr.ciNotReported ? `not reported: ${what}` : `${what} running`,
-    success: /\bpassed$/i.test(what) ? what : `${what} passed`,
-    failure: `${what} failed`,
+  const passed = /\bpassed$/i.test(what) ? what : `${what} passed`;
+  const said: Record<CiVerdict, string> = {
+    none: "open",
+    running: `${what} running`,
+    notReported: `not reported: ${what}`,
+    passed,
+    passNotRecorded: passed,
+    nothingRan: "nothing ran in CI",
+    incomplete: "no full pass from CI",
+    failed: `${what} failed`,
     // The one state GitHub never reports. "Not read" rather than "could not be read", because it
     // covers two causes: a request that failed, and a pull request past the sync's cap that nobody
     // asked about. Accusing the token of the second would send a reader to the wrong place.
-    unknown: "checks not read",
+    unread: "checks not read",
   };
-  return said[pullRequestLook(pr)];
+  return said[ciVerdict(pr)];
 }
 
 /** The sentence the badge carries as its tooltip and as its accessible name. */
 export function pullRequestSummary(
-  pr: Pick<ApiLinkedPR, "number" | "title" | "state" | "ci" | "ciLabel" | "ciNotReported">
+  pr: Pick<ApiLinkedPR, "number" | "title" | "state"> & CiResult
 ): string {
   return `#${pr.number} ${pr.title} · ${pullRequestStatusText(pr)}`;
 }
@@ -71,6 +89,7 @@ const GLYPH: Record<PullRequestLook, string> = {
   open: "",
   running: "●",
   success: "✓",
+  notPassed: "–",
   failure: "✕",
   unknown: "?",
   // The merge icon is its own shape, so the chip needs no second mark
@@ -92,6 +111,7 @@ const ACCENT: Record<PullRequestLook, string> = {
   open: "var(--color-text-muted)",
   running: "var(--color-warning)",
   success: "var(--color-success)",
+  notPassed: "var(--color-text-muted)",
   failure: "var(--color-danger)",
   unknown: "var(--color-text-muted)",
   merged: "#8b5cf6",

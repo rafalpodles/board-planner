@@ -3,8 +3,8 @@ import { connectDB } from "@/lib/db";
 import { logInstanceAudit } from "@/lib/instanceAudit";
 import { machineRefusal } from "@/lib/machine-refusal";
 import { withAdmin, withAuth } from "@/lib/middleware";
-import { readAuthenticatedJsonBody } from "@/lib/request-body";
-import { parseSkillDraft } from "@/lib/skill-rules";
+import { readJsonBody } from "@/lib/request-body";
+import { parseSkillDraft, SKILL_BODY_MAX_BYTES } from "@/lib/skill-rules";
 import { createSkill, listSkills, toApiSkill } from "@/lib/skills";
 
 export const GET = withAuth(async (_request, { db }) => {
@@ -17,7 +17,7 @@ export const POST = withAdmin(async (request, { user, db }) => {
   const refused = machineRefusal(user);
   if (refused) return refused;
   await connectDB();
-  const read = await readAuthenticatedJsonBody<unknown>(request);
+  const read = await readJsonBody<unknown>(request, SKILL_BODY_MAX_BYTES);
   if (!read.ok) return read.response;
   const parsed = parseSkillDraft(read.value);
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });

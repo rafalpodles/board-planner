@@ -17,6 +17,7 @@ import {
   seedManyMentionCandidates,
 } from "./seed";
 import { signIn as arriveSignedIn } from "./session";
+import { typeAheadOfFrames } from "./held-frames";
 
 /**
  * BP-254, the rendering half. A task key written in prose becomes a link to that task, and nothing
@@ -230,6 +231,25 @@ test.describe("picking a task from the list", () => {
     // Plain text, not a markdown link — that is the whole of approach (A)
     await expect(box).toHaveValue(`blocked by ${first} `);
   });
+
+  // BP-1337: the caret was put behind the picked text a frame later, and what came before that frame went to the end
+  for (const [what, trigger] of [["a task", `${PROJECT_KEY}-`], ["a person", `@${ADMIN_USERNAME.slice(0, 3)}`]] as const) {
+    test(`what is typed straight after picking ${what} follows it`, async ({ page }) => {
+      await signIn(page);
+      await page.goto(`/projects/${PROJECT_KEY}/tasks/1`);
+      const box = page.getByPlaceholder(/comment/i).first();
+      await box.fill("see  and the rest");
+      await box.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(4, 4));
+      await box.pressSequentially(trigger);
+      const option = page.getByRole("listbox").getByRole("option").first();
+      await expect(option).toBeVisible();
+      const picked = (await option.innerText()).split("\n")[0].trim();
+
+      await typeAheadOfFrames(page, () => page.keyboard.press("Enter"), "soon", "er");
+
+      await expect(box).toHaveValue(new RegExp(`^see @?${picked} sooner and the rest$`));
+    });
+  }
 
   test("arrows move the selection and Escape puts the list away", async ({ page }) => {
     await signIn(page);

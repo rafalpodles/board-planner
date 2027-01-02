@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { caretCoordinates, type CaretPoint } from "@/lib/caret";
 
 export interface Suggestion {
@@ -125,6 +125,16 @@ export function useTriggerAutocomplete(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [triggers]);
 
+  const caretAfterPick = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const caret = caretAfterPick.current;
+    const textarea = textareaRef.current;
+    if (caret === null || !textarea) return;
+    caretAfterPick.current = null;
+    textarea.focus();
+    textarea.setSelectionRange(caret, caret);
+  });
+
   const choose = useCallback(
     (suggestion: Suggestion) => {
       const textarea = textareaRef.current;
@@ -132,15 +142,9 @@ export function useTriggerAutocomplete(
 
       const value = textarea.value;
       const next = value.slice(0, open.start) + suggestion.insert + " " + value.slice(open.caret);
+      caretAfterPick.current = open.start + suggestion.insert.length + 1;
       onChange(next);
       close();
-
-      // After the state lands, or the browser puts the caret back where React re-rendered it
-      const caret = open.start + suggestion.insert.length + 1;
-      requestAnimationFrame(() => {
-        textarea.selectionStart = textarea.selectionEnd = caret;
-        textarea.focus();
-      });
     },
     [open, textareaRef, onChange, close]
   );

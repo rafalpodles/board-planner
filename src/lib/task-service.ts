@@ -1,5 +1,7 @@
 import { creationRights } from "@/lib/permissions";
 import { HydratedDocument, Types } from "mongoose";
+import { raiseBoardVersion } from "@/lib/board-version";
+import { QUIET_MS } from "@/lib/run-state";
 import { connectDB } from "@/lib/db";
 import { Task } from "@/models/task";
 import {
@@ -79,7 +81,7 @@ import {
 } from "@/lib/task-hold";
 import { withApprovals } from "@/lib/approvals";
 import { judgeRules, leavesRules, needsPullRequest, RULE_PATHS, type RuleBoard, type Unread } from "@/lib/column-rules";
-import { recordRuleOverride, recordRuleRefusal, rereadForRules, rereadOne, ruleRefusal, type Asking, type RereadDepth, type RuleRefusal } from "@/lib/rule-evidence";
+import { recordRuleOverride, recordRuleRefusal, rereadForRules, rereadOne, ruleRefusal, whyUnread, type Asking, type RereadDepth, type RuleRefusal } from "@/lib/rule-evidence";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { withAiMark } from "@/lib/pm/username";
 import { nameMentions } from "@/lib/mention-names";
@@ -901,6 +903,7 @@ const ruleAnswer = ({ override = null, reread = "full", repeated = false }: Rule
   asked: [],
   unread: null,
   confirmed: [],
+  doubted: new Map(),
 });
 
 /**
@@ -935,7 +938,8 @@ async function meetRules(
     await rereadForRules(db, projectId, task, answer);
     return "again";
   }
-  const { unread, repeated, waits } = answer;
+  const { repeated, waits } = answer;
+  const unread = whyUnread(missing, task.linkedPRs, answer);
   await recordRuleRefusal(db, { projectId, taskId: String(task._id), actorId, missing, column, unread, repeated, waits });
   return ruleRefusal(board, column, missing, `${key} was not moved to`, unread);
 }
@@ -996,9 +1000,11 @@ export async function changeStatus(
   // The boolean form is the old signature; kept so a caller passing `true` still means force
   const asked: StatusChangeOptions = typeof options === "boolean" ? { force: options } : options;
   const answer = ruleAnswer(asked.rules ?? {}, asked.holdActor ?? UNATTENDED, actorId, asked.workerId);
-  return settled(asked.holdActor ?? UNATTENDED, async (echoed) =>
+  const result = await settled(asked.holdActor ?? UNATTENDED, async (echoed) =>
     echoed.includes("status") ? null : writeStatus(db, projectId, taskId, status, actorId, asked, answer)
   );
+  if (!result.ok && answer.stored) await raiseBoardVersion(db, projectId);
+  return result;
 }
 
 async function writeStatus(
@@ -1051,7 +1057,7 @@ async function writeStatus(
   const byItsHolder = !!conflict && !!callerWorkerId && conflict.workerId === callerWorkerId;
 
   const ruledTask = await withApprovals(db, projectId, projectColumns, status, oldTask);
-  const hold = judgeHold({ ...ruledTask, confirmed: answer.confirmed, asked: answer.asked }, { status }, holdActor, projectColumns);
+  const hold = judgeHold({ ...ruledTask, confirmed: answer.confirmed, asked: answer.asked, doubted: answer.doubted }, { status }, holdActor, projectColumns);
   const key = taskKeyOf(projectColumns?.key, oldTask.taskNumber);
 
   if (!force && (leavesColumn || hold.takes) && conflict && !byItsHolder) {
@@ -1387,13 +1393,15 @@ export async function updateTask(
   { whileAssignedTo = null, holdActor = UNATTENDED, rules = {} }: { whileAssignedTo?: string | null; holdActor?: HoldActor; rules?: RuleOptions } = {}
 ): Promise<TaskServiceResult> {
   const answer = ruleAnswer(rules, holdActor, actorId);
-  return settled(holdActor, async (left) => {
+  const result = await settled(holdActor, async (left) => {
     // A position belongs to a column, so it goes with the move
     const dropped = left.includes("status") ? [...left, "order"] : left;
     const fields = Object.fromEntries(Object.entries(body).filter(([name]) => !dropped.includes(name)));
     if (left.length > 0 && Object.keys(fields).length === 0) return null;
     return writeTask(db, projectId, taskId, fields, actorId, force, onWhoseInstruction, { whileAssignedTo, holdActor }, answer);
   });
+  if (!result.ok && answer.stored) await raiseBoardVersion(db, projectId);
+  return result;
 }
 
 const valueAt = (task: object, path: string): unknown =>
@@ -1705,7 +1713,7 @@ async function writeTask(
     ...(updates.checklist !== undefined ? { checklist: asStored(updates.checklist as ChecklistInput[]) } : {}),
   };
   const ruledTask = leavesColumn ? await withApprovals(db, projectId, keyAndColumns, String(updates.status), oldTask) : oldTask;
-  const hold = judgeHold({ ...ruledTask, confirmed: answer.confirmed, asked: answer.asked }, write, holdActor, keyAndColumns);
+  const hold = judgeHold({ ...ruledTask, confirmed: answer.confirmed, asked: answer.asked, doubted: answer.doubted }, write, holdActor, keyAndColumns);
   const undone = leavesColumn || !(handsOver || renamesAgent) ? "moved" : "reassigned";
   if (hold.conflict) return refuseHold(db, hold.conflict, taskKey, holdActor, undone);
   const back = hold.guarded ? takenBackFrom(oldTask, holdActor) : null;
@@ -2268,6 +2276,7 @@ async function createNextRecurrence(
     order: 0,
     createdBy: userId,
   });
+  await raiseBoardVersion(db, projectId);
 
   await logActivity(
     db,
@@ -2872,7 +2881,7 @@ export function phaseFrom(value: unknown): string | null {
 export async function recordTaskPhase(db: ScopedDb, event: TaskPhaseUpdate): Promise<boolean> {
   await connectDB();
 
-  const result = await db.Task.updateOne(
+  const before = await db.Task.findOneAndUpdate(
     {
       _id: event.taskId,
       "execution.workerId": event.workerId,
@@ -2890,10 +2899,16 @@ export async function recordTaskPhase(db: ScopedDb, event: TaskPhaseUpdate): Pro
         "execution.phaseAt": new Date(),
         "execution.phaseSeq": event.seq,
       },
-    }
-  );
+    },
+    { returnDocument: "before", timestamps: false, projection: { project: 1, "execution.phase": 1, "execution.phaseAt": 1, "execution.startedAt": 1 } }
+  ).lean();
+  if (!before) return false;
 
-  return result.matchedCount > 0;
+  // A worker repeats its phase on every tool call. That only keeps a card from going quiet, which the board's poll shows; a card already quiet is told
+  const heardAt = before.execution?.phaseAt ?? before.execution?.startedAt;
+  const wasQuiet = !!heardAt && Date.now() - heardAt.getTime() > QUIET_MS;
+  if (before.execution?.phase !== event.phase || wasQuiet) await raiseBoardVersion(db, before.project);
+  return true;
 }
 
 // What a reader may see of a run. The subdocument carries more — runId is the authorization scope

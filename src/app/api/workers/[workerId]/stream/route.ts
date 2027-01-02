@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
+import { eventStream } from "@/lib/event-stream";
 import { withWorker } from "@/lib/middleware";
 import { registerWorkerStream, unregisterWorkerStream } from "@/lib/worker-events";
 
 const PING_MS = 15_000;
+// The first bytes end a worker's growing wait between attempts, so a server that dies at once must not send any
+const OPEN_AFTER_MS = 5_000;
 
 export const GET = withWorker(async (_request, { worker }) => {
   if (!worker.enabled) {
@@ -10,35 +13,8 @@ export const GET = withWorker(async (_request, { worker }) => {
   }
 
   const workerId = String(worker._id);
-  const encoder = new TextEncoder();
-  let ping: ReturnType<typeof setInterval> | null = null;
-  let streamController: ReadableStreamDefaultController<Uint8Array> | null = null;
-
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      streamController = controller;
-      registerWorkerStream(workerId, controller);
-      ping = setInterval(() => {
-        try {
-          controller.enqueue(encoder.encode(": ping\n\n"));
-        } catch {
-          if (ping) clearInterval(ping);
-          unregisterWorkerStream(workerId, controller);
-        }
-      }, PING_MS);
-    },
-    cancel() {
-      if (ping) clearInterval(ping);
-      if (streamController) unregisterWorkerStream(workerId, streamController);
-    },
-  });
-
-  return new Response(stream, {
-    headers: {
-      "Content-Type": "text/event-stream",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
-      "X-Accel-Buffering": "no",
-    },
+  return eventStream(PING_MS, ({ send }) => {
+    registerWorkerStream(workerId, send);
+    return { openAfterMs: OPEN_AFTER_MS, close: () => unregisterWorkerStream(workerId, send) };
   });
 });

@@ -651,6 +651,70 @@ describe("The Now view (BP-1247)", () => {
   });
 });
 
+describe("J and K in the list while other people change the board (BP-1284)", () => {
+  const row = (n: number, order: number) => ({ ...tasks[0], _id: `t${n}`, taskNumber: n, title: `Task ${n}`, order }) as ApiTask;
+  const view = (...shown: number[]) => (
+    <ProjectBoardView board={makeBoard({ tasks: shown.map(row), viewMode: "list" })} />
+  );
+  const press = (key: string) => fireEvent.keyDown(document, { key });
+  const ringed = () => [...document.querySelectorAll("tr.ring-2")].map((el) => el.textContent?.match(/Task \d/)?.[0]);
+  const scrolled = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+
+  beforeEach(() => {
+    localStorage.clear();
+    push.mockClear();
+    scrolled.mockClear();
+  });
+
+  it("stays on the task, not on its place, so Enter opens what the reader chose, and scrolls nothing", () => {
+    const { rerender } = render(view(1, 2, 3));
+    press("j");
+    press("j");
+    expect(ringed()).toEqual(["Task 2"]);
+    const before = scrolled.mock.calls.length;
+
+    rerender(view(9, 1, 2, 3));
+    expect(ringed()).toEqual(["Task 2"]);
+    expect(scrolled.mock.calls.length).toBe(before);
+    press("Enter");
+    expect(push.mock.calls).toEqual([["/projects/p1/tasks/2"]]);
+  });
+
+  it.each([
+    ["j", "Task 3"],
+    ["k", "Task 1"],
+  ])("opens nothing once the task has left, and %s goes on from where it was", (key, next) => {
+    const { rerender } = render(view(8, 9, 1, 2, 3));
+    for (let i = 0; i < 4; i++) press("j");
+    expect(ringed()).toEqual(["Task 2"]);
+    rerender(view(9, 1, 2, 3));
+    rerender(view(9, 1, 3));
+    expect(ringed()).toEqual([]);
+    press("Enter");
+    expect(push).not.toHaveBeenCalled();
+
+    press(key);
+    expect(ringed()).toEqual([next]);
+  });
+
+  it("stops at either end", () => {
+    render(view(1, 2));
+    press("k");
+    expect(ringed()).toEqual(["Task 1"]);
+    press("k");
+    for (let i = 0; i < 4; i++) press("j");
+    expect(ringed()).toEqual(["Task 2"]);
+  });
+
+  it("goes to the last task when the one in focus was last and has left", () => {
+    const { rerender } = render(view(1, 2, 3));
+    for (let i = 0; i < 3; i++) press("j");
+    rerender(view(1, 2));
+    press("j");
+    expect(ringed()).toEqual(["Task 2"]);
+  });
+});
+
 describe("The board view with a filter that matches nothing", () => {
   beforeEach(() => localStorage.clear());
 

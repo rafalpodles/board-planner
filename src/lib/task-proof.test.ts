@@ -1,5 +1,7 @@
 import { Types } from "mongoose";
 import { beforeEach, describe, expect, it } from "vitest";
+import { pullRequestLook, pullRequestStatusText } from "@/components/tasks/PullRequestBadge";
+import { judgeRules } from "./column-rules";
 import { reduceRequired } from "./github";
 import { MAX_RUNS_READ, taskProofs } from "./task-proof";
 
@@ -187,6 +189,33 @@ describe("where the base branch requires a check", () => {
     ["and everything else was skipped", [ran("macOS", "skipped"), ran("gate", "skipped")], { verdict: "notProven", against: ["nothingRan"] }],
   ])("that one decides: it %s", async (_which, checks, expected) => {
     expect(await first([link(1, { ...reduceRequired(required, checks, null) })])).toMatchObject(expected);
+  });
+
+  const shipped = {
+    repositoryUrl: REPO,
+    columns: [{ id: "shipped", label: "Shipped", color: "#111111", role: "done", order: 0 }],
+    columnRules: [{ column: "shipped", rule: "ci", categories: ["Bug"] }],
+  } as never;
+
+  it.each([
+    ["passed", [ran("gate", "success")], ["success", "gate passed"], "proven", undefined],
+    ["failed", [ran("gate", "failure"), ran("macOS", "success")], ["failure", "gate failed"], "notProven", "ci_failed"],
+    ["has not reported", [ran("macOS", "success")], ["running", "not reported: gate"], "waiting", "ci_not_reported"],
+    ["was skipped with all others", [ran("gate", "skipped"), ran("macOS", "neutral")], ["notPassed", "nothing ran in CI"], "notProven", "ci_not_passed"],
+    ["was skipped and another passed", [ran("gate", "skipped"), ran("macOS", "success")], ["notPassed", "no full pass from CI"], "notProven", "ci_not_passed"],
+    ["was skipped and another was cancelled", [ran("gate", "skipped"), ran("macOS", "cancelled")], ["notPassed", "no full pass from CI"], "notProven", "ci_not_passed"],
+  ])("the badge, the proof and a column's rule say the same when it %s", async (_which, checks, badge, verdict, reason) => {
+    const said = link(1, { ...reduceRequired(required, checks, null), number: 1 });
+    expect([pullRequestLook(said), pullRequestStatusText(said)]).toEqual(badge);
+    expect((await first([said])).verdict).toBe(verdict);
+    expect(judgeRules(shipped, "shipped", { category: "Bug", linkedPRs: [said] }).missing[0]?.reason).toBe(reason);
+  });
+
+  it.each(["open", "merged"] as const)("they say the same of an %s one whose pass a newer run may have replaced", async (state) => {
+    const said = link(1, { ...reduceRequired(required, [ran("gate", "success")], null), number: 1, state, ciDoubted: true });
+    expect(pullRequestStatusText(said)).toBe(state === "open" ? "checks not read" : "merged");
+    expect(await first([said])).toMatchObject({ ci: "unknown", ciUrl: null, verdict: "notProven" });
+    expect(judgeRules(shipped, "shipped", { category: "Bug", linkedPRs: [said] }).missing[0]?.reason).toBe("unread");
   });
 });
 
@@ -484,8 +513,19 @@ describe("a report", () => {
     const proof = await first([link(1)]);
     expect(proof.reports).toHaveLength(20);
     expect(proof.omitted).toBe(11);
+    expect(proof).not.toHaveProperty("omittedRefused");
     expect(proof.reports[0].checks).toEqual([refused]);
     expect(proof.verdict).toBe("notProven");
+  });
+
+  it("says how many of those cut are refusals, whichever way each was refused", async () => {
+    runs = [
+      ...Array.from({ length: 20 }, (_, i) => run(i, { pullRequests: [on(1, HEAD, [passed])] })),
+      run(30, { pullRequests: [on(1, OLDER, [refused])] }),
+      run(31, { outcome: "refused", refusedBy: "review", pullRequests: [on(1, OLDER, [passed])] }),
+      run(32, { pullRequests: [on(1, OLDER, [passed])] }),
+    ];
+    expect(await first([link(1)])).toMatchObject({ omitted: 3, omittedRefused: 2 });
   });
 });
 

@@ -5,6 +5,7 @@ import { silenceBoardPoll } from "./board-poll";
 import { McpSession } from "./mcp";
 import { E2E_MONGODB_URI, API_TOKEN, PROJECT_ID, PROJECT_KEY, SIBLING_TASK_NUMBER, seed } from "./seed";
 import { signIn } from "./session";
+import { cutBoardSignal } from "./board-poll";
 
 /**
  * BP-916. An epic is a task with children, and until now the board could not say how far one was:
@@ -17,6 +18,7 @@ import { signIn } from "./session";
  */
 
 test.beforeEach(seed);
+test.beforeEach(({ page }) => cutBoardSignal(page));
 
 const BOARD = `/projects/${PROJECT_KEY}`;
 const PHONE = { width: 390, height: 780 };

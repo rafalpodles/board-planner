@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
+import { REPOSITORY_DOCS_URL } from "@/lib/docs-urls";
 import { webhookDeliveryStatus } from "@/lib/webhook-delivery-status";
 import { useDraft } from "@/hooks/use-draft";
 import { clearsStoredToken } from "@/lib/host-bound-secrets";
@@ -577,7 +578,11 @@ export function IntegrationsSection({
               }
             : undefined
         }
-        description="One URL, whoever hosts it. Pull-request linking parses it, a worker is told to fetch it, and pasting a GitHub or GitLab address is what adds that connection below."
+        description={
+          <a href={REPOSITORY_DOCS_URL} target="_blank" rel="noreferrer" className="text-primary underline">
+            How Repositories Work
+          </a>
+        }
       >
         <SettingRow
           label="Repository URL"
@@ -594,7 +599,7 @@ export function IntegrationsSection({
             <p className="mt-1.5 text-xs text-text-muted">
               {providerLabel
                 ? `Recognised as ${providerLabel}, so its connection is listed below.`
-                : "Not a host this instance recognises. A self-hosted GitLab is recognised once its GitLab host below is saved, and a GitHub Enterprise host once the operator has pointed this instance at it; anything else links no pull requests."}
+                : "This host links no pull requests. For a self-hosted GitLab, save its host below."}
             </p>
           )}
         </SettingRow>
@@ -656,9 +661,7 @@ export function IntegrationsSection({
               )}
               {more.value.rows.length > 0 && (
                 <p className="text-xs text-text-muted">
-                  With several repositories a task is claimed only by a machine that holds a checkout of every one,
-                  and a worker new enough to run them together (from 1.10.0). Project settings → Workers shows which
-                  machines do.
+                  Only a machine with a checkout of every one takes this project&apos;s tasks.
                 </p>
               )}
             </div>

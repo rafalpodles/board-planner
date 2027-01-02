@@ -302,6 +302,38 @@ describe.skipIf(!uri)("a person's approval of a pull request, through the real r
     });
   });
 
+  describe("what an open board is told (BP-1248)", () => {
+    const version = async () => (await db.Project.findById(projectId, "boardVersion").lean())!.boardVersion ?? 0;
+    const head = async (id: string) => (await db.Task.findById(id).lean())!.linkedPRs![0].headSha;
+
+    it("is one change for an approval given and one for it withdrawn", async () => {
+      const id = await task();
+      expect((await approve(id)).status).toBe(200);
+      expect(await version()).toBe(1);
+      expect((await withdraw(id)).status).toBe(200);
+      expect(await version()).toBe(2);
+    });
+
+    it.each(["GitHub", "GitLab"])("is the commit %s named, though the approval is refused for it", async (site) => {
+      if (site === "GitLab") await onGitlab();
+      const url = site === "GitLab" ? "https://gitlab.com/acme/app/-/merge_requests/7" : URL7;
+      const id = await task(link(site === "GitLab" ? { provider: "gitlab", url } : {}));
+      push(B);
+      expect((await approve(id, "member", A, url)).status).toBe(409);
+      expect(await head(id)).toBe(B);
+      expect(await version()).toBe(1);
+    });
+
+    it("is nothing when the approval is refused and nothing was read", async () => {
+      const id = await task();
+      host.down = true;
+      expect((await approve(id, "member", B)).status).toBe(409);
+      expect((await withdraw(id)).status).toBe(404);
+      expect((await approve(id, "adminToken")).status).toBe(403);
+      expect(await version()).toBe(0);
+    });
+  });
+
   describe("the commit the person saw", () => {
     it("is refused with 409 and the new one when the head has moved, though the board had not read it yet", async () => {
       const id = await task();

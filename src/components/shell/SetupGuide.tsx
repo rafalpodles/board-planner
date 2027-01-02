@@ -236,7 +236,6 @@ export function SetupGuidePanel({
       })}
 
       <p className="px-1.5 pt-2 text-caption leading-snug text-text-muted">
-        Steps tick themselves when you do them.{" "}
         <Button
           type="button"
           variant="link"

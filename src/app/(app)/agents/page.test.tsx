@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup, act, fireEvent } from "@testing-library/react";
-import type { ApiAgentBlock } from "@/types";
+import type { ApiAgent, ApiAgentBlock } from "@/types";
 
 const isAdmin = vi.hoisted(() => ({ value: true }));
 vi.mock("@/hooks/use-auth", () => ({
@@ -9,22 +9,25 @@ vi.mock("@/hooks/use-auth", () => ({
 }));
 vi.mock("@/hooks/use-projects", () => ({ useProjects: () => ({ projects: [] }) }));
 const catalog = vi.hoisted(() => ({
+  agents: [] as ApiAgent[],
   steps: [] as ApiAgentBlock[],
   gates: [] as ApiAgentBlock[],
   updateBlock: vi.fn(),
   addBlock: vi.fn(),
+  removeBlock: vi.fn(),
+  removeAgent: vi.fn(),
 }));
 vi.mock("./store", () => ({
   useStore: () => ({
     loading: false,
-    allAgents: [],
+    allAgents: catalog.agents,
     allSteps: catalog.steps,
     allGates: catalog.gates,
     addAgent: vi.fn(),
     addBlock: catalog.addBlock,
     updateBlock: catalog.updateBlock,
-    removeBlock: vi.fn(),
-    removeAgent: vi.fn(),
+    removeBlock: catalog.removeBlock,
+    removeAgent: catalog.removeAgent,
   }),
 }));
 
@@ -35,8 +38,11 @@ afterEach(() => {
   isAdmin.value = true;
   catalog.steps = [];
   catalog.gates = [];
+  catalog.agents = [];
   catalog.updateBlock.mockReset();
   catalog.addBlock.mockReset();
+  catalog.removeBlock.mockReset();
+  catalog.removeAgent.mockReset();
 });
 
 async function openTab(label: string) {
@@ -197,7 +203,7 @@ describe("editing a step shows what it runs as", () => {
 
     expect(screen.queryByLabelText("Model")).toBeNull();
     expect(screen.queryByLabelText("What It May Touch")).toBeNull();
-    expect(screen.getByText(/calls no model/)).not.toBeNull();
+    expect(screen.getByText(/with no prompt or model/)).not.toBeNull();
   });
 
   it("shows a step with no model of its own as running the worker's, rather than as Opus", async () => {
@@ -337,6 +343,117 @@ describe("who is offered Delete on a block", () => {
     await openTab("Steps");
 
     expect(screen.queryByRole("button", { name: "Delete Mine" })).not.toBeNull();
+  });
+});
+
+describe("deleting a gate or a step", () => {
+  const step: ApiAgentBlock = { ...IMPLEMENT, _id: "b-mine", key: "mine", name: "Mine", builtIn: false };
+  const gate: ApiAgentBlock = { ...step, kind: "gate", gateKind: "diff-size", prompt: "" };
+  const press = (name: string) => act(async () => fireEvent.click(screen.getByRole("button", { name })));
+
+  async function ask(tab: "Steps" | "Gates") {
+    catalog.steps = [step];
+    catalog.gates = [gate];
+    await openTab(tab);
+    await press("Delete Mine");
+  }
+
+  it.each([
+    ["Steps", "Its text cannot be brought back."],
+    ["Gates", "It cannot be brought back."],
+  ] as const)("asks first on %s, and deletes nothing when cancelled", async (tab, loss) => {
+    await ask(tab);
+
+    expect(screen.getByRole("dialog", { name: "Delete Mine?" }).textContent).toContain(loss);
+    await press("Cancel");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(catalog.removeBlock).not.toHaveBeenCalled();
+  });
+
+  it.each(["Steps", "Gates"] as const)("deletes the one asked about on %s, and gives the focus to the page's button", async (tab) => {
+    catalog.removeBlock.mockImplementation(async () => {
+      catalog.steps = [];
+      catalog.gates = [];
+    });
+    await ask(tab);
+    await press("Delete");
+
+    expect(catalog.removeBlock.mock.calls).toEqual([["b-mine"]]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: `New ${tab.slice(0, -1)}` }));
+  });
+
+  it("keeps the question open with the reason when it is refused, and forgets it the next time", async () => {
+    catalog.removeBlock.mockRejectedValue(new Error("Still used by Uses it. Take it out of those agents first."));
+    await ask("Steps");
+    await press("Delete");
+
+    expect(screen.getByRole("alert").textContent).toBe("Still used by Uses it. Take it out of those agents first.");
+    await press("Cancel");
+    await press("Delete Mine");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("deleting an agent", () => {
+  const agent = (scope: ApiAgent["scope"], name: string) =>
+    ({
+      _id: `a-${scope}`,
+      name,
+      scope,
+      builtIn: scope === "global",
+      composition: { analysis: [], implementation: [], verification: [], delivery: [] },
+    }) as unknown as ApiAgent;
+  const press = (name: string) => act(async () => fireEvent.click(screen.getByRole("button", { name })));
+
+  beforeEach(() => {
+    catalog.agents = [agent("user", "Mine"), agent("project", "The board's"), agent("global", "Ships")];
+  });
+
+  it.each(["Mine", "The board's"])("asks first about %s, and deletes nothing when cancelled", async (name) => {
+    render(<AgentsPage />);
+    await press(`Delete ${name}`);
+
+    expect(screen.getByRole("dialog", { name: `Delete ${name}?` }).textContent).toContain(
+      "It cannot be brought back; its steps and gates stay."
+    );
+    await press("Cancel");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(catalog.removeAgent).not.toHaveBeenCalled();
+  });
+
+  it("does not open the agent's own page when its cross is pressed", () => {
+    render(<AgentsPage />);
+
+    expect(fireEvent.click(screen.getByRole("button", { name: "Delete Mine" }))).toBe(false);
+  });
+
+  it.each([
+    ["Mine", "a-user"],
+    ["The board's", "a-project"],
+  ])("deletes %s, the last of its list, and gives the focus to the page's button", async (name, id) => {
+    catalog.removeAgent.mockImplementation(async () => {
+      catalog.agents = catalog.agents.filter((each) => each._id !== id);
+    });
+    render(<AgentsPage />);
+    await press(`Delete ${name}`);
+    await press("Delete");
+
+    expect(catalog.removeAgent.mock.calls).toEqual([[id]]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "New Agent" }));
+  });
+
+  it("keeps the question open with what still uses it, and forgets it the next time", async () => {
+    catalog.removeAgent.mockRejectedValue(new Error("Still in use by task BP-5. Point those elsewhere first."));
+    render(<AgentsPage />);
+    await press("Delete Mine");
+    await press("Delete");
+
+    expect(screen.getByRole("alert").textContent).toBe("Still in use by task BP-5. Point those elsewhere first.");
+    await press("Cancel");
+    await press("Delete Mine");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 

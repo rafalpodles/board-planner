@@ -51,7 +51,7 @@ import { assigneeToShow, assigneeOptions } from "./assignee-display";
 import type { AnyColumn } from "@/lib/columns";
 import { MAX_RECURRENCE_INTERVAL, clampInterval } from "@/lib/recurrence";
 import { formatDateOnly } from "@/lib/date-only";
-import { UPGRADE_HREF } from "@/lib/machine-limit-copy";
+import { HELD_BY_PLAN, UPGRADE_HREF } from "@/lib/machine-limit-copy";
 import { providerLabel, signInCommands } from "@/lib/agent-kinds";
 
 const RECURRENCE_UNITS: Record<RecurrenceFrequency, string> = {
@@ -223,59 +223,47 @@ function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }
     case "machine-disabled":
       return ctx.viewerIsInstanceAdmin ? (
         <>
-          Your machine is switched off in{" "}
+          Your machine is switched off. Switch it back on in{" "}
           <a href="/settings/workers" className="underline">
             Settings → Workers
           </a>
-          , so it takes no work; switch it back on there.
+          .
         </>
       ) : (
-        <>
-          An admin switched your machine off, so it takes no work, and only an
-          admin can switch it back on.
-        </>
+        <>An admin switched your machine off. Ask an admin to switch it back on.</>
       );
     case "machine-paused":
     case "machine-stopped": {
       const done = blocker.reason === "machine-paused" ? "paused" : "stopped";
       if (ctx.haltedBy === "machine") {
-        return (
-          <>
-            Your machine is connected but not taking work: it was {done} on the machine itself.
-            Resume it from the menubar app there.
-          </>
-        );
+        return <>Your machine was {done} on the machine itself. Resume it from its menubar app.</>;
       }
       // The board's own pause or stop comes from the fleet console, which only an instance admin
       // opens — and the menubar app's Resume lifts it too
       return ctx.viewerIsInstanceAdmin ? (
         <>
-          Your machine is connected but not taking work: it is {done}. Resume it in{" "}
+          Your machine is {done}. Resume it in{" "}
           <a href="/settings/workers" className="underline">
             Settings → Workers
-          </a>
-          , or from the menubar app on that machine.
+          </a>{" "}
+          or from its menubar app.
         </>
       ) : (
-        <>
-          Your machine is connected but not taking work: an admin {done} it. Resume it from
-          the menubar app on that machine, or ask an admin to.
-        </>
+        <>An admin {done} your machine. Resume it from its menubar app, or ask an admin to.</>
       );
     }
     case "machine-held":
       return (
         <>
-          Your machine is connected but not taking work: the Free plan runs one machine per
-          organisation, and another one was connected first.{" "}
+          {HELD_BY_PLAN}{" "}
           {ctx.viewerIsInstanceAdmin ? (
             <a href={UPGRADE_HREF} className="underline">
               Upgrade to Pro
             </a>
           ) : (
             "An admin can upgrade to Pro"
-          )}{" "}
-          to use it too.
+          )}
+          .
         </>
       );
     case "machine-unbound":
@@ -288,37 +276,26 @@ function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }
     case "machine-missing-repository":
       return (
         <>
-          This board runs a task in all of its repositories at once, and your machine has no checkout of{" "}
-          {orList(ctx.missingRepositories)}. Clone {ctx.missingRepositories.length === 1 ? "it" : "them"} on that
-          machine, next to the others, and it takes the task.
+          Your machine has no checkout of {orList(ctx.missingRepositories)}. Clone{" "}
+          {ctx.missingRepositories.length === 1 ? "it" : "them"} there, next to the others.
         </>
       );
     case "machine-needs-update":
+      return <>Your machine&apos;s worker is too old for this board. Update it.</>;
+    case "machine-lacks-cli":
       return (
         <>
-          Your machine has this board&apos;s checkouts, but its worker is too old to run this board&apos;s
-          tasks: it lists several repositories or names its own gate commands. Update the worker on that
-          machine.
-        </>
-      );
-    case "machine-lacks-cli": {
-      const labels = ctx.agentLacks.map(providerLabel);
-      return (
-        <>
-          This task&apos;s agent runs on {labels.join(" and ")}, and{" "}
-          {ctx.agentLacksTogether
-            ? "none of your machines runs both. Sign in to the one it lacks on one of them"
-            : `none of your machines can run ${labels.length === 1 ? "it" : "them"}. Sign in on one of them`}
+          This task&apos;s agent needs {ctx.agentLacks.map(providerLabel).join(" and ")}
+          {ctx.agentLacksTogether && " on one machine"}. Sign in on your machine
           <SignInCommands providers={ctx.agentLacks} /> and restart its worker, or choose another agent.
         </>
       );
-    }
     case "machine-refuses-gates":
       return (
         <>
-          This task&apos;s agent has a build or test gate, and your machines take no task with one from this board
-          {ctx.gatesRefusedReason ? `: ${ctx.gatesRefusedReason}. Fix that` : ". Fix their checkouts"}, or compose an
-          agent without those gates in Agents.
+          Your machine cannot run the build or test gate of this task&apos;s agent
+          {ctx.gatesRefusedReason ? `: ${ctx.gatesRefusedReason}. Fix that` : ". Fix its checkout"}, or choose
+          another agent.
         </>
       );
     case "machines-split": {
@@ -326,9 +303,8 @@ function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }
       const labels = lacks.map(providerLabel).join(" and ");
       return (
         <>
-          This task&apos;s agent runs on {labels} and has a build or test gate, and none of your machines can do
-          both. Where {labels} can run, this board&apos;s checkout refuses those gates{reason ? `: ${reason}` : ""}.
-          Fix that, or sign in to {labels} on another machine
+          This task&apos;s agent needs {labels} and its build or test gate on one machine. Where {labels} runs, the
+          gate does not{reason ? `: ${reason}` : ""}. Fix that, sign in to {labels} on another machine
           <SignInCommands providers={lacks} /> and restart its worker, or choose another agent.
         </>
       );

@@ -3,16 +3,16 @@ import { connectDB } from "@/lib/db";
 import { logInstanceAudit } from "@/lib/instanceAudit";
 import { machineRefusal } from "@/lib/machine-refusal";
 import { withAdmin } from "@/lib/middleware";
-import { readAuthenticatedJsonBody } from "@/lib/request-body";
+import { readJsonBody } from "@/lib/request-body";
 import { CHANGED_MEANWHILE, restoreSkill, toApiSkill } from "@/lib/skills";
 
 export const POST = withAdmin(async (request, { params, user, db }) => {
   const refused = machineRefusal(user);
   if (refused) return refused;
   await connectDB();
-  const read = await readAuthenticatedJsonBody(request);
+  const read = await readJsonBody<{ revision: number }>(request);
   if (!read.ok) return read.response;
-  const { revision } = read.value ?? {};
+  const { revision } = read.value;
   if (!Number.isInteger(revision)) {
     return NextResponse.json({ error: "revision is required: the one the skill had when it was read" }, { status: 400 });
   }
