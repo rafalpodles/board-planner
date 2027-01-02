@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TaskCard } from "@/components/kanban/TaskCard";
+import { formatMoment } from "@/lib/connection-health";
 import type { ApiBoardTask, ApiTaskHold } from "@/types";
 import { HoldLabel } from "./HoldLabel";
 import { HoldPanel } from "./HoldPanel";
@@ -106,6 +107,34 @@ describe("the agent session on a task's page", () => {
     show({ back: { column: "Ready", assignee: null } });
     fireEvent.click(screen.getByRole("button", { name: "Take It Back" }));
     expect(screen.getByRole("dialog").textContent).toContain("goes to Ready and nobody is assigned to it");
+  });
+
+  it("promises no column and no person the page does not know", () => {
+    show({ back: undefined });
+    fireEvent.click(screen.getByRole("button", { name: "Take It Back" }));
+    expect(screen.getByRole("dialog").textContent).toContain("stops holding this task. What the agent has already written stays on its machine.");
+    expect(screen.getByRole("dialog").textContent).not.toMatch(/goes to|assigned/);
+  });
+
+  it("tells the time of a hold it did not know in its own format", async () => {
+    const other = hold({ since: "2027-01-02T04:06:07.890Z", client: "Codex", user: { username: "ola", fullName: "Ola Reed" } });
+    api.del.mockRejectedValue(Object.assign(refusal("TP-1 was not taken back: … since 2027-01-02T04:06:07.890Z (UTC)."), { body: { holdConflict: other } }));
+    show();
+    takeItBack();
+    const said = (await screen.findByRole("alert")).textContent;
+    expect(said).toBe(`TP-1 was not taken back: the hold on it is no longer the one this page showed. Ola Reed has held it through Codex since ${formatMoment(new Date(other.since))}.`);
+    expect(said).not.toContain("2027-01-02T");
+  });
+
+  it("says that it was taken back when the page could not be read again", async () => {
+    const page = show();
+    takeItBack();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("status")));
+    expect(document.activeElement!.textContent).toBe("You took this task back from Maya Stone's session. The page could not be refreshed, so it still shows the task as it was. Reload it.");
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByText("Maya Stone")).toBeNull();
+    page.rerender(panel());
+    expect(screen.getByRole("status").textContent).toBe("You took this task back from Maya Stone's session.");
   });
 
   it("hands the focus to one line that says it was taken back", async () => {
