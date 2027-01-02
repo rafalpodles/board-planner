@@ -75,6 +75,11 @@ is told that the worker runs these checks after it, so its summary does not clai
 never run. A Claude Code step is also told it has no shell, which it has not; a Codex step is not,
 because Codex reads and edits the repository through its own shell (BP-1138).
 
+The run's record sends the board the same by name and result, with the address of each pull request
+and the commit pushed to it. Only what judged exactly that commit is listed: a gate that ran before a
+later commit, that could not run or that was never reached is absent, and absent is not passed
+(BP-1257).
+
 ## Configuration
 
 Bootstrap is everything the worker needs before it can even register — where the server is, how
