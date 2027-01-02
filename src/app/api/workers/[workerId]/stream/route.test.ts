@@ -70,14 +70,27 @@ describe("GET /api/workers/:workerId/stream", () => {
   it("delivers a command to the worker it is for, and pings every 15 s", async () => {
     const { response, read, leave } = await open();
     expect(response.headers.get("Content-Type")).toBe("text/event-stream");
-    expect(await read()).toBe(OPEN);
+    const first = read();
+    await vi.advanceTimersByTimeAsync(0);
 
     publishToWorker("somebody-else", { command: "resume" });
     publishToWorker(WORKER_ID, { command: "pause" });
-    expect(await read()).toBe('event: command\ndata: {"command":"pause"}\n\n');
+    expect(await first).toBe('event: command\ndata: {"command":"pause"}\n\n');
 
     await vi.advanceTimersByTimeAsync(15_000);
+    expect(await read()).toBe(OPEN);
     expect(await read()).toBe(PING);
+    await leave();
+  });
+
+  it("sends nothing for its first 5 s, so a server that dies at once does not end a worker's growing wait (BP-1322)", async () => {
+    const { read, leave } = await open();
+    const heard = vi.fn();
+    void read().then(heard);
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(heard).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(heard).toHaveBeenCalledWith(OPEN);
     await leave();
   });
 
@@ -92,8 +105,10 @@ describe("GET /api/workers/:workerId/stream", () => {
       await GET(request(), ctx());
       await (await GET(request(), ctx())).body!.cancel();
       const { read, leave } = await open();
-      await read();
+      const waiting = read();
+      await vi.advanceTimersByTimeAsync(0);
       await leave();
+      await waiting;
     }
     expect(left()).toEqual(NOTHING);
     expect(unregisterWorkerStream).toHaveBeenCalledTimes(300);
@@ -101,13 +116,15 @@ describe("GET /api/workers/:workerId/stream", () => {
 
   it("keeps the newer stream when the one it replaced ends", async () => {
     const first = await open();
-    await first.read();
+    void first.read();
+    await vi.advanceTimersByTimeAsync(0);
     const second = await open();
-    await second.read();
+    const waiting = second.read();
+    await vi.advanceTimersByTimeAsync(0);
     await first.leave();
 
     publishToWorker(WORKER_ID, { command: "stop" });
-    expect(await second.read()).toContain('"command":"stop"');
+    expect(await waiting).toContain('"command":"stop"');
     await second.leave();
   });
 });

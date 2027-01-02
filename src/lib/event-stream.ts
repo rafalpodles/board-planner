@@ -17,13 +17,15 @@ export interface EventStream {
 }
 
 interface Begun {
+  /** How long to wait with the first bytes, and with them the answer's headers; nothing when left out */
+  openAfterMs?: number;
   /** Sends a bare ping when left out */
   ping?: () => void;
   close: () => void;
 }
 
-// A server told to stop waits for the answers it has begun, and these never end by themselves
-function endWithTheServer(): void {
+/** Called at boot: a server told to stop waits for the answers it has begun, and these never end by themselves */
+export function endStreamsWithTheServer(): void {
   if (state.listening) return;
   state.listening = true;
   const stop = () => {
@@ -41,7 +43,10 @@ function endWithTheServer(): void {
  */
 export function eventStream(pingMs: number, begin: (stream: EventStream) => Begun | null): Response {
   if (state.stopping) {
-    return NextResponse.json({ error: "This server is shutting down." }, { status: 503, headers: { "Retry-After": "5" } });
+    return NextResponse.json(
+      { error: "This server is shutting down." },
+      { status: 503, headers: { "Retry-After": "5", Connection: "close" } }
+    );
   }
 
   const encoder = new TextEncoder();
@@ -65,15 +70,17 @@ export function eventStream(pingMs: number, begin: (stream: EventStream) => Begu
 
     const timer = setInterval(begun.ping ?? (() => send(": ping\n\n")), pingMs);
     timer.unref();
+    const open = () => send(": open\n\n");
+    const opening = begun.openAfterMs ? setTimeout(open, begun.openAfterMs) : undefined;
     state.open.add(end);
     release = () => {
       release = null;
       clearInterval(timer);
+      clearTimeout(opening);
       state.open.delete(end);
       begun.close();
     };
-    endWithTheServer();
-    send(": open\n\n");
+    if (!opening) open();
   }
 
   const body = new ReadableStream<Uint8Array>(

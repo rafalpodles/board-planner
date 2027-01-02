@@ -52,7 +52,9 @@ beforeEach(async () => {
   vi.resetModules();
   for (const shared of [HELD, Symbol.for("board-planner.event-streams")]) delete (globalThis as Record<symbol, unknown>)[shared];
   stream = await import("./board-stream");
-  ({ openEventStreams } = await import("./event-stream"));
+  const events = await import("./event-stream");
+  events.endStreamsWithTheServer();
+  ({ openEventStreams } = events);
   const { loggingOrganisation } = await import("./organisation-log");
   inOrganisationWhenAsked = undefined;
   stillAllowed.mockReset().mockImplementation(async () => {

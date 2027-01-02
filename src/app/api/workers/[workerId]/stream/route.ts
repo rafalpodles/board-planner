@@ -4,6 +4,8 @@ import { withWorker } from "@/lib/middleware";
 import { registerWorkerStream, unregisterWorkerStream } from "@/lib/worker-events";
 
 const PING_MS = 15_000;
+// The first bytes end a worker's growing wait between attempts, so a server that dies at once must not send any
+const OPEN_AFTER_MS = 5_000;
 
 export const GET = withWorker(async (_request, { worker }) => {
   if (!worker.enabled) {
@@ -13,6 +15,6 @@ export const GET = withWorker(async (_request, { worker }) => {
   const workerId = String(worker._id);
   return eventStream(PING_MS, ({ send }) => {
     registerWorkerStream(workerId, send);
-    return { close: () => unregisterWorkerStream(workerId, send) };
+    return { openAfterMs: OPEN_AFTER_MS, close: () => unregisterWorkerStream(workerId, send) };
   });
 });
