@@ -87,7 +87,7 @@ describe("looking for skills", () => {
   });
 
   it("reads the folder of an address alone, and on a branch with a slash in its name", async () => {
-    refs("heads", "team", { "team/v2": C, "team/v2-old": "d".repeat(40) });
+    refs("heads", "team", { "team/v": "d".repeat(40), "team/v2": C, "team/v2-old": "d".repeat(40) });
     const T = "e".repeat(40);
     answers[`${API}/contents/skills/review?ref=${C}`] = { body: { type: "dir", sha: T } };
     answers[`${API}/git/trees/${T}?recursive=1`] = { body: { truncated: false, tree: [blob("SKILL.md", md("review"))] } };

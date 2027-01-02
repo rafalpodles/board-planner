@@ -108,8 +108,9 @@ async function namedRevision(repository: Repository, kind: "heads" | "tags", res
     () => []
   );
   const wanted = `${rest.join("/")}/`;
-  const names = refs.map(({ ref, object }) => ({ name: ref.slice(`refs/${kind}/`.length), object }));
-  const match = names.filter(({ name }) => wanted.startsWith(`${name}/`)).sort((a, b) => b.name.length - a.name.length)[0];
+  const match = refs
+    .map(({ ref, object }) => ({ name: ref.slice(`refs/${kind}/`.length), object }))
+    .find(({ name }) => wanted.startsWith(`${name}/`));
   if (!match) return null;
   const target = match.object.type === "tag" ? (await askApi<GitRef>(repository, `/git/tags/${match.object.sha}`)).object : match.object;
   if (target.type !== "commit" || !isCommit(target.sha)) return null;
