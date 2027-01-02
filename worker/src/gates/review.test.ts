@@ -647,6 +647,20 @@ describe("reviewGate", () => {
     expect(claudeCall(run)[2].signal).toBe(controller.signal);
   });
 
+  it("passes it to the question a failed review raises, whether the CLI starts at all", async () => {
+    const run = vi.fn<Runner["run"]>(async (command, args) => ({
+      code: command === gitPath || isStartProbe(command, args) ? 0 : 1,
+      stdout: "",
+      stderr: "",
+      timedOut: false,
+    }));
+    const controller = new AbortController();
+
+    await reviewGate({ run }, gitPath, CLAUDE_PATH, TIMEOUT_MS).run({ ...context(), signal: controller.signal });
+
+    expect(run.mock.calls.filter(([command, args]) => isStartProbe(command, args)).map(([, , opts]) => opts.signal === controller.signal)).toEqual([true]);
+  });
+
   it("fails closed when the reviewer output cannot be parsed, keeping the raw output", async () => {
     const { runner } = claudeStdout("garbage");
 

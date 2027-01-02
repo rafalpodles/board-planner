@@ -272,7 +272,7 @@ async function usableClaude(
 ): Promise<{ check: PreflightCheck; account: string; answered: boolean }> {
   const session = await claudeSession(deps, path, env);
   if (!session.check.ok || !confines(sandbox)) return session;
-  const start = await startConfined(claudeAgent(path), deps.runner, env);
+  const start = await startConfined(claudeAgent(path), deps.runner, { env });
   return start.started ? session : { ...session, check: claudeCannotStartRow(start.reason) };
 }
 
@@ -402,7 +402,7 @@ async function codexSession(
     };
   }
   if (confines(sandbox)) {
-    const start = await startConfined(codexAgent(path), deps.runner, env);
+    const start = await startConfined(codexAgent(path), deps.runner, { env });
     if (!start.started) {
       return { path: "", check: { name, ok: true, warn: true, detail: `${start.reason}. This machine takes no task whose agent runs on Codex` } };
     }

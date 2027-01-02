@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { recordDir } from "../sandbox.js";
 import { confineAgent } from "../sealed-home.js";
+import { NO_RUN } from "./agent.js";
 import { claudeAgent } from "./claude.js";
 import { codexAgent, codexLoginStamp, codexUsable } from "./codex.js";
 
@@ -38,7 +39,7 @@ describe.skipIf(process.platform !== "darwin")("a session kept behind a link", (
   function reads(paths: string[]) {
     const agent = { ...claudeAgent("/bin/cat"), tool: "claude" as const };
     return paths.map((path) => {
-      const spawn = confineAgent(agent, [path], { writable: [recordDir(worktree)], readable: [worktree] });
+      const spawn = confineAgent(agent, NO_RUN, [path], { writable: [recordDir(worktree)], readable: [worktree] });
       if ("refusal" in spawn) throw new Error(spawn.refusal);
       const { status, stdout, stderr } = spawnSync(spawn.command, spawn.args, { cwd: worktree, encoding: "utf8" });
       return status === 0 ? stdout : stderr.trim().split(": ").pop();
@@ -133,7 +134,7 @@ describe.skipIf(process.platform !== "darwin")("a session kept behind a link", (
     if ("refusal" in run) throw new Error(run.refusal);
     try {
       expect(JSON.parse(readFileSync(join(run.dir!, "auth.json"), "utf8")).tokens.access_token).toBe("fake");
-      expect(agent.sessionReadable()).toEqual([at("bin")]);
+      expect(agent.sessionReadable()).toEqual([]);
     } finally {
       await run.cleanup();
     }

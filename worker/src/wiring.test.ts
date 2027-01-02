@@ -1281,6 +1281,26 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       expect(codexRow(heartbeatDeps)).toMatchObject({ ok: true, warn: true, detail: expect.stringContaining("codex does not start inside this worker's sandbox: sandbox-exec: no. ") });
     });
 
+    it("asks whether it starts before it takes a Codex task again, and takes one once it does", async () => {
+      const started = { code: 0, stdout: "codex-cli\n", stderr: "", timedOut: false };
+      const not = { code: 71, stdout: "", stderr: "sandbox-exec: no\n", timedOut: false };
+      const offered: boolean[] = [];
+      const { api } = await runOneTask(undefined, undefined, {
+        codexHome: signedInCodex(),
+        // At startup, after the run, and as each hold ends
+        startProbe: { cli: "codex", answer: (nth) => [started, not, not, started][nth] ?? started },
+        codexResult: () => not,
+        tasks: [ON_CODEX],
+        passes: 4,
+        clockJumpOnSleepMs: 16 * 60_000,
+        onSleep: () => offered.push(capabilities().includes("agent-codex")),
+      });
+
+      expect(offered).toEqual([false, false, true, true]);
+      expect(api.release).toHaveBeenCalledTimes(1);
+      expect(api.comment).toHaveBeenCalledTimes(1);
+    });
+
     const LIMIT = { ...ended(), stdout: `${JSON.stringify({ type: "turn.failed", error: { message: "You’ve hit your usage limit." } })}\n` };
 
     it("does not run into a usage limit again at once: no Codex task is asked for after the first", async () => {

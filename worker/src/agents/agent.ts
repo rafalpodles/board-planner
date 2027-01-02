@@ -70,8 +70,10 @@ export interface CodingAgent {
   readonly hasShell: boolean;
   /** Told when a run found that this CLI does not start confined on this machine, so that no further task is taken for it */
   cannotStart(reason: string): void;
-  /** What its session and its own files need of a shut home (BP-985), measured per CLI */
+  /** What its session needs of a shut home (BP-985), measured per CLI; the program's own folder is open without it */
   sessionReadable(): string[];
+  /** The environment and the writable folders of a run that keeps its home in this folder, whatever is in it */
+  runIn(home: string): Pick<AgentRun, "env" | "writable">;
   /** The per-run setup for a call whose answer must have this shape, or why this machine cannot make it */
   prepare(schema: object): Promise<AgentRun | { refusal: string }>;
   editArgs(call: EditCall): string[];

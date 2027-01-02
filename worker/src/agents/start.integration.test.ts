@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,6 +20,9 @@ describe.skipIf(process.platform !== "darwin")("whether a coding CLI starts insi
   let home = "";
   let worktree = "";
   const runner = createRunner();
+  // One for the file: the runner builds its reaper there, once
+  const temp = realpathSync(mkdtempSync(join(tmpdir(), "bp1309-tmp-")));
+  afterAll(() => rmSync(temp, { recursive: true, force: true }));
 
   function cli(name: string, body: string, interpreter = "/bin/sh") {
     const path = join(home, ".local", "bin", name);
@@ -35,12 +38,17 @@ describe.skipIf(process.platform !== "darwin")("whether a coding CLI starts insi
     return cli(name, "exit 0", join(home, "vendor", "sh"));
   }
 
-  function step(path: string, cannotStart: (reason: string) => void) {
-    return createExecutor(workerConfig(), runner, claudeAgent(path, undefined, undefined, undefined, cannotStart)).execute({
+  function step(path: string, cannotStart: (reason: string) => void = () => {}, provider: "claude" | "codex" = "claude") {
+    return createExecutor(
+      workerConfig(),
+      runner,
+      claudeAgent(path, undefined, undefined, undefined, cannotStart),
+      codexAgent(path, { sourceHome: join(root, "login"), hold: cannotStart }),
+    ).execute({
       task: claimedTask({ taskKey: "BP-1" }),
       worktreePath: worktree,
       worktreeDir: recordDir(worktree),
-      brief: { prompt: "go", capability: "edit", model: "", fallbackModel: "", timeoutMs: 20_000 },
+      brief: { prompt: "go", capability: "edit", provider, model: provider === "codex" ? "gpt-x" : "", fallbackModel: "", timeoutMs: 20_000 },
     });
   }
 
@@ -51,6 +59,7 @@ describe.skipIf(process.platform !== "darwin")("whether a coding CLI starts insi
     mkdirSync(join(home, ".local", "bin"), { recursive: true });
     mkdirSync(worktree);
     vi.stubEnv("HOME", home);
+    vi.stubEnv("TMPDIR", temp);
   });
 
   afterEach(() => {
@@ -72,14 +81,52 @@ describe.skipIf(process.platform !== "darwin")("whether a coding CLI starts insi
     });
   });
 
-  it("asks for the version alone, in an empty home of its own that is gone afterwards", async () => {
-    const path = cli("claude", `test "$*" = --version && test "$HOME" != "${home}" && test "$CODEX_HOME" = "$HOME" && test -z "$(ls -A "$HOME")"`);
-    const homes: string[] = [];
-    const recording: Runner = { run: (command, args, opts) => (homes.push(opts.env?.HOME ?? ""), runner.run(command, args, opts)) };
+  const NEEDS: [string, boolean, string, string?][] = [
+    ["finds its program through $HOME", true, 'test -x "$HOME/.local/bin/program"'],
+    ["must write to $TMPDIR", false, 'echo x > "$TMPDIR/needed"'],
+    ["must write to $HOME", false, 'echo x > "$HOME/needed"'],
+    ["must write beside the folder it is started in", false, "echo x > ../needed"],
+    ["must write to $CODEX_HOME", true, 'echo x > "$CODEX_HOME/needed"', "codex"],
+  ];
+  const both = NEEDS.flatMap(([need, starts, body, only]) =>
+    (["claude", "codex"] as const).filter((name) => !only || name === only).map((name) => ({ name, need, starts, body })),
+  );
+
+  it.each(both)("says of a $name that $need what a step finds: $starts", async ({ name, starts, body }) => {
+    mkdirSync(join(root, "login"));
+    writeFileSync(join(root, "login", "auth.json"), "{}");
+    cli("program", "exit 0");
+    const path = cli(name, `{ ${body}; } || exit 9\ntest "$1" = --version && exit 0\necho ran > ran.txt\nexit 1`);
+    const told = vi.fn();
+
+    const outcome = await step(path, told, name);
+
+    expect(existsSync(join(worktree, "ran.txt"))).toBe(starts);
+    expect(outcome.kind).toBe(starts ? "error" : "machine_fault");
+    expect(told).toHaveBeenCalledTimes(starts ? 0 : 1);
+    expect((await startConfined((name === "claude" ? claudeAgent : codexAgent)(path), runner)).started).toBe(starts);
+  });
+
+  it("asks for the version alone, in an empty folder that is gone afterwards, with the session and the keychain shut", async () => {
+    mkdirSync(join(home, ".claude"));
+    writeFileSync(join(home, ".claude", "login"), "fake");
+    const path = cli("claude", 'test "$*" = --version && test -z "$(ls -A)" && ! cat "$HOME/.claude/login"');
+    const asked: { cwd: string; args: string[] }[] = [];
+    const recording: Runner = { run: (command, args, opts) => (asked.push({ cwd: opts.cwd, args }), runner.run(command, args, opts)) };
 
     expect(await startConfined(claudeAgent(path), recording)).toEqual({ started: true });
-    expect(homes).toHaveLength(1);
-    expect(existsSync(homes[0])).toBe(false);
+    expect(asked).toHaveLength(1);
+    expect(asked[0].args[1]).toContain('(deny mach-lookup (global-name "com.apple.SecurityServer")');
+    expect(existsSync(asked[0].cwd)).toBe(false);
+  });
+
+  it("does not start one whose links loop", async () => {
+    symlinkSync("claude", join(home, ".local", "bin", "claude"));
+
+    expect(await startConfined(claudeAgent(join(home, ".local", "bin", "claude")), runner)).toMatchObject({
+      started: false,
+      reason: expect.stringContaining("its links loop"),
+    });
   });
 
   it("makes a step on one the machine's fault, and tells the worker", async () => {
@@ -113,6 +160,12 @@ exit 71`,
     expect(told).not.toHaveBeenCalled();
   });
 
+  it.each([0, -1])("does not start one that gave no answer in time, whatever it exited with (%s)", async (code) => {
+    const silent: Runner = { run: async () => ({ code, stdout: "", stderr: "", timedOut: true }) };
+
+    expect(await startConfined(claudeAgent(cli("claude", "exit 0")), silent)).toMatchObject({ started: false, timedOut: true, reason: expect.stringContaining("did not answer within 20s") });
+  });
+
   describe("after a run that failed", () => {
     const failed = { code: 71, stdout: "", stderr: LINE, timedOut: false };
     const answering = (result: object): Runner => ({ run: async () => ({ code: 0, stdout: "", stderr: "", timedOut: false, ...result }) });
@@ -127,6 +180,15 @@ exit 71`,
       const told = vi.fn();
 
       expect(await startFault(claudeAgent(cli("claude", "exit 0"), undefined, undefined, undefined, told), answering(answer), result, signal)).toBe("");
+      expect(told).not.toHaveBeenCalled();
+    });
+
+    it("is not blamed on the machine when the stop came while the CLI was being asked", async () => {
+      const told = vi.fn();
+      const stop = new AbortController();
+      const stopped: Runner = { run: async (_command, _args, opts) => (stop.abort(), { code: opts.signal?.aborted ? -1 : 0, stdout: "", stderr: "", timedOut: false }) };
+
+      expect(await startFault(claudeAgent(cli("claude", "exit 0"), undefined, undefined, undefined, told), stopped, failed, stop.signal)).toBe("");
       expect(told).not.toHaveBeenCalled();
     });
   });

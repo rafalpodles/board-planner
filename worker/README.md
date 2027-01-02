@@ -322,11 +322,13 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   login` on the next poll, as it does `claude auth login` (**BP-1125**).
 - **A CLI that does not start inside the sandbox takes no work.** Running it from a shell proves nothing:
   the sandbox shuts the home, and an install laid out in a way the profile does not open fails there alone.
-  So preflight also runs each CLI's `--version` in the profile a step gets, built by the same function
-  (`confineAgent`), with an empty temporary home and no login. One that does not start turns its row the way
+  So preflight also runs each CLI's `--version` in the environment and the profile a step gets, both built
+  by the same function (`confineAgent`), with `HOME` and `TMPDIR` as a step has them, empty folders in
+  place of the worktree and of a Codex run's home, and the session and the Keychain's daemon shut. One that does not start turns its row the way
   a missing login does: the other CLI's tasks are still claimed, and while it is Claude Code the question is
-  asked again on every poll, so a fixed install needs no restart. A step or a review that ends in an error
-  asks it too, whatever the run printed or exited with. Only a CLI that does not start then makes it the
+  asked again on every poll, so a fixed install needs no restart. A Codex a run found so is asked again
+  every 15 minutes, and as soon as somebody signs in. A step or a review that ends in an error
+  asks it too, and nothing the run printed or exited with decides the answer. Only a CLI that does not start then makes it the
   machine's fault, with the attempt refunded; one that starts, or that did not answer within 20 seconds,
   leaves the failure with the run (**BP-1309**).
 - **`~/.claude` and `~/.claude.json` may be links**, as in a dotfiles repository. The sandbox opens the folder

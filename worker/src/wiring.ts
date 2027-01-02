@@ -1,6 +1,7 @@
 import { capabilityHeaders, reportAgents } from "./capabilities.js";
 import { CLAUDE_SIGNED_OUT, claudeAgent } from "./agents/claude.js";
 import { codexAgent, codexLoginStamp, codexUsable, sweepRunHomes } from "./agents/codex.js";
+import { saysCannotStart, startConfined } from "./agents/start.js";
 import {
   accessSync,
   constants,
@@ -504,9 +505,22 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   }
 
   // A new login lifts it at once; otherwise one run is let through when the time is up
+  function codexHoldIsOver(): boolean {
+    return !codexHold || Date.now() >= codexHold.until || codexLoginStamp(codexSourceHome(deps.env)) !== codexHold.login;
+  }
+
+  // One for a CLI that does not start stands until it was asked again, which needs no run to find out
   function codexHeld(): string {
-    const stands = codexHold && Date.now() < codexHold.until && codexLoginStamp(codexSourceHome(deps.env)) === codexHold.login;
-    return stands ? codexHold!.reason : "";
+    return codexHold && (saysCannotStart("codex", codexHold.reason) || !codexHoldIsOver()) ? codexHold.reason : "";
+  }
+
+  async function askWhetherCodexStarts(): Promise<void> {
+    if (!codexHold || !saysCannotStart("codex", codexHold.reason) || !codexHoldIsOver()) return;
+    const path = preflight?.paths.codex;
+    const start = path ? await startConfined(codexAgent(path), deps.runner) : undefined;
+    if (start && !start.started) return holdCodex(start.reason, codexLoginStamp(codexSourceHome(deps.env)));
+    codexHold = null;
+    deps.log("the hold on codex is up");
   }
 
   function holdCodex(reason: string, login: number): void {
@@ -1177,6 +1191,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     await retryLeftovers().catch((error) => deps.logError(`reaping what an earlier run left failed: ${String(error)}`));
     await retryPreflight();
     await retryClaudeSession();
+    await askWhetherCodexStarts();
     await askCodexAgain();
     await refreshServerState();
     // Before the flush, so a settlement this pass produces goes out with it rather than waiting a

@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
 import { DEFAULT_REVIEW_MODEL, modelOr } from "../config.js";
-import { agentEnv } from "../env.js";
 import { CommandResult, Runner, wasStarted } from "../exec.js";
 import { AgentRun, CodingAgent } from "../agents/agent.js";
 import { claudeAgent } from "../agents/claude.js";
@@ -266,11 +265,6 @@ export function reviewGate(
         return { ok: false, reason: "there is no patch to review" };
       }
 
-      // Same allowlist as the implementer: the CLI authenticates from its logged-in session under
-      // HOME, and the reviewer judges a diff written by an agent, so it is the last place that
-      // should hold the operator's board or GitHub credential
-      const env = agentEnv();
-
       const checkout = await reviewCheckout(
         runner,
         gitPath,
@@ -299,8 +293,12 @@ export function reviewGate(
         // confine. It is what keeps the gate shut if either of those changes: a write tool added to
         // the reviewer's capability, or `--safe-mode` narrowed. Confined to the clean checkout,
         // which is a throwaway directory, so nothing it leaves survives the gate that made it.
-        const spawn = confineAgent(agent, reviewArgs, {
-          writable: [...(agent.reviewerWritesCheckout ? [checkout.path] : []), ...run.writable],
+        //
+        // Same environment as the implementer: the CLI authenticates from its logged-in session under
+        // HOME, and the reviewer judges a diff written by an agent, so it is the last place that
+        // should hold the operator's board or GitHub credential
+        const spawn = confineAgent(agent, run, reviewArgs, {
+          writable: agent.reviewerWritesCheckout ? [checkout.path] : [],
           readable: [checkout.path],
         });
         // machineFault, not a plain refusal: an unconfinable machine has not judged the change, and
@@ -312,7 +310,7 @@ export function reviewGate(
         const result = await runner.run(
           spawn.command,
           spawn.args,
-          { cwd: checkout.path, timeoutMs, env: { ...env, ...run.env }, signal: context.signal },
+          { cwd: checkout.path, timeoutMs, env: spawn.env, signal: context.signal },
         );
         if (wasStarted(result)) context.onCost?.(agent.costOf(result));
         if (result.machineFault) return { ok: false, reason: result.machineFault, machineFault: true };

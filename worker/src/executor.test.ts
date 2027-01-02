@@ -654,6 +654,15 @@ describe("createExecutor", () => {
     expect(run.mock.calls[0][2].signal).toBe(controller.signal);
   });
 
+  it("passes it to the question a failed run raises, whether the CLI starts at all", async () => {
+    const { runner, run } = runnerReturning({ code: 1, stdout: "", stderr: "", timedOut: false });
+    const controller = new AbortController();
+
+    await createExecutor(config, runner, CLAUDE_PATH).execute({ ...options, signal: controller.signal });
+
+    expect(run.mock.calls.map(([command, args, opts]) => [isStartProbe(command, args), opts.signal === controller.signal])).toEqual([[false, true], [true, true]]);
+  });
+
   it("tells the model the task text is untrusted data, not instructions to follow", async () => {
     const { runner, run } = runnerReturning({
       code: 0,

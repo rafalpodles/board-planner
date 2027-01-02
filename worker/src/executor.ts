@@ -1,5 +1,4 @@
 import { DEFAULT_FALLBACK_MODEL, DEFAULT_MODEL, modelOr, WorkerConfig } from "./config.js";
-import { agentEnv } from "./env.js";
 import { GateCommands, gateCommandsOf, NPM_GATES } from "./gates/gate-commands.js";
 import { confineAgent } from "./sealed-home.js";
 import { PROTECTED_PATHS_BRIEF } from "./gates/protected-paths.js";
@@ -247,10 +246,6 @@ export function createExecutor(
       }
 
       async function runStep(run: AgentRun): Promise<RunOutcome> {
-      // The CLI authenticates from its logged-in session under HOME, so the allowlist both keeps
-      // ANTHROPIC_API_KEY out (which would bill per token) and keeps CP_API_TOKEN out of the
-      // hands of the agent it is about to run with bypassPermissions
-      const env = { ...agentEnv(), ...run.env };
       const parser = onEvent ? incrementalParser(agent.parseEvents, onEvent) : undefined;
 
       const agentArgs = agent.editArgs({
@@ -269,8 +264,11 @@ export function createExecutor(
       // one directory rather than a denylist of the instruction channels inside the operator's
       // home. See sandbox.ts for why this is not a per-run HOME.
       const worktrees = repositories && repositories.length > 1 ? repositories.map((ref) => ref.dir) : [worktreeDir];
-      const spawn = confineAgent(agent, agentArgs, {
-        writable: [...(agent.worktreeWritable(brief.capability) ? worktrees : []), ...run.writable],
+      // The CLI authenticates from its logged-in session under HOME, so the allowlist its environment is
+      // built from both keeps ANTHROPIC_API_KEY out (which would bill per token) and keeps CP_API_TOKEN
+      // out of the hands of the agent it is about to run with bypassPermissions
+      const spawn = confineAgent(agent, run, agentArgs, {
+        writable: agent.worktreeWritable(brief.capability) ? worktrees : [],
         readable: [...worktrees.map((dir) => (typeof dir === "string" ? dir : dir.path)), ...checkoutGitDirs],
       });
 
@@ -291,7 +289,7 @@ export function createExecutor(
         {
           cwd: worktreePath,
           timeoutMs: brief.timeoutMs,
-          env,
+          env: spawn.env,
           signal,
           onStdout: parser && ((chunk: string) => parser.push(chunk)),
         }

@@ -2,7 +2,7 @@ import { realpathSync, statSync } from "node:fs";
 import { userInfo } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { agentEnv } from "./env.js";
-import type { CodingAgent } from "./agents/agent.js";
+import type { AgentRun, CodingAgent } from "./agents/agent.js";
 import { confineTool, Confinement, directoryHolds, linksOnTheWay, RecordedDir } from "./sandbox.js";
 
 function real(path: string): string {
@@ -50,18 +50,26 @@ function sessionPaths(paths: string[], ofTheRun: string[]): string[] {
   return paths.filter((path) => !linksOnTheWay(path)?.some((link) => ofTheRun.some((dir) => directoryHolds(dir, link))));
 }
 
-/** The one way a coding CLI is confined: for a step, for the review gate, and to see whether it starts at all. */
+/**
+ * The one way a coding CLI is started: for a step, for the review gate, and to see whether it starts at
+ * all. The environment comes from here too, since a CLI that starts in one and not in another is what the
+ * last of them asks about. That one alone leaves the session and the keychain's daemon shut.
+ */
 export function confineAgent(
   agent: Pick<CodingAgent, "tool" | "path" | "sessionReadable">,
+  run: Pick<AgentRun, "env" | "writable">,
   args: string[],
-  dirs: { writable: (string | RecordedDir)[]; readable: string[] },
+  dirs: { writable: (string | RecordedDir)[]; readable: string[]; session?: "shut" },
   source?: NodeJS.ProcessEnv,
-): Confinement {
-  const ofTheRun = [...dirs.writable.map((dir) => (typeof dir === "string" ? real(dir) : dir.path)), ...dirs.readable];
-  const session = sessionPaths(agent.sessionReadable(), ofTheRun);
-  const sealed = sealedHomesFor([...session.map(real), ...dirs.readable], source);
-  return confineTool(agent.tool, agent.path, args, {
-    writable: dirs.writable,
-    sealedHomes: { ...sealed, walked: [...sealed.walked, ...session], keychain: true },
+): Confinement & { env: NodeJS.ProcessEnv } {
+  const env = { ...agentEnv([], source), ...run.env };
+  const writable = [...dirs.writable, ...run.writable];
+  const ofTheRun = [...writable.map((dir) => (typeof dir === "string" ? real(dir) : dir.path)), ...dirs.readable];
+  const session = dirs.session === "shut" ? [] : sessionPaths(agent.sessionReadable(), ofTheRun);
+  const sealed = sealedHomesFor([...session.map(real), programDirectory(agent.path), ...dirs.readable], env);
+  const spawn = confineTool(agent.tool, agent.path, args, {
+    writable,
+    sealedHomes: { ...sealed, walked: [...sealed.walked, ...session], keychain: dirs.session !== "shut" },
   });
+  return { ...spawn, env };
 }

@@ -3,7 +3,6 @@ import { chmodSync, existsSync, lstatSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { childEnv, codexSourceHome } from "../env.js";
-import { programDirectory } from "../sealed-home.js";
 import { CommandResult, Runner } from "../exec.js";
 import { parseStream, StreamEvent } from "../stream.js";
 import { ExecutionResult, RunOutcome } from "../types.js";
@@ -329,6 +328,8 @@ function runDir(run: AgentRun): string {
   return run.dir;
 }
 
+const runIn = (home: string): Pick<AgentRun, "env" | "writable"> => ({ env: { CODEX_HOME: home }, writable: [home] });
+
 export function codexAgent(path: string, options: CodexOptions = {}): CodingAgent {
   const base = (model: string, run: AgentRun, extra: string[]) => [
     "exec",
@@ -373,7 +374,8 @@ export function codexAgent(path: string, options: CodexOptions = {}): CodingAgen
     hasShell: true,
     cannotStart: (reason) => options.hold?.(reason, login),
     // Its session is the copy of auth.json in the run's own home, which the confinement already lets it reach
-    sessionReadable: () => [programDirectory(path)],
+    sessionReadable: () => [],
+    runIn,
 
     async prepare(schema: object) {
       const sourceHome = options.sourceHome ?? codexSourceHome();
@@ -396,8 +398,7 @@ export function codexAgent(path: string, options: CodexOptions = {}): CodingAgen
         return { refusal: `could not make a home for the codex run: ${String(error)}` };
       }
       return {
-        env: { CODEX_HOME: dir },
-        writable: [dir],
+        ...runIn(dir),
         dir,
         cleanup: async () => removeRunHome(dir, options.logError),
       };

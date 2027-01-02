@@ -894,6 +894,17 @@ describe.skipIf(process.platform !== "darwin")("whether each CLI starts inside t
     expect(asked(m).map((path) => path.split("/").pop())).toEqual(["claude", "codex"]);
   });
 
+  // A claude found off the PATH puts its folder there for every step, and may need it to start
+  it("asks it with the PATH a step will have", async () => {
+    const m = machine({ has: ["git", "npm", "gh"], onDiskOnly: { claude: "/Users/someone/.local/bin/claude" } });
+    const paths: (string | undefined)[] = [];
+    const runner: Runner = { run: (command, args, opts) => (isStartProbe(command, args) && paths.push(opts.env?.PATH), m.runner.run(command, args, opts)) };
+
+    await runPreflight({ ...depsFor(m), runner });
+
+    expect(paths).toEqual([expect.stringContaining("/Users/someone/.local/bin")]);
+  });
+
   it("asks a signed-out claude to sign in first", async () => {
     const m = machine({ claudeAuth: ok(JSON.stringify({ loggedIn: false })) });
 
