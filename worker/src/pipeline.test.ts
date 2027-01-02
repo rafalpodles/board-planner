@@ -3301,6 +3301,57 @@ describe("the checks a pull request lists", () => {
     expect(recorded(h).pullRequests?.[0].checks).toEqual([{ name: "build", result: "passed" }]);
   });
 
+  describe("a commit pushed with no pull request of the run's own", () => {
+    const refusing = (key: string) => gateForOnly(key, rejectingGate(key, "no"));
+    const passed = (name: string) => ({ name, result: "passed" });
+
+    it("is named with what refused it, and is no pull request", async () => {
+      const run = committing("implement", "build", "review", "push", "pull-request");
+      const h = harness({ ...run.over, gateFor: refusing("review") });
+
+      await runTask(h.deps, run.task);
+
+      expect(vi.mocked(h.delivery.push).mock.calls.map((call) => call[2])).toEqual(["sha-edit-1"]);
+      expect(recorded(h)).toMatchObject({ outcome: "refused", pullRequests: [] });
+      expect(recorded(h).pushedCommits).toEqual([{ commit: "sha-edit-1", checks: [passed("build"), { name: "review", result: "refused" }] }]);
+    });
+
+    it("is named when the pull request could not be opened", async () => {
+      const run = committing("implement", "build", "push", "pull-request");
+      const delivery = deliverySpy({ openPr: vi.fn(async () => { throw new Error("gh pr create failed (exit 1)"); }) });
+      const h = harness({ ...run.over, createDelivery: () => delivery });
+
+      await runTask(h.deps, run.task);
+
+      expect(recorded(h)).toMatchObject({ outcome: "failed", pullRequests: [] });
+      expect(recorded(h).pushedCommits).toEqual([{ commit: "sha-edit-1", checks: [passed("build")] }]);
+    });
+
+    it("is the last one pushed, not a later one that was withheld", async () => {
+      const run = committing("implement", "build", "push", "polish", "protected-paths");
+      const h = harness({ ...run.over, gateFor: refusing("protected-paths") });
+
+      await runTask(h.deps, run.task);
+
+      expect(run.shas).toHaveLength(2);
+      expect(recorded(h).pushedCommits).toEqual([{ commit: "sha-edit-1", checks: [passed("build")] }]);
+    });
+
+    it.each([
+      ["the refused commit was withheld", ["implement", "protected-paths"], "protected-paths", undefined],
+      ["the push failed", ["implement", "review"], "review", new Error("git push failed (exit 1)")],
+      ["the run's own pull request carries it", ["implement", "push", "pull-request", "review"], "review", undefined],
+    ])("is none when %s", async (_why, keys, gate, error) => {
+      const run = committing(...keys);
+      const delivery = deliverySpy(error ? { push: vi.fn<Delivery["push"]>().mockRejectedValue(error) } : {});
+      const h = harness({ ...run.over, createDelivery: () => delivery, gateFor: refusing(gate) });
+
+      await runTask(h.deps, run.task);
+
+      expect(recorded(h)).toMatchObject({ outcome: "refused", pushedCommits: [] });
+    });
+  });
+
   it("lists no gate that refused", async () => {
     const h = harness({ gateFor: gateForOnly("review", rejectingGate("review", "no")) });
 

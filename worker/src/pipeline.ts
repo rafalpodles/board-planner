@@ -10,7 +10,7 @@ import { gateCommandsOf, gateConfigFault, usesOwnCommands } from "./gates/gate-c
 import { unexpectedHistory } from "./provenance.js";
 import { failedToMerge, RunState, runStep } from "./steps.js";
 import { createRunCost } from "./run-cost.js";
-import { DeliveredPullRequest, pullRequestsOf, recordFor, RunRecord } from "./run-record.js";
+import { onTheRemote, recordFor, RunRecord } from "./run-record.js";
 import { StreamEvent } from "./stream.js";
 import { branchFor, OpenDecisionInput, WORKER_BRANCH_SLUG } from "./decisions.js";
 import { BranchTakenError, Delivery } from "./delivery.js";
@@ -629,7 +629,7 @@ export async function runTask(
   const startedAt = now();
   // Every model call of the run, the steps' and the gates' alike
   const cost = createRunCost();
-  let delivered: () => DeliveredPullRequest[] = () => [];
+  let reached = () => onTheRemote([]);
   let stoppedAtMerge = false;
   let taskContext: SentTaskContext | undefined;
   const onContext = (sent: SentTaskContext): void => {
@@ -653,7 +653,7 @@ export async function runTask(
       task.projectId,
       recordFor(task, outcome, scrub(detail ?? ""), startedAt, now(), cost.usd, reason ? scrub(reason) : undefined, {
         costReported: cost.reported,
-        pullRequests: delivered(),
+        ...reached(),
         stoppedAtMerge,
         taskContext,
       }),
@@ -731,7 +731,7 @@ export async function runTask(
     checks: [],
     lastResult: EMPTY_RESULT,
   };
-  delivered = () => pullRequestsOf([state]);
+  reached = () => onTheRemote([state]);
 
   try {
     const budget = createBudget(config.runCeilingMs, now);

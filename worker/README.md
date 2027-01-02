@@ -83,6 +83,11 @@ an earlier gate had changed them or `git status` failed. The last of these is na
 request, and in the worker's log with the reason. A gate that passed started on the commit's files;
 what it changed while it ran, and files git ignores, are not checked (BP-1257).
 
+A commit the run pushed to the task's branch without opening a pull request for it is named apart, in
+`pushedCommits`, with the same results and, in a run over several repositories, the board's id of the
+repository. A refused run pushes one for inspection, and the pull request of an earlier run may then
+carry it. It is no delivery.
+
 ## Configuration
 
 Bootstrap is everything the worker needs before it can even register — where the server is, how

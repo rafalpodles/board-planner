@@ -31,7 +31,7 @@ import {
 } from "./pipeline.js";
 import { unexpectedHistory } from "./provenance.js";
 import { createRunCost } from "./run-cost.js";
-import { DeliveredPullRequest, describedOnPushedCommit, pullRequestsOf, recordFor } from "./run-record.js";
+import { describedOnPushedCommit, onTheRemote, recordFor } from "./run-record.js";
 import { scrub } from "./scrub.js";
 import { failedToMerge, RunState } from "./steps.js";
 import { StreamEvent } from "./stream.js";
@@ -49,6 +49,8 @@ import { StepOutcome } from "./steps.js";
  * built for it.
  */
 export interface RepositoryRunDeps {
+  /** The board's own id for it, which a record names it by. */
+  id: string;
   /** What the board calls it. Server-supplied, so it is cleaned before it reaches a comment. */
   name: string;
   /** The server's address for it, which is what its visibility is asked of; never the checkout's own config. */
@@ -138,7 +140,7 @@ export async function runTaskInRepositories(
 
   const startedAt = now();
   const cost = createRunCost();
-  let opened: () => DeliveredPullRequest[] = () => [];
+  let reached = () => onTheRemote([]);
   let stoppedAtMerge = false;
   let taskContext: SentTaskContext | undefined;
   const onContext = (sent: SentTaskContext): void => {
@@ -154,7 +156,7 @@ export async function runTaskInRepositories(
       task.projectId,
       recordFor(task, outcome, scrub(detail ?? ""), startedAt, now(), cost.usd, reason ? scrub(reason) : undefined, {
         costReported: cost.reported,
-        pullRequests: opened(),
+        ...reached(),
         stoppedAtMerge,
         taskContext,
       }),
@@ -224,7 +226,7 @@ export async function runTaskInRepositories(
     ignoredBeforeSteps: { kind: "listed", files: new Map<string, string>() },
   }));
 
-  opened = () => pullRequestsOf(legs.map((leg) => leg.state));
+  reached = () => onTheRemote(legs.map((leg) => ({ ...leg.state, repositoryId: leg.repo.id })));
 
   let keepWorktrees = false;
   const where = (): string =>
@@ -294,7 +296,7 @@ export async function runTaskInRepositories(
         const outcome = entry.deterministic
           ? await deliver(entry)
           : await modelStep(entry, position);
-        stoppedAtMerge = failedToMerge(entry, outcome) && opened().length > 0;
+        stoppedAtMerge = failedToMerge(entry, outcome) && legs.some((leg) => leg.state.prUrl);
 
         if (outcome.kind !== "ok" && legs.some((leg) => leg.state.committed || leg.state.uncommittedWork)) {
           keepWorktrees = true;

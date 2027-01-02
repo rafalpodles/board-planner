@@ -141,6 +141,7 @@ describe("a run across several repositories", () => {
       };
       deliveries[name] = delivery;
       return {
+        id: `id-${name}`,
         name,
         remote: origins[name],
         config: workerConfig({ repoPath: clones[name], worktreeRoot: join(dir, "cp-worktrees"), baseBranch: "main" }),
@@ -780,6 +781,39 @@ describe("a run across several repositories", () => {
     ]);
     expect(vi.mocked(run.deliveries.api.openPr).mock.calls[0][4]?.[1]).toMatchObject({ name: second.name, result: "files-changed" });
     expect(vi.mocked(run.deps.logError!).mock.calls.flat().filter((line) => line.includes("README"))).toHaveLength(1);
+  });
+
+  it("names by repository a commit it pushed there without opening a pull request", async () => {
+    const run = build({
+      write: (w) => { write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); },
+      delivery: { web: { openPr: vi.fn(async () => { throw new Error("gh pr create failed (exit 1)"); }) } },
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, TESTS, PUSH, PR));
+
+    const record = vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1];
+    const checks = [{ name: "Tests", result: "passed" }];
+    expect(record).toMatchObject({ outcome: "failed" });
+    expect(record.pullRequests).toEqual([{ url: "https://github.com/acme/api/pull/3", commit: pushedTo(run, "api")[0][2], checks }]);
+    expect(record.pushedCommits).toEqual([{ repositoryId: "id-web", commit: pushedTo(run, "web")[0][2], checks }]);
+  });
+
+  it("names every commit it had pushed when a later check refuses one, and none when nothing was pushed", async () => {
+    const both = (w: Record<Name, string>) => { write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); };
+    const refuses = { "diff-size": async ({ worktreePath }: { worktreePath: string }) => ({ ok: !existsSync(join(worktreePath, "web.txt")), reason: "no" }) };
+    const after = build({ write: both, gates: refuses });
+    const before = build({ write: both, gates: refuses });
+
+    await runTaskInRepositories(after.deps, taskWith(IMPLEMENT, PUSH, GATE, PR));
+    await runTaskInRepositories(before.deps, taskWith(IMPLEMENT, GATE, PUSH, PR));
+
+    const of = (run: ReturnType<typeof build>) => vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1];
+    expect(of(after)).toMatchObject({ outcome: "refused", pullRequests: [] });
+    expect(of(after).pushedCommits).toEqual([
+      { repositoryId: "id-api", commit: pushedTo(after, "api")[0][2], checks: [{ name: "Size", result: "passed" }] },
+      { repositoryId: "id-web", commit: pushedTo(after, "web")[0][2], checks: [{ name: "Size", result: "refused" }] },
+    ]);
+    expect(of(before)).toMatchObject({ outcome: "refused", pushedCommits: [] });
   });
 
   it("does not say it stopped at the merge when the second pull request could not be opened", async () => {

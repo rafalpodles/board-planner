@@ -44,6 +44,8 @@ export interface RunRecord {
   costReported?: boolean;
   /** Every pull request this run opened or moved, with the commit it pushed there. */
   pullRequests?: DeliveredPullRequest[];
+  /** What this run pushed to the task's branch without opening a pull request for it: no delivery. */
+  pushedCommits?: PushedCommit[];
   /** The run had opened every pull request it meant to, and its merge step is what failed. */
   stoppedAtMerge?: boolean;
   /** What repairing its own refused checks took (BP-1273). */
@@ -57,6 +59,13 @@ export interface DeliveredPullRequest {
   url: string;
   commit: string;
   /** What the gates said of `commit`, and of no other. A gate with no result for it is absent. */
+  checks: RunCheck[];
+}
+
+export interface PushedCommit {
+  /** The board's id for the repository, of a run in several. */
+  repositoryId?: string;
+  commit: string;
   checks: RunCheck[];
 }
 
@@ -76,14 +85,25 @@ export function describedOnPushedCommit(state: Pushed): JudgedCheck[] {
   return onPushedCommit(state).filter((check) => check.result !== "refused");
 }
 
-export function pullRequestsOf(states: (Pushed & Pick<RunState, "prUrl">)[]): DeliveredPullRequest[] {
-  return states
-    .filter((state) => state.prUrl)
-    .map((state) => ({
-      url: scrub(state.prUrl),
-      commit: state.pushedCommit,
-      checks: onPushedCommit(state).flatMap(({ name, result }) => (result === "files-changed" ? [] : [{ name, result }])),
-    }));
+function resultsOnPushedCommit(state: Pushed): RunCheck[] {
+  return onPushedCommit(state).flatMap(({ name, result }) => (result === "files-changed" ? [] : [{ name, result }]));
+}
+
+type Reached = Pushed & Pick<RunState, "prUrl"> & { repositoryId?: string };
+
+export function onTheRemote(states: Reached[]): Required<Pick<RunRecord, "pullRequests" | "pushedCommits">> {
+  return {
+    pullRequests: states
+      .filter((state) => state.prUrl)
+      .map((state) => ({ url: scrub(state.prUrl), commit: state.pushedCommit, checks: resultsOnPushedCommit(state) })),
+    pushedCommits: states
+      .filter((state) => state.pushedCommit && !state.prUrl)
+      .map((state) => ({
+        ...(state.repositoryId ? { repositoryId: state.repositoryId } : {}),
+        commit: state.pushedCommit,
+        checks: resultsOnPushedCommit(state),
+      })),
+  };
 }
 
 /**
@@ -101,7 +121,7 @@ export function recordFor(
    * attempt does not start cold; `detail` used to be left blank here for exactly the field it now
    * fills. */
   reason?: string,
-  facts: Pick<RunRecord, "costReported" | "pullRequests" | "stoppedAtMerge" | "taskContext"> = {}
+  facts: Pick<RunRecord, "costReported" | "pullRequests" | "pushedCommits" | "stoppedAtMerge" | "taskContext"> = {}
 ): RunRecord {
   const refused = kind === "gateRejected";
   return {
