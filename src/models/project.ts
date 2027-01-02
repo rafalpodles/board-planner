@@ -361,6 +361,8 @@ const projectSchema = new Schema<IProject>(
       type: Number,
       default: 0,
     },
+    // No default: Mongoose would write it back on the next save of a board that has none yet, over a raise made meanwhile
+    boardVersion: { type: Number, select: false },
     // Sparse ordering: reordering rewrites only the projects that moved
     sortOrder: {
       type: Number,

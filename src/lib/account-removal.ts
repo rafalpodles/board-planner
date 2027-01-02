@@ -1,4 +1,5 @@
 import type { HydratedDocument } from "mongoose";
+import { raiseBoardVersion } from "@/lib/board-version";
 import type { ScopedDb } from "@/lib/db-scope";
 import { eraseAccountTraces } from "@/lib/account-erasure";
 import { boardsLeftWithoutManager, boardsOnlyManagedBy } from "@/lib/grants";
@@ -77,6 +78,8 @@ export async function removeAccount(
     }
   }
 
+  const boards = await db.Task.distinct("project", { $or: [{ assignee: user._id }, { createdBy: user._id }] });
+
   // Before the delete, and after the mark above. A failure here gives the mark back, so a person who
   // asked for this is not left locked out of an account half emptied; erasing again is harmless
   let label: string;
@@ -91,6 +94,7 @@ export async function removeAccount(
   // both hear that they did it, and the checks above are read-then-write.
   const deleted = await db.User.findByIdAndDelete(user._id);
   if (!deleted) return { ok: false, status: 404, error: "User not found" };
+  await raiseBoardVersion(db, boards);
 
   // After the delete: the account is already gone, and a step that throws would take the only record
   // of it having existed with it. Named by an opaque label, not the username, so the log does not keep it.

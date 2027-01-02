@@ -1,5 +1,6 @@
 import { creationRights } from "@/lib/permissions";
 import { HydratedDocument, Types } from "mongoose";
+import { raiseBoardVersion } from "@/lib/board-version";
 import { connectDB } from "@/lib/db";
 import { Task } from "@/models/task";
 import {
@@ -2262,6 +2263,7 @@ async function createNextRecurrence(
     order: 0,
     createdBy: userId,
   });
+  await raiseBoardVersion(db, projectId);
 
   await logActivity(
     db,
@@ -2762,7 +2764,7 @@ export function phaseFrom(value: unknown): string | null {
 export async function recordTaskPhase(db: ScopedDb, event: TaskPhaseUpdate): Promise<boolean> {
   await connectDB();
 
-  const result = await db.Task.updateOne(
+  const before = await db.Task.findOneAndUpdate(
     {
       _id: event.taskId,
       "execution.workerId": event.workerId,
@@ -2780,10 +2782,14 @@ export async function recordTaskPhase(db: ScopedDb, event: TaskPhaseUpdate): Pro
         "execution.phaseAt": new Date(),
         "execution.phaseSeq": event.seq,
       },
-    }
-  );
+    },
+    { returnDocument: "before", projection: { project: 1, "execution.phase": 1 } }
+  ).lean();
+  if (!before) return false;
 
-  return result.matchedCount > 0;
+  // A worker repeats its phase on every tool call, several a second with a few runs on one board
+  if (before.execution?.phase !== event.phase) await raiseBoardVersion(db, before.project);
+  return true;
 }
 
 // What a reader may see of a run. The subdocument carries more — runId is the authorization scope

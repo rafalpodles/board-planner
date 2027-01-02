@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Rafał Podleś. Licensed under the Board Planner Enterprise Edition Licence, see src/ee/LICENSE.
 import crypto from "crypto";
 import type { NextResponse } from "next/server";
+import { raiseBoardVersion } from "@/lib/board-version";
 import { connectDB } from "@/lib/db";
 import { getProjectColumns } from "@/lib/columns";
 import type { ScopedDb } from "@/lib/db-scope";
@@ -87,7 +88,15 @@ export async function syncInBackground(db: ScopedDb, projectId: string, now = ne
   const project = await db.Project.findById(projectId, SIGN_IN).lean();
   const state = project && (await stateOf(db, projectId, project));
   if (!project || !runsByItself(state, project) || (state.pausedUntil && state.pausedUntil > now)) return false;
-  await round(db, await open(db, projectId));
+  const board = await open(db, projectId);
+  // A round that broke off may have written before it did
+  let changed = true;
+  try {
+    const { created, updated, sent } = await round(db, board);
+    changed = created + updated + sent > 0;
+  } finally {
+    if (changed) await raiseBoardVersion(db, projectId);
+  }
   return true;
 }
 

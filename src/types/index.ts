@@ -1369,6 +1369,8 @@ export interface IProject {
   jiraStatuses: Record<string, string>;
   jiraToken: string;
   taskCounter: number;
+  /** Moves with every change to the board; read only by board-watch.ts */
+  boardVersion?: number;
   sortOrder: number;
   pm?: IPmConfig;
   createdBy: Types.ObjectId | IUser | null;

@@ -136,6 +136,7 @@ function importedProject(source: Row, row: Row, ctx: RowContext): Row {
       return [{ ...record(view), owner: mapped.id }];
     }),
     groupRoleMap: [],
+    boardVersion: undefined,
   };
 }
 

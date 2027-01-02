@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import { raiseBoardVersion } from "@/lib/board-version";
 import { connectDB } from "@/lib/db";
 import { ApiTaskDecision, ITaskDecision, IUser, TaskDecisionState } from "@/types";
 import { prUrlNamesProjectRepo as namesProjectRepo } from "@/lib/repo-match";
@@ -136,6 +137,7 @@ export async function createDecision(
       status: 409,
     };
   }
+  await raiseBoardVersion(db, updated.project);
   return { ok: true, decision: updated.decision };
 }
 
@@ -179,6 +181,7 @@ export async function settleDecision(
       status: 409,
     };
   }
+  await raiseBoardVersion(db, updated.project);
   return { ok: true, decision: updated.decision };
 }
 

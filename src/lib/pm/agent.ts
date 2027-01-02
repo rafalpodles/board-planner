@@ -1,3 +1,4 @@
+import { raiseBoardVersion } from "@/lib/board-version";
 import { connectDB } from "@/lib/db";
 import { IPmMessage, PmAttachment, PmMessageTrigger } from "@/types";
 import { buildUserContent } from "./attachments";
@@ -459,6 +460,7 @@ export async function runPmTurn(db: ScopedDb, opts: {
             result = outcome.result;
             if (tool.write && !(outcome.result as { error?: string })?.error) {
               writeActions++;
+              if (!tool.proposes) await raiseBoardVersion(db, opts.projectId);
             }
             if (outcome.proposal) {
               if (await addToProposal(db, assistantMessage._id, outcome.proposal)) {

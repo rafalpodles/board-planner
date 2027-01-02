@@ -22,6 +22,7 @@ import { inOrganisation } from "./organisation-log";
 import { actingThrough, provenanceOfRequest } from "./activity-source";
 import { asPrincipal, machinePrincipal, requestLimitRefusal } from "./organisation-limits";
 import { ORGANISATION_SUSPENDED_HEADER } from "./organisation-limit-header";
+import { raiseBoardVersion } from "./board-version";
 
 type AuthenticatedHandler = (
   request: Request,
@@ -286,6 +287,16 @@ function unresolvedProject(user: IUser) {
     : NextResponse.json({ error: "Forbidden" }, { status: 403 });
 }
 
+const READS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+// Every write, whether or not this one shows on a board: an extra reload is cheap, and a list of
+// exceptions would one day hold a route that matters (BP-1248)
+async function raisingBoardVersion(request: Request, db: ScopedDb, projectId: string, answer: Promise<Response>): Promise<Response> {
+  const response = await answer;
+  if (response.ok && !READS.has(request.method)) await raiseBoardVersion(db, projectId);
+  return response;
+}
+
 export function withProjectPermission(permission: Permission, handler: AuthenticatedHandler) {
   return withAuth(async (request, context) => {
     const { user } = context;
@@ -302,7 +313,7 @@ export function withProjectPermission(permission: Permission, handler: Authentic
 
     const resolved = await withResolvedIds(context, params, projectId);
     if (!resolved.ok) return resolved.response;
-    return handler(request, resolved.context);
+    return raisingBoardVersion(request, context.db, projectId, handler(request, resolved.context));
   });
 }
 
@@ -501,7 +512,7 @@ export function withProjectAccessOrWorker(
     if (!resolved.ok) return resolved.response;
     return inOrganisation(resolved.context.db.organisation, () =>
       actingThrough({ source: "worker", detail: worker.name }, () =>
-        handler(request, { ...resolved.context, workerId: machine })
+        raisingBoardVersion(request, db, projectId, handler(request, { ...resolved.context, workerId: machine }))
       )
     );
   };

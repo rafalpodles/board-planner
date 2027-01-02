@@ -33,6 +33,9 @@ export const NOT_EXPORTED: Record<string, string> = {
 
 const CREDENTIAL_FIELD = /hash$/i;
 
+// A counter for this server's own processes, which means nothing in a copy
+const NOT_DATA: Record<string, string[]> = { Project: ["boardVersion"] };
+
 // A receiver's address often carries its own token, and an agent session's key is nobody's data
 const NOT_EXPORTED_PATHS: Record<string, string[][]> = {
   Project: [["webhooks", "*", "url"]],
@@ -55,7 +58,7 @@ export function hiddenPaths(name: string): string[] {
   const hidden: string[] = [];
   const walk = (schema: mongoose.Schema, prefix: string) =>
     schema.eachPath((path, type) => {
-      if (type.options?.select === false) hidden.push(`+${prefix}${path}`);
+      if (type.options?.select === false && !NOT_DATA[name]?.includes(`${prefix}${path}`)) hidden.push(`+${prefix}${path}`);
       const nested = (type as { schema?: mongoose.Schema }).schema;
       if (nested) walk(nested, `${prefix}${path}.`);
     });
