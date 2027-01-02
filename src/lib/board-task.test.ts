@@ -84,6 +84,11 @@ describe("who holds a task, in a row", () => {
     expect(asked).toEqual(["hold.user", "hold.client", "hold.takenAt", "hold.renewedAt", "hold.question", "hold.sessionHash"]);
   });
 
+  it("asks for what tells an open question from one nobody waits on, and not for its words", () => {
+    const asked = BOARD_TASK_SELECT.split(" ").filter((path) => path.startsWith("question"));
+    expect(asked).toEqual(["question._id", "question.state", "question.askedBy", "question.askedIn", "question.askedAt"]);
+  });
+
   it("calls a session quiet after half an hour, not after a run's five minutes", () => {
     expect([row(20).quiet, row(40).quiet]).toEqual([false, true]);
   });
@@ -94,8 +99,8 @@ describe("who holds a task, in a row", () => {
   });
 
   it("answers none of the fields it reads only to work out what the task waits for", () => {
-    const answered = toBoardTask({ _id: id(), agent: id(), assignedBy: id(), pmAssignedFor: id(), decision: { state: "pending" } }, new Set());
-    for (const field of ["agent", "assignedBy", "pmAssignedFor", "decision"]) expect(answered).not.toHaveProperty(field);
+    const answered = toBoardTask({ _id: id(), agent: id(), assignedBy: id(), pmAssignedFor: id(), decision: { state: "pending" }, question: { state: "open" } }, new Set());
+    for (const field of ["agent", "assignedBy", "pmAssignedFor", "decision", "question"]) expect(answered).not.toHaveProperty(field);
   });
 
   it("reads the same while the session goes on working, or every call it makes would resend the board", () => {

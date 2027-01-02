@@ -179,6 +179,7 @@ export const GROUPS = {
     "mcp-tools.spec.ts",
     "mcp-session.spec.ts",
     "task-hold.spec.ts",
+    "ask-over-mcp.spec.ts",
     "column-rules.spec.ts",
     "pull-request-approval.spec.ts",
     "mcp-apps.spec.ts",

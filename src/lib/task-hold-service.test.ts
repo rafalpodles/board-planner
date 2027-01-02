@@ -1289,6 +1289,7 @@ describe("a session that asks a person about the task it holds (BP-1270)", () =>
     age(DAYS);
     expect(await reply(question)).toMatchObject({ ok: true, question: { state: "answered" } });
     expect(hold()!.question).toBeUndefined();
+    expect(Date.now() - (hold()!.renewedAt as Date).getTime()).toBeLessThan(5000);
     expect(task()).toMatchObject({ status: "doing", question: { state: "answered", answer: { option: "Keep" } } });
     expect(vi.mocked(logActivities).mock.lastCall![1]).toEqual([expect.objectContaining({ action: "question_answered", userId: String(OLA) })]);
     age(HOLD_LEASE_MS - 60_000);

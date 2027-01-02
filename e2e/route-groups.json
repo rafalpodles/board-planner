@@ -444,6 +444,9 @@
     "project",
     "automation"
   ],
+  "src/app/api/projects/[projectId]/tasks/[taskId]/question/route.ts": [
+    "project"
+  ],
   "src/app/api/projects/[projectId]/tasks/[taskId]/release/route.ts": [
     "automation"
   ],

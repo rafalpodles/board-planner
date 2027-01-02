@@ -937,6 +937,7 @@ describe("GET: an agent's question (BP-1267)", () => {
       ["on a task without a question", { status: "todo" }],
       ["once a run has started", { ...back, execution: { runId: "r2", lastRunId: "r2" } }],
       ["once a run has started on a question a session asked", { ...back, question: { ...answered, askedBy: { ...answered.askedBy, kind: "session" } }, execution: { runId: "r2", lastRunId: "r2" } }],
+      ["on an answer to a session, which reads it itself", { ...back, question: { ...answered, askedBy: { kind: "session", runId: "" } }, execution: { lastRunId: "" } }],
       ["once a later run has read the answer", { ...back, execution: { lastRunId: "r2" } }],
       ["outside a column work is taken from", { question: answered }],
       ["on an archived task", { ...back, archivedAt: new Date() }],
