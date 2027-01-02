@@ -178,7 +178,7 @@ describe("approving", () => {
     button.focus();
     await act(async () => fireEvent.click(button));
     expect(titles()).toEqual(["Task 2", "Task 3"]);
-    expect(screen.getByRole("status").textContent).toBe("ONE-1 has nothing left to approve");
+    expect(screen.getByRole("status").textContent).toBe("Nothing left to approve: ONE-1.");
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "Task 2" }));
   });
 
@@ -189,6 +189,15 @@ describe("approving", () => {
     await press(/^Approve #1 /, 1);
     expect(titles()).toEqual(["Task 1"]);
     expect(within(rowOf(1)).getByRole("button", { name: /^Approve #8 / })).toBeTruthy();
+  });
+
+  it("says in one breath which tasks went with it", async () => {
+    api.post.mockRejectedValue(conflict());
+    api.get.mockResolvedValue({ linkedPRs: [link(1)], approvals: [approval(1, BOB)] });
+    show([row(1), row(2, { linkedPRs: [link(1)] as never }), row(3)]);
+    await press(/^Approve #1 /, 1);
+    expect(titles()).toEqual(["Task 3"]);
+    expect(screen.getByRole("status").textContent).toBe("Nothing left to approve: ONE-1, ONE-2.");
   });
 
   it("does not name who approved a pull request that was closed since", async () => {
