@@ -34,7 +34,7 @@ import {
   WorkerConfig,
 } from "./config.js";
 import { connectControl, ControlDeps } from "./control.js";
-import { createDelivery, hardenedGitConfig } from "./delivery.js";
+import { createDelivery, hardenedGitConfig, repositoryOf } from "./delivery.js";
 import { pinGit } from "./worktree-pin.js";
 import {
   createMarkerStore,
@@ -62,6 +62,7 @@ import { createExecutor } from "./executor.js";
 import { LocalServer, LocalServerDeps, startLocalServer } from "./local-server.js";
 import { createLoop } from "./loop.js";
 import { createOutbox, Store } from "./outbox.js";
+import { createPushedCommits } from "./pushed-commits.js";
 import { anyMergeDue, createQueuedMerges, watchQueuedMerges } from "./queued-merges.js";
 import { PipelineDeps, RunDisposition, runTask } from "./pipeline.js";
 import {
@@ -224,6 +225,10 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   // On disk for the outbox's reason: a pull request GitHub merges overnight is reported by the
   // process running in the morning, whichever one that is (BP-1128).
   const queuedMerges = createQueuedMerges(deps.createStore(join(bootstrap.stateDir, "queued-merges.json")), deps.logError);
+  // In the state directory because nothing a run may write reaches it: what is listed here is what a
+  // later run may replace on a remote (BP-1292).
+  const pushedTo = createPushedCommits(deps.createStore(join(bootstrap.stateDir, "pushed-commits.json")), deps.logError);
+  const pushedCommitsOf = (remote: string | undefined) => (remote ? pushedTo(repositoryOf(remote) ?? remote) : undefined);
   // Beside the outbox and for the same reason: what a refused change is waiting on has to outlive
   // the process. This one is on disk rather than in memory because the reaper reads it on a pass
   // that may be the first thing a restarted worker does.
@@ -1013,7 +1018,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
               commitIdentity
             ),
             createDelivery: (runner: Runner, baseBranch?: string) =>
-              createDelivery(runner, gitPath, ghPath, baseBranch, githubToken),
+              createDelivery(runner, gitPath, ghPath, baseBranch, githubToken, pushedCommitsOf(repository.remote)),
           };
         });
         return await runs.under((signal) => {
@@ -1044,7 +1049,8 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
           api,
           boardColumns: (projectId) => api.boardColumns(projectId),
           createReporter: reporterFor,
-          createDelivery: (runner, baseBranch) => createDelivery(runner, gitPath, ghPath, baseBranch, githubToken),
+          createDelivery: (runner, baseBranch) =>
+            createDelivery(runner, gitPath, ghPath, baseBranch, githubToken, pushedCommitsOf(remoteUrl)),
           workspace: createWorkspace(
             taskConfig,
             deps.runner,
@@ -1124,7 +1130,14 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     return {
       worktreeRoot: taskConfig.worktreeRoot,
       destroyWorktree: (taskKey) => workspace.destroy(taskKey),
-      delivery: createDelivery(runner, gitPath, resolvedToolPath("gh"), taskConfig.baseBranch, githubToken),
+      delivery: createDelivery(
+        runner,
+        gitPath,
+        resolvedToolPath("gh"),
+        taskConfig.baseBranch,
+        githubToken,
+        pushedCommitsOf(bound.get(projectId)?.remote)
+      ),
       runner,
       gitPath,
       collectDiff: (runner, worktreePath, baseSha) => collectDiff(runner, gitPath, worktreePath, baseSha),

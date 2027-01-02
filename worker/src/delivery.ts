@@ -4,6 +4,7 @@ import { childEnv } from "./env.js";
 import { CommandResult, Runner } from "./exec.js";
 import { GIT_SAFE_ENV, refuseOptionShapedPositionals, NO_GLOBAL_CONFIG, requireGitPath } from "./git-safety.js";
 import { nestedRepositories } from "./hidden-files.js";
+import { NOTHING_PUSHED, Pushed, PushedCommits } from "./pushed-commits.js";
 import { plantedConfig } from "./repos.js";
 import { ClaimedTask, PassedCheck } from "./types.js";
 import { scrub } from "./scrub.js";
@@ -19,10 +20,44 @@ const PR_URL = /https?:\/\/[^\s"'<>]*\/pull\/\d+/g;
 // against whatever a caller thought was one.
 const PR_URL_EXACT = /^https?:\/\/[^\s"'<>@]+\/pull\/\d+$/;
 
+/**
+ * The branch holds commits this worker has no record of pushing, so it was not touched. `savedTo` is
+ * the branch the run's commit went to instead, or empty when it could not be pushed at all.
+ */
+export class BranchTakenError extends Error {
+  constructor(
+    readonly why: string,
+    readonly savedTo: string,
+    notSaved = "",
+  ) {
+    super(
+      savedTo
+        ? `This run's work is on \`${savedTo}\`, with no pull request opened from it: ${why}. Delete either branch once nobody needs it; without the usual one a later run uses that name again`
+        : `This run's work could not be pushed: ${why}. Another branch name did not work either (${notSaved})`,
+    );
+    this.name = "BranchTakenError";
+  }
+}
+
+export function pushFault(error: unknown): string {
+  return error instanceof BranchTakenError ? error.message : String(error);
+}
+
 export interface Delivery {
-  push(worktreePath: string, branch: string, commit: string): Promise<void>;
+  /**
+   * Replaces on the remote only a commit this machine pushed there itself. Anything else stays where
+   * it is, the commit goes to another branch and this throws `BranchTakenError` (BP-1292). `baseSha`
+   * is what the run was built on: a branch already in it has nothing to lose, and it is recorded with
+   * the commit, so that a run built on something else does not replace the two together.
+   */
+  push(worktreePath: string, branch: string, commit: string, baseSha: string): Promise<void>;
+  /** Why `push` would leave the branch alone, or null. For a run that must ask of every repository before it pushes to any. */
+  takenBy(worktreePath: string, branch: string, commit: string, baseSha: string): Promise<string | null>;
+  /** Pushes the commit to the first of `<branch>-2`, `<branch>-3`… that is free or this machine's own, and names it. */
+  pushAside(worktreePath: string, branch: string, commit: string, baseSha: string): Promise<string>;
   openPr(
     worktreePath: string,
+    branch: string,
     // Only what the title is built from. A run hands over the whole claimed task; a settlement two
     // hours later has the record the refusal left behind and nothing else (BP-381).
     task: PrSubject,
@@ -230,6 +265,8 @@ function hardenedConfig(ghPath: string): ReadonlyArray<readonly [string, string]
     // own config — both measured on git 2.54.0, and both outrank `submodule.recurse` (BP-803).
     ["push.recurseSubmodules", "no"],
     ["fetch.recurseSubmodules", "false"],
+    // A file under .git that answers who a commit's parents are, in place of the commit (BP-1292)
+    ["core.commitGraph", "false"],
   ];
 }
 
@@ -242,6 +279,30 @@ function shellQuoted(value: string): string {
 // "more than one receivepack given, using the first" on stderr and exit 0, which nothing reads.
 // The command line is the only place it can be won, so push passes it as a flag.
 const RECEIVE_PACK = "--receive-pack=git-receive-pack";
+const UPLOAD_PACK = "--upload-pack=git-upload-pack";
+
+const LAST_ASIDE = 50;
+const MAX_ASIDE_REFUSALS = 3;
+const REF_REFUSED = /\[(?:remote )?rejected\]/;
+const NOT_PUSHED_SAYS_GH = /must first push the current branch/;
+const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+const AUTHORS_READ = 50;
+const AUTHORS_NAMED = 3;
+const MAX_AUTHOR_CHARS = 60;
+
+// Anybody who can push chooses this text, and it ends up in a board comment
+function authorName(raw: string): string {
+  return raw
+    .replace(/[^\p{L}\p{M}\p{N} .'-]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX_AUTHOR_CHARS);
+}
+
+/** The remote answered and would not take this ref, as against a push that never got an answer. */
+class RefusedRefError extends Error {}
+
+type Standing = { kind: "free" } | { kind: "already-there" } | { kind: "taken"; why: string };
 
 // `core.gitProxy` is the receivepack quirk a second time: git keeps the **first** proxy entry it
 // finds, so the repository's outranks anything the list above could say. Measured on git 2.50.1 —
@@ -281,6 +342,7 @@ export function createDelivery(
   ghPath: string,
   baseBranch?: string,
   githubToken?: string,
+  pushedCommits: PushedCommits = NOTHING_PUSHED,
 ): Delivery {
   // The second sink baseBranch reaches, after `git diff`. applyPolicy already refuses anything
   // that is not a ref name; dropping the flag here rather than passing it on means the worst a
@@ -309,6 +371,7 @@ export function createDelivery(
     command: string,
     args: string[],
     cwd: string,
+    alsoEnv: NodeJS.ProcessEnv = {},
   ): Promise<CommandResult> {
     return runner.run(command, args, {
       cwd,
@@ -323,6 +386,7 @@ export function createDelivery(
         ]),
         ...pinnedIdentity,
         ...hardenedGitConfig(ghPath),
+        ...alsoEnv,
       },
     });
   }
@@ -418,73 +482,228 @@ export function createDelivery(
     }
   }
 
-  return {
-    async push(worktreePath, branch, commit) {
-      // Refused rather than falling back to the branch name: the worktree's ref store is exactly
-      // what an agent running inside it can rewrite, so a push that trusts the branch name sends
-      // whatever that store now says HEAD is, not what a reviewer approved (BP-382).
-      if (!commit) throw new Error("refusing to push: no commit was named");
-      // BP-327's refusal, preserved across BP-382's refspec form: refuseOptionShapedPositionals
-      // only ever sees the composed refspec, whose first character is the commit's, so an
-      // option-shaped branch would slip past a guard that used to catch it. Refused on the name
-      // itself rather than trusting where it happens to land inside the string.
-      //
-      // The whole ref-name shape rather than the leading dash alone, because the refspec form gave
-      // the string a second way to be read: git splits a push refspec at its **last** colon, so a
-      // branch carrying one re-splits `<commit>:refs/heads/<branch>` and sends a different source
-      // to a different destination. Measured on git 2.50.1 — with a colon in the branch the src
-      // refspec git reported was neither the commit nor the branch. isGitRefName is the same check
-      // applyPolicy spends on baseBranch, and a branch here is always `<taskKey>/worker`.
-      if (!isGitRefName(branch)) {
-        throw new Error(
-          `refusing to push: ${JSON.stringify(branch)} is not a git ref name, and the push refspec is built from it`,
-        );
-      }
-      // a retried attempt rebuilds the branch off the base, so what the previous attempt pushed is
-      // a diverged history a plain push rejects; the lease still refuses to overwrite commits this
-      // clone has never seen
-      // -- keeps the refspec in git's positional slot: without it a name beginning with a dash is
-      // read as an option, and --receive-pack=<cmd> would run that command on the remote
-      // --no-verify says the same thing as core.hooksPath above, in the one place it matters most:
-      // two independent ways for a planted pre-push to be skipped, rather than one
-      // No -u: git declines to set an upstream when the refspec's source is a raw object id, and
-      // does so silently, exit 0 and no message. Keeping the flag would only claim a tracking
-      // branch the operator does not get — and the worktree this run keeps on failure is exactly
-      // where somebody would type `git push` and find out.
-      await refuseIfPlanted(worktreePath);
-      await refuseIfNested(worktreePath, "push");
-      const result = await run(
-        requireGitPath(gitPath),
-        refuseOptionShapedPositionals([
-          "push",
-          "--no-verify",
-          RECEIVE_PACK,
-          "--force-with-lease",
-          "origin",
-          "--",
-          `${commit}:refs/heads/${branch}`,
-        ]),
-        worktreePath,
+  async function refuseUnpushable(worktreePath: string, branch: string, commit: string): Promise<void> {
+    // Refused rather than falling back to the branch name: the worktree's ref store is exactly
+    // what an agent running inside it can rewrite, so a push that trusts the branch name sends
+    // whatever that store now says HEAD is, not what a reviewer approved (BP-382).
+    if (!commit) throw new Error("refusing to push: no commit was named");
+    // BP-327's refusal, preserved across BP-382's refspec form: refuseOptionShapedPositionals
+    // only ever sees the composed refspec, whose first character is the commit's, so an
+    // option-shaped branch would slip past a guard that used to catch it. Refused on the name
+    // itself rather than trusting where it happens to land inside the string.
+    //
+    // The whole ref-name shape rather than the leading dash alone, because the refspec form gave
+    // the string a second way to be read: git splits a push refspec at its **last** colon, so a
+    // branch carrying one re-splits `<commit>:refs/heads/<branch>` and sends a different source
+    // to a different destination. Measured on git 2.50.1 — with a colon in the branch the src
+    // refspec git reported was neither the commit nor the branch. isGitRefName is the same check
+    // applyPolicy spends on baseBranch, and a branch here is always `<taskKey>/worker`.
+    if (!isGitRefName(branch)) {
+      throw new Error(
+        `refusing to push: ${JSON.stringify(branch)} is not a git ref name, and the push refspec is built from it`,
       );
-      if (result.code !== 0) throw failure("git push", result);
+    }
+    await refuseIfPlanted(worktreePath);
+    await refuseIfNested(worktreePath, "push");
+  }
+
+  /** Where a push to origin goes, which `remote.origin.pushurl` can make another repository than a fetch reads. */
+  async function pushAddress(worktreePath: string): Promise<string> {
+    const [fetched, pushed] = [
+      await run(requireGitPath(gitPath), ["remote", "get-url", "origin"], worktreePath),
+      await run(requireGitPath(gitPath), ["remote", "get-url", "--push", "origin"], worktreePath),
+    ];
+    for (const result of [fetched, pushed]) if (result.code !== 0) throw failure("git remote get-url", result);
+    return pushed.stdout.trim() === fetched.stdout.trim() ? "origin" : pushed.stdout.trim();
+  }
+
+  // gh finds `branch` in the repository the pull request goes to, and wants `owner:branch` for a fork's
+  async function headFor(worktreePath: string, branch: string): Promise<string | null> {
+    const pushed = await run(requireGitPath(gitPath), ["remote", "get-url", "--push", "origin"], worktreePath);
+    const target = await run(requireToolPath("gh", ghPath), ["repo", "view", "--json", "owner", "--jq", ".owner.login"], worktreePath);
+    const owner = repositoryOf(pushed.stdout)?.split("/").at(-2);
+    const base = target.code === 0 ? target.stdout.trim() : "";
+    if (!owner || !base) return null;
+    return owner.toLowerCase() === base.toLowerCase() ? branch : `${owner}:${branch}`;
+  }
+
+  /** The commits at `branch` and at every `<branch>-…`, read from the remote and never from the clone's refs. */
+  async function remoteHeads(worktreePath: string, address: string, branch: string): Promise<Map<string, string>> {
+    const prefix = "refs/heads/";
+    const result = await run(
+      requireGitPath(gitPath),
+      ["ls-remote", UPLOAD_PACK, "--", address, `${prefix}${branch}`, `${prefix}${branch}-*`],
+      worktreePath,
+    );
+    if (result.code !== 0) throw failure("git ls-remote", result);
+    const heads = new Map<string, string>();
+    for (const line of result.stdout.split("\n")) {
+      const [sha, ref] = line.trim().split(/\s+/);
+      if (OBJECT_ID.test(sha) && ref?.startsWith(prefix)) heads.set(ref.slice(prefix.length), sha);
+    }
+    return heads;
+  }
+
+  const ownPush = (branch: string, head: string) => pushedCommits.ours(branch).find((each) => each.commit === head);
+
+  async function mayReplace(worktreePath: string, branch: string, head: string | undefined, next: Pushed): Promise<boolean> {
+    if (head === undefined || head === next.commit) return true;
+    const own = ownPush(branch, head);
+    return own !== undefined && (await holds(worktreePath, next.base, own.base));
+  }
+
+  async function pushOver(worktreePath: string, branch: string, next: Pushed, head: string | undefined): Promise<void> {
+    if (head === next.commit) return pushedCommits.pushed(branch, next);
+    pushedCommits.pushing(branch, next);
+    // The expected commit is named: a bare --force-with-lease compares with the clone's tracking ref,
+    // which any `git fetch` in the checkout moves onto somebody else's commit. Empty means "no such branch"
+    // -- keeps the refspec in git's positional slot: without it a name beginning with a dash is
+    // read as an option, and --receive-pack=<cmd> would run that command on the remote
+    // --no-verify says the same thing as core.hooksPath above, in the one place it matters most:
+    // two independent ways for a planted pre-push to be skipped, rather than one
+    // No -u: git declines to set an upstream when the refspec's source is a raw object id, and
+    // does so silently, exit 0 and no message. Keeping the flag would only claim a tracking
+    // branch the operator does not get — and the worktree this run keeps on failure is exactly
+    // where somebody would type `git push` and find out.
+    const result = await run(
+      requireGitPath(gitPath),
+      refuseOptionShapedPositionals([
+        "push",
+        "--no-verify",
+        RECEIVE_PACK,
+        `--force-with-lease=refs/heads/${branch}:${head ?? ""}`,
+        "origin",
+        "--",
+        `${next.commit}:refs/heads/${branch}`,
+      ]),
+      worktreePath,
+      { LC_ALL: "C" },
+    );
+    if (result.code !== 0) {
+      const failed = failure("git push", result);
+      throw REF_REFUSED.test(`${result.stdout}\n${result.stderr}`) ? new RefusedRefError(failed.message) : failed;
+    }
+    pushedCommits.pushed(branch, next);
+  }
+
+  const holds = async (worktreePath: string, base: string, commit: string): Promise<boolean> =>
+    OBJECT_ID.test(base) && OBJECT_ID.test(commit) && (await isAncestor(worktreePath, commit, base));
+
+  // A graft in the clone can claim any parent for a commit
+  async function isAncestor(worktreePath: string, ancestor: string, of: string): Promise<boolean> {
+    const result = await run(
+      requireGitPath(gitPath),
+      ["merge-base", "--is-ancestor", ancestor, of],
+      worktreePath,
+      { GIT_GRAFT_FILE: "/dev/null" },
+    );
+    return result.code === 0;
+  }
+
+  async function standingOf(
+    worktreePath: string,
+    address: string,
+    branch: string,
+    next: Pushed,
+    heads: Map<string, string>,
+  ): Promise<Standing> {
+    const head = heads.get(branch);
+    if (head === undefined || (await mayReplace(worktreePath, branch, head, next))) return { kind: "free" };
+
+    // --refmap= leaves the checkout's own tracking refs where the person's last fetch put them
+    await run(
+      requireGitPath(gitPath),
+      ["fetch", "--no-tags", "--no-write-fetch-head", "--refmap=", UPLOAD_PACK, "--", address, `refs/heads/${branch}`],
+      worktreePath,
+    );
+    if (await holds(worktreePath, next.base, head)) return { kind: "free" };
+    if (await isAncestor(worktreePath, next.commit, head)) return { kind: "already-there" };
+
+    const own = ownPush(branch, head);
+    const under = own && (await holds(worktreePath, own.commit, own.base)) ? "are not" : "it could not find";
+    const what = own
+      ? `holds, under a commit this worker pushed, commits that ${under} in the base this run started from`
+      : "holds commits this worker has no record of pushing";
+    const known = own ? [next.base] : [next.commit, ...pushedCommits.ours(branch).map((each) => each.commit)];
+    const authors = await authorsOf(worktreePath, own ? own.base : head, known);
+    return {
+      kind: "taken",
+      why: `\`${branch}\` on the remote is at \`${head.slice(0, 10)}\` and ${what}${authors ? `, by ${authors}` : ""}, so it was left as it is`,
+    };
+  }
+
+  async function authorsOf(worktreePath: string, head: string, known: string[]): Promise<string> {
+    const log = await run(
+      requireGitPath(gitPath),
+      ["log", "--no-show-signature", "--ignore-missing", "--format=%an", "-n", String(AUTHORS_READ), head, "--not", ...known, "--"],
+      worktreePath,
+    );
+    if (log.code !== 0) return "";
+    const names = [...new Set(log.stdout.split("\n").map(authorName).filter(Boolean))];
+    const named = names.slice(0, AUTHORS_NAMED).join(", ");
+    return names.length > AUTHORS_NAMED ? `${named} and others` : named;
+  }
+
+  async function aside(worktreePath: string, branch: string, next: Pushed, heads: Map<string, string>): Promise<string> {
+    let refusals = 0;
+    for (let n = 2; n <= LAST_ASIDE; n++) {
+      const name = `${branch}-${n}`;
+      const head = heads.get(name);
+      if (!(await mayReplace(worktreePath, name, head, next))) continue;
+      try {
+        await pushOver(worktreePath, name, next, head);
+        return name;
+      } catch (error) {
+        if (!(error instanceof RefusedRefError) || ++refusals >= MAX_ASIDE_REFUSALS) throw error;
+      }
+    }
+    throw new Error(`every branch from ${branch}-2 to ${branch}-${LAST_ASIDE} is taken`);
+  }
+
+  return {
+    async push(worktreePath, branch, commit, baseSha) {
+      const next = { commit, base: baseSha };
+      await refuseUnpushable(worktreePath, branch, commit);
+      const address = await pushAddress(worktreePath);
+      const heads = await remoteHeads(worktreePath, address, branch);
+      const standing = await standingOf(worktreePath, address, branch, next, heads);
+      if (standing.kind === "already-there") return;
+      if (standing.kind === "free") return pushOver(worktreePath, branch, next, heads.get(branch));
+
+      let savedTo = "";
+      let notSaved = "";
+      try {
+        savedTo = await aside(worktreePath, branch, next, heads);
+      } catch (error) {
+        notSaved = String(error);
+      }
+      throw new BranchTakenError(standing.why, savedTo, notSaved);
     },
 
-    async openPr(worktreePath, task, summary, checks = []) {
+    async takenBy(worktreePath, branch, commit, baseSha) {
+      await refuseUnpushable(worktreePath, branch, commit);
+      const address = await pushAddress(worktreePath);
+      const heads = await remoteHeads(worktreePath, address, branch);
+      const standing = await standingOf(worktreePath, address, branch, { commit, base: baseSha }, heads);
+      return standing.kind === "taken" ? standing.why : null;
+    },
+
+    async pushAside(worktreePath, branch, commit, baseSha) {
+      await refuseUnpushable(worktreePath, branch, commit);
+      return aside(worktreePath, branch, { commit, base: baseSha }, await remoteHeads(worktreePath, await pushAddress(worktreePath), branch));
+    },
+
+    async openPr(worktreePath, branch, task, summary, checks = []) {
       const gh = requireToolPath("gh", ghPath);
+      if (!isGitRefName(branch)) throw new Error(`refusing to open a pull request: ${JSON.stringify(branch)} is not a git ref name`);
       await refuseIfNested(worktreePath, "open a pull request");
-      const result = await run(
-        gh,
-        [
-          "pr",
-          "create",
-          "--title",
-          prTitle(task),
-          "--body",
-          prBody(summary, checks),
-          ...baseArgs,
-        ],
-        worktreePath,
-      );
+      const create = ["pr", "create", "--title", prTitle(task), "--body", prBody(summary, checks), ...baseArgs];
+      let result = await run(gh, create, worktreePath);
+      // gh asks the checkout's tracking ref, which a fetch moves once somebody adds a commit on top
+      if (result.code !== 0 && NOT_PUSHED_SAYS_GH.test(result.stderr)) {
+        const head = await headFor(worktreePath, branch);
+        if (head) result = await run(gh, [...create, "--head", head], worktreePath);
+      }
 
       if (result.code === 0) {
         const url = lastPrUrl(result.stdout) || lastPrUrl(result.stderr);

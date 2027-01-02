@@ -4,7 +4,7 @@ import { describe, it, expect, vi, type Mock } from "vitest";
 import { ApiClient, StatusIds } from "./api.js";
 import { SHUTDOWN_SIGNAL } from "./commands.js";
 import { WorkerConfig } from "./config.js";
-import { Delivery } from "./delivery.js";
+import { BranchTakenError, Delivery } from "./delivery.js";
 import { CommandResult, Runner } from "./exec.js";
 import { Executor } from "./executor.js";
 import { gitArgs } from "./git-safety.js";
@@ -152,6 +152,8 @@ function rejectingGate(name: string, reason: string) {
 function deliverySpy(overrides: Partial<Delivery> = {}) {
   return {
     push: vi.fn<Delivery["push"]>().mockResolvedValue(undefined),
+    takenBy: vi.fn<Delivery["takenBy"]>().mockResolvedValue(null),
+    pushAside: vi.fn<Delivery["pushAside"]>().mockResolvedValue(""),
     openPr: vi.fn<Delivery["openPr"]>().mockResolvedValue("https://x/pull/7"),
     merge: vi.fn<Delivery["merge"]>().mockResolvedValue("merged"),
     isPrivate: vi.fn<Delivery["isPrivate"]>().mockResolvedValue(null),
@@ -361,8 +363,8 @@ describe("runTask", () => {
     const h = harness();
     await runTask(h.deps, merging);
 
-    expect(h.delivery.push).toHaveBeenCalledWith("/wt", "cp-158/worker", IMPLEMENT_COMMIT_SHA);
-    expect(h.delivery.openPr).toHaveBeenCalledWith("/wt", merging, "did it", expect.any(Array));
+    expect(h.delivery.push).toHaveBeenCalledWith("/wt", "cp-158/worker", IMPLEMENT_COMMIT_SHA, "base1");
+    expect(h.delivery.openPr).toHaveBeenCalledWith("/wt", "cp-158/worker", merging, "did it", expect.any(Array));
     expect(h.delivery.merge).toHaveBeenCalledWith("/wt", "https://x/pull/7", IMPLEMENT_COMMIT_SHA);
     expect(h.reporter.merged).toHaveBeenCalledWith(merging, "https://x/pull/7", "did it");
     expect(h.workspace.destroy).toHaveBeenCalledWith("CP-158");
@@ -1590,7 +1592,7 @@ describe("runTask", () => {
     const h = harness({ gateFor: () => rejectingGate("diff-size", "too big") });
     await runTask(h.deps, running("implement", "diff-size"));
 
-    expect(h.delivery.push).toHaveBeenCalledWith("/wt", "cp-158/worker", IMPLEMENT_COMMIT_SHA);
+    expect(h.delivery.push).toHaveBeenCalledWith("/wt", "cp-158/worker", IMPLEMENT_COMMIT_SHA, "base1");
     expect(h.workspace.destroy).toHaveBeenCalledWith("CP-158");
   });
 
@@ -1652,7 +1654,7 @@ describe("runTask", () => {
 
     await runTask(h.deps, twoWrites);
 
-    expect(h.delivery.push).toHaveBeenCalledWith("/wt", "cp-158/worker", LAST);
+    expect(h.delivery.push).toHaveBeenCalledWith("/wt", "cp-158/worker", LAST, "base1");
   });
 
   it("says so in the comment and keeps the worktree when the rejected branch will not push", async () => {
@@ -1673,6 +1675,40 @@ describe("runTask", () => {
     // The bug this guards: a failed push must not also promise the branch is there to inspect.
     expect(branch).toBe("");
     expect(composedGateRejectedComment(call)).not.toMatch(/is pushed to/);
+    expect(h.workspace.destroy).not.toHaveBeenCalled();
+  });
+
+  // BP-1292
+  it("points a person at the branch the rejected change went to when the usual one holds somebody else's commits", async () => {
+    const delivery = deliverySpy({
+      push: vi.fn<Delivery["push"]>().mockRejectedValue(new BranchTakenError("`cp-158/worker` holds commits by Jan", "cp-158/worker-2")),
+    });
+    const h = harness({
+      createDelivery: vi.fn<PipelineDeps["createDelivery"]>(() => delivery),
+      gateFor: () => rejectingGate("diff-size", "too big"),
+    });
+    await runTask(h.deps, running("implement", "diff-size"));
+
+    const call = h.reporter.gateRejected.mock.calls[0];
+    expect(call[3]).toBe("cp-158/worker-2");
+    expect(call[2]).not.toMatch(/not on the remote/);
+    expect(h.reporter.noted).toHaveBeenCalledWith(expect.anything(), expect.stringMatching(/on `cp-158\/worker-2`, .*by Jan/));
+    expect(h.workspace.destroy).toHaveBeenCalled();
+  });
+
+  it("keeps the worktree when the rejected change could not go to another branch either", async () => {
+    const delivery = deliverySpy({
+      push: vi.fn<Delivery["push"]>().mockRejectedValue(new BranchTakenError("`cp-158/worker` holds commits by Jan", "", "remote hung up")),
+    });
+    const h = harness({
+      createDelivery: vi.fn<PipelineDeps["createDelivery"]>(() => delivery),
+      gateFor: () => rejectingGate("diff-size", "too big"),
+    });
+    await runTask(h.deps, running("implement", "diff-size"));
+
+    const call = h.reporter.gateRejected.mock.calls[0];
+    expect(call[3]).toBe("");
+    expect(call[2]).toMatch(/by Jan.*remote hung up.*not on the remote.*`\/wt`/s);
     expect(h.workspace.destroy).not.toHaveBeenCalled();
   });
 
@@ -1786,6 +1822,23 @@ describe("runTask", () => {
     expect(reason).toMatch(/permission denied/);
     expect(reason).toMatch(/Push failed/);
     expect(delivery.openPr).not.toHaveBeenCalled();
+    expect(h.workspace.destroy).not.toHaveBeenCalled();
+  });
+
+  // BP-1292
+  it("opens no pull request over somebody else's commits, and says whose they are and where the work is", async () => {
+    const delivery = deliverySpy({
+      push: vi.fn<Delivery["push"]>().mockRejectedValue(new BranchTakenError("`cp-158/worker` holds commits by Jan", "cp-158/worker-2")),
+    });
+    const h = harness({ createDelivery: vi.fn<PipelineDeps["createDelivery"]>(() => delivery) });
+    await runTask(h.deps, merging);
+
+    const reason = h.reporter.failed.mock.calls[0][1];
+    expect(reason).toMatch(/by Jan/);
+    expect(reason).toContain("This run's work is on `cp-158/worker-2`, with no pull request opened from it");
+    expect(reason).not.toContain("BranchTakenError");
+    expect(delivery.openPr).not.toHaveBeenCalled();
+    expect(delivery.merge).not.toHaveBeenCalled();
     expect(h.workspace.destroy).not.toHaveBeenCalled();
   });
 
@@ -2872,7 +2925,7 @@ describe("the checks a pull request lists", () => {
 
     await runTask(h.deps, task);
 
-    const checks = vi.mocked(h.delivery.openPr).mock.calls[0][3];
+    const checks = vi.mocked(h.delivery.openPr).mock.calls[0][4];
     expect(checks?.map((check) => check.name)).toEqual([
       "protected-paths",
       "diff-size",
@@ -2923,7 +2976,7 @@ describe("the checks a pull request lists", () => {
     await runTask(h.deps, { ...task, agent: agentOf(sequence) });
 
     expect(shas).toHaveLength(2);
-    expect(vi.mocked(h.delivery.openPr).mock.calls[0][3]?.map((check) => check.name)).toEqual([
+    expect(vi.mocked(h.delivery.openPr).mock.calls[0][4]?.map((check) => check.name)).toEqual([
       "diff-size",
     ]);
   });

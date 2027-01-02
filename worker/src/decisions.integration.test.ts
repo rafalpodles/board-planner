@@ -401,6 +401,7 @@ describe("a refused change, offered and then accepted, over a real HTTP surface"
   // Snapshotted rather than read at assertion time: the board's record is one mutable object, and
   // by the end of the second pass it says `delivered`
   let recordWhenOpened: Record<string, unknown> | null = null;
+  let pushedAfterSettlement = "";
 
   beforeAll(async () => {
     stateDir = mkdtempSync(join(tmpdir(), "bp381-int-"));
@@ -421,6 +422,8 @@ describe("a refused change, offered and then accepted, over a real HTTP surface"
       apiBaseUrl,
       markerAfterRefusal ? (JSON.parse(markerAfterRefusal).worktreePath as string) : ""
     );
+    const pushedPath = join(stateDir, "pushed-commits.json");
+    pushedAfterSettlement = existsSync(pushedPath) ? readFileSync(pushedPath, "utf8") : "[]";
 
     await board.close();
   }, 60_000);
@@ -498,6 +501,11 @@ describe("a refused change, offered and then accepted, over a real HTTP surface"
     expect(settlement.git.some((call) => call.command === `${TOOL_DIR}/gh` && call.args.includes("create"))).toBe(
       true
     );
+  });
+
+  // BP-1292: a later run of the task may replace this commit, and only what is recorded here
+  it("records the accepted commit as this machine's own", () => {
+    expect(JSON.parse(pushedAfterSettlement)).toEqual([{ repository: "owner/repo", branch: BRANCH, commits: [{ commit: HEAD_SHA, base: BASE_SHA }] }]);
   });
 
   // BP-794: the settlement runs in a worktree whose .git file the run's agent could have rewritten,

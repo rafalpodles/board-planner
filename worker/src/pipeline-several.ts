@@ -4,7 +4,7 @@ import { refusedAtPush } from "./gates/protected-paths.js";
 import { createBudget } from "./budget.js";
 import { commitAll, TamperedCheckoutError } from "./commit.js";
 import { branchFor, WORKER_BRANCH_SLUG } from "./decisions.js";
-import { Delivery } from "./delivery.js";
+import { Delivery, pushFault } from "./delivery.js";
 import { Runner } from "./exec.js";
 import { WorktreeRef } from "./executor.js";
 import { WorkerConfig } from "./config.js";
@@ -85,6 +85,10 @@ const MAX_LABEL = 100;
 function labelFor(name: string): string {
   const clean = name.replace(/[\u0000-\u001f\u007f\u2028\u2029`]+/g, " ").replace(/\s+/g, " ").trim();
   return clean.slice(0, MAX_LABEL) || "repository";
+}
+
+function lastCommitOf(leg: Leg): string {
+  return leg.state.commits[leg.state.commits.length - 1] ?? "";
 }
 
 type Ending = {
@@ -455,11 +459,21 @@ export async function runTaskInRepositories(
           if (refusals.length > 0) {
             return { kind: "error", message: `refusing to push anything: ${refusals.join("; ")}` };
           }
+          const taken: string[] = [];
           for (const leg of active) {
             try {
-              await leg.delivery.push(leg.worktree.path, branch, leg.state.commits[leg.state.commits.length - 1] ?? "");
+              const why = await leg.delivery.takenBy(leg.worktree.path, branch, lastCommitOf(leg), leg.worktree.baseSha);
+              if (why) taken.push(`${leg.label}: ${why}`);
             } catch (error) {
-              return { kind: "error", message: `${leg.label}: ${String(error)}` };
+              return { kind: "error", message: `refusing to push anything: ${leg.label}: ${String(error)}` };
+            }
+          }
+          if (taken.length > 0) return { kind: "error", message: `${await saveAside(active)} ${taken.join("; ")}.` };
+          for (const leg of active) {
+            try {
+              await leg.delivery.push(leg.worktree.path, branch, lastCommitOf(leg), leg.worktree.baseSha);
+            } catch (error) {
+              return { kind: "error", message: `${leg.label}: ${pushFault(error)}` };
             }
             leg.state.pushed = true;
           }
@@ -477,7 +491,7 @@ export async function runTaskInRepositories(
             const mayCarryProse = privacy.get(leg) === true || legs.every((other) => other === leg || privacy.get(other) === false);
             const summary = mayCarryProse ? leg.state.summary : GENERIC_SUMMARY;
             try {
-              leg.state.prUrl = await leg.delivery.openPr(leg.worktree.path, task, summary, leg.state.checks);
+              leg.state.prUrl = await leg.delivery.openPr(leg.worktree.path, branch, task, summary, leg.state.checks);
             } catch (error) {
               return { kind: "error", message: `${leg.label}: ${String(error)}` };
             }
@@ -493,8 +507,7 @@ export async function runTaskInRepositories(
           }
           for (const leg of open) {
             try {
-              const pushed = leg.state.commits[leg.state.commits.length - 1] ?? "";
-              if ((await leg.delivery.merge(leg.worktree.path, leg.state.prUrl, pushed)) === "queued") {
+              if ((await leg.delivery.merge(leg.worktree.path, leg.state.prUrl, lastCommitOf(leg))) === "queued") {
                 leg.state.mergeQueued = true;
                 continue;
               }
@@ -519,6 +532,26 @@ export async function runTaskInRepositories(
     } catch (error) {
       return { kind: "error", message: String(error) };
     }
+  }
+
+  // All of them aside, or the run would leave half of one change on the usual branches
+  async function saveAside(active: Leg[]): Promise<string> {
+    const saved: string[] = [];
+    const lost: string[] = [];
+    for (const leg of active) {
+      try {
+        saved.push(`${leg.label} \`${await leg.delivery.pushAside(leg.worktree.path, branch, lastCommitOf(leg), leg.worktree.baseSha)}\``);
+      } catch (error) {
+        lost.push(`${leg.label} (${String(error).slice(0, 200)})`);
+      }
+    }
+    return [
+      saved.length > 0 ? `This run's work is on other branches, with no pull request opened from them: ${saved.join(", ")}. Delete a branch once nobody needs it; without \`${branch}\` a later run uses that name again.` : "",
+      lost.length > 0 ? `It could not be pushed under another name in ${lost.join(", ")}.` : "",
+      `This step pushed nothing to \`${branch}\` in any repository.`,
+    ]
+      .filter(Boolean)
+      .join(" ");
   }
 
   // Asked of every repository of the run, the unchanged ones included, and before any pull request

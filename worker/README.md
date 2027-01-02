@@ -945,6 +945,25 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   than the branch, so the shared ref store cannot decide what is sent — which also means the
   pushed branch gets no upstream in that kept worktree, because git ignores `-u` for a refspec
   whose source is an object id.
+- **A push replaces only what this machine pushed itself (BP-1292).** The commit it puts on a branch is
+  recorded in `<CP_STATE_DIR>/pushed-commits.json`, by repository and branch, before the push and again
+  after it; the file is outside everything a run may write. A rerun reads the branch from the remote and
+  pushes with `--force-with-lease=<ref>:<that commit>`, or with an empty expectation when the branch does
+  not exist, so neither a `git fetch` in the checkout nor a push in the last second can make it overwrite
+  somebody else's commit. If the branch holds anything else, it is left as it is and the run's commit goes
+  to `<branch>-2`, or the next number that is free or this machine's own. The run ends there: no pull
+  request is opened or updated, the worktree is kept, and the comment names the commits' authors and the
+  branch with the work. That number still links to the task, because the key is at its start.
+  What counts as somebody else's: a commit a person added, GitHub's "Update branch" merge, a branch
+  another machine pushed, and a branch pushed before the worker kept this record or after the file was
+  lost. The worker uses the branch again once everything on it is in the base branch, as after a merge
+  commit. After a squash or a rebase merge the base holds other commits, so the branch still has to be
+  deleted on the remote.
+  Beside each commit the record keeps the base it was built on. If that base is no longer in the base of
+  the next run, as after a force push to the base branch or a change of it in the project's settings, the
+  worker leaves its own commit alone too, because replacing it would also drop what is under it.
+  The branch is read at the address the push goes to, so a checkout with a `pushurl` of its own is judged
+  by the repository it pushes to.
 - **The base a run is judged against comes off the wire, every run.** Before the agent starts, the
   worker asks the project's own remote for `refs/heads/<baseBranch>`, keeps the sha that answer
   carried, fetches the branch, and then requires that exact object to be present locally; the
@@ -1025,7 +1044,8 @@ or an instance admin, in an interactive session, never a machine credential — 
 
 Accepting is checked again on this side before anything is pushed: `refs/heads/<branch>` must still
 be the accepted commit, and the patch re-derived from the recorded base must still hash to what the
-person was shown. Either failing reports `refused` with the reason, and a refused or failed
+person was shown. A branch that holds somebody else's commits is left alone, and the accepted commit
+goes to `<branch>-2` with no pull request. Any of these reports `refused` with the reason, and a refused or failed
 decision can be accepted again — a network fault does not cost a second reading.
 
 **Three families can never be accepted here.**
@@ -1228,7 +1248,9 @@ task of such a project inherits all of them; there is no per-task choice.
   that is left of the run's ceiling.
 - **All or none.** Nothing is pushed until every changed repository has passed every gate before the
   push, and a refusal in any of them pushes nothing anywhere. A repository the agent left unchanged
-  gets no gate, no push and no pull request. A run that changed none is refused.
+  gets no gate, no push and no pull request. A run that changed none is refused. When the branch holds
+  somebody else's commits in one of them, the work of every changed repository goes to a branch with
+  another name and no pull request is opened in any.
 - **One pull request per changed repository**, opened by the Pull request step. The worker first asks
   GitHub whether each repository of the run is private — every one, the unchanged ones included,
   because the agent has read them all — using the remote the server named, and only while the

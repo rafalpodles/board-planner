@@ -19,6 +19,7 @@ import {
   settleDecisions,
   sha256,
 } from "./decisions.js";
+import { BranchTakenError } from "./delivery.js";
 import { claimedTask } from "./__fixtures__/task.js";
 import { gateCommandsOf } from "./gates/gate-commands.js";
 import { DiffStats } from "./types.js";
@@ -378,7 +379,8 @@ describe("acting on a verdict", () => {
     const h = harness();
     await settleDecisions(h.deps, [decision()], LATER);
 
-    expect(h.push).toHaveBeenCalledWith("/wt/CP-158", "cp-158/worker", "a".repeat(40));
+    expect(h.push).toHaveBeenCalledWith("/wt/CP-158", "cp-158/worker", "a".repeat(40), "base1");
+    expect(h.openPr).toHaveBeenCalledWith("/wt/CP-158", "cp-158/worker", expect.anything(), expect.any(String));
     expect(h.settled).toEqual([
       { taskId: "t1", state: "delivered", prUrl: "https://github.com/o/r/pull/7" },
     ]);
@@ -552,6 +554,19 @@ describe("acting on a verdict", () => {
 
     expect(h.settled[0]).toMatchObject({ state: "failed" });
     expect(h.settled[0].error).toMatch(/remote hung up/);
+  });
+
+  // BP-1292. Refused, not failed: accepting it again would meet the same commits
+  it("refuses an accepted change whose branch holds somebody else's commits, saying where it went", async () => {
+    const h = harness();
+    h.push.mockRejectedValue(new BranchTakenError("`cp-158/worker` holds commits by Jan", "cp-158/worker-2"));
+
+    await settleDecisions(h.deps, [decision()], LATER);
+
+    expect(h.openPr).not.toHaveBeenCalled();
+    expect(h.destroyWorktree).not.toHaveBeenCalled();
+    expect(h.settled[0]).toMatchObject({ state: "refused", attempts: 1 });
+    expect(h.settled[0].error).toMatch(/^This run's work is on `cp-158\/worker-2`, .*holds commits by Jan/);
   });
 
   // Until the pull request exists, this worktree is the only copy of the work

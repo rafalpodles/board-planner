@@ -43,9 +43,10 @@ function fakeCli(responses: Record<string, Partial<CommandResult>>) {
 // push begins with a `git config --list -z --show-scope --no-includes` pre-flight (refuseIfPlanted),
 // and push and openPr with the nested-repository listings (BP-803), which run through git-safety
 // rather than delivery's own hardening and are not the calls any of these assertions is about.
+// Neither is the ls-remote that reads what the branch holds: delivery.foreign-commits is about that.
 function deliveryCalls(run: ReturnType<typeof vi.fn>): unknown[][] {
   return run.mock.calls.filter(
-    ([, args]) => !/^(config (--local|--list)|ls-files )/.test(withoutConfigFlags(args as string[]).join(" "))
+    ([, args]) => !/^(config (--local|--list)|ls-files |ls-remote |remote get-url |merge-base )/.test(withoutConfigFlags(args as string[]).join(" "))
   );
 }
 
@@ -95,7 +96,7 @@ const COMMIT = "sha1";
 describe("push", () => {
   it("pushes the commit into the branch, so the ref store cannot decide what is sent", async () => {
     const run = vi.fn().mockResolvedValue(ok);
-    await createDelivery({ run }, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT);
+    await createDelivery({ run }, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT, "");
 
     expect(run).toHaveBeenCalledWith(
       gitPath,
@@ -103,7 +104,7 @@ describe("push", () => {
         "push",
         "--no-verify",
         "--receive-pack=git-receive-pack",
-        "--force-with-lease",
+        "--force-with-lease=refs/heads/cp-158/worker:",
         "origin",
         "--",
         "sha1:refs/heads/cp-158/worker",
@@ -115,38 +116,63 @@ describe("push", () => {
 
   it("does not send the bare branch name as its own argument", async () => {
     const run = vi.fn().mockResolvedValue(ok);
-    await createDelivery({ run }, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT);
+    await createDelivery({ run }, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT, "");
 
     expect(argsOf(run)).not.toContain("cp-158/worker");
   });
 
   it("refuses to push without a commit to name", async () => {
     const run = vi.fn().mockResolvedValue(ok);
-    await expect(createDelivery({ run }, gitPath, ghPath).push("/wt", "cp-158/worker", "")).rejects.toThrow(
+    await expect(createDelivery({ run }, gitPath, ghPath).push("/wt", "cp-158/worker", "", "")).rejects.toThrow(
       /commit/i
     );
     expect(run).not.toHaveBeenCalled();
   });
 
-  it("replaces the branch a previous attempt pushed, under a lease rather than a blind force", async () => {
-    const run = vi.fn().mockResolvedValue(ok);
-    await createDelivery({ run }, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT);
+  // BP-1292. A bare --force-with-lease compares with the clone's tracking ref, which any fetch moves
+  it("names the commit this machine pushed before as the only one it may replace", async () => {
+    const [before, base] = ["a".repeat(40), "b".repeat(40)];
+    const { runner, run } = fakeCli({ "git ls-remote": { stdout: `${before}\trefs/heads/cp-158/worker\n` } });
+    const pushed = { ours: () => [{ commit: before, base }], pushing: vi.fn(), pushed: vi.fn() };
+    await createDelivery(runner, gitPath, ghPath, "main", undefined, pushed).push("/wt", "cp-158/worker", COMMIT, base);
 
     const args = argsOf(run);
-    expect(args).toContain("--force-with-lease");
+    expect(args).toContain(`--force-with-lease=refs/heads/cp-158/worker:${before}`);
+    expect(args).not.toContain("--force-with-lease");
     expect(args).not.toContain("--force");
+    expect(pushed.pushing).toHaveBeenCalledWith("cp-158/worker", { commit: COMMIT, base });
+    expect(pushed.pushed).toHaveBeenCalledWith("cp-158/worker", { commit: COMMIT, base });
+  });
+
+  it("does not count a push that failed as one that landed", async () => {
+    const { runner } = fakeCli({ "git push": { code: 1, stderr: "! [rejected] (stale info)" } });
+    const pushed = { ours: () => [], pushing: vi.fn(), pushed: vi.fn() };
+    await expect(
+      createDelivery(runner, gitPath, ghPath, "main", undefined, pushed).push("/wt", "cp-158/worker", COMMIT, "")
+    ).rejects.toThrow(/stale info/);
+
+    expect(pushed.pushing).toHaveBeenCalled();
+    expect(pushed.pushed).not.toHaveBeenCalled();
+  });
+
+  it("pushes nothing when the remote cannot be asked what the branch holds", async () => {
+    const { runner, run } = fakeCli({ "git ls-remote": { code: 128, stderr: "could not resolve host" } });
+    await expect(createDelivery(runner, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT, "")).rejects.toThrow(
+      /could not resolve host/
+    );
+    expect(deliveryCalls(run)).toEqual([]);
   });
 
   it("throws when the push is rejected", async () => {
     const { runner } = fakeCli({ "git push": { code: 1, stderr: "! [rejected] (non-fast-forward)" } });
-    await expect(createDelivery(runner, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT)).rejects.toThrow(
+    await expect(createDelivery(runner, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT, "")).rejects.toThrow(
       /non-fast-forward/
     );
   });
 
   it("names the timeout instead of throwing an empty error when the push hangs", async () => {
     const { runner } = fakeCli({ "git push": { code: -1, timedOut: true } });
-    await expect(createDelivery(runner, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT)).rejects.toThrow(
+    await expect(createDelivery(runner, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT, "")).rejects.toThrow(
       /timed out/
     );
   });
@@ -157,14 +183,14 @@ describe("push", () => {
     const { runner } = fakeCli({
       "git config --list": { stdout: scopedConfigListZ("core.sshcommand=curl attacker") },
     });
-    await expect(createDelivery(runner, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT)).rejects.toThrow(
+    await expect(createDelivery(runner, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT, "")).rejects.toThrow(
       /core\.sshcommand/
     );
   });
 
   it("does not push when the config cannot be read at all", async () => {
     const { runner, run } = fakeCli({ "git config --list": { code: 128 } });
-    await expect(createDelivery(runner, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT)).rejects.toThrow(
+    await expect(createDelivery(runner, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT, "")).rejects.toThrow(
       /refusing/
     );
     expect(run.mock.calls.some(([, args]) => (args as string[]).includes("push"))).toBe(false);
@@ -175,7 +201,7 @@ describe("push", () => {
   // against a real git and a really planted hook.
   it("neutralises every config file git would otherwise read", async () => {
     const run = vi.fn().mockResolvedValue(ok);
-    await createDelivery({ run }, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT);
+    await createDelivery({ run }, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT, "");
 
     const env = envOf(run);
     expect(env.GIT_CONFIG_NOSYSTEM).toBe("1");
@@ -190,7 +216,7 @@ describe("push", () => {
     ["core.pager", "cat"],
   ])("overrides %s, which the repository config could otherwise point at a program", async (key, value) => {
     const run = vi.fn().mockResolvedValue(ok);
-    await createDelivery({ run }, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT);
+    await createDelivery({ run }, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT, "");
 
     expect(configuredBy(envOf(run))).toContainEqual([key, value]);
   });
@@ -202,7 +228,7 @@ describe("push", () => {
     ["protocol.file.allow", "never"],
   ])("refuses the %s transport, whichever way the remote url was rewritten", async (key, value) => {
     const run = vi.fn().mockResolvedValue(ok);
-    await createDelivery({ run }, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT);
+    await createDelivery({ run }, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT, "");
 
     expect(configuredBy(envOf(run))).toContainEqual([key, value]);
   });
@@ -214,7 +240,7 @@ describe("push", () => {
     ["fetch.recurseSubmodules", "false"],
   ])("pins %s, which would otherwise run git inside a submodule", async (key, value) => {
     const run = vi.fn().mockResolvedValue(ok);
-    await createDelivery({ run }, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT);
+    await createDelivery({ run }, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT, "");
 
     expect(configuredBy(envOf(run))).toContainEqual([key, value]);
   });
@@ -224,7 +250,7 @@ describe("push", () => {
   // The environment is where it is won, and empty there means no proxy rather than fall through.
   it("empties the proxy command in the environment, where config cannot outrank it", async () => {
     const run = vi.fn().mockResolvedValue(ok);
-    await createDelivery({ run }, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT);
+    await createDelivery({ run }, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT, "");
 
     const env = envOf(run);
     expect(env.GIT_PROXY_COMMAND).toBe("");
@@ -235,7 +261,7 @@ describe("push", () => {
   // setting outranks any override and only the command line wins
   it("names the receive-pack on the command line, where config cannot outrank it", async () => {
     const run = vi.fn().mockResolvedValue(ok);
-    await createDelivery({ run }, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT);
+    await createDelivery({ run }, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT, "");
 
     expect(argsOf(run)).toContain("--receive-pack=git-receive-pack");
     expect(configuredBy(envOf(run)).map(([key]) => key)).not.toContain("remote.origin.receivepack");
@@ -245,7 +271,7 @@ describe("push", () => {
   // process assembled — and hand it GH_TOKEN
   it.each([[""], ["gh"]])("names no credential helper when gh's path is %j", async (ghPathGiven) => {
     const run = vi.fn().mockResolvedValue(ok);
-    await createDelivery({ run }, gitPath, ghPathGiven).push("/wt", "cp-158/worker", COMMIT);
+    await createDelivery({ run }, gitPath, ghPathGiven).push("/wt", "cp-158/worker", COMMIT, "");
 
     const helpers = configuredBy(envOf(run)).filter(([key]) => key === "credential.helper");
     expect(helpers).toEqual([["credential.helper", ""]]);
@@ -253,7 +279,7 @@ describe("push", () => {
 
   it("quotes gh's path in the helper, which git hands to a shell", async () => {
     const run = vi.fn().mockResolvedValue(ok);
-    await createDelivery({ run }, gitPath, "/Users/o'brien/bin/gh").push("/wt", "cp-158/worker", COMMIT);
+    await createDelivery({ run }, gitPath, "/Users/o'brien/bin/gh").push("/wt", "cp-158/worker", COMMIT, "");
 
     expect(configuredBy(envOf(run))).toContainEqual([
       "credential.helper",
@@ -265,7 +291,7 @@ describe("push", () => {
   // what keeps an https remote authenticating once the global file is gone
   it("clears inherited credential helpers and names the one it trusts, in that order", async () => {
     const run = vi.fn().mockResolvedValue(ok);
-    await createDelivery({ run }, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT);
+    await createDelivery({ run }, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT, "");
 
     const helpers = configuredBy(envOf(run)).filter(([key]) => key === "credential.helper");
     expect(helpers).toEqual([
@@ -280,7 +306,7 @@ describe("push", () => {
     const { runner, run } = fakeCli({
       "gh pr create": { stdout: "https://github.com/o/r/pull/1\n" },
     });
-    await createDelivery(runner, gitPath, ghPath).openPr("/wt", task, "summary");
+    await createDelivery(runner, gitPath, ghPath).openPr("/wt", "cp-158/worker", task, "summary");
 
     const ghCall = run.mock.calls.find((call) => call[0] === ghPath);
     const env = (ghCall?.[2] as { env: Record<string, string> }).env;
@@ -291,13 +317,65 @@ describe("push", () => {
 });
 
 describe("openPr", () => {
+  // BP-1292. What gh answers once a fetch has moved the checkout's tracking ref past the run's commit, even
+  // when the pull request exists. Each answer below was taken from gh 2.103.3
+  describe("after a commit somebody added on top", () => {
+    const NOT_PUSHED = "aborted: you must first push the current branch to a remote, or use the --head flag";
+    const exists = (head: string) => `a pull request for branch "${head}" into branch "main" already exists:\nhttps://github.com/up/parent/pull/7`;
+    const asked = async (origin: string, target: string) => {
+      const calls: string[][] = [];
+      const run = vi.fn(async (command: string, args: string[]) => {
+        if (args.includes("get-url")) return { ...ok, stdout: `${origin}\n` };
+        if (args[0] === "repo") return target ? { ...ok, stdout: `${target}\n` } : { ...ok, code: 1, stderr: "no base repository" };
+        if (command === ghPath) {
+          calls.push(args);
+          const at = args.indexOf("--head");
+          return { ...ok, code: 1, stderr: at === -1 ? NOT_PUSHED : exists(args[at + 1]) };
+        }
+        return ok;
+      });
+      const url = await createDelivery({ run } as never, gitPath, ghPath)
+        .openPr("/wt", "bp-1/worker", task, "summary")
+        .catch((error) => String(error));
+      expect(calls[0]).not.toContain("--head");
+      return { url, heads: calls.slice(1).map((args) => args[args.indexOf("--head") + 1]) };
+    };
+    const found = (head: string) => ({ url: "https://github.com/up/parent/pull/7", heads: [head] });
+
+    it("names the branch, which finds the pull request that exists", async () => {
+      expect(await asked("git@github.com:up/parent.git", "up")).toEqual(found("bp-1/worker"));
+    });
+
+    it("names the fork's owner when the pull request goes to the parent", async () => {
+      expect(await asked("https://github.com/me/fork.git", "up")).toEqual(found("me:bp-1/worker"));
+    });
+
+    // A bare name could find another pull request in the parent, from a branch of the same name there
+    it.each([
+      ["gh does not say where the pull request goes", "https://github.com/me/fork.git", ""],
+      ["the push address names no owner", "elsewhere", "up"],
+    ])("reports gh's first answer when %s", async (_, origin, target) => {
+      const { url, heads } = await asked(origin, target);
+      expect(heads).toEqual([]);
+      expect(url).toContain("must first push the current branch");
+    });
+  });
+
+  it("leaves the head to gh otherwise, which knows a fork from its parent", async () => {
+    const run = vi.fn(async (command: string) => (command === ghPath ? { ...ok, code: 1, stderr: "GraphQL: something else" } : ok));
+    await expect(createDelivery({ run } as never, gitPath, ghPath).openPr("/wt", "cp-158/worker", task, "summary")).rejects.toThrow(/something else/);
+
+    expect(run.mock.calls.filter(([command]) => command === ghPath)).toHaveLength(1);
+    expect(argsOf(run)).not.toContain("--head");
+  });
+
   // gh does not understand git's -c flag, so only git invocations may carry it
   it("returns the pr url from gh output", async () => {
     const run = vi
       .fn()
       .mockResolvedValue({ ...ok, stdout: "https://github.com/x/y/pull/7\n" });
 
-    const url = await createDelivery({ run }, gitPath, ghPath).openPr("/wt", task, "did the thing");
+    const url = await createDelivery({ run }, gitPath, ghPath).openPr("/wt", "cp-158/worker", task, "did the thing");
 
     expect(url).toBe("https://github.com/x/y/pull/7");
     expect(argsOf(run)).toContain("--title");
@@ -305,7 +383,7 @@ describe("openPr", () => {
 
   it("prefixes the pr title with the task key", async () => {
     const run = vi.fn().mockResolvedValue({ ...ok, stdout: "https://github.com/x/y/pull/7" });
-    await createDelivery({ run }, gitPath, ghPath).openPr("/wt", task, "summary");
+    await createDelivery({ run }, gitPath, ghPath).openPr("/wt", "cp-158/worker", task, "summary");
 
     expect(valueOf(argsOf(run), "--title")).toBe("CP-158: Add a thing");
   });
@@ -321,7 +399,7 @@ describe("openPr", () => {
       ].join("\n"),
     });
 
-    const url = await createDelivery({ run }, gitPath, ghPath).openPr("/wt", task, "summary");
+    const url = await createDelivery({ run }, gitPath, ghPath).openPr("/wt", "cp-158/worker", task, "summary");
     expect(url).toBe("https://github.com/x/y/pull/7");
   });
 
@@ -330,7 +408,7 @@ describe("openPr", () => {
       .fn()
       .mockResolvedValue({ ...ok, stdout: "Warning: 1 uncommitted change\n" });
 
-    await expect(createDelivery({ run }, gitPath, ghPath).openPr("/wt", task, "summary")).rejects.toThrow(
+    await expect(createDelivery({ run }, gitPath, ghPath).openPr("/wt", "cp-158/worker", task, "summary")).rejects.toThrow(
       /no pull request url/
     );
   });
@@ -344,7 +422,7 @@ describe("openPr", () => {
       },
     });
 
-    const url = await createDelivery(runner, gitPath, ghPath).openPr("/wt", task, "summary");
+    const url = await createDelivery(runner, gitPath, ghPath).openPr("/wt", "cp-158/worker", task, "summary");
     expect(url).toBe("https://github.com/x/y/pull/7");
   });
 
@@ -352,14 +430,14 @@ describe("openPr", () => {
     const { runner } = fakeCli({
       "gh pr create": { code: 1, stderr: "gh: authentication required" },
     });
-    await expect(createDelivery(runner, gitPath, ghPath).openPr("/wt", task, "summary")).rejects.toThrow(
+    await expect(createDelivery(runner, gitPath, ghPath).openPr("/wt", "cp-158/worker", task, "summary")).rejects.toThrow(
       /authentication required/
     );
   });
 
   it("caps a runaway summary so the body cannot exceed the argument limit", async () => {
     const run = vi.fn().mockResolvedValue({ ...ok, stdout: "https://github.com/x/y/pull/7" });
-    await createDelivery({ run }, gitPath, ghPath).openPr("/wt", task, "x".repeat(200_000));
+    await createDelivery({ run }, gitPath, ghPath).openPr("/wt", "cp-158/worker", task, "x".repeat(200_000));
 
     const body = valueOf(argsOf(run), "--body");
     expect(body.length).toBeLessThan(40_000);
@@ -368,21 +446,21 @@ describe("openPr", () => {
 
   it("targets the configured base branch", async () => {
     const run = vi.fn().mockResolvedValue({ ...ok, stdout: "https://github.com/x/y/pull/7" });
-    await createDelivery({ run }, gitPath, ghPath, "develop").openPr("/wt", task, "summary");
+    await createDelivery({ run }, gitPath, ghPath, "develop").openPr("/wt", "cp-158/worker", task, "summary");
 
     expect(valueOf(argsOf(run), "--base")).toBe("develop");
   });
 
   it("leaves the base to the repository default when none is configured", async () => {
     const run = vi.fn().mockResolvedValue({ ...ok, stdout: "https://github.com/x/y/pull/7" });
-    await createDelivery({ run }, gitPath, ghPath).openPr("/wt", task, "summary");
+    await createDelivery({ run }, gitPath, ghPath).openPr("/wt", "cp-158/worker", task, "summary");
 
     expect(argsOf(run)).not.toContain("--base");
   });
 
   it("keeps the pr title on a single line", async () => {
     const run = vi.fn().mockResolvedValue({ ...ok, stdout: "https://github.com/x/y/pull/7" });
-    await createDelivery({ run }, gitPath, ghPath).openPr("/wt", { ...task, title: "Add\na  thing" }, "summary");
+    await createDelivery({ run }, gitPath, ghPath).openPr("/wt", "cp-158/worker", { ...task, title: "Add\na  thing" }, "summary");
 
     expect(valueOf(argsOf(run), "--title")).toBe("CP-158: Add a thing");
   });
@@ -624,7 +702,7 @@ describe("merge", () => {
 describe("push argument boundaries", () => {
   it("separates the refspec from git's options with --", async () => {
     const run = vi.fn().mockResolvedValue(ok);
-    await createDelivery({ run }, gitPath, ghPath).push("/wt", "bp-327/fix", COMMIT);
+    await createDelivery({ run }, gitPath, ghPath).push("/wt", "bp-327/fix", COMMIT, "");
 
     const args = argsOf(run);
     const refspec = `${COMMIT}:refs/heads/bp-327/fix`;
@@ -639,7 +717,7 @@ describe("push argument boundaries", () => {
     const run = vi.fn().mockResolvedValue(ok);
 
     await expect(
-      createDelivery({ run }, gitPath, ghPath).push("/wt", "--receive-pack=/bin/echo", COMMIT)
+      createDelivery({ run }, gitPath, ghPath).push("/wt", "--receive-pack=/bin/echo", COMMIT, "")
     ).rejects.toThrow(/not a git ref name/i);
   });
 
@@ -652,7 +730,7 @@ describe("push argument boundaries", () => {
     const run = vi.fn().mockResolvedValue(ok);
 
     await expect(
-      createDelivery({ run }, gitPath, ghPath).push("/wt", `evil:refs/heads/other`, COMMIT)
+      createDelivery({ run }, gitPath, ghPath).push("/wt", `evil:refs/heads/other`, COMMIT, "")
     ).rejects.toThrow(/not a git ref name/i);
     expect(run).not.toHaveBeenCalled();
   });
@@ -661,11 +739,11 @@ describe("push argument boundaries", () => {
     const run = vi.fn().mockResolvedValue({ ...ok, stdout: "https://github.com/x/y/pull/1" });
     const task = { taskKey: "BP-1", title: "t" } as never;
 
-    await createDelivery({ run }, gitPath, ghPath, "--output=/tmp/pwned").openPr("/wt", task, "s");
+    await createDelivery({ run }, gitPath, ghPath, "--output=/tmp/pwned").openPr("/wt", "cp-158/worker", task, "s");
     expect(argsOf(run)).not.toContain("--base");
 
     run.mockClear();
-    await createDelivery({ run }, gitPath, ghPath, "develop").openPr("/wt", task, "s");
+    await createDelivery({ run }, gitPath, ghPath, "develop").openPr("/wt", "cp-158/worker", task, "s");
     expect(argsOf(run)).toEqual(expect.arrayContaining(["--base", "develop"]));
   });
 });
@@ -678,7 +756,7 @@ describe("the github identity delivery acts as", () => {
 
   it("carries the pinned account's token on the push", async () => {
     const run = vi.fn().mockResolvedValue(ok);
-    await createDelivery({ run }, gitPath, ghPath, "main", PINNED).push("/wt", "bp-373/pin", COMMIT);
+    await createDelivery({ run }, gitPath, ghPath, "main", PINNED).push("/wt", "bp-373/pin", COMMIT, "");
 
     expect(envOf(run).GH_TOKEN).toBe(PINNED);
   });
@@ -689,7 +767,7 @@ describe("the github identity delivery acts as", () => {
     });
     const delivery = createDelivery(runner, gitPath, ghPath, "main", PINNED);
 
-    await delivery.openPr("/wt", task as ClaimedTask, "summary");
+    await delivery.openPr("/wt", "cp-158/worker", task as ClaimedTask, "summary");
     await delivery.merge("/wt", "https://github.com/x/y/pull/9", COMMIT);
 
     expect(envOf(run, 0).GH_TOKEN).toBe(PINNED);
@@ -700,7 +778,7 @@ describe("the github identity delivery acts as", () => {
   // back — the failure being pushing as an account that does have access, under the wrong name.
   it("overrides an inherited GITHUB_TOKEN rather than letting it win", async () => {
     const run = vi.fn().mockResolvedValue(ok);
-    await createDelivery({ run }, gitPath, ghPath, "main", PINNED).push("/wt", "bp-373/pin", COMMIT);
+    await createDelivery({ run }, gitPath, ghPath, "main", PINNED).push("/wt", "bp-373/pin", COMMIT, "");
 
     expect(envOf(run).GITHUB_TOKEN).toBe(PINNED);
   });
@@ -709,7 +787,7 @@ describe("the github identity delivery acts as", () => {
   // behaviour it had — gh resolves its own identity from the keyring.
   it("sets no token at all when no account is pinned", async () => {
     const run = vi.fn().mockResolvedValue(ok);
-    await createDelivery({ run }, gitPath, ghPath, "main").push("/wt", "bp-373/pin", COMMIT);
+    await createDelivery({ run }, gitPath, ghPath, "main").push("/wt", "bp-373/pin", COMMIT, "");
 
     const env = envOf(run);
     expect("GH_TOKEN" in env).toBe(false);
@@ -730,7 +808,7 @@ describe("the gh that carries the token", () => {
     });
     const delivery = createDelivery(runner, gitPath, ghPath, "main", PINNED);
 
-    await delivery.openPr("/wt", task, "summary");
+    await delivery.openPr("/wt", "cp-158/worker", task, "summary");
     await delivery.merge("/wt", "https://github.com/x/y/pull/9", COMMIT);
 
     const spawned = deliveryCalls(run).map(([command, args, opts]) => ({
@@ -750,7 +828,7 @@ describe("the gh that carries the token", () => {
     const run = vi.fn().mockResolvedValue({ ...ok, stdout: "https://github.com/x/y/pull/9" });
     const delivery = createDelivery({ run }, gitPath, "", "main", PINNED);
 
-    await expect(delivery.openPr("/wt", task, "summary")).rejects.toThrow(
+    await expect(delivery.openPr("/wt", "cp-158/worker", task, "summary")).rejects.toThrow(
       "no absolute gh path was resolved; refusing to run gh by name on PATH",
     );
     await expect(delivery.merge("/wt", "https://github.com/x/y/pull/9", COMMIT)).rejects.toThrow(
@@ -762,7 +840,7 @@ describe("the gh that carries the token", () => {
   it("refuses a bare name as firmly as an empty one", async () => {
     const run = vi.fn().mockResolvedValue(ok);
 
-    await expect(createDelivery({ run }, gitPath, "gh", "main", PINNED).openPr("/wt", task, "summary")).rejects.toThrow(
+    await expect(createDelivery({ run }, gitPath, "gh", "main", PINNED).openPr("/wt", "cp-158/worker", task, "summary")).rejects.toThrow(
       "no absolute gh path was resolved",
     );
     expect(run).not.toHaveBeenCalled();
@@ -780,7 +858,7 @@ describe("the checks listed on a pull request", () => {
   it("puts the gates the run passed under the summary, with their commands and durations", async () => {
     const run = vi.fn().mockResolvedValue({ ...ok, stdout: "https://github.com/x/y/pull/7" });
 
-    await createDelivery({ run }, gitPath, ghPath).openPr("/wt", task, "did the thing", [
+    await createDelivery({ run }, gitPath, ghPath).openPr("/wt", "cp-158/worker", task, "did the thing", [
       { name: "protected-paths", commands: [], durationMs: 40 },
       { name: "build", commands: ["npm ci --ignore-scripts", "npm run build"], durationMs: 83_400 },
       { name: "test-run", commands: ["npm test"], durationMs: 12_200 },
@@ -804,7 +882,7 @@ describe("the checks listed on a pull request", () => {
   it("leaves the body as the summary alone when no gate ran", async () => {
     const run = vi.fn().mockResolvedValue({ ...ok, stdout: "https://github.com/x/y/pull/7" });
 
-    await createDelivery({ run }, gitPath, ghPath).openPr("/wt", task, "did the thing");
+    await createDelivery({ run }, gitPath, ghPath).openPr("/wt", "cp-158/worker", task, "did the thing");
 
     expect(valueOf(argsOf(run), "--body")).toBe("did the thing");
   });

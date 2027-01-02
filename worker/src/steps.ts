@@ -1,5 +1,5 @@
 import { TamperedCheckoutError } from "./commit.js";
-import { Delivery } from "./delivery.js";
+import { Delivery, pushFault } from "./delivery.js";
 import { Executor } from "./executor.js";
 import { Runner } from "./exec.js";
 import { unexpectedHistory } from "./provenance.js";
@@ -86,7 +86,7 @@ async function runWorkerAction(
   try {
     return await deliver(entry, ctx);
   } catch (error) {
-    return { kind: "error", message: String(error) };
+    return { kind: "error", message: pushFault(error) };
   }
 }
 
@@ -117,6 +117,7 @@ async function deliver(
         ctx.worktreePath,
         ctx.branch,
         ctx.state.commits[ctx.state.commits.length - 1] ?? "",
+        ctx.baseSha,
       );
       ctx.state.pushed = true;
       return { kind: "ok" };
@@ -125,6 +126,7 @@ async function deliver(
     case "pull-request":
       ctx.state.prUrl = await ctx.delivery.openPr(
         ctx.worktreePath,
+        ctx.branch,
         ctx.task,
         ctx.state.summary,
         ctx.state.checks,
